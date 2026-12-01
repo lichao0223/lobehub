@@ -8,7 +8,6 @@ import type {
   AdminDeviceGroupMember,
   AdminDeviceListParams,
   AdminDeviceListResult,
-  AdminDeviceOwner,
   AdminDeviceStats,
   AdminDeviceSummary,
   AdminDeviceVisibility,
