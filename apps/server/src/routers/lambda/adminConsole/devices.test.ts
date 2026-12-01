@@ -431,7 +431,6 @@ const member = (
     online: 'unknown',
     ownerId,
     scope,
-    sharedFromDeviceId: null,
     visibility: null,
     workspaceId,
     workspaceName: null,
@@ -552,8 +551,8 @@ describe('presence helpers', () => {
   });
 
   it('drops principals that outlive the budget and ignores their late results', async () => {
-    let release: ((value: { devices: never[]; ok: true }) => void) | undefined;
-    const stuck = new Promise<{ devices: never[]; ok: true }>((resolve) => {
+    let release: ((value: ReturnType<typeof readable>) => void) | undefined;
+    const stuck = new Promise<ReturnType<typeof readable>>((resolve) => {
       release = resolve;
     });
     const read = (principal: { userId: string }) =>

@@ -1,0 +1,247 @@
+import type { AdminDeviceGroup, AdminDeviceGroupMember } from '@lobechat/types';
+import { Icon, Tag, Text, Tooltip } from '@lobehub/ui';
+import * as stylex from '@stylexjs/stylex';
+import { ChevronRight, ExternalLink } from 'lucide-react';
+import { memo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+
+import Avatar from '@/components/Avatar';
+import { useDensityTokens } from '@/styles/density';
+import { sx } from '@/styles/sx';
+
+import { platformIcon, platformLabel } from './platform';
+import PresenceBadge from './PresenceBadge';
+import { DEVICE_LIST_COLUMNS, styles } from './style';
+import {
+  deviceGroupName,
+  deviceGroupPlatform,
+  deviceGroupSecondaryName,
+  formatAbsolute,
+  formatRelative,
+  groupOwnerships,
+  memberDisplayName,
+  memberOwnershipName,
+  memberSecondaryName,
+  VISIBLE_OWNERSHIPS,
+} from './utils';
+
+interface DeviceGroupRowProps {
+  group: AdminDeviceGroup;
+  /** Open one member's existing single-device detail page. */
+  onOpenMember: (member: AdminDeviceGroupMember) => void;
+}
+
+/**
+ * One row = one machine as its owner sees it.
+ *
+ * The server already grouped the rows by `(owner, machine)` — this component
+ * never merges by hostname / platform, so two accounts registering the same
+ * physical machine stay two rows. Expanding reveals the underlying
+ * registrations, each addressed by its real `(ownerId | workspaceId, deviceId)`
+ * pair so the detail page keeps its existing row-key semantics.
+ */
+const DeviceGroupRow = memo<DeviceGroupRowProps>(({ group, onOpenMember }) => {
+  const { t } = useTranslation('adminConsole');
+  const tokens = useDensityTokens();
+  const [expanded, setExpanded] = useState(false);
+
+  const name = deviceGroupName(group);
+  const ownerships = groupOwnerships(group);
+  const visibleOwnerships = ownerships.slice(0, VISIBLE_OWNERSHIPS);
+  const hiddenOwnerships = ownerships.slice(VISIBLE_OWNERSHIPS);
+  const platformText = deviceGroupPlatform(group);
+  const expandable = group.members.length > 0;
+
+  const toggle = () => {
+    if (expandable) setExpanded((value) => !value);
+  };
+
+  return (
+    <>
+      <div
+        {...sx(styles.row, {
+          gridTemplateColumns: DEVICE_LIST_COLUMNS,
+          minHeight: tokens.listRowHeight,
+        })}
+        aria-expanded={expandable ? expanded : undefined}
+        aria-label={name}
+        role={'button'}
+        tabIndex={0}
+        onClick={toggle}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+            toggle();
+          }
+        }}
+      >
+        <div {...stylex.props(styles.deviceCell)}>
+          <span {...stylex.props(styles.deviceIcon)}>{platformIcon(group.platform, 18)}</span>
+          <div {...stylex.props(styles.deviceText)}>
+            <Text ellipsis weight={500}>
+              {name}
+            </Text>
+            <Text ellipsis fontSize={12} type={'secondary'}>
+              {[deviceGroupSecondaryName(group), platformText].filter(Boolean).join(' · ')}
+            </Text>
+          </div>
+        </div>
+
+        <div {...stylex.props(styles.ownershipList)}>
+          {visibleOwnerships.map((ownership) => (
+            <div key={ownership.key} {...stylex.props(styles.ownership)}>
+              <Avatar
+                avatar={ownership.kind === 'personal' ? (ownership.member.ownerAvatar ?? undefined) : undefined}
+                name={ownership.label}
+                size={22}
+                title={ownership.label}
+              />
+              <div {...stylex.props(styles.ownerText)}>
+                <Text ellipsis fontSize={13}>
+                  {ownership.label}
+                </Text>
+                {ownership.secondary && (
+                  <Text ellipsis fontSize={11} type={'secondary'}>
+                    {ownership.secondary}
+                  </Text>
+                )}
+              </div>
+              {ownership.kind === 'workspace' && ownership.visibility && (
+                <Tag
+                  color={ownership.visibility === 'public' ? 'blue' : 'default'}
+                  size={'small'}
+                >
+                  {t(`devices.visibility.${ownership.visibility}`)}
+                </Tag>
+              )}
+            </div>
+          ))}
+          {hiddenOwnerships.length > 0 && (
+            <Tooltip
+              title={
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+                  {hiddenOwnerships.map((ownership) => (
+                    <span key={ownership.key}>{ownership.label}</span>
+                  ))}
+                </div>
+              }
+            >
+              <span {...stylex.props(styles.moreOwnerships)}>
+                {t('devices.ownership.more', { count: hiddenOwnerships.length })}
+              </span>
+            </Tooltip>
+          )}
+        </div>
+
+        <div>
+          <div {...stylex.props(styles.ownershipList)}>
+            {group.scopes.map((scope) => (
+              <Tag key={scope} color={scope === 'workspace' ? 'purple' : 'default'} size={'small'}>
+                {t(`devices.scope.${scope}`)}
+              </Tag>
+            ))}
+            <Text fontSize={11} type={'secondary'}>
+              {t('devices.group.members', { count: group.memberCount })}
+            </Text>
+          </div>
+        </div>
+
+        <PresenceBadge state={group.online} />
+
+        <Tooltip title={formatAbsolute(group.lastSeenAt)}>
+          <Text ellipsis fontSize={13} type={'secondary'}>
+            {formatRelative(group.lastSeenAt)}
+          </Text>
+        </Tooltip>
+
+        <Icon
+          icon={ChevronRight}
+          size={16}
+          {...stylex.props(styles.chevron, expanded && styles.chevronOpen)}
+        />
+      </div>
+
+      {expanded &&
+        group.members.map((member) => {
+          const memberName = memberDisplayName(member);
+          const target = memberOwnershipName(member);
+          const open = () => onOpenMember(member);
+
+          return (
+            <div
+              key={`${member.scope}:${member.workspaceId ?? ''}:${member.deviceId}`}
+              {...sx(styles.memberRow, {
+                gridTemplateColumns: DEVICE_LIST_COLUMNS,
+                minHeight: tokens.listRowHeight,
+              })}
+              aria-label={t('devices.member.open', { name: memberName })}
+              role={'button'}
+              tabIndex={0}
+              onClick={(event) => {
+                event.stopPropagation();
+                open();
+              }}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter' || event.key === ' ') {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  open();
+                }
+              }}
+            >
+              <div {...stylex.props(styles.memberDeviceCell)}>
+                <span {...stylex.props(styles.deviceIcon)}>{platformIcon(member.platform, 16)}</span>
+                <div {...stylex.props(styles.deviceText)}>
+                  <Text ellipsis fontSize={13}>
+                    {memberName}
+                  </Text>
+                  <Text ellipsis fontSize={11} type={'secondary'}>
+                    {[memberSecondaryName(member), platformLabel(member.platform, member.architecture)]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </Text>
+                </div>
+              </div>
+
+              <div {...stylex.props(styles.ownership)}>
+                <Text ellipsis fontSize={12}>
+                  {target}
+                </Text>
+                {member.scope === 'workspace' && member.visibility && (
+                  <Tag color={member.visibility === 'public' ? 'blue' : 'default'} size={'small'}>
+                    {t(`devices.visibility.${member.visibility}`)}
+                  </Tag>
+                )}
+              </div>
+
+              <div>
+                <Tag color={member.scope === 'workspace' ? 'purple' : 'default'} size={'small'}>
+                  {t(`devices.scope.${member.scope}`)}
+                </Tag>
+              </div>
+
+              <PresenceBadge state={member.online} />
+
+              <Tooltip title={formatAbsolute(member.lastSeenAt)}>
+                <Text ellipsis fontSize={12} type={'secondary'}>
+                  {formatRelative(member.lastSeenAt)}
+                </Text>
+              </Tooltip>
+
+              <Icon icon={ExternalLink} size={14} />
+            </div>
+          );
+        })}
+
+      {expanded && group.membersTruncated && (
+        <Text fontSize={12} style={{ paddingBlock: 6, paddingInline: 42 }} type={'secondary'}>
+          {t('devices.group.truncated', { count: group.members.length })}
+        </Text>
+      )}
+    </>
+  );
+});
+
+DeviceGroupRow.displayName = 'AdminDeviceGroupRow';
+
+export default DeviceGroupRow;

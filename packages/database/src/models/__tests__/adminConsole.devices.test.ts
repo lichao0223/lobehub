@@ -212,7 +212,10 @@ afterEach(async () => {
   await serverDB.delete(users);
 });
 
-const groupOf = (result: { items: { members: { deviceId: string }[] }[] }, deviceId: string) => {
+type DeviceListResult = Awaited<ReturnType<AdminConsoleModel['listDevices']>>;
+type DeviceGroup = DeviceListResult['items'][number];
+
+const groupOf = (result: Pick<DeviceListResult, 'items'>, deviceId: string): DeviceGroup => {
   const group = result.items.find((item) =>
     item.members.some((member) => member.deviceId === deviceId),
   );

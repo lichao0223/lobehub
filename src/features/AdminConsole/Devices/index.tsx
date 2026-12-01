@@ -1,6 +1,6 @@
 'use client';
 
-import type { AdminDeviceSummary } from '@lobechat/types';
+import type { AdminDeviceGroupMember } from '@lobechat/types';
 import {
   Button,
   Center,
@@ -24,15 +24,16 @@ import { useDensityTokens } from '@/styles/density';
 import { sx } from '@/styles/sx';
 
 import { useAdminDevices, useAdminDeviceStats } from '../hooks/useAdminDevices';
-import DeviceRow from './DeviceRow';
+import DeviceGroupRow from './DeviceGroupRow';
 import { DEVICE_LIST_COLUMNS, styles } from './style';
 import { useDeviceFilters } from './useDeviceFilters';
 import type { OnlineFilter, ScopeFilter, VisibilityFilter } from './utils';
 import {
   buildDeviceListParams,
-  deviceRowKey,
+  deviceGroupKey,
   hasActiveDeviceFilters,
   isDevicePagePartial,
+  memberDetailHref,
   PAGE_SIZE,
 } from './utils';
 
@@ -76,13 +77,10 @@ const Devices = memo(() => {
   const hasFilters = hasActiveDeviceFilters(filters);
   const pagePartial = isDevicePagePartial(filters, items.length, total);
 
-  const handleSelect = (device: AdminDeviceSummary) => {
-    // The same deviceId can exist in two pools, so the row is addressed by the
-    // pair as well; the detail page reads both from the query string.
-    const params = new URLSearchParams();
-    params.set('ownerId', device.owner.userId);
-    if (device.workspace?.workspaceId) params.set('workspaceId', device.workspace.workspaceId);
-    navigate(`/admin/devices/${encodeURIComponent(device.deviceId)}?${params.toString()}`);
+  const handleOpenMember = (member: AdminDeviceGroupMember) => {
+    // A grouped row is not addressable: the detail page keeps its row identity
+    // `(ownerId | workspaceId, deviceId)`, so open the real member behind it.
+    navigate(memberDetailHref(member));
   };
 
   return (
@@ -96,12 +94,23 @@ const Devices = memo(() => {
         paddingInline={tokens.pagePaddingInline}
       >
         <Flexbox gap={16}>
-          <div {...sx(styles.statsRow)}>
-            <StatItem label={t('devices.stats.total')} value={stats?.total ?? 0} />
-            <StatItem label={t('devices.stats.personal')} value={stats?.personal ?? 0} />
-            <StatItem label={t('devices.stats.workspace')} value={stats?.workspace ?? 0} />
-            <StatItem label={t('devices.stats.activeLast7d')} value={stats?.activeLast7d ?? 0} />
-          </div>
+          <Flexbox gap={4}>
+            <div {...sx(styles.statsRow)}>
+              <StatItem label={t('devices.stats.total')} value={stats?.total ?? 0} />
+              <StatItem label={t('devices.stats.personal')} value={stats?.personal ?? 0} />
+              <StatItem label={t('devices.stats.workspace')} value={stats?.workspace ?? 0} />
+              <StatItem label={t('devices.stats.multiScope')} value={stats?.multiScope ?? 0} />
+              <StatItem label={t('devices.stats.activeLast7d')} value={stats?.activeLast7d ?? 0} />
+            </div>
+            {/*
+             * The counters are machine counts, so the three scope numbers
+             * overlap. Saying it once here keeps "personal + workspace > total"
+             * from reading as a bug; the overlap is exactly `multiScope`.
+             */}
+            <Text fontSize={12} type={'secondary'}>
+              {t('devices.stats.hint')}
+            </Text>
+          </Flexbox>
 
           <Flexbox horizontal align={'center'} gap={12} justify={'space-between'} wrap={'wrap'}>
             <SearchBar
@@ -114,7 +123,7 @@ const Devices = memo(() => {
             />
             {/*
              * Fixed geometry: every control is mounted in every scope, so
-             * switching 全部/个人/工作空间 cannot reflow the bar. The workspace-only
+             * switching 全部/个人/工作空间/多归属 cannot reflow the bar. The workspace-only
              * visibility filter stays in place, disabled and explained, instead of
              * appearing and pushing the whole toolbar onto another line.
              */}
@@ -126,6 +135,7 @@ const Devices = memo(() => {
                   { label: t('devices.filter.scope.all'), value: 'all' },
                   { label: t('devices.filter.scope.personal'), value: 'personal' },
                   { label: t('devices.filter.scope.workspace'), value: 'workspace' },
+                  { label: t('devices.filter.scope.multi'), value: 'multi' },
                 ]}
                 onChange={(value) => setScope(value as ScopeFilter)}
               />
@@ -143,11 +153,15 @@ const Devices = memo(() => {
                 }}
               />
               <Tooltip
-                title={scope === 'workspace' ? undefined : t('devices.filter.visibility.hint')}
+                title={
+                  scope === 'workspace' || scope === 'multi'
+                    ? undefined
+                    : t('devices.filter.visibility.hint')
+                }
               >
                 <div style={{ display: 'flex' }}>
                   <Select
-                    disabled={scope !== 'workspace'}
+                    disabled={scope !== 'workspace' && scope !== 'multi'}
                     style={{ width: 148 }}
                     value={visibility}
                     options={[
@@ -175,7 +189,6 @@ const Devices = memo(() => {
               <span>{t('devices.column.owner')}</span>
               <span>{t('devices.column.scope')}</span>
               <span>{t('devices.column.online')}</span>
-              <span>{t('devices.column.platform')}</span>
               <span>{t('devices.column.lastSeen')}</span>
               <span />
             </div>
@@ -219,8 +232,12 @@ const Devices = memo(() => {
                     {t('devices.pagePartial', { shown: items.length, total })}
                   </Text>
                 )}
-                {items.map((device) => (
-                  <DeviceRow device={device} key={deviceRowKey(device)} onSelect={handleSelect} />
+                {items.map((group) => (
+                  <DeviceGroupRow
+                    group={group}
+                    key={deviceGroupKey(group)}
+                    onOpenMember={handleOpenMember}
+                  />
                 ))}
               </>
             )}

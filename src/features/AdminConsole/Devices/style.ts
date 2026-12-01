@@ -3,10 +3,15 @@ import * as stylex from '@stylexjs/stylex';
 
 /**
  * Shared column template:
- * device | owner | scope | presence | platform | last seen | chevron.
+ * device | ownerships | scope | presence | last seen | chevron.
+ *
+ * Platform lives inside the device cell: one machine can have members that
+ * disagree about it, so it reads as part of the machine rather than a column of
+ * its own. The template is shared by the header, group rows and member rows so
+ * expanding a group keeps the columns aligned.
  */
 export const DEVICE_LIST_COLUMNS =
-  'minmax(220px, 2.4fr) minmax(180px, 1.6fr) 96px 96px minmax(120px, 1fr) 144px 20px';
+  'minmax(240px, 2.4fr) minmax(220px, 1.8fr) 112px 96px 144px 20px';
 
 export const styles = stylex.create({
   deviceCell: {
@@ -45,6 +50,62 @@ export const styles = stylex.create({
     columnGap: 10,
     display: 'flex',
     minWidth: 0,
+  },
+  /** One ownership entry inside the grouped owner cell. */
+  ownership: {
+    alignItems: 'center',
+    columnGap: 8,
+    display: 'flex',
+    minWidth: 0,
+  },
+  ownershipList: {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: 4,
+    minWidth: 0,
+  },
+  moreOwnerships: {
+    alignSelf: 'flex-start',
+    color: cssVar.colorTextTertiary,
+    cursor: 'help',
+    fontSize: 12,
+  },
+  memberRow: {
+    alignItems: 'center',
+    backgroundColor: {
+      'default': cssVar.colorFillQuaternary,
+      ':hover': cssVar.colorFillTertiary,
+    },
+    borderBottomColor: cssVar.colorBorderSecondary,
+    borderBottomStyle: 'solid',
+    borderBottomWidth: 1,
+    columnGap: 12,
+    cursor: 'pointer',
+    display: 'grid',
+    outlineColor: cssVar.colorPrimaryBorder,
+    outlineStyle: { 'default': 'none', ':focus-visible': 'solid' },
+    outlineWidth: { 'default': 0, ':focus-visible': 2 },
+    paddingInline: 12,
+    transitionDuration: '0.15s',
+    transitionProperty: 'background-color',
+  },
+  memberDeviceCell: {
+    alignItems: 'center',
+    columnGap: 10,
+    display: 'flex',
+    minWidth: 0,
+    paddingInlineStart: 30,
+  },
+  memberCount: {
+    color: cssVar.colorTextTertiary,
+    fontSize: 12,
+  },
+  chevron: {
+    transitionDuration: '0.15s',
+    transitionProperty: 'transform',
+  },
+  chevronOpen: {
+    transform: 'rotate(90deg)',
   },
   ownerText: {
     display: 'flex',

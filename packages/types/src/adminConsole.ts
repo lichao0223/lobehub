@@ -500,8 +500,17 @@ export interface AdminDeviceGroupMember {
   identitySource: string;
   lastSeenAt: Date;
   online: AdminDeviceOnlineState;
+  /**
+   * Display info of this row's `user_id`, resolved server-side so a grouped row
+   * can name its owner without a second round-trip. Display only: the row is
+   * still addressed by `(ownerId | workspaceId, deviceId)`, never by a name.
+   */
+  ownerAvatar?: string | null;
+  ownerEmail?: string | null;
+  ownerFullName?: string | null;
   /** `user_id` of this row — the detail read needs it for a personal member. */
   ownerId: string;
+  ownerUsername?: string | null;
   scope: AdminDeviceScope;
   /**
    * Deliberately absent: `shared_from_device_id` is grouping input, not output.

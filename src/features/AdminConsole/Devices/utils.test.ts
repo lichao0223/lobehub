@@ -1,14 +1,20 @@
-import type { AdminDeviceSummary } from '@lobechat/types';
+import type { AdminDeviceGroup, AdminDeviceGroupMember, AdminDeviceSummary } from '@lobechat/types';
 import { describe, expect, it } from 'vitest';
 
 import {
   buildDeviceListParams,
   DEFAULT_DEVICE_FILTERS,
   deviceDisplayName,
+  deviceGroupName,
+  deviceGroupPlatform,
+  deviceGroupSecondaryName,
   deviceRowKey,
   deviceSecondaryName,
+  groupOwnerships,
   hasActiveDeviceFilters,
   isDevicePagePartial,
+  memberDetailHref,
+  memberDisplayName,
   ownerDisplayName,
   PAGE_SIZE,
 } from './utils';
@@ -45,6 +51,14 @@ describe('buildDeviceListParams', () => {
     expect(
       buildDeviceListParams(filters({ scope: 'workspace', visibility: 'public' })).visibility,
     ).toBe('public');
+    // Multi-scope groups always hold a workspace member, so visibility applies.
+    expect(
+      buildDeviceListParams(filters({ scope: 'multi', visibility: 'private' })).visibility,
+    ).toBe('private');
+  });
+
+  it('passes the multi-scope filter through to the group query', () => {
+    expect(buildDeviceListParams(filters({ scope: 'multi' })).scope).toBe('multi');
   });
 
   it('passes through the three presence states, including unknown', () => {
@@ -157,5 +171,125 @@ describe('device display helpers', () => {
     } as AdminDeviceSummary;
 
     expect(deviceRowKey(personal)).not.toBe(deviceRowKey(bob));
+  });
+});
+
+describe('grouped rows', () => {
+  const at = (iso: string) => new Date(iso);
+
+  const member = (overrides: Partial<AdminDeviceGroupMember> = {}): AdminDeviceGroupMember => ({
+    architecture: 'arm64',
+    channelCount: 0,
+    deviceId: 'personal-device',
+    firstSeenAt: at('2026-10-01T00:00:00Z'),
+    friendlyName: null,
+    hostname: 'mac-mini',
+    identitySource: 'machine-id',
+    lastSeenAt: at('2026-11-30T10:00:00Z'),
+    online: 'offline',
+    ownerEmail: 'ada@example.com',
+    ownerFullName: 'Ada Lovelace',
+    ownerId: 'user_1',
+    ownerUsername: 'ada',
+    platform: 'darwin',
+    scope: 'personal',
+    sharedFromDeviceId: null,
+    visibility: null,
+    workspaceId: null,
+    workspaceName: null,
+    ...overrides,
+  });
+
+  const workspaceMember = (overrides: Partial<AdminDeviceGroupMember> = {}) =>
+    member({
+      deviceId: 'workspace-device',
+      online: 'online',
+      scope: 'workspace',
+      sharedFromDeviceId: 'personal-device',
+      visibility: 'private',
+      workspaceId: 'ws_1',
+      workspaceName: 'Acme',
+      ...overrides,
+    });
+
+  const group = (overrides: Partial<AdminDeviceGroup> = {}): AdminDeviceGroup => ({
+    architecture: 'arm64',
+    architectureMixed: false,
+    channelCount: 0,
+    firstSeenAt: at('2026-10-01T00:00:00Z'),
+    friendlyName: 'Studio',
+    groupKey: 'g:opaque',
+    groupKind: 'owner-machine',
+    hostname: 'mac-mini',
+    lastSeenAt: at('2026-11-30T10:00:00Z'),
+    memberCount: 2,
+    members: [member(), workspaceMember()],
+    membersTruncated: false,
+    multiScope: true,
+    online: 'online',
+    platform: 'darwin',
+    platformMixed: false,
+    scopes: ['personal', 'workspace'],
+    ...overrides,
+  });
+
+  it('names a group by rename, hostname and falls back to the newest id', () => {
+    expect(deviceGroupName(group())).toBe('Studio');
+    expect(deviceGroupName(group({ friendlyName: null }))).toBe('mac-mini');
+    expect(deviceGroupName(group({ friendlyName: null, hostname: null }))).toBe('mac-mini');
+    expect(deviceGroupSecondaryName(group())).toBe('mac-mini');
+    expect(deviceGroupSecondaryName(group({ friendlyName: null }))).toBe('personal-device');
+  });
+
+  it('lists every ownership once, personal first, and names the owner', () => {
+    const ownerships = groupOwnerships(
+      group({
+        members: [
+          // Newest workspace row first: ordering must still put personal first.
+          workspaceMember({ deviceId: 'ws-device-2', workspaceId: 'ws_2', workspaceName: 'Beta' }),
+          workspaceMember(),
+          member(),
+        ],
+        memberCount: 3,
+      }),
+    );
+
+    expect(ownerships.map((ownership) => ownership.label)).toEqual([
+      'Ada Lovelace',
+      'Beta',
+      'Acme',
+    ]);
+    expect(ownerships[1].visibility).toBe('private');
+    expect(ownerships[0].secondary).toBe('ada@example.com');
+  });
+
+  it('labels a workspace member by workspace name and a personal one by owner', () => {
+    expect(memberDisplayName(workspaceMember())).toBe('mac-mini');
+    expect(memberDisplayName(member({ friendlyName: 'Desk', hostname: 'mac-mini' }))).toBe('Desk');
+  });
+
+  it('joins a mixed platform list and never leaves an empty separator', () => {
+    expect(deviceGroupPlatform(group())).toBe('macOS · arm64');
+    expect(
+      deviceGroupPlatform(
+        group({
+          members: [
+            member(),
+            workspaceMember({ platform: 'linux', architecture: 'x64' }),
+          ],
+        }),
+      ),
+    ).toBe('macOS · arm64 / Linux · x64');
+    // Missing architecture is simply absent, not "macOS · ".
+    expect(
+      deviceGroupPlatform(group({ members: [member({ architecture: null })], platform: 'darwin' })),
+    ).toBe('macOS');
+  });
+
+  it('opens the real member row, never the opaque group key', () => {
+    expect(memberDetailHref(member())).toBe('/admin/devices/personal-device?ownerId=user_1');
+    expect(memberDetailHref(workspaceMember())).toBe(
+      '/admin/devices/workspace-device?workspaceId=ws_1',
+    );
   });
 });
