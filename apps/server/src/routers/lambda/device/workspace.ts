@@ -18,6 +18,7 @@ import { assertWorkspaceDeviceEditable, canEditWorkspaceDevice } from '../device
 import {
   assertNotManagedDevice,
   clientIdentitySourceSchema,
+  ownerPersonalDeviceIdSchema,
   parseReportedIdentitySource,
   toRegistrationError,
 } from './guards';
@@ -101,6 +102,12 @@ export const workspaceRouter = router({
           .refine((m) => Object.keys(m).length <= 20, 'metadata supports at most 20 keys')
           .nullish(),
         platform: z.string().max(20).nullish(),
+        /**
+         * The caller's PERSONAL deviceId for this machine, derived by the
+         * client. Lets the admin console group this row with the owner's
+         * personal row; omitted by older clients (NULL is legal).
+         */
+        ownerPersonalDeviceId: ownerPersonalDeviceIdSchema.optional(),
         // 'private' enrolls the device for the calling member only (settings
         // page "Private" tab / `lh connect --workspace <id> --private`);
         // defaults to the shared pool. Preserved on re-enroll — see
@@ -237,6 +244,10 @@ export const workspaceRouter = router({
 
       if (existing) {
         const row = await model.overwriteSharedWorkspaceDevice(existing.deviceId, {
+          // The sharer's personal deviceId IS this machine's owner key — a
+          // confirmed re-share also converges the row into the sharer's admin
+          // group (S1 §2.4).
+          ownerPersonalDeviceId: personal.deviceId,
           sharedFromDeviceId: personal.deviceId,
           visibility: input.visibility ?? 'private',
         });
@@ -259,6 +270,10 @@ export const workspaceRouter = router({
           hostname: personal.hostname,
           identitySource: parseReportedIdentitySource(result.identity.identitySource),
           platform: personal.platform,
+          // The source personal row's deviceId doubles as this machine's owner
+          // key (ADMIN_CONSOLE_DESIGN.md §17.11) — distinct from
+          // `sharedFromDeviceId`, which marks "was shared" for the member UI.
+          ownerPersonalDeviceId: personal.deviceId,
           sharedFromDeviceId: personal.deviceId,
           visibility: input.visibility,
           workspaceId: ctx.workspaceId,

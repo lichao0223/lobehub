@@ -374,6 +374,16 @@ export const ADMIN_CONSOLE_ERROR = {
 export type AdminDeviceScope = 'personal' | 'workspace';
 
 /**
+ * `scope` filter of the admin list.
+ *
+ * `personal` / `workspace` keep their member-level meaning (the group has at
+ * least one such member). `multi` is the group-level addition: both kinds in one
+ * group — "this machine is registered personally AND enrolled into at least one
+ * workspace". It never appears on a row, only in the filter.
+ */
+export type AdminDeviceScopeFilter = AdminDeviceScope | 'multi';
+
+/**
  * Row address of one device, used by every admin detail read.
  *
  * `ownerId` / `workspaceId` only disambiguate WHICH row is addressed — the read
@@ -432,6 +442,10 @@ export interface AdminDeviceChannel {
  *
  * Presence is `AdminDeviceOnlineState`, never a boolean: the page must be able
  * to say "unknown" when the device gateway is unreachable.
+ *
+ * This is the DETAIL shape only. The list returns {@link AdminDeviceGroup}:
+ * one machine (as seen by its owner) may hold several rows, and the console
+ * groups them (CUST-010, ADMIN_CONSOLE_DESIGN.md §17.11).
  */
 export interface AdminDeviceSummary {
   /** CPU architecture as reported by the client; `null` on rows that predate it. */
@@ -459,6 +473,97 @@ export interface AdminDeviceSummary {
   visibility: AdminDeviceVisibility | null;
   /** `null` for personal devices. */
   workspace: AdminDeviceWorkspace;
+}
+
+/**
+ * One underlying registration row inside a {@link AdminDeviceGroup}.
+ *
+ * Same machine, different principals: the personal row of the owner and every
+ * workspace enrollment of that machine. `workspaceId === null` marks the
+ * personal member. `ownerId` is the row's own `user_id`, which for a workspace
+ * row is the member who first enrolled it — it addresses the detail read, it is
+ * never a grouping key.
+ *
+ * `members` is the ONLY place a raw `deviceId` appears in the grouped list, and
+ * it is exactly what `getDevice` needs: `(deviceId, ownerId?, workspaceId?)`.
+ */
+export interface AdminDeviceGroupMember {
+  /** CPU architecture of this row; `null` on rows that predate it. */
+  architecture: string | null;
+  /** Live gateway channels of this row; `0` for offline and unknown rows. */
+  channelCount: number;
+  deviceId: string;
+  firstSeenAt: Date;
+  friendlyName: string | null;
+  hostname: string | null;
+  /** `'machine-id'`, `'fallback'` or the managed-cloud value. */
+  identitySource: string;
+  lastSeenAt: Date;
+  online: AdminDeviceOnlineState;
+  /** `user_id` of this row — the detail read needs it for a personal member. */
+  ownerId: string;
+  scope: AdminDeviceScope;
+  sharedFromDeviceId: string | null;
+  /** `null` for personal members — they have no visibility dimension. */
+  visibility: AdminDeviceVisibility | null;
+  /** `null` for the personal member. */
+  workspaceId: string | null;
+  workspaceName: string | null;
+}
+
+/**
+ * One machine as its owner sees it — the unit the admin list lists.
+ *
+ * Grouping key (server-side, never returned in this form):
+ * `'u:' || user_id || ':' || COALESCE(owner_personal_device_id, device_id)`.
+ * It merges the owner's personal row with every workspace enrollment of the
+ * same machine, and it never merges across owners: the personal `deviceId`
+ * mixes in `userId`, so two accounts registering the same physical machine
+ * yield two different keys and therefore two groups.
+ *
+ * Presence and platform are aggregated over the members (CUST-010 §17.11):
+ * any member `online` → `online`; else any `unknown` → `unknown`; else
+ * `offline`. `unknown` is never folded into `offline`.
+ */
+export interface AdminDeviceGroup {
+  /** Dominant value: the `lastSeenAt`-newest member's. */
+  architecture: string | null;
+  /** `true` when members report ≥2 distinct non-null architectures. */
+  architectureMixed: boolean;
+  /** Sum over members: two pools hold two gateway connections. */
+  channelCount: number;
+  firstSeenAt: Date;
+  /** Newest non-empty `friendlyName`, else newest non-empty `hostname`. */
+  friendlyName: string | null;
+  /**
+   * Opaque group handle: `'g:' + sha256(group_key | PEPPER).slice(0, 24)`.
+   * Not reversible, not queryable, and rejected by every read that expects a
+   * row address — `getDevice` only accepts a real `deviceId`.
+   */
+  groupKey: string;
+  /**
+   * `'owner-machine'` (grouped through `owner_personal_device_id`),
+   * `'share-link'` (grouped through a share origin), `'managed'` (managed cloud
+   * device, never merged) or `'singleton'` (one row, no second identity yet).
+   */
+  groupKind: 'managed' | 'owner-machine' | 'share-link' | 'singleton';
+  hostname: string | null;
+  lastSeenAt: Date;
+  /** True member count, even when `members` is truncated. */
+  memberCount: number;
+  /** At most `ADMIN_DEVICE_GROUP_MEMBER_CAP` members; the whole group otherwise. */
+  members: AdminDeviceGroupMember[];
+  /** `true` when `memberCount > members.length`. */
+  membersTruncated: boolean;
+  /** Shorthand for `scopes.length === 2` — personal AND workspace members. */
+  multiScope: boolean;
+  online: AdminDeviceOnlineState;
+  /** Dominant value: the `lastSeenAt`-newest member's. */
+  platform: string | null;
+  /** `true` when members report ≥2 distinct non-null platforms. */
+  platformMixed: boolean;
+  /** Distinct scopes present, sorted: `['personal','workspace']` or one of them. */
+  scopes: AdminDeviceScope[];
 }
 
 /**
@@ -503,26 +608,47 @@ export type AdminDeviceDetailMetadataKey = (typeof ADMIN_DEVICE_DETAIL_METADATA_
 /** Hard cap for {@link AdminDeviceListParams.pageSize}; the server clamps to it. */
 export const ADMIN_DEVICE_MAX_PAGE_SIZE = 100;
 
+/**
+ * Most members returned per group; beyond it `membersTruncated` is set and
+ * `memberCount` keeps the real value. Existing deployments hold a handful of
+ * rows per machine, so this only bounds a pathological fan-out.
+ */
+export const ADMIN_DEVICE_GROUP_MEMBER_CAP = 50;
+
+/**
+ * Most gateway principals one read probes; members beyond it stay `unknown`
+ * rather than being wrongly reported `offline`.
+ */
+export const ADMIN_DEVICE_GROUP_PROBE_PRINCIPAL_CAP = 50;
+
 /** Admin list query. Every filter is optional and ANDed. */
 export interface AdminDeviceListParams {
   online?: AdminDeviceOnlineState;
   page?: number;
-  /** Rows per page, clamped to {@link ADMIN_DEVICE_MAX_PAGE_SIZE}. */
+  /** Groups per page, clamped to {@link ADMIN_DEVICE_MAX_PAGE_SIZE}. */
   pageSize?: number;
   /** Exact match on the reported platform (`darwin` / `win32` / `linux`). */
   platform?: string;
-  /** Search across friendly name, hostname and owner username / email. */
-  q?: string;
-  scope?: AdminDeviceScope;
   /**
-   * Workspace rows only. Personal rows carry no visibility, so setting this
-   * narrows the result to workspace enrollments.
+   * Search across the members: friendly name, hostname, owner username /
+   * full name / email and workspace name. A hit pulls its whole group in.
+   */
+  q?: string;
+  /**
+   * `personal` / `workspace` match a group holding at least one such member;
+   * `multi` matches a group holding both kinds.
+   */
+  scope?: AdminDeviceScopeFilter;
+  /**
+   * Workspace members only. Personal members carry no visibility, so setting
+   * this narrows the result to groups with a workspace member of that
+   * visibility.
    */
   visibility?: AdminDeviceVisibility;
   workspaceId?: string;
 }
 
-/** Presence tally for the current filter, computed over the whole result. */
+/** Presence tally of the returned groups, one count per group. */
 export interface AdminDeviceOnlineStats {
   offline: number;
   online: number;
@@ -530,20 +656,44 @@ export interface AdminDeviceOnlineStats {
 }
 
 export interface AdminDeviceListResult {
-  items: AdminDeviceSummary[];
+  items: AdminDeviceGroup[];
+  /** Number of underlying registration rows behind `items`, diagnostics only. */
+  memberTotal: number;
   onlineStats: AdminDeviceOnlineStats;
   page: number;
   pageSize: number;
+  /**
+   * Number of GROUPS matching the filters — the machine count, not the row
+   * count. Unaffected by the post-SQL `online` filter, so a page may come back
+   * short (ADMIN_CONSOLE_DESIGN.md §17.8).
+   */
   total: number;
 }
 
-/** Header counters for the overview page; independent of the current filter. */
+/**
+ * Header counters for the overview page; independent of the current filter.
+ *
+ * Counted in machines (groups), matching the list. `total` is the machine
+ * count, `personal` / `workspace` count machines holding such a member, so
+ * `personal + workspace` may exceed `total` — `multiScope` is the overlap and
+ * is what explains the difference to the reader.
+ */
 export interface AdminDeviceStats {
-  /** Devices whose `lastSeenAt` falls inside the last 7 days. */
+  /** Groups whose newest member was seen inside the last 7 days. */
   activeLast7d: number;
+  /**
+   * Machines per dominant platform. A machine registered as both `darwin` and
+   * `linux` counts once, under its newest member's platform.
+   */
   byPlatform: Record<string, number>;
+  /** Machines with at least one personal member. */
+  multiScope: number;
   personal: number;
+  /** Underlying registration rows; diagnostics only, never shown as a device count. */
+  rowTotal: number;
+  /** Machines (groups), not rows. */
   total: number;
+  /** Machines with at least one workspace member. */
   workspace: number;
   /** Distinct workspaces with at least one enrolled device. */
   workspaceCount: number;

@@ -58,8 +58,39 @@ export interface RegisterDeviceParams {
   identitySource: string;
   /** Extensible client-reported info bag (app version, runtime versions, OS release). */
   metadata?: Record<string, string> | null;
+  /**
+   * The owner's PERSONAL deviceId for this machine (`sha256(machineId|userId|salt)`),
+   * reported by workspace enrollments so the admin console can group that
+   * owner's personal row with its workspace twins. Never part of the row
+   * identity and never returned to clients — see the schema comment on
+   * `devices.ownerPersonalDeviceId`. Optional: older clients omit it (NULL).
+   */
+  ownerPersonalDeviceId?: string | null;
   platform?: string | null;
 }
+
+/**
+ * Owner machine key as stored, or NULL when the row cannot carry one.
+ *
+ * A `fallback` identity has no stable machine id, and a managed cloud device's
+ * id is assigned by the provider rather than derived from the owner's machine,
+ * so both must stay NULL (S1 §2.4) — otherwise unrelated rows could collapse
+ * into one admin group.
+ */
+const ownerKeyOf = (params: RegisterDeviceParams): string | null =>
+  params.identitySource === 'fallback' ||
+  params.identitySource === MANAGED_CLOUD_DEVICE_IDENTITY_SOURCE
+    ? null
+    : (params.ownerPersonalDeviceId ?? null);
+
+/**
+ * Re-enrollment fills the owner key in without ever erasing a stored one:
+ * clients that do not report it (or report NULL) leave the column alone.
+ */
+const mergeOwnerKey = (params: RegisterDeviceParams) =>
+  params.ownerPersonalDeviceId
+    ? sql`coalesce(excluded.owner_personal_device_id, ${devices.ownerPersonalDeviceId})`
+    : undefined;
 
 /**
  * Re-registration merges the reported bag instead of replacing it: the desktop
@@ -147,6 +178,10 @@ export class DeviceModel {
         identitySource: params.identitySource,
         metadata: params.metadata,
         lastSeenAt: now,
+        // Personal rows keep it NULL: `device_id` already IS this owner's
+        // machine id, so the group key falls back to it (see
+        // `ADMIN_CONSOLE_DESIGN.md` §17.11).
+        ownerPersonalDeviceId: ownerKeyOf(params),
         platform: params.platform,
         userId: this.userId,
       })
@@ -230,6 +265,11 @@ export class DeviceModel {
         // links this workspace row back to its personal twin (see the schema
         // comment on `devices.sharedFromDeviceId`).
         sharedFromDeviceId: params.sharedFromDeviceId,
+        // The owner's PERSONAL deviceId for this machine. Unlike
+        // `sharedFromDeviceId` it is also written by direct enrollments
+        // (`lh connect --workspace` / desktop), because it is the machine
+        // identity the admin console groups on, not a "was shared" marker.
+        ownerPersonalDeviceId: ownerKeyOf(params),
         // 'admin' marks a console-created share: public-only and revocable only
         // from the console (see the schema comment on `devices.shareOrigin`).
         shareOrigin: params.shareOrigin,
@@ -266,6 +306,9 @@ export class DeviceModel {
           identitySource: params.identitySource,
           lastSeenAt: now,
           metadata: mergeReportedMetadata(params.metadata),
+          // Fill in, never erase: a reconnect that cannot report the owner key
+          // must not drop a value an earlier enrollment wrote back.
+          ownerPersonalDeviceId: mergeOwnerKey(params),
           platform: params.platform,
           visibility: params.visibility === 'public' ? 'public' : sql`${devices.visibility}`,
         },
@@ -533,7 +576,11 @@ export class DeviceModel {
    */
   overwriteSharedWorkspaceDevice = async (
     deviceId: string,
-    params: { sharedFromDeviceId: string; visibility: DeviceVisibility },
+    params: {
+      ownerPersonalDeviceId?: string;
+      sharedFromDeviceId: string;
+      visibility: DeviceVisibility;
+    },
   ) => {
     if (!this.workspaceId) return undefined;
     const now = new Date();
@@ -541,6 +588,12 @@ export class DeviceModel {
       .update(devices)
       .set({
         lastSeenAt: now,
+        // The confirmed share also re-links the machine identity: a row that
+        // predates the column (or was enrolled directly) converges into the
+        // sharer's admin group without waiting for a reconnect (S1 §2.4).
+        ...(params.ownerPersonalDeviceId
+          ? { ownerPersonalDeviceId: params.ownerPersonalDeviceId }
+          : {}),
         sharedFromDeviceId: params.sharedFromDeviceId,
         updatedAt: now,
         userId: this.userId,

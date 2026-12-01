@@ -119,6 +119,10 @@ export const adminDeviceShareProcedures = {
         platform: device.platform ?? undefined,
         shareOrigin: 'admin',
         sharedByUserId: ctx.adminUserId,
+        // The owner's personal deviceId IS this machine's admin grouping key
+        // (§17.11) — the console holds both rows, so it links them without a
+        // reconnect.
+        ownerPersonalDeviceId: device.deviceId,
         sharedFromDeviceId: device.deviceId,
         visibility: 'public',
         workspaceId: input.workspaceId,

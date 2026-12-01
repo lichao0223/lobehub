@@ -28,7 +28,11 @@ import { filterAuthorizedDevicePresence } from '@/server/services/deviceGateway/
 import { loadAgentDeviceBindings, loadDeviceBoundAgents } from '../deviceBoundAgents';
 import { preserveWorkspaceCache } from '../deviceWorkingDirs';
 import { loadTopicUsers, resolveRunUserIds } from './activityShared';
-import { clientIdentitySourceSchema, toRegistrationError } from './guards';
+import {
+  clientIdentitySourceSchema,
+  ownerPersonalDeviceIdSchema,
+  toRegistrationError,
+} from './guards';
 import { reportManagedDevicesRemoved } from './managedDeviceRemoval';
 import { deviceProcedure } from './procedures';
 
@@ -421,6 +425,13 @@ export const registryRouter = router({
           .refine((m) => Object.keys(m).length <= 20, 'metadata supports at most 20 keys')
           .nullish(),
         platform: z.string().max(20).nullish(),
+        /**
+         * The caller's PERSONAL deviceId for this machine. Optional: a personal
+         * row's `deviceId` already IS that value, so omitting it changes
+         * nothing — clients that report it let the server store it for rows
+         * registered through a path that does not know the personal id.
+         */
+        ownerPersonalDeviceId: ownerPersonalDeviceIdSchema.optional(),
       }),
     )
     .mutation(async ({ ctx, input }) => {

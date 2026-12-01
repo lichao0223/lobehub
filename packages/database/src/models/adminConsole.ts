@@ -1,9 +1,14 @@
+import { createHash } from 'node:crypto';
+
 import type {
   AdminConsoleLabsConfig,
   AdminConsoleSettingsConfig,
   AdminDeviceDetail,
+  AdminDeviceGroup,
+  AdminDeviceGroupMember,
   AdminDeviceListParams,
   AdminDeviceListResult,
+  AdminDeviceOwner,
   AdminDeviceStats,
   AdminDeviceSummary,
   AdminDeviceVisibility,
@@ -16,7 +21,11 @@ import type {
   AdminWorkspaceMember,
   AdminWorkspaceMemberCandidate,
 } from '@lobechat/types';
-import { ADMIN_CONSOLE_SETTINGS_ID, ADMIN_DEVICE_MAX_PAGE_SIZE } from '@lobechat/types';
+import {
+  ADMIN_CONSOLE_SETTINGS_ID,
+  ADMIN_DEVICE_GROUP_MEMBER_CAP,
+  ADMIN_DEVICE_MAX_PAGE_SIZE,
+} from '@lobechat/types';
 import { TRPCError } from '@trpc/server';
 import {
   and,
