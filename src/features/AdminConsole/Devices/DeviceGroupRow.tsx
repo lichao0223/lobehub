@@ -136,7 +136,7 @@ const DeviceGroupRow = memo<DeviceGroupRowProps>(({ group, onOpenMember }) => {
         <div>
           <div {...stylex.props(styles.ownershipList)}>
             {group.scopes.map((scope) => (
-              <Tag key={scope} color={scope === 'workspace' ? 'purple' : 'default'} size={'small'}>
+              <Tag color={scope === 'workspace' ? 'purple' : 'default'} key={scope} size={'small'}>
                 {t(`devices.scope.${scope}`)}
               </Tag>
             ))}
