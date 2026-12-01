@@ -503,7 +503,13 @@ export interface AdminDeviceGroupMember {
   /** `user_id` of this row — the detail read needs it for a personal member. */
   ownerId: string;
   scope: AdminDeviceScope;
-  sharedFromDeviceId: string | null;
+  /**
+   * Deliberately absent: `shared_from_device_id` is grouping input, not output.
+   * Exposing it would leak the personal `deviceId` of another row (including a
+   * dangling share origin whose source row no longer exists), and the console
+   * never needs it — {@link AdminDeviceGroup.groupKind} already says whether a
+   * group was formed through a share link.
+   */
   /** `null` for personal members — they have no visibility dimension. */
   visibility: AdminDeviceVisibility | null;
   /** `null` for the personal member. */

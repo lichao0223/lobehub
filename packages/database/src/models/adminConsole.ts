@@ -266,7 +266,6 @@ const toGroupMember = (row: AdminDeviceGroupRow): AdminDeviceGroupMember => ({
   online: 'unknown',
   ownerId: row.ownerId ?? '',
   scope: row.workspaceId ? 'workspace' : 'personal',
-  sharedFromDeviceId: row.sharedFromDeviceId,
   visibility: row.workspaceId ? (row.visibility as AdminDeviceVisibility | null) : null,
   workspaceId: row.workspaceId,
   workspaceName: row.workspaceId ? (row.workspaceName ?? row.workspaceId) : null,
@@ -825,7 +824,7 @@ export class AdminConsoleModel extends AdminConsoleSettingsModel {
     // window functions so the counters and the page come from one snapshot.
     const matched = this.db.$with('matched').as(
       this.db
-        .select({ ...adminDeviceSelection, groupKey: deviceGroupKeySql })
+        .select({ ...adminDeviceSelection, groupKey: deviceGroupKeySql.as('group_key') })
         .from(devices)
         .leftJoin(users, eq(users.id, devices.userId))
         .leftJoin(workspaces, eq(workspaces.id, devices.workspaceId))
@@ -890,13 +889,16 @@ export class AdminConsoleModel extends AdminConsoleSettingsModel {
     }
 
     return {
-      items: groups.map((group) =>
-        toAdminDeviceGroup(
+      items: groups.map((group) => {
+        const members = membersByGroup.get(group.groupKey) ?? [];
+        // `memberCount` is the machine's real member count, not just the rows
+        // the filters matched: stage 2 returned the whole group.
+        return toAdminDeviceGroup(
           group.groupKey,
-          Number(group.memberCount),
-          membersByGroup.get(group.groupKey) ?? [],
-        ),
-      ),
+          members.length || Number(group.memberCount),
+          members,
+        );
+      }),
       memberTotal: Number(groups[0]?.memberTotal ?? 0),
       onlineStats: { offline: 0, online: 0, unknown: 0 },
       page,
@@ -984,7 +986,7 @@ export class AdminConsoleModel extends AdminConsoleSettingsModel {
     const keyed = this.db.$with('keyed').as(
       this.db
         .select({
-          groupKey: deviceGroupKeySql,
+          groupKey: deviceGroupKeySql.as('group_key'),
           lastSeenAt: devices.lastSeenAt,
           platform: devices.platform,
           workspaceId: devices.workspaceId,
