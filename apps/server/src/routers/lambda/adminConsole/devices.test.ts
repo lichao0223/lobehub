@@ -227,7 +227,7 @@ describe('listDevices presence', () => {
       lastSeenAt: new Date(),
       ownerPersonalDeviceId: 'alice-laptop',
       platform: 'darwin',
-      userId: ids.bob,
+      userId: ids.alice,
       visibility: 'public',
       workspaceId: ws,
     });
