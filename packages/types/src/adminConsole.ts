@@ -548,3 +548,24 @@ export interface AdminDeviceStats {
   /** Distinct workspaces with at least one enrolled device. */
   workspaceCount: number;
 }
+
+// ── Remote channel maintenance (owner-relayed writes) ─────────────────────
+//
+// `/settings/devices/:id` drives the app/CLI update RPCs as the caller. The
+// console drives the same RPCs on someone else's machine, acting for the row's
+// OWNER; the results keep the personal shapes (`DeviceAppUpdateStateResult`,
+// `DeviceAppUpdateInstallResult`, `DeviceCliUpdateStateResult` in `./device`),
+// so the console can render them with the personal components.
+
+/**
+ * Input of `restartDeviceCli`: the row address plus the device's own
+ * idempotency key.
+ *
+ * `requestId` is minted per attempt — the device deduplicates a retry of an
+ * ambiguous request with it — and `update` asks it to upgrade before
+ * restarting. Both are the personal route's parameters, unchanged.
+ */
+export interface AdminDeviceCliRestartInput extends AdminDeviceTarget {
+  requestId: string;
+  update: boolean;
+}

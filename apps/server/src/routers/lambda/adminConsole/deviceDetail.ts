@@ -1,13 +1,20 @@
 import type { AdminConsoleModel } from '@lobechat/database';
 import type { HeterogeneousAgentScanMap } from '@lobechat/heterogeneous-agents';
-import type { AdminDeviceDetail } from '@lobechat/types';
+import type {
+  AdminDeviceDetail,
+  DeviceAppUpdateInstallResult,
+  DeviceAppUpdateStateResult,
+  DeviceCliUpdateStateResult,
+} from '@lobechat/types';
 import { isManagedCloudDevice } from '@lobechat/types';
 import { TRPCError } from '@trpc/server';
 import { z } from 'zod';
 
 import { adminProcedure } from '@/business/server/adminConsole/permissions';
+import { recordDeviceOperation } from '@/business/server/deviceOperationAudit';
 import { TopicModel } from '@/database/models/topic';
 import { deviceGateway } from '@/server/services/deviceGateway';
+import { afterUnscoped } from '@/server/utils/scheduleAfterResponse';
 
 import { loadTopicUsers, resolveRunUserIds } from '../device/activityShared';
 import { buildDeviceMetricSeries } from '../device/metricSeries';
@@ -95,7 +102,15 @@ interface ResolveOptions {
   live?: boolean;
 }
 
-const resolveAdminDevice = async (
+/**
+ * Resolve the addressed row and the principal the gateway must act for.
+ *
+ * Exported for the tests of the console's relay procedures: the "row exists but
+ * its owner join produced nobody" branch is otherwise unreachable from a seeded
+ * database (the owner column is NOT NULL with a cascading FK), and it still has
+ * to answer 404 / `DEVICE_OWNER_UNKNOWN` rather than act for nobody.
+ */
+export const resolveAdminDevice = async (
   ctx: { adminModel: Pick<AdminConsoleModel, 'getDevice'> },
   input: DeviceTarget,
   options: ResolveOptions = {},
@@ -126,6 +141,45 @@ const relayTerminal = async <T>(run: () => Promise<T>): Promise<T> => {
       message: error instanceof Error ? error.message : String(error),
     });
   }
+};
+
+/** The gateway scope of an owner principal — the shape every relay call takes. */
+const ownerGatewayScope = (principal: AdminDevicePrincipal) => ({
+  deviceId: principal.deviceId,
+  userId: principal.userId,
+  workspaceId: principal.workspaceId,
+});
+
+/**
+ * Record a console-initiated WRITE on someone else's device.
+ *
+ * `device/procedures.ts` records audited device operations in its own
+ * middleware; console procedures never pass through that router, so the record
+ * is made here explicitly instead. `userId` is the ADMINISTRATOR — the identity
+ * that authorised the call — while `deviceId` names the OWNER's device, so an
+ * audit reader sees "admin X restarted the CLI on Y's machine" rather than the
+ * owner acting on their own machine.
+ *
+ * Call it only once the device accepted the operation (`status: 'ok'`): an
+ * offline device or a refused request changed nothing, and the device router
+ * records on the same rule.
+ */
+const auditAdminDeviceWrite = (
+  ctx: { userId: string },
+  operation: string,
+  input: DeviceTarget & Record<string, unknown>,
+) => {
+  // After the response, like the device router: a rejection must not fail the
+  // operation the device already accepted.
+  afterUnscoped(() =>
+    recordDeviceOperation({
+      deviceId: input.deviceId,
+      input: { ...input },
+      operation: `adminConsole.${operation}`,
+      userId: ctx.userId,
+      ...(input.workspaceId ? { workspaceId: input.workspaceId } : {}),
+    }),
+  );
 };
 
 export const adminDeviceDetailProcedures = {
@@ -404,5 +458,100 @@ export const adminDeviceDetailProcedures = {
           workspaceId: principal.workspaceId,
         }),
       );
+    }),
+
+  // ── Remote app / CLI update (owner principal, `operate.ts` semantics) ─────
+  //
+  // The personal `/settings/devices/:id` page drives these six device RPCs as
+  // `ctx.userId`. The console relaying the same actions to someone else's
+  // machine changes only WHO the gateway acts for (the row's owner) and WHO is
+  // allowed to ask (an administrator, enforced by `adminProcedure`); the RPCs,
+  // payloads and degradation stay the personal ones. Nothing is re-implemented
+  // here — every procedure forwards straight to `deviceGateway`.
+  //
+  // An offline device is not an error: `getAppUpdateState` /
+  // `getCliUpdateState` answer `status: 'unavailable'` and that is passed
+  // through untouched, so the console can render "device did not answer".
+
+  /** Where the owner's desktop app update stands; never starts a check. */
+  getDeviceAppUpdateState: adminProcedure
+    .input(deviceTargetInput)
+    .query(async ({ ctx, input }): Promise<DeviceAppUpdateStateResult> => {
+      const { principal } = await resolveAdminDevice(ctx, input, { live: true });
+
+      return deviceGateway.getAppUpdateState(ownerGatewayScope(principal));
+    }),
+
+  /** Start an update check on the owner's device; a found update downloads on its own. */
+  checkDeviceAppUpdate: adminProcedure
+    .input(deviceTargetInput)
+    .mutation(async ({ ctx, input }): Promise<DeviceAppUpdateStateResult> => {
+      const { principal } = await resolveAdminDevice(ctx, input, { live: true });
+
+      const result = await deviceGateway.checkAppUpdate(ownerGatewayScope(principal));
+      // A check is a write here: a found update downloads on the machine.
+      if (result.status === 'ok') auditAdminDeviceWrite(ctx, 'checkDeviceAppUpdate', input);
+
+      return result;
+    }),
+
+  /** Restart the owner's desktop app into its downloaded update. */
+  installDeviceAppUpdate: adminProcedure
+    .input(deviceTargetInput)
+    .mutation(async ({ ctx, input }): Promise<DeviceAppUpdateInstallResult> => {
+      const { principal } = await resolveAdminDevice(ctx, input, { live: true });
+
+      const result = await deviceGateway.installAppUpdate(ownerGatewayScope(principal));
+      if (result.status === 'ok') auditAdminDeviceWrite(ctx, 'installDeviceAppUpdate', input);
+
+      return result;
+    }),
+
+  /** CLI maintenance state as the owner's machine reports it, without a registry check. */
+  getDeviceCliUpdateState: adminProcedure
+    .input(deviceTargetInput)
+    .query(async ({ ctx, input }): Promise<DeviceCliUpdateStateResult> => {
+      const { principal } = await resolveAdminDevice(ctx, input, { live: true });
+
+      return deviceGateway.getCliUpdateState(ownerGatewayScope(principal));
+    }),
+
+  /** Ask the owner's machine to compare its CLI with the release registry. */
+  checkDeviceCliUpdate: adminProcedure
+    .input(deviceTargetInput)
+    .mutation(async ({ ctx, input }): Promise<DeviceCliUpdateStateResult> => {
+      const { principal } = await resolveAdminDevice(ctx, input, { live: true });
+
+      const result = await deviceGateway.checkCliUpdate(ownerGatewayScope(principal));
+      if (result.status === 'ok') auditAdminDeviceWrite(ctx, 'checkDeviceCliUpdate', input);
+
+      return result;
+    }),
+
+  /**
+   * Restart the owner's CLI connection, optionally upgrading it first. Restarting
+   * drops whatever the machine is running under that connection, so the console
+   * asks for a fresh `requestId` per attempt (the device deduplicates retries)
+   * exactly like the personal route.
+   */
+  restartDeviceCli: adminProcedure
+    .input(
+      deviceTargetInput.extend({
+        /** Idempotency key, retained when retrying an ambiguous request. */
+        requestId: z.string().uuid(),
+        update: z.boolean(),
+      }),
+    )
+    .mutation(async ({ ctx, input }): Promise<DeviceCliUpdateStateResult> => {
+      const { principal } = await resolveAdminDevice(ctx, input, { live: true });
+
+      const result = await deviceGateway.restartCli({
+        ...ownerGatewayScope(principal),
+        requestId: input.requestId,
+        update: input.update,
+      });
+      if (result.status === 'ok') auditAdminDeviceWrite(ctx, 'restartDeviceCli', input);
+
+      return result;
     }),
 };

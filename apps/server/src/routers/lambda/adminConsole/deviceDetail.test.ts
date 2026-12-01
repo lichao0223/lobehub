@@ -6,6 +6,7 @@ import { getTestDB } from '@/database/core/getTestDB';
 import { devices, users, workspaces } from '@/database/schemas';
 import type { LobeChatDatabase } from '@/database/type';
 
+import { resolveAdminDevice } from './deviceDetail';
 import { adminConsoleRouter } from './index';
 
 const mocks = vi.hoisted(() => {
@@ -27,8 +28,15 @@ const mocks = vi.hoisted(() => {
 
   return {
     TopicModel,
+    checkAppUpdate: vi.fn(),
+    checkCliUpdate: vi.fn(),
     createTerminalSession: vi.fn(),
     executeToolCall: vi.fn(),
+    getAppUpdateState: vi.fn(),
+    getCliUpdateState: vi.fn(),
+    installAppUpdate: vi.fn(),
+    recordDeviceOperation: vi.fn(async () => {}),
+    restartCli: vi.fn(),
     getDisplayInfoByIds: vi.fn(async () => []),
     getLocalFilePreview: vi.fn(),
     listProjectDirectory: vi.fn(),
@@ -57,18 +65,30 @@ vi.mock('../deviceBoundAgents', () => ({
 vi.mock('@/server/services/deviceGateway', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   deviceGateway: {
+    checkAppUpdate: mocks.checkAppUpdate,
+    checkCliUpdate: mocks.checkCliUpdate,
     createTerminalSession: mocks.createTerminalSession,
     executeToolCall: mocks.executeToolCall,
+    getAppUpdateState: mocks.getAppUpdateState,
+    getCliUpdateState: mocks.getCliUpdateState,
     getLocalFilePreview: mocks.getLocalFilePreview,
+    installAppUpdate: mocks.installAppUpdate,
     listProjectDirectory: mocks.listProjectDirectory,
     queryDeviceMetrics: mocks.queryDeviceMetrics,
     queryDeviceSystemInfo: mocks.queryDeviceSystemInfo,
     readTerminal: mocks.readTerminal,
     resizeTerminal: mocks.resizeTerminal,
+    restartCli: mocks.restartCli,
     searchProjectFiles: mocks.searchProjectFiles,
     statPath: mocks.statPath,
     writeTerminal: mocks.writeTerminal,
   },
+}));
+
+// Console writes are audited explicitly (they never pass the device router's
+// middleware), so the recorder is the seam that proves the wiring.
+vi.mock('@/business/server/deviceOperationAudit', () => ({
+  recordDeviceOperation: mocks.recordDeviceOperation,
 }));
 
 const serverDB: LobeChatDatabase = await getTestDB();
@@ -82,12 +102,19 @@ const ids = {
 
 const ws1 = 'admin-detail-ws1';
 
-const caller = () => adminConsoleRouter.createCaller({ userId: ids.admin } as never);
+const caller = (userId: string = ids.admin) => adminConsoleRouter.createCaller({ userId } as never);
 
 beforeEach(async () => {
   mocks.TopicModel.instances = [];
+  mocks.checkAppUpdate.mockReset();
+  mocks.checkCliUpdate.mockReset();
   mocks.createTerminalSession.mockReset();
   mocks.executeToolCall.mockReset();
+  mocks.getAppUpdateState.mockReset();
+  mocks.getCliUpdateState.mockReset();
+  mocks.installAppUpdate.mockReset();
+  mocks.recordDeviceOperation.mockReset().mockResolvedValue(undefined);
+  mocks.restartCli.mockReset();
   mocks.getDisplayInfoByIds.mockReset().mockResolvedValue([]);
   mocks.getLocalFilePreview.mockReset();
   mocks.listProjectDirectory.mockReset();
@@ -317,5 +344,185 @@ describe('admin device detail — degradation', () => {
         workingDirectory: '/Users/alice/projects',
       }),
     );
+  });
+});
+
+describe('admin device detail — remote app / CLI update (owner relay)', () => {
+  const personal = { deviceId: 'alice-laptop', ownerId: ids.alice };
+  const workspaceMachine = { deviceId: 'ws-machine', workspaceId: ws1 };
+
+  it('reads the app update state as the device owner, not as the administrator', async () => {
+    mocks.getAppUpdateState.mockResolvedValue({
+      state: { currentVersion: '1.4.0', stage: 'idle' },
+      status: 'ok',
+    });
+
+    await expect(caller().getDeviceAppUpdateState(personal)).resolves.toMatchObject({
+      status: 'ok',
+    });
+
+    expect(mocks.getAppUpdateState).toHaveBeenCalledWith({
+      deviceId: 'alice-laptop',
+      userId: ids.alice,
+      workspaceId: undefined,
+    });
+  });
+
+  it('passes an offline device’s answer through instead of failing the console', async () => {
+    mocks.getAppUpdateState.mockResolvedValue({
+      message: 'DEVICE_OFFLINE',
+      status: 'unavailable',
+    });
+    mocks.getCliUpdateState.mockResolvedValue({
+      message: 'Gateway timeout',
+      status: 'unavailable',
+    });
+
+    await expect(caller().getDeviceAppUpdateState(personal)).resolves.toEqual({
+      message: 'DEVICE_OFFLINE',
+      status: 'unavailable',
+    });
+    await expect(caller().getDeviceCliUpdateState(personal)).resolves.toEqual({
+      message: 'Gateway timeout',
+      status: 'unavailable',
+    });
+  });
+
+  it('relays a workspace enrollment as its owner AND its workspace', async () => {
+    mocks.checkCliUpdate.mockResolvedValue({
+      state: { activeTasks: 0, currentVersion: '2.0.0', instanceId: 'i-1', supported: true },
+      status: 'ok',
+    });
+
+    await caller().checkDeviceCliUpdate(workspaceMachine);
+
+    expect(mocks.checkCliUpdate).toHaveBeenCalledWith({
+      deviceId: 'ws-machine',
+      userId: ids.alice,
+      workspaceId: ws1,
+    });
+  });
+
+  it('installs an app update for the owner and audits the write as the admin', async () => {
+    mocks.installAppUpdate.mockResolvedValue({ status: 'ok', targetVersion: '1.5.0' });
+
+    await expect(caller().installDeviceAppUpdate(personal)).resolves.toEqual({
+      status: 'ok',
+      targetVersion: '1.5.0',
+    });
+
+    expect(mocks.installAppUpdate).toHaveBeenCalledWith({
+      deviceId: 'alice-laptop',
+      userId: ids.alice,
+      workspaceId: undefined,
+    });
+    await vi.waitFor(() =>
+      expect(mocks.recordDeviceOperation).toHaveBeenCalledWith({
+        deviceId: 'alice-laptop',
+        input: personal,
+        operation: 'adminConsole.installDeviceAppUpdate',
+        userId: ids.admin,
+      }),
+    );
+  });
+
+  it('restarts the owner’s CLI with the device’s idempotency key and audits it', async () => {
+    mocks.restartCli.mockResolvedValue({
+      state: { activeTasks: 0, currentVersion: '2.1.0', instanceId: 'i-2', supported: true },
+      status: 'ok',
+    });
+
+    const requestId = '6f5f4a3e-1b2c-4d5e-8f90-0123456789ab';
+
+    await caller().restartDeviceCli({ ...workspaceMachine, requestId, update: true });
+
+    expect(mocks.restartCli).toHaveBeenCalledWith({
+      deviceId: 'ws-machine',
+      requestId,
+      update: true,
+      userId: ids.alice,
+      workspaceId: ws1,
+    });
+    await vi.waitFor(() =>
+      expect(mocks.recordDeviceOperation).toHaveBeenCalledWith({
+        deviceId: 'ws-machine',
+        input: { ...workspaceMachine, requestId, update: true },
+        operation: 'adminConsole.restartDeviceCli',
+        userId: ids.admin,
+        workspaceId: ws1,
+      }),
+    );
+  });
+
+  it('records nothing when the device never accepted the write', async () => {
+    mocks.installAppUpdate.mockResolvedValue({ message: 'DEVICE_OFFLINE', status: 'unavailable' });
+
+    await expect(caller().installDeviceAppUpdate(personal)).resolves.toEqual({
+      message: 'DEVICE_OFFLINE',
+      status: 'unavailable',
+    });
+    // Scheduled after the response; give it a tick before asserting absence.
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(mocks.recordDeviceOperation).not.toHaveBeenCalled();
+  });
+
+  it('refuses every one of these procedures to a non-admin caller', async () => {
+    const requestId = '6f5f4a3e-1b2c-4d5e-8f90-0123456789ab';
+    const asBob = caller(ids.bob);
+
+    const calls: (() => Promise<unknown>)[] = [
+      () => asBob.getDeviceAppUpdateState(personal),
+      () => asBob.checkDeviceAppUpdate(personal),
+      () => asBob.installDeviceAppUpdate(personal),
+      () => asBob.getDeviceCliUpdateState(personal),
+      () => asBob.checkDeviceCliUpdate(personal),
+      () => asBob.restartDeviceCli({ ...personal, requestId, update: false }),
+    ];
+
+    for (const call of calls) {
+      await expect(call()).rejects.toMatchObject({ code: 'FORBIDDEN', message: 'ADMIN_REQUIRED' });
+    }
+    expect(mocks.getAppUpdateState).not.toHaveBeenCalled();
+    expect(mocks.restartCli).not.toHaveBeenCalled();
+    expect(mocks.recordDeviceOperation).not.toHaveBeenCalled();
+  });
+
+  it('rejects a managed cloud device with 412 before touching the gateway', async () => {
+    await expect(
+      caller().getDeviceAppUpdateState({ deviceId: 'managed-one', ownerId: ids.alice }),
+    ).rejects.toMatchObject({ code: 'PRECONDITION_FAILED', message: 'MANAGED_DEVICE_UNSUPPORTED' });
+
+    await expect(
+      caller().restartDeviceCli({
+        deviceId: 'managed-one',
+        ownerId: ids.alice,
+        requestId: '6f5f4a3e-1b2c-4d5e-8f90-0123456789ab',
+        update: true,
+      }),
+    ).rejects.toMatchObject({ code: 'PRECONDITION_FAILED' });
+
+    expect(mocks.getAppUpdateState).not.toHaveBeenCalled();
+    expect(mocks.restartCli).not.toHaveBeenCalled();
+  });
+
+  it('answers 404 DEVICE_NOT_FOUND for an address that names no row', async () => {
+    await expect(
+      caller().getDeviceAppUpdateState({ deviceId: 'ghost-machine', ownerId: ids.alice }),
+    ).rejects.toMatchObject({ code: 'NOT_FOUND', message: 'DEVICE_NOT_FOUND' });
+  });
+
+  it('answers 404 DEVICE_OWNER_UNKNOWN when the row has no owner to act for', async () => {
+    const orphan = {
+      owner: { avatar: null, fullName: null, userId: '', username: null },
+      workspace: null,
+    };
+
+    await expect(
+      resolveAdminDevice(
+        { adminModel: { getDevice: async () => orphan as never } },
+        { deviceId: 'orphan-laptop', ownerId: null, workspaceId: null },
+        { live: true },
+      ),
+    ).rejects.toMatchObject({ code: 'NOT_FOUND', message: 'DEVICE_OWNER_UNKNOWN' });
   });
 });

@@ -5,6 +5,7 @@ import type {
   AdminConsoleLabsConfigUpdate,
   AdminConsoleLabsConfigView,
   AdminConsoleModelServiceConfig,
+  AdminDeviceCliRestartInput,
   AdminDeviceDetail,
   AdminDeviceListParams,
   AdminDeviceListResult,
@@ -107,6 +108,36 @@ class AdminConsoleService {
 
   listProjectDirectory = (target: AdminDeviceTarget & { relativePath: string; root: string }) =>
     lambdaClient.adminConsole.listProjectDirectory.query(target);
+
+  // ── Channel maintenance (same RPCs as `/settings/devices/:id`) ────────────
+  //
+  // These relay to the device as its OWNER; the administrator only authorises
+  // the call. Payloads are the personal route's, so the personal update panels
+  // can be reused against another person's machine.
+
+  /** Where the owner's desktop app update stands; never starts a check. */
+  getDeviceAppUpdateState = (target: AdminDeviceTarget) =>
+    lambdaClient.adminConsole.getDeviceAppUpdateState.query(target);
+
+  /** Start an update check; a found update downloads on its own. */
+  checkDeviceAppUpdate = (target: AdminDeviceTarget) =>
+    lambdaClient.adminConsole.checkDeviceAppUpdate.mutate(target);
+
+  /** Restart the owner's desktop app into its downloaded update. */
+  installDeviceAppUpdate = (target: AdminDeviceTarget) =>
+    lambdaClient.adminConsole.installDeviceAppUpdate.mutate(target);
+
+  /** CLI maintenance state of the owner's connection, without a registry check. */
+  getDeviceCliUpdateState = (target: AdminDeviceTarget) =>
+    lambdaClient.adminConsole.getDeviceCliUpdateState.query(target);
+
+  /** Ask the owner's machine to compare its CLI with the release registry. */
+  checkDeviceCliUpdate = (target: AdminDeviceTarget) =>
+    lambdaClient.adminConsole.checkDeviceCliUpdate.mutate(target);
+
+  /** Restart (and optionally upgrade) the owner's CLI connection. */
+  restartDeviceCli = (input: AdminDeviceCliRestartInput) =>
+    lambdaClient.adminConsole.restartDeviceCli.mutate(input);
 
   // ── Workspaces (the "people group" carrier for device sharing) ────────────
 

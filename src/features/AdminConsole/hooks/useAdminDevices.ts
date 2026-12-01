@@ -4,6 +4,8 @@ import type {
   AdminDeviceListResult,
   AdminDeviceStats,
   AdminDeviceTarget,
+  DeviceAppUpdateStateResult,
+  DeviceCliUpdateStateResult,
 } from '@lobechat/types';
 
 import { useClientDataSWR } from '@/libs/swr';
@@ -17,6 +19,8 @@ export const ADMIN_CONSOLE_DEVICE_ACTIVITY_KEY = 'admin-console-device-activity'
 export const ADMIN_CONSOLE_DEVICE_AGENTS_KEY = 'admin-console-device-agents';
 export const ADMIN_CONSOLE_DEVICE_FILES_KEY = 'admin-console-device-files';
 export const ADMIN_CONSOLE_DEVICE_SHARES_KEY = 'admin-console-device-shares';
+export const ADMIN_CONSOLE_DEVICE_APP_UPDATE_KEY = 'admin-console-device-app-update';
+export const ADMIN_CONSOLE_DEVICE_CLI_UPDATE_KEY = 'admin-console-device-cli-update';
 
 export const useAdminDevices = (params: AdminDeviceListParams) =>
   useClientDataSWR<AdminDeviceListResult>([ADMIN_CONSOLE_DEVICES_KEY, params], () =>
@@ -90,4 +94,28 @@ export const useAdminProjectDirectory = (
 export const useAdminDeviceShares = (target: AdminDeviceTarget | null) =>
   useClientDataSWR(target ? targetKey(ADMIN_CONSOLE_DEVICE_SHARES_KEY, target) : null, () =>
     adminConsoleService.listDeviceShares(target!),
+  );
+
+/**
+ * Where the device's desktop app update stands, read as its OWNER.
+ *
+ * A plain read: revalidate it (`mutate`) to poll progress after a check, which
+ * is exactly what the personal panel does. Offline is not an error — it
+ * resolves to `status: 'unavailable'` and the card says so.
+ */
+export const useAdminDeviceAppUpdateState = (target: AdminDeviceTarget | null) =>
+  useClientDataSWR<DeviceAppUpdateStateResult>(
+    target ? targetKey(ADMIN_CONSOLE_DEVICE_APP_UPDATE_KEY, target) : null,
+    () => adminConsoleService.getDeviceAppUpdateState(target!),
+  );
+
+/**
+ * CLI maintenance state of the device's connection, read as its OWNER. A check
+ * or a restart is a write: call it through `adminConsoleService` and then
+ * revalidate this key.
+ */
+export const useAdminDeviceCliUpdateState = (target: AdminDeviceTarget | null) =>
+  useClientDataSWR<DeviceCliUpdateStateResult>(
+    target ? targetKey(ADMIN_CONSOLE_DEVICE_CLI_UPDATE_KEY, target) : null,
+    () => adminConsoleService.getDeviceCliUpdateState(target!),
   );
