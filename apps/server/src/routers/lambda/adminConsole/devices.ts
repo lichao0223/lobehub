@@ -1,11 +1,13 @@
 import type {
   AdminDeviceChannel,
   AdminDeviceDetail,
+  AdminDeviceGroup,
+  AdminDeviceGroupMember,
   AdminDeviceListResult,
   AdminDeviceOnlineStats,
   AdminDeviceSummary,
 } from '@lobechat/types';
-import { ADMIN_DEVICE_MAX_PAGE_SIZE } from '@lobechat/types';
+import { ADMIN_DEVICE_GROUP_PROBE_PRINCIPAL_CAP, ADMIN_DEVICE_MAX_PAGE_SIZE } from '@lobechat/types';
 import { TRPCError } from '@trpc/server';
 import debug from 'debug';
 import { z } from 'zod';
@@ -49,7 +51,7 @@ const deviceListInput = z
     pageSize: z.number().int().min(1).max(ADMIN_DEVICE_MAX_PAGE_SIZE).optional(),
     platform: z.string().trim().min(1).max(40).optional(),
     q: z.string().trim().max(100).optional(),
-    scope: z.enum(['personal', 'workspace']).optional(),
+    scope: z.enum(['personal', 'workspace', 'multi']).optional(),
     visibility: z.enum(['private', 'public']).optional(),
     workspaceId: z.string().trim().min(1).max(200).optional(),
   })
@@ -93,24 +95,46 @@ const principalOf = (
     ? { userId: device.owner.userId, workspaceId: device.workspace?.workspaceId ?? null }
     : undefined;
 
+/** The principal behind one group member; `undefined` when the owner row is gone. */
+const memberPrincipal = (
+  member: Pick<AdminDeviceGroupMember, 'ownerId' | 'workspaceId'>,
+): DevicePrincipal | undefined =>
+  member.ownerId ? { userId: member.ownerId, workspaceId: member.workspaceId } : undefined;
+
 /** Outcome of probing one principal. `ok: false` means "presence unknown". */
 export type DevicePrincipalProbe =
   { ok: true; devices: Map<string, DeviceAttachment> } | { ok: false };
 
-/** Deduplicate a result page into the gateway principals it touches. */
-export const collectPrincipals = (devices: AdminDeviceSummary[]): DevicePrincipal[] => {
+/**
+ * Deduplicate the page into the gateway principals it touches.
+ *
+ * Every group contributes its NEWEST member first, so the budget covers one
+ * member of every group before it starts deepening a single machine's fan-out;
+ * members beyond {@link ADMIN_DEVICE_GROUP_PROBE_PRINCIPAL_CAP} are left
+ * `unknown` rather than being wrongly reported `offline`.
+ */
+export const collectPrincipals = (groups: AdminDeviceGroup[]): DevicePrincipal[] => {
   const seen = new Set<string>();
   const principals: DevicePrincipal[] = [];
 
-  for (const device of devices) {
-    const principal = principalOf(device);
-    if (!principal) continue;
+  const add = (member: AdminDeviceGroupMember) => {
+    if (principals.length >= ADMIN_DEVICE_GROUP_PROBE_PRINCIPAL_CAP) return;
+    const principal = memberPrincipal(member);
+    if (!principal) return;
 
     const key = principalKey(principal);
-    if (seen.has(key)) continue;
+    if (seen.has(key)) return;
 
     seen.add(key);
     principals.push(principal);
+  };
+
+  for (const group of groups) {
+    const newest = group.members[0];
+    if (newest) add(newest);
+  }
+  for (const group of groups) {
+    for (const member of group.members) add(member);
   }
 
   return principals;
@@ -123,32 +147,51 @@ export const collectPrincipals = (devices: AdminDeviceSummary[]): DevicePrincipa
 const channelCountOf = (device: DeviceAttachment) => Math.max(1, device.channels?.length ?? 0);
 
 /**
- * Apply probe results to a page of rows.
+ * Apply probe results to one page of groups.
+ *
+ * Each member resolves individually, then the group aggregates: any member
+ * `online` → group `online`; else any `unknown` → group `unknown`; only
+ * all-offline is `offline` (`unknown` is never folded into `offline`).
+ * `channelCount` sums over members — two pools hold two gateway connections.
  *
  * Kept free of I/O and clocks so the presence rules can be asserted directly.
  */
 export const resolveOnlineStates = (
-  devices: AdminDeviceSummary[],
+  groups: AdminDeviceGroup[],
   probes: Map<string, DevicePrincipalProbe>,
-): AdminDeviceSummary[] =>
-  devices.map((device): AdminDeviceSummary => {
-    const principal = principalOf(device);
-    const probe = principal ? probes.get(principalKey(principal)) : undefined;
+): AdminDeviceGroup[] =>
+  groups.map((group): AdminDeviceGroup => {
+    let online = 0;
+    let unknown = 0;
+    let channelCount = 0;
 
-    if (!probe?.ok) return { ...device, channelCount: 0, online: 'unknown' };
+    const members: AdminDeviceGroupMember[] = group.members.map((member) => {
+      const principal = memberPrincipal(member);
+      const probe = principal ? probes.get(principalKey(principal)) : undefined;
 
-    const live = probe.devices.get(device.deviceId);
-    if (!live) return { ...device, channelCount: 0, online: 'offline' };
+      if (!probe?.ok) {
+        unknown += 1;
+        return { ...member, channelCount: 0, online: 'unknown' };
+      }
 
-    return { ...device, channelCount: channelCountOf(live), online: 'online' };
+      const live = probe.devices.get(member.deviceId);
+      if (!live) return { ...member, channelCount: 0, online: 'offline' };
+
+      const liveChannels = channelCountOf(live);
+      online += 1;
+      channelCount += liveChannels;
+      return { ...member, channelCount: liveChannels, online: 'online' };
+    });
+
+    const state = online > 0 ? 'online' : unknown > 0 ? 'unknown' : 'offline';
+
+    return { ...group, channelCount, members, online: state };
   });
 
-/** Presence tally of a page; `onlineStats` describes exactly the rows returned. */
-export const tallyOnline = (
-  devices: Pick<AdminDeviceSummary, 'online'>[],
-): AdminDeviceOnlineStats => {
+/** Presence tally of a page; `onlineStats` describes exactly the groups returned. */
+export const tallyOnline = (groups: Pick<AdminDeviceGroup, 'online'>[]): AdminDeviceOnlineStats => {
   const stats: AdminDeviceOnlineStats = { offline: 0, online: 0, unknown: 0 };
-  for (const device of devices) stats[device.online] += 1;
+  for (const group of groups) stats[group.online] += 1;
   return stats;
 };
 
@@ -248,8 +291,8 @@ export const probePrincipals = async (
   return new Map(probes);
 };
 
-const decoratePage = async (devices: AdminDeviceSummary[]) =>
-  resolveOnlineStates(devices, await probePrincipals(collectPrincipals(devices)));
+const decoratePage = async (groups: AdminDeviceGroup[]) =>
+  resolveOnlineStates(groups, await probePrincipals(collectPrincipals(groups)));
 
 /**
  * Attach live state to one detail row. Channels are the reason detail needs the
@@ -288,7 +331,8 @@ export const adminDeviceProcedures = {
 
     // Presence is live state, so `online` cannot narrow the SQL page: it is
     // applied here, which means a page can come back short (or empty) while
-    // `total` still counts every row matching the SQL filters.
+    // `total` still counts every matching machine (ADMIN_CONSOLE_DESIGN.md
+    // §17.8 — no fabricated backfill).
     const items = input?.online
       ? decorated.filter((item) => item.online === input.online)
       : decorated;
