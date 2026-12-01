@@ -511,6 +511,8 @@ export interface AdminDeviceGroupMember {
   /** `user_id` of this row — the detail read needs it for a personal member. */
   ownerId: string;
   ownerUsername?: string | null;
+  /** Reported OS of this row; `null` on rows that predate it. */
+  platform: string | null;
   scope: AdminDeviceScope;
   /**
    * Deliberately absent: `shared_from_device_id` is grouping input, not output.

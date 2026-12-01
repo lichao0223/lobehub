@@ -903,6 +903,7 @@ P1 只交付用户管理：`/admin` 用户列表、搜索、详情、禁用 / �
 - **列表** `AdminDeviceSummary`：SQL 显式列投影，不选 `defaultCwd` / `workingDirs` / `recentCwds`；`metadata` 只取 `appVersion` 与 `cliVersion`。浏览整个部署不能把所有人的路径扫进一个响应。
 - **详情** `AdminDeviceDetail`：额外携带 `defaultCwd` / `workingDirs`，与个人端 `settings/devices/:id` 保持一致；`metadata` 仍只投影已知键（`ADMIN_DEVICE_DETAIL_METADATA_KEYS`，`expectTypeOf` 编译期锁死），未知键无字段可漏。
 - **渲染层**：详情页只使用 `deviceDetail` 过程返回的字段，不再拼原始行。
+- **`devices.owner_personal_device_id`**：只在服务端参与「按物理机合并」的分组（见 17.11），不进列表 / 详情投影、不进 `metadata`、不进个人端任何响应，也不用于鉴权。
 
 ### 17.6 详情读取主体：持有人，不是管理员
 
@@ -926,6 +927,7 @@ P1 只交付用户管理：`/admin` 用户列表、搜索、详情、禁用 / �
 - **搜索不含 deviceId**：`q` 匹配 hostname / 用户名。
 - **`devices.last_seen_at` 无索引**：当前部署 8 行，跨用户全表列表 MVP 接受；数据量上来再谈索引。
 - **`DEVICE_GATEWAY_URL` 配了但 `SERVICE_TOKEN` 缺失**：`getClient()` 返回 `null` → `readDeviceList` 报 `GATEWAY_NOT_CONFIGURED` → 全部 `unknown`（不会误报 offline）；上游 `queryDeviceList` 同场景仍回落 `[]`。运维上两者须成对配置。
+- **`total` 是机器数（组数）**，`memberTotal` 才是命中的原始行数；`online` 过滤仍在 SQL 分页之后（见 17.11.2）。历史无 owner 键的工作区行先单独成组，设备重连写回后收敛，不做猜测回填。
 
 ### 17.7 上游合并检查点
 
@@ -999,3 +1001,79 @@ P1 只交付用户管理：`/admin` 用户列表、搜索、详情、禁用 / �
 - **数据来源**：全部来自 `adminConsole.getDeviceOverview`（以持有人为主体）。设备离线或 managed cloud 时概览显示「暂无实时指标」，而不是整页报错；已有缓存数据时刷新失败继续显示旧图。
 - **文案**：管理台自己的标签仍走 `adminConsole` 命名空间；运行状况图例 / 状态 / 单位（`devices.health.*`、`devices.detail.cores`）借用上游 `setting` 命名空间的既有键，与 `CHANNEL_LABEL_KEYS` 同理，不新增翻译。
 - **已知待补**：概览的真机截图证据仍需在部署环境补（见 CUSTOMIZATIONS.md CUST-010 状态）。
+
+### 17.11 按物理机合并展示（2026-12-01）
+
+列表里的一行不再是「一条 `devices` 注册记录」，而是「同一 owner 的一台物理机」。合并只发生在**展示投影层**：行身份、详情寻址、写操作边界都不变。
+
+**口径**：合并范围是「同一 `user_id` 的同一台机器」—— 该 owner 的个人行，加上这台机器被共享 / 登记到的工作空间行（无论多少个工作区，仍是一行）。**跨账号同机仍是两台设备**：不引入全局机器指纹，不提供「这台机器还被哪些账号注册过」的反查。认不出归属的历史行先单独成组，设备重连写回后自然收敛，不做猜测回填。
+
+#### 17.11.1 组键与字段
+
+```plain
+group_key = 'u:' || user_id || ':' || COALESCE(owner_personal_device_id, device_id)
+```
+
+- 个人行：`device_id` 本身就是 `sha256(machineId | userId | salt)`，即「这台机器对这个 owner」的身份，直接用。
+- 工作区行：`devices.owner_personal_device_id`（`varchar(32)`，可空，迁移 `9004_device_owner_personal_device_id.sql`）记录**登记人的个人 `deviceId`**。
+- `user_id` 前缀是「跨账号不合并」的唯一保障：组键是 owner-scoped 的，不是机器指纹。
+- 写入路径三条：用户从个人设备列表共享（`shareDeviceToWorkspace`）、管理员控制台共享（`adminConsole.shareDeviceToWorkspace`）、`lh connect --workspace` / 桌面端直连注册（客户端用 `packages/device-identity` 的 `deriveDeviceId(userId)` 派生后上报）。旧客户端不传即 `NULL`，不报错、不降级功能。
+- 服务端把 `group_key` 二次哈希成不透明句柄 `groupKey = 'g:' + sha256(group_key | ADMIN_DEVICE_GROUP_PEPPER).slice(0, 24)`：不可反推、不可查询、不跨部署可比。
+
+`groupKind` 只是展示标签：组内出现 managed cloud 成员为 `managed`；命中 owner key 或多成员为 `owner-machine`；其余 `singleton`。前端不据此改变行为。
+
+#### 17.11.2 列表、筛选与分页
+
+- **行**：一行一个组，展示该组全部归属（个人 → 所属用户；工作空间 → 工作区名 + 公开 / 私有徽章），`scope` 列按组聚合（如「个人 + 工作空间」）；空间不足折叠为 `+N`。
+- **成员**：行内可展开组成员，每个成员携带自己真实的 `(ownerId, deviceId)` / `(workspaceId, deviceId)` 进入 17.7 的详情页。组内成员最多返回 `ADMIN_DEVICE_GROUP_MEMBER_CAP = 50` 条，超出置 `membersTruncated=true`，`memberCount` 保留真值。
+- **筛选是成员级的**：`q`（friendlyName /hostname/owner 用户名 / 全名 / 邮箱 / 工作区名）、`platform`、`visibility`、`workspaceId` 先命中成员，再按组键上卷；**组一旦命中就整组返回**，否则「这台机器还有别的归属吗」无法回答。`scope` 的 `personal` / `workspace` 表示「组内含有该类成员」，新增的 `multi` 是组级谓词（同时含个人与工作空间成员）。
+- **分页按组**：阶段 1 在 SQL 里 `GROUP BY group_key` 后 `ORDER BY max(last_seen_at) DESC, group_key ASC` 取这一页，阶段 2 用 `group_key = ANY(...)` 取该页各组的全部成员（不受成员级筛选影响）。`total` 是组数，`memberTotal` 是命中的原始行数（诊断用，不作为设备数展示）。
+- **`online` 仍是后置过滤**（活状态 SQL 表达不了），取舍与 17.8 相同：页面可能短于 `pageSize`、`total` 仍是组数，界面用 `isDevicePagePartial` 提示，不伪造补页。
+
+#### 17.11.3 统计口径
+
+`getDeviceStats` 与列表同口径，全部按组计数（字段结构不变，语义切换）：
+
+| 字段                     | 含义                                           |
+| ------------------------ | ---------------------------------------------- |
+| `total`                  | 机器数（组数），不是注册行数                   |
+| `personal` / `workspace` | 至少含一个个人 / 工作空间成员的机器数          |
+| `multiScope`             | 同时含个人与工作空间成员的机器数（两者的重叠） |
+| `rowTotal`               | 原始注册行数，仅诊断                           |
+| `activeLast7d`           | 组内 `max(last_seen_at)` 落在近 7 天的机器数   |
+| `byPlatform`             | 按组主平台（最新成员平台）计数                 |
+| `workspaceCount`         | 至少有一台设备的 workspace 数（不变）          |
+
+`personal + workspace` 不再等于 `total`（多归属机器两边各计一次）；界面用 `multiScope` 与统计条说明文案交代这层重叠，避免「总数 < 个人 + 工作空间」被读成数据错误。
+
+#### 17.11.4 与 17.2 行身份的关系
+
+- **行身份不变**：个人池 `(user_id, device_id)`、工作空间池 `(workspace_id, device_id)`；`getDevice` 仍按真实行键定位，`limit(2)` 后不是恰好一行即 `NOT_FOUND`（歧义不猜）。
+- **组键不可寻址**：详情路由仍是 `/admin/devices/:deviceId?ownerId=&workspaceId=&tab=`，不新增 `?groupKey=`；用 `groupKey` 调 `getDevice` 必然 `NOT_FOUND`。
+- **写操作边界不变**（17.1）：合并只影响列表与统计的读投影；共享 / 撤销共享、可见性、成员管理仍按真实行键与 `adminProcedure` 鉴权。
+
+#### 17.11.5 在线三态与探测
+
+- 组级聚合：任一成员 `online` → 组 `online`；否则任一成员 `unknown` → 组 `unknown`；全部 `offline` 才是 `offline`。`channelCount` 为成员求和（两个池各持一条连接）。
+- 探测预算：每组先探 `last_seen_at` 最新的成员，再补其余成员；principal 上限 `ADMIN_DEVICE_GROUP_PROBE_PRINCIPAL_CAP = 50`，超出的成员保持 `unknown`，**不因此把组判成 `offline`**；并发 5 / 3000ms 预算不变。
+- 网关未配置、探测失败、返回 `ok:false`、预算耗尽：一律 `unknown`（与 17.3 一致，`unknown` 绝不折叠成 `offline`）。
+
+#### 17.11.6 降级策略
+
+| 情形                                                         | 行为                                                                       |
+| ------------------------------------------------------------ | -------------------------------------------------------------------------- |
+| 工作区行 `owner_personal_device_id IS NULL`（旧客户端）      | 以自身 `device_id` 成组：单成员组，`groupKind='singleton'`；重连写回后并入 |
+| 半更新（工作区行有 key、个人行无 key）                       | 个人行用自身 `device_id`，仍同组                                           |
+| `identitySource='fallback'`                                  | 无稳定机器身份，恒单成员组；客户端上报的 key 被丢弃                        |
+| managed cloud 设备                                           | 服务端所有，恒单成员组（`groupKind='managed'`），客户端上报值被丢弃        |
+| 同名 hostname / 同 platform + architecture                   | **不合并**（弱指纹不参与分组），最多作为提示，不改变分组结果               |
+| 同一工作区被两个成员登记同一台机器                           | `(workspace_id, device_id)` 唯一键让两者落同一行，归首个登记人的组（现状） |
+| 源行被删除（共享撤销 / `lh device remove` / 工作区删除级联） | 组内成员减少；最后一个成员消失时组随之消失，不残留空组                     |
+
+不做任何基于 hostname /platform/architecture/machineId 的猜测回填。
+
+#### 17.11.7 隐私影响
+
+- `owner_personal_device_id` **只**在服务端参与分组：不进 `devices.metadata`、不进列表 / 详情 / 个人端任何响应，不用于鉴权；列表仍只投影 `appVersion` / `cliVersion`（17.5）。
+- 不新增跨账号关联能力：组键含 `user_id`，同一台机器被两个账号注册必然两组；该列是 owner 自己的个人 `deviceId`，无法据此推断「这台机器属于哪个别的账号」。
+- 组内成员的可见范围与管理员的既有可见范围一致（含他人 `private` 工作区行，见 17.5），合并既没有缩小也没有扩大它。

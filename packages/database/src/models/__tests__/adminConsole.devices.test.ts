@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { and, eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { getTestDB } from '../../core/getTestDB';
@@ -212,10 +213,7 @@ afterEach(async () => {
   await serverDB.delete(users);
 });
 
-type DeviceListResult = Awaited<ReturnType<AdminConsoleModel['listDevices']>>;
-type DeviceGroup = DeviceListResult['items'][number];
-
-const groupOf = (result: Pick<DeviceListResult, 'items'>, deviceId: string): DeviceGroup => {
+const groupOf = (result: { items: { members: { deviceId: string }[] }[] }, deviceId: string) => {
   const group = result.items.find((item) =>
     item.members.some((member) => member.deviceId === deviceId),
   );
@@ -391,11 +389,11 @@ describe('AdminConsoleModel.listDevices (grouped by machine)', () => {
     // A workspace hit still returns the machine's other members.
     const ws1Groups = await model.listDevices({ workspaceId: ws1 });
     expect(ws1Groups.total).toBe(2);
-    expect(groupOf(ws1Groups, 'alice-ws1').members.map((m) => m.deviceId).sort()).toEqual([
-      'alice-personal',
-      'alice-ws1',
-      'alice-ws3',
-    ]);
+    expect(
+      groupOf(ws1Groups, 'alice-ws1')
+        .members.map((m) => m.deviceId)
+        .sort(),
+    ).toEqual(['alice-personal', 'alice-ws1', 'alice-ws3']);
 
     // A keyword on a workspace name pulls in every group holding a member in
     // that workspace: Alice's machine (personal + ws1 + ws3) and the dangling
@@ -434,6 +432,101 @@ describe('AdminConsoleModel.listDevices (grouped by machine)', () => {
 
     const clamped = await model.listDevices({ pageSize: 1000 });
     expect(clamped.pageSize).toBe(100);
+  });
+});
+
+describe('AdminConsoleModel.listDevices (rows removed)', () => {
+  it('shrinks the machine group when a workspace enrollment is removed from the admin console', async () => {
+    const before = await modelFor(ids.admin).listDevices();
+    expect(groupOf(before, 'alice-personal').memberCount).toBe(3);
+
+    // `lh device remove` / console removal deletes the workspace row only.
+    await serverDB
+      .delete(devices)
+      .where(and(eq(devices.workspaceId, ws1), eq(devices.deviceId, 'alice-ws1')));
+
+    const after = await modelFor(ids.admin).listDevices();
+    const alice = groupOf(after, 'alice-personal');
+    expect(alice).toMatchObject({
+      memberCount: 2,
+      multiScope: true,
+      scopes: ['personal', 'workspace'],
+    });
+    expect(alice.members.map((member) => member.deviceId).sort()).toEqual([
+      'alice-personal',
+      'alice-ws3',
+    ]);
+    // The machine stays visible as one row; only the member count drops.
+    expect(after.items.some((item) => item.members.some((m) => m.deviceId === 'alice-ws1'))).toBe(
+      false,
+    );
+  });
+
+  it('falls back to a single-member personal group when every share is revoked', async () => {
+    await serverDB.delete(devices).where(eq(devices.workspaceId, ws1));
+    await serverDB.delete(devices).where(eq(devices.workspaceId, ws3));
+
+    const result = await modelFor(ids.admin).listDevices();
+    const alice = groupOf(result, 'alice-personal');
+
+    expect(alice).toMatchObject({
+      // No workspace member carries the owner key any more, so the group is a
+      // plain single-member machine group (`groupKind` is display-only).
+      groupKind: 'singleton',
+      memberCount: 1,
+      multiScope: false,
+      scopes: ['personal'],
+    });
+    expect(alice.members).toHaveLength(1);
+    expect(alice.members[0]).toMatchObject({ deviceId: 'alice-personal', scope: 'personal' });
+  });
+
+  it('drops the workspace row with the workspace and never leaves an empty group', async () => {
+    // `workspace_id` cascades: deleting the workspace deletes its enrollments.
+    await serverDB.delete(workspaces).where(eq(workspaces.id, ws3));
+
+    const result = await modelFor(ids.admin).listDevices();
+
+    // Alice loses the ws3 enrollment; the dangling ws3 row is gone with it.
+    expect(groupOf(result, 'alice-personal').memberCount).toBe(2);
+    expect(
+      result.items.some((item) => item.members.some((m) => m.deviceId === 'dangling-ws3')),
+    ).toBe(false);
+    expect(result.items.some((item) => item.members.some((m) => m.deviceId === 'alice-ws3'))).toBe(
+      false,
+    );
+
+    // Every remaining group still has at least one member, and the group count
+    // and member count agree with the surviving rows.
+    expect(result.items.every((item) => item.members.length > 0)).toBe(true);
+    expect(result.total).toBe(5);
+    expect(result.memberTotal).toBe(7);
+  });
+
+  it('keeps fallback and managed-cloud devices in their own single-member groups', async () => {
+    await serverDB.insert(devices).values({
+      deviceId: 'managed-cloud-1',
+      hostname: 'alice-mac.local',
+      identitySource: 'managed-cloud-device',
+      lastSeenAt: daysAgo(1),
+      platform: 'darwin',
+      userId: ids.alice,
+    });
+
+    const result = await modelFor(ids.admin).listDevices();
+
+    const fallbackA = groupOf(result, 'fallback-a');
+    const fallbackB = groupOf(result, 'fallback-b');
+    // A fallback id has no machine identity to merge on.
+    expect(fallbackA).toMatchObject({ groupKind: 'singleton', memberCount: 1, multiScope: false });
+    expect(fallbackB).toMatchObject({ groupKind: 'singleton', memberCount: 1, multiScope: false });
+    expect(fallbackA.groupKey).not.toBe(fallbackB.groupKey);
+
+    // Managed cloud rows are server-owned: same owner, same hostname as Alice's
+    // machine, still its own group.
+    const managed = groupOf(result, 'managed-cloud-1');
+    expect(managed).toMatchObject({ groupKind: 'managed', memberCount: 1, multiScope: false });
+    expect(managed.groupKey).not.toBe(groupOf(result, 'alice-personal').groupKey);
   });
 });
 

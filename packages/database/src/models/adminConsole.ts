@@ -268,6 +268,7 @@ const toGroupMember = (row: AdminDeviceGroupRow): AdminDeviceGroupMember => ({
   ownerFullName: row.ownerFullName,
   ownerId: row.ownerId ?? '',
   ownerUsername: row.ownerUsername,
+  platform: row.platform,
   scope: row.workspaceId ? 'workspace' : 'personal',
   visibility: row.workspaceId ? (row.visibility as AdminDeviceVisibility | null) : null,
   workspaceId: row.workspaceId,
@@ -1004,9 +1005,7 @@ export class AdminConsoleModel extends AdminConsoleSettingsModel {
           groupKey: keyed.groupKey,
           lastSeenAt: sql<Date>`max(${keyed.lastSeenAt})`.as('last_seen_at'),
           hasPersonal: sql<boolean>`bool_or(${keyed.workspaceId} is null)`.as('has_personal'),
-          hasWorkspace: sql<boolean>`bool_or(${keyed.workspaceId} is not null)`.as(
-            'has_workspace',
-          ),
+          hasWorkspace: sql<boolean>`bool_or(${keyed.workspaceId} is not null)`.as('has_workspace'),
           // Dominant platform: the newest member's, which is the same choice the
           // list makes for a group.
           platform: sql<
