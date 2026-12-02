@@ -11,18 +11,33 @@ import AddSkillButton from './SkillList/AddSkillButton';
 import LobeHubList from './SkillList/LobeHub';
 import MarketSkillList from './SkillList/MarketSkills';
 import MCPList from './SkillList/MCP';
+import SkillHubList from './SkillList/SkillHub';
+import { useSkillHubStatus } from './SkillList/SkillHub/useSkillHubStatus';
 
 export enum SkillStoreTab {
   LobeHub = 'lobehub',
   MCP = 'mcp',
+  SkillHub = 'skillhub',
   Skills = 'skills',
 }
 
 export const SkillStoreContent = () => {
   const { t } = useTranslation('setting');
-  const [activeTab, setActiveTab] = useState<SkillStoreTab>(SkillStoreTab.LobeHub);
+  const [rawActiveTab, setActiveTab] = useState<SkillStoreTab>(SkillStoreTab.LobeHub);
   const [lobehubKeywords, setLobehubKeywords] = useState('');
   const [skillKeywords, setSkillKeywords] = useState('');
+  const [skillHubKeywords, setSkillHubKeywords] = useState('');
+  const mcpKeywords = useToolStore((s) => s.mcpSearchKeywords);
+
+  // The registry tab is env-driven: without `SKILLHUB_*` the server answers
+  // `enabled: false` and the chip never appears. A failed request reads as off
+  // so a broken registry cannot break the whole store.
+  const { enabled: skillHubEnabled, siteUrl: skillHubSiteUrl } = useSkillHubStatus();
+  const activeTab =
+    rawActiveTab === SkillStoreTab.SkillHub && !skillHubEnabled
+      ? SkillStoreTab.LobeHub
+      : rawActiveTab;
+
   // A tab's list mounts (and fetches) on first open, then stays to keep its scroll and pages.
   const [visited, setVisited] = useState<Set<SkillStoreTab>>(() => new Set([activeTab]));
   if (!visited.has(activeTab)) setVisited(new Set(visited).add(activeTab));
@@ -37,11 +52,25 @@ export const SkillStoreContent = () => {
     { label: t('skillStore.tabs.lobehub'), value: SkillStoreTab.LobeHub },
     { label: t('skillStore.tabs.skills'), value: SkillStoreTab.Skills },
     { label: t('skillStore.tabs.mcp'), value: SkillStoreTab.MCP },
+    // The company registry sits after MCP, and only when the server has one.
+    ...(skillHubEnabled
+      ? [{ label: t('skillStore.tabs.skillHub'), value: SkillStoreTab.SkillHub }]
+      : []),
   ];
 
   const isLobeHub = activeTab === SkillStoreTab.LobeHub;
   const isSkills = activeTab === SkillStoreTab.Skills;
   const isMCP = activeTab === SkillStoreTab.MCP;
+  const isSkillHub = activeTab === SkillStoreTab.SkillHub;
+
+  const keywords =
+    activeTab === SkillStoreTab.MCP
+      ? (mcpKeywords ?? '')
+      : activeTab === SkillStoreTab.Skills
+        ? skillKeywords
+        : isSkillHub
+          ? skillHubKeywords
+          : lobehubKeywords;
 
   return (
     <Flexbox gap={8} style={{ maxHeight: '75vh' }} width={'100%'}>
@@ -54,11 +83,13 @@ export const SkillStoreContent = () => {
           value={activeTab}
           onChange={setActiveTab}
         />
-        <Flexbox horizontal align={'center'} gap={8}>
-          <Flexbox flex={1}>
+        <Flexbox horizontal align={'center'} gap={8} wrap={'wrap'}>
+          <Flexbox flex={1} style={{ minWidth: 200 }}>
             <Search
               activeTab={activeTab}
+              keywords={keywords}
               onLobeHubSearch={setLobehubKeywords}
+              onSkillHubSearch={setSkillHubKeywords}
               onSkillSearch={setSkillKeywords}
             />
           </Flexbox>
@@ -75,6 +106,13 @@ export const SkillStoreContent = () => {
         <Flexbox flex={1} style={{ display: isMCP ? 'flex' : 'none', overflow: 'auto' }}>
           {visited.has(SkillStoreTab.MCP) && <MCPList />}
         </Flexbox>
+        {skillHubEnabled && (
+          <Flexbox flex={1} style={{ display: isSkillHub ? 'flex' : 'none', overflow: 'auto' }}>
+            {visited.has(SkillStoreTab.SkillHub) && (
+              <SkillHubList keywords={skillHubKeywords} siteUrl={skillHubSiteUrl} />
+            )}
+          </Flexbox>
+        )}
       </Flexbox>
     </Flexbox>
   );
