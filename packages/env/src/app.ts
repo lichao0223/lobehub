@@ -64,6 +64,19 @@ export const getAppConfig = () => {
 
       MARKET_BASE_URL: z.string().optional(),
       MARKET_SKILL_INSTALL_BASE_URL: z.string().url().optional(),
+
+      /**
+       * Company-internal SkillHub (ClawHub registry) site, e.g.
+       * `http://192.168.63.50:3003/skills`. Unset means the Skill store hides
+       * the SkillHub tab. Server-side only — never exposed to the browser.
+       */
+      SKILLHUB_BASE_URL: z.string().url().optional(),
+      /**
+       * Registry API base, e.g. `http://192.168.63.50:3001`. The registry serves
+       * its API on another port than its site, so this usually must be set;
+       * when it is not, the site's origin is used.
+       */
+      SKILLHUB_API_BASE_URL: z.string().url().optional(),
       /**
        * Trusted Client Secret for Market API authentication
        * 64-character hex string (32 bytes) shared with Market server
@@ -147,6 +160,9 @@ export const getAppConfig = () => {
       SSRF_ALLOW_IP_ADDRESS_LIST: process.env.SSRF_ALLOW_IP_ADDRESS_LIST,
       MARKET_BASE_URL: process.env.MARKET_BASE_URL,
       MARKET_SKILL_INSTALL_BASE_URL: process.env.MARKET_SKILL_INSTALL_BASE_URL || undefined,
+
+      SKILLHUB_BASE_URL: process.env.SKILLHUB_BASE_URL || undefined,
+      SKILLHUB_API_BASE_URL: process.env.SKILLHUB_API_BASE_URL || undefined,
 
       MARKET_TRUSTED_CLIENT_SECRET: process.env.MARKET_TRUSTED_CLIENT_SECRET,
       MARKET_TRUSTED_CLIENT_ID: process.env.MARKET_TRUSTED_CLIENT_ID,

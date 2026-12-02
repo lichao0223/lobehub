@@ -116,6 +116,7 @@ import { sessionRouter } from './session';
 import { sessionGroupRouter } from './sessionGroup';
 import { shareRouter } from './share';
 import { shareChatRouter } from './shareChat';
+import { skillHubRouter } from './skillHub';
 import { taskRouter } from './task';
 import { taskLabelRouter } from './taskLabel';
 import { tfsRouter } from './tfs';
@@ -236,6 +237,7 @@ export const lambdaRouter = router({
   sessionGroup: sessionGroupRouter,
   share: shareRouter,
   shareChat: shareChatRouter,
+  skillHub: skillHubRouter,
   task: taskRouter,
   taskLabel: taskLabelRouter,
   thread: threadRouter,
