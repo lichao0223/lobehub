@@ -82,6 +82,7 @@
   "devices.detail.tabs.agents": "Agent runtimes",
   "devices.detail.tabs.files": "Files",
   "devices.detail.tabs.overview": "Overview",
+  "devices.detail.tabs.terminal": "Terminal",
   "devices.detail.timeline": "Timeline",
   "devices.detail.title": "Device details",
   "devices.detail.version": "Version",

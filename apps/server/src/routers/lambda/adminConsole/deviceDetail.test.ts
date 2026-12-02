@@ -30,6 +30,7 @@ const mocks = vi.hoisted(() => {
     TopicModel,
     checkAppUpdate: vi.fn(),
     checkCliUpdate: vi.fn(),
+    closeTerminal: vi.fn(),
     createTerminalSession: vi.fn(),
     executeToolCall: vi.fn(),
     getAppUpdateState: vi.fn(),
@@ -67,6 +68,7 @@ vi.mock('@/server/services/deviceGateway', async (importOriginal) => ({
   deviceGateway: {
     checkAppUpdate: mocks.checkAppUpdate,
     checkCliUpdate: mocks.checkCliUpdate,
+    closeTerminal: mocks.closeTerminal,
     createTerminalSession: mocks.createTerminalSession,
     executeToolCall: mocks.executeToolCall,
     getAppUpdateState: mocks.getAppUpdateState,
@@ -108,6 +110,7 @@ beforeEach(async () => {
   mocks.TopicModel.instances = [];
   mocks.checkAppUpdate.mockReset();
   mocks.checkCliUpdate.mockReset();
+  mocks.closeTerminal.mockReset();
   mocks.createTerminalSession.mockReset();
   mocks.executeToolCall.mockReset();
   mocks.getAppUpdateState.mockReset();
@@ -313,6 +316,37 @@ describe('admin device detail — degradation', () => {
         userId: ids.alice,
       }),
     );
+  });
+
+  it('closes a terminal session as the owner, not as the admin', async () => {
+    mocks.closeTerminal.mockResolvedValue({});
+
+    await caller().closeTerminal({
+      client: 'desktop',
+      deviceId: 'alice-laptop',
+      id: 'session-1',
+      ownerId: ids.alice,
+    });
+
+    expect(mocks.closeTerminal).toHaveBeenCalledWith(
+      expect.objectContaining({
+        client: 'desktop',
+        deviceId: 'alice-laptop',
+        id: 'session-1',
+        userId: ids.alice,
+      }),
+    );
+  });
+
+  it('rejects a non-admin closing a terminal', async () => {
+    await expect(
+      caller(ids.alice).closeTerminal({
+        deviceId: 'alice-laptop',
+        id: 'session-1',
+        ownerId: ids.alice,
+      }),
+    ).rejects.toMatchObject({ code: 'FORBIDDEN', message: 'ADMIN_REQUIRED' });
+    expect(mocks.closeTerminal).not.toHaveBeenCalled();
   });
 
   it('surfaces a terminal failure as BAD_GATEWAY with the device’s reason', async () => {

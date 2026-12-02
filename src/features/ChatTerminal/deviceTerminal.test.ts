@@ -243,6 +243,50 @@ describe('DeviceTerminalSession polling', () => {
     expect(mocks.closeTerminal).toHaveBeenCalledWith(expect.anything(), { scope: 'personal' });
   });
 
+  it('uses an injected transport for every terminal operation and unload', async () => {
+    const unload = vi.fn(async () => ({}));
+    const transport = {
+      close: vi.fn(async () => ({})),
+      create: vi.fn(async () => ({
+        client: 'desktop' as const,
+        cwd: '/root',
+        id: 'admin-term',
+        pid: 42,
+        shell: '/bin/bash',
+      })),
+      prepareCloseOnUnload: vi.fn(async () => unload),
+      read: vi.fn(async () => ({ chunk: '', exited: false, nextCursor: 0 })),
+      resize: vi.fn(async () => ({})),
+      write: vi.fn(async () => ({})),
+    };
+    const session = await DeviceTerminalSession.open(
+      'other-device',
+      { cols: 80, rows: 24 },
+      { transport },
+    );
+    await vi.advanceTimersByTimeAsync(0);
+    session.sink.write('admin-term', 'ls');
+    session.sink.resize('admin-term', 100, 30);
+    await vi.advanceTimersByTimeAsync(0);
+    session.disposeOnUnload();
+
+    expect(transport.create).toHaveBeenCalledWith({ cols: 80, deviceId: 'other-device', rows: 24 });
+    expect(transport.read).toHaveBeenCalledWith(
+      expect.objectContaining({ client: 'desktop', deviceId: 'other-device', id: 'admin-term' }),
+    );
+    expect(transport.write).toHaveBeenCalledWith(
+      expect.objectContaining({ data: 'bHM=', id: 'admin-term' }),
+    );
+    expect(transport.resize).toHaveBeenCalledWith(expect.objectContaining({ cols: 100, rows: 30 }));
+    expect(unload).toHaveBeenCalledWith({
+      client: 'desktop',
+      deviceId: 'other-device',
+      id: 'admin-term',
+    });
+    expect(mocks.createTerminalSession).not.toHaveBeenCalled();
+    expect(mocks.closeTerminal).not.toHaveBeenCalled();
+  });
+
   it('keeps every call on the client that created the session', async () => {
     // A device can hold `lh connect` and the desktop app at once, each with its
     // own sessions; a desktop shell's calls must not drift to the CLI.

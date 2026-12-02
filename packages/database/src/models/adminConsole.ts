@@ -94,6 +94,140 @@ const toSummary = (row: {
   username: row.username,
 });
 
+/**
+ * Columns shared by the admin device list and detail reads.
+ *
+ * This is the privacy boundary at the SQL layer, and it is asymmetric on
+ * purpose: the LIST never selects a filesystem path (`defaultCwd`,
+ * `workingDirs`, deprecated `recentCwds`) or the raw `metadata` column, so
+ * paging the whole deployment cannot sweep every owner's paths into one
+ * response. The DETAIL read adds exactly `defaultCwd` + `workingDirs` because
+ * the console detail page mirrors the owner's own device page; `recentCwds`
+ * stays unread (deprecated), and metadata is projected key by key.
+ */
+const adminDeviceSelection = {
+  architecture: devices.architecture,
+  deviceId: devices.deviceId,
+  firstSeenAt: devices.firstSeenAt,
+  friendlyName: devices.friendlyName,
+  hostname: devices.hostname,
+  identitySource: devices.identitySource,
+  lastSeenAt: devices.lastSeenAt,
+  ownerAvatar: users.avatar,
+  ownerEmail: users.email,
+  ownerFullName: users.fullName,
+  ownerId: users.id,
+  ownerUsername: users.username,
+  platform: devices.platform,
+  sharedFromDeviceId: devices.sharedFromDeviceId,
+  visibility: devices.visibility,
+  workspaceId: devices.workspaceId,
+  workspaceName: workspaces.name,
+  workspaceSlug: workspaces.slug,
+};
+
+type AdminDeviceRow = {
+  architecture: string | null;
+  deviceId: string;
+  firstSeenAt: Date;
+  friendlyName: string | null;
+  hostname: string | null;
+  identitySource: string;
+  lastSeenAt: Date;
+  ownerAvatar: string | null;
+  ownerEmail: string | null;
+  ownerFullName: string | null;
+  ownerId: string | null;
+  ownerUsername: string | null;
+  platform: string | null;
+  sharedFromDeviceId: string | null;
+  terminalSupported?: boolean;
+  visibility: string | null;
+  workspaceId: string | null;
+  workspaceName: string | null;
+  workspaceSlug: string | null;
+};
+
+/**
+ * Map one joined device row to the admin list shape.
+ *
+ * Presence (`online`, `channelCount`) is live gateway state that lives outside
+ * this table, so the model answers `unknown` / `0`; the admin interface layer
+ * overwrites both after probing the gateway. Never a boolean: "gateway
+ * unreachable" must stay distinguishable from "device offline".
+ */
+const toAdminDeviceSummary = (row: AdminDeviceRow): AdminDeviceSummary => ({
+  architecture: row.architecture,
+  channelCount: 0,
+  deviceId: row.deviceId,
+  firstSeenAt: row.firstSeenAt,
+  friendlyName: row.friendlyName,
+  hostname: row.hostname,
+  identitySource: row.identitySource,
+  lastSeenAt: row.lastSeenAt,
+  online: 'unknown',
+  owner: {
+    avatar: row.ownerAvatar,
+    email: row.ownerEmail,
+    fullName: row.ownerFullName,
+    userId: row.ownerId ?? '',
+    username: row.ownerUsername,
+  },
+  platform: row.platform,
+  scope: row.workspaceId ? 'workspace' : 'personal',
+  sharedFromDeviceId: row.sharedFromDeviceId,
+  // Personal rows are implicitly private to their owner, so the column value
+  // is not surfaced for them (see `AdminDeviceVisibility`).
+  visibility: row.workspaceId ? (row.visibility as AdminDeviceVisibility | null) : null,
+  workspace: row.workspaceId
+    ? {
+        // FK cascade removes the device with its workspace, so a missing name
+        // is only reachable through a mid-transaction read.
+        name: row.workspaceName ?? row.workspaceId,
+        slug: row.workspaceSlug ?? undefined,
+        workspaceId: row.workspaceId,
+      }
+    : null,
+});
+
+/**
+ * Admin list filter over `devices`, joined with `users` / `workspaces`.
+ *
+ * No workspace or owner scoping: the administrator sees the whole deployment,
+ * including other members' `private` workspace enrollments — that is the point
+ * of the console view and the opposite of `DeviceModel.queryPersonal`.
+ *
+ * `params.online` is intentionally not translated to SQL: presence is live
+ * gateway state, so the interface layer narrows it after probing.
+ */
+const adminDeviceWhere = (params: AdminDeviceListParams) => {
+  const keyword = params.q?.trim();
+
+  const conditions = [
+    keyword
+      ? or(
+          ilike(devices.friendlyName, `%${keyword}%`),
+          ilike(devices.hostname, `%${keyword}%`),
+          ilike(users.username, `%${keyword}%`),
+          ilike(users.fullName, `%${keyword}%`),
+          ilike(users.email, `%${keyword}%`),
+        )
+      : undefined,
+    params.scope === 'personal' ? isNull(devices.workspaceId) : undefined,
+    params.scope === 'workspace' ? isNotNull(devices.workspaceId) : undefined,
+    params.workspaceId ? eq(devices.workspaceId, params.workspaceId) : undefined,
+    // Personal rows carry the column default ('private') in storage but no
+    // visibility dimension in the API, so a visibility filter must narrow to
+    // workspace enrollments only.
+    params.visibility
+      ? and(isNotNull(devices.workspaceId), eq(devices.visibility, params.visibility))
+      : undefined,
+    params.platform ? eq(devices.platform, params.platform) : undefined,
+  ].filter(Boolean);
+
+  return conditions.length > 0 ? and(...conditions) : undefined;
+};
+
 const conflict = (message: string, cause?: unknown) =>
   new TRPCError({ code: 'CONFLICT', message, cause });
 
@@ -663,9 +797,10 @@ export class AdminConsoleModel extends AdminConsoleSettingsModel {
         // `recentCwds` stays out — the column is deprecated.
         defaultCwd: devices.defaultCwd,
         workingDirs: devices.workingDirs,
-        // Only the two whitelisted metadata keys leave the database.
+        // Only the two version keys plus the PTY capability flag leave metadata.
         appVersion: sql<string | null>`${devices.metadata} ->> 'appVersion'`,
         cliVersion: sql<string | null>`${devices.metadata} ->> 'cliVersion'`,
+        terminalSupported: sql<boolean>`COALESCE(${devices.metadata} ->> 'terminal' = '1', false)`,
       })
       .from(devices)
       .leftJoin(users, eq(users.id, devices.userId))
@@ -693,6 +828,7 @@ export class AdminConsoleModel extends AdminConsoleSettingsModel {
       appVersion: row.appVersion ?? undefined,
       channels: [],
       cliVersion: row.cliVersion ?? undefined,
+      terminalSupported: row.terminalSupported ?? false,
       defaultCwd: row.defaultCwd ?? null,
       hasFixedAgentBinding: scope.workspaceId
         ? await this.hasFixedAgentBinding(scope.workspaceId, deviceId)

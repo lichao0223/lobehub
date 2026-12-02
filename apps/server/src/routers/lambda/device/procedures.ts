@@ -1,6 +1,7 @@
 import { recordDeviceOperation } from '@/business/server/deviceOperationAudit';
 import { wsCompatProcedure } from '@/business/server/trpc-middlewares/workspaceAuth';
 import { DeviceModel } from '@/database/models/device';
+import { WorkspaceModel } from '@/database/models/workspace';
 import { serverDatabase } from '@/libs/trpc/lambda/middleware';
 import { afterUnscoped } from '@/server/utils/scheduleAfterResponse';
 
@@ -23,6 +24,7 @@ export const deviceProcedure = wsCompatProcedure.use(serverDatabase).use(async (
   const { ctx } = opts;
   const wsId = ctx.workspaceId ?? undefined;
   const deviceModel = new DeviceModel(ctx.serverDB, ctx.userId, wsId);
+  const workspaceModel = new WorkspaceModel(ctx.serverDB, ctx.userId);
 
   if (wsId) {
     const raw = (await opts.getRawInput()) as { deviceId?: unknown } | undefined;
@@ -36,6 +38,7 @@ export const deviceProcedure = wsCompatProcedure.use(serverDatabase).use(async (
       deviceModel,
       userId: ctx.userId,
       workspaceId: wsId,
+      workspaceModel,
     },
   });
 

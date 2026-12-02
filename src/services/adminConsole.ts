@@ -17,9 +17,15 @@ import type {
   AdminUserListParams,
   AdminUserListResult,
   AdminWhoamiResult,
+  DeviceClient,
 } from '@lobechat/types';
 
-import { lambdaClient } from '@/libs/trpc/client';
+import { createKeepaliveLambdaClient, lambdaClient } from '@/libs/trpc/client';
+
+export type AdminTerminalTarget = AdminDeviceTarget & {
+  client?: DeviceClient;
+  id: string;
+};
 
 class AdminConsoleService {
   whoami = async (): Promise<AdminWhoamiResult> => lambdaClient.adminConsole.whoami.query();
@@ -111,6 +117,30 @@ class AdminConsoleService {
 
   listProjectDirectory = (target: AdminDeviceTarget & { relativePath: string; root: string }) =>
     lambdaClient.adminConsole.listProjectDirectory.query(target);
+
+  // Terminal calls stay on the administrator API; the server resolves the owner principal per call.
+  createTerminalSession = (
+    input: AdminDeviceTarget & { cols: number; cwd?: string; rows: number },
+  ) => lambdaClient.adminConsole.createTerminalSession.mutate(input);
+
+  readTerminal = (input: AdminTerminalTarget & { cursor: number }) =>
+    lambdaClient.adminConsole.readTerminal.mutate(input);
+
+  writeTerminal = (input: AdminTerminalTarget & { data: string }) =>
+    lambdaClient.adminConsole.writeTerminal.mutate(input);
+
+  resizeTerminal = (input: AdminTerminalTarget & { cols: number; rows: number }) =>
+    lambdaClient.adminConsole.resizeTerminal.mutate(input);
+
+  closeTerminal = (input: AdminTerminalTarget) =>
+    lambdaClient.adminConsole.closeTerminal.mutate(input);
+
+  // Closing on unload must survive the page going away, so it gets its own client.
+  prepareCloseTerminalOnUnload = async (target: AdminDeviceTarget) => {
+    const client = await createKeepaliveLambdaClient();
+    return (input: AdminTerminalTarget) =>
+      client.adminConsole.closeTerminal.mutate({ ...input, ...target });
+  };
 
   // ── Channel maintenance (same RPCs as `/settings/devices/:id`) ────────────
   //

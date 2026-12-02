@@ -82,6 +82,7 @@
   "devices.detail.tabs.agents": "Agent 运行时",
   "devices.detail.tabs.files": "文件目录",
   "devices.detail.tabs.overview": "概览",
+  "devices.detail.tabs.terminal": "终端",
   "devices.detail.timeline": "时间",
   "devices.detail.title": "设备详情",
   "devices.detail.version": "版本",

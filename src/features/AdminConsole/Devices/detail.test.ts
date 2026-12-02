@@ -37,6 +37,7 @@ const device: AdminDeviceDetail = {
   },
   platform: 'darwin',
   scope: 'workspace',
+  terminalSupported: true,
   sharedFromDeviceId: 'dev_personal_9',
   visibility: 'public',
   workspace: { name: 'Research', workspaceId: 'ws_1' },

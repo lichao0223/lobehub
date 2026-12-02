@@ -52,13 +52,13 @@ const decodeBase64 = (base64: string): string => {
   return new TextDecoder().decode(bytes);
 };
 
-type UnloadCloser = (input: {
+export type UnloadCloser = (input: {
   client?: DeviceClient;
   deviceId: string;
   id: string;
 }) => Promise<unknown>;
 
-interface DeviceTerminalInfo {
+export interface DeviceTerminalInfo {
   /** The device client hosting the shell; every later call is kept on it. */
   client?: DeviceClient;
   cwd: string;
@@ -66,6 +66,56 @@ interface DeviceTerminalInfo {
   pid: number;
   shell: string;
 }
+
+export interface DeviceTerminalTransport {
+  close: (input: { client?: DeviceClient; deviceId: string; id: string }) => Promise<unknown>;
+  create: (input: {
+    cols: number;
+    cwd?: string;
+    deviceId: string;
+    rows: number;
+  }) => Promise<DeviceTerminalInfo>;
+  prepareCloseOnUnload: () => Promise<UnloadCloser>;
+  read: (input: {
+    client?: DeviceClient;
+    cursor: number;
+    deviceId: string;
+    id: string;
+  }) => Promise<{
+    chunk: string;
+    exitCode?: number;
+    exited: boolean;
+    nextCursor: number;
+  }>;
+  resize: (input: {
+    client?: DeviceClient;
+    cols: number;
+    deviceId: string;
+    id: string;
+    rows: number;
+  }) => Promise<unknown>;
+  write: (input: {
+    client?: DeviceClient;
+    data: string;
+    deviceId: string;
+    id: string;
+  }) => Promise<unknown>;
+}
+
+interface DeviceTerminalOptions {
+  /** Calls terminal endpoints through an alternate, still authorized service. */
+  transport?: DeviceTerminalTransport;
+}
+
+const personalTerminalTransport = (scope?: DeviceScope): DeviceTerminalTransport => ({
+  close: (input) => deviceService.closeTerminal(input, { scope }),
+  create: (input) =>
+    deviceService.createTerminalSession(input, scope) as Promise<DeviceTerminalInfo>,
+  prepareCloseOnUnload: () => deviceService.prepareCloseTerminalOnUnload(scope),
+  read: (input) => deviceService.readTerminal(input, scope),
+  resize: (input) => deviceService.resizeTerminal(input, scope),
+  write: (input) => deviceService.writeTerminal(input, scope),
+});
 
 /**
  * One interactive shell on a remote device, driven over the device RPC surface.
@@ -101,15 +151,17 @@ export class DeviceTerminalSession {
    */
   private pendingInput = '';
   private sendingInput = false;
+  private readonly transport: DeviceTerminalTransport;
 
   private constructor(
     readonly deviceId: string,
     readonly info: DeviceTerminalInfo,
-    /** Pins every call to the device's scope; absent follows the active workspace. */
-    private readonly scope?: DeviceScope,
+    transport: DeviceTerminalTransport,
     /** Ends the shell from `pagehide` (see {@link disposeOnUnload}); absent if it failed to prepare. */
     private readonly closeOnUnload?: UnloadCloser,
-  ) {}
+  ) {
+    this.transport = transport;
+  }
 
   /**
    * Open a shell on `deviceId` and start draining it. Throws when the device
@@ -119,23 +171,21 @@ export class DeviceTerminalSession {
   static async open(
     deviceId: string,
     params: { cols: number; cwd?: string; rows: number },
-    options: { scope?: DeviceScope } = {},
+    options: DeviceTerminalOptions & { scope?: DeviceScope } = {},
   ): Promise<DeviceTerminalSession> {
+    const transport = options.transport ?? personalTerminalTransport(options.scope);
     // The unload closer is prepared alongside the shell and the session is only
     // handed out once both are ready, so a page closed right after the shell
     // opens still ends it. A closer that fails to prepare is not fatal:
     // `disposeOnUnload` then falls back to an ordinary close.
     const [info, closeOnUnload] = await Promise.all([
-      deviceService.createTerminalSession(
-        { ...params, deviceId },
-        options.scope,
-      ) as Promise<DeviceTerminalInfo>,
-      deviceService.prepareCloseTerminalOnUnload(options.scope).catch((error): undefined => {
+      transport.create({ ...params, deviceId }),
+      transport.prepareCloseOnUnload().catch((error): undefined => {
         log('preparing the unload close failed: %O', error);
         return undefined;
       }),
     ]);
-    const session = new DeviceTerminalSession(deviceId, info, options.scope, closeOnUnload);
+    const session = new DeviceTerminalSession(deviceId, info, transport, closeOnUnload);
     // Registered before the first poll so input typed during the initial read
     // is not dropped.
     xtermManager.setSessionSink(info.id, session.sink);
@@ -175,8 +225,8 @@ export class DeviceTerminalSession {
       void this.dispose();
     },
     resize: (sessionId, cols, rows) => {
-      void deviceService
-        .resizeTerminal({ ...this.target, cols, id: sessionId, rows }, this.scope)
+      void this.transport
+        .resize({ ...this.target, cols, id: sessionId, rows })
         .catch((error) => log('resizeTerminal %s failed: %O', sessionId, error));
     },
     write: (sessionId, data) => {
@@ -196,10 +246,7 @@ export class DeviceTerminalSession {
       while (this.pendingInput) {
         const batch = this.pendingInput;
         this.pendingInput = '';
-        await deviceService.writeTerminal(
-          { ...this.target, data: encodeBase64(batch), id: sessionId },
-          this.scope,
-        );
+        await this.transport.write({ ...this.target, data: encodeBase64(batch), id: sessionId });
       }
     } catch (error) {
       // The batch is dropped rather than retried: a persistent failure here
@@ -215,10 +262,7 @@ export class DeviceTerminalSession {
   async dispose(): Promise<void> {
     if (!this.stop()) return;
     try {
-      await deviceService.closeTerminal(
-        { ...this.target, id: this.info.id },
-        { scope: this.scope },
-      );
+      await this.transport.close({ ...this.target, id: this.info.id });
     } catch (error) {
       log('closeTerminal %s failed: %O', this.info.id, error);
     }
@@ -237,9 +281,7 @@ export class DeviceTerminalSession {
     const input = { ...this.target, id: this.info.id };
     // Without a prepared closer the ordinary close is the best left: it may
     // still go out before the page is gone.
-    const request = this.closeOnUnload
-      ? this.closeOnUnload(input)
-      : deviceService.closeTerminal(input, { scope: this.scope });
+    const request = this.closeOnUnload ? this.closeOnUnload(input) : this.transport.close(input);
     void request.catch((error) =>
       log('closeTerminal %s on unload failed: %O', this.info.id, error),
     );
@@ -280,10 +322,11 @@ export class DeviceTerminalSession {
       // Drain until the device has nothing left rather than returning one chunk
       // per interval, so a burst (a build log) is not paced by the poll.
       for (;;) {
-        const result = await deviceService.readTerminal(
-          { ...this.target, cursor: this.cursor, id: this.info.id },
-          this.scope,
-        );
+        const result = await this.transport.read({
+          ...this.target,
+          cursor: this.cursor,
+          id: this.info.id,
+        });
 
         this.cursor = result.nextCursor;
         if (result.chunk) {
