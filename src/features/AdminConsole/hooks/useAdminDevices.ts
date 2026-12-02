@@ -39,10 +39,12 @@ export const useAdminDevice = (
   deviceId: string | null,
   workspaceId: string | null,
   ownerId: string | null,
+  refreshInterval = 0,
 ) =>
   useClientDataSWR<AdminDeviceDetail>(
     deviceId ? [ADMIN_CONSOLE_DEVICE_KEY, deviceId, workspaceId, ownerId] : null,
     () => adminConsoleService.getDevice({ deviceId: deviceId!, ownerId, workspaceId }),
+    { refreshInterval },
   );
 
 /**

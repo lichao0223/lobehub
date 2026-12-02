@@ -17,6 +17,7 @@ import debug from 'debug';
 import { z } from 'zod';
 
 import { managedDeviceProvider } from '@/business/server/managedDevice';
+import { DeviceModel } from '@/database/models/device';
 import { getTopicDeviceId, TopicModel } from '@/database/models/topic';
 import { UserModel } from '@/database/models/user';
 import { router } from '@/libs/trpc/lambda';
@@ -351,7 +352,7 @@ export const registryRouter = router({
             registered: true,
             scope,
             workspaceId: workspace?.id,
-            workspaceName: workspace?.name,
+            workspaceName: workspace?.name ?? undefined,
             // Workspace rows only: member-shared (via the personal share flow)
             // vs directly enrolled — drives the "Shared by {name}" tag.
             sharedByAdmin: scope === 'workspace' ? d.shareOrigin === 'admin' : undefined,
@@ -394,7 +395,7 @@ export const registryRouter = router({
             registered: false,
             scope,
             workspaceId: workspace?.id,
-            workspaceName: workspace?.name,
+            workspaceName: workspace?.name ?? undefined,
             visibility: null,
             workingDirs: [] as WorkingDirEntry[],
           }));
