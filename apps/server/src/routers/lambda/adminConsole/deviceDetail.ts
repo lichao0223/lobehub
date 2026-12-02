@@ -49,6 +49,7 @@ const SCAN_TIMEOUT_MS = 10_000;
 
 /** The client a terminal session lives on, as `createTerminalSession` answered. */
 const terminalClientSchema = z.enum(['cli', 'desktop']).optional();
+const MAX_TERMINAL_WRITE_CHARS = 65_536;
 
 /**
  * Row identity, not authority: `ownerId` disambiguates a PERSONAL row whose
@@ -440,8 +441,8 @@ export const adminDeviceDetailProcedures = {
     .input(
       deviceTargetInput.extend({
         client: terminalClientSchema,
-        /** Base64 keystrokes; the same bound the personal route enforces. */
-        data: z.string().max(65_536),
+        /** Base64 keystrokes; keep the same bound as the personal route. */
+        data: z.string().max(MAX_TERMINAL_WRITE_CHARS),
         id: z.string(),
       }),
     )
@@ -553,5 +554,21 @@ export const adminDeviceDetailProcedures = {
       if (result.status === 'ok') auditAdminDeviceWrite(ctx, 'restartDeviceCli', input);
 
       return result;
+    }),
+
+  closeTerminal: adminProcedure
+    .input(deviceTargetInput.extend({ client: terminalClientSchema, id: z.string() }))
+    .mutation(async ({ ctx, input }) => {
+      const { principal } = await resolveAdminDevice(ctx, input, { live: true });
+
+      return relayTerminal(() =>
+        deviceGateway.closeTerminal({
+          client: input.client,
+          deviceId: principal.deviceId,
+          id: input.id,
+          userId: principal.userId,
+          workspaceId: principal.workspaceId,
+        }),
+      );
     }),
 };

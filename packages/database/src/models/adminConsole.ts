@@ -148,6 +148,7 @@ type AdminDeviceRow = {
   ownerUsername: string | null;
   platform: string | null;
   sharedFromDeviceId: string | null;
+  terminalSupported?: boolean;
   visibility: string | null;
   workspaceId: string | null;
   workspaceName: string | null;
@@ -740,9 +741,10 @@ export class AdminConsoleModel extends AdminConsoleSettingsModel {
         // `recentCwds` stays out — the column is deprecated.
         defaultCwd: devices.defaultCwd,
         workingDirs: devices.workingDirs,
-        // Only the two whitelisted metadata keys leave the database.
+        // Only the two version keys plus the PTY capability flag leave metadata.
         appVersion: sql<string | null>`${devices.metadata} ->> 'appVersion'`,
         cliVersion: sql<string | null>`${devices.metadata} ->> 'cliVersion'`,
+        terminalSupported: sql<boolean>`COALESCE(${devices.metadata} ->> 'terminal' = '1', false)`,
       })
       .from(devices)
       .leftJoin(users, eq(users.id, devices.userId))
@@ -770,6 +772,7 @@ export class AdminConsoleModel extends AdminConsoleSettingsModel {
       appVersion: row.appVersion ?? undefined,
       channels: [],
       cliVersion: row.cliVersion ?? undefined,
+      terminalSupported: row.terminalSupported ?? false,
       defaultCwd: row.defaultCwd ?? null,
       hasFixedAgentBinding: scope.workspaceId
         ? await this.hasFixedAgentBinding(scope.workspaceId, deviceId)

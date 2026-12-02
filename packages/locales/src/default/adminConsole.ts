@@ -180,6 +180,7 @@ export default {
   'devices.detail.tabs.overview': 'Overview',
   'devices.detail.tabs.files': 'Files',
   'devices.detail.tabs.agents': 'Agent runtimes',
+  'devices.detail.tabs.terminal': 'Terminal',
   'devices.detail.runtime': 'Runtime',
   'devices.detail.specs': 'Specifications',
   'devices.detail.cpu': 'CPU',

@@ -1,10 +1,11 @@
 'use client';
 
-import type { DeviceListItem } from '@lobechat/types';
+import type { DeviceListItem, DeviceScope } from '@lobechat/types';
 import { Button, Empty, Flexbox, Icon, Text } from '@lobehub/ui';
 import * as stylex from '@stylexjs/stylex';
 import type { LucideIcon } from 'lucide-react';
 import {
+  CloudIcon,
   CloudOffIcon,
   LoaderCircleIcon,
   MonitorOffIcon,
@@ -15,10 +16,15 @@ import {
 import { memo, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import type { DeviceTerminalTransport } from '@/features/ChatTerminal/deviceTerminal';
 import TerminalView from '@/features/ChatTerminal/TerminalView';
 import { useManagedDeviceWake } from '@/features/WorkingDirectory/sources/useManagedDeviceWake';
 
-import { getTerminalAvailability, getTerminalConnection } from './availability';
+import {
+  type DeviceTerminalAvailability,
+  getTerminalAvailability,
+  getTerminalConnection,
+} from './availability';
 import TerminalWindow from './TerminalWindow';
 import { useDeviceTerminalSession } from './useDeviceTerminalSession';
 import { useTerminalGate } from './useTerminalGate';
@@ -60,116 +66,75 @@ interface DeviceTerminalProps {
   device: DeviceListItem;
 }
 
-/**
- * The device detail page's Terminal tab: one interactive shell on the device,
- * reusing the chat terminal's xterm view and device transport. The parent only
- * mounts it for a caller allowed to operate the device; the server checks the
- * same permission on every terminal call.
- */
-const DeviceTerminal = memo<DeviceTerminalProps>(({ device }) => {
-  const { t } = useTranslation('setting');
+export interface DeviceTerminalPanelProps {
+  availability: DeviceTerminalAvailability;
+  deviceId: string;
+  onRetryAvailability?: () => void;
+  scope?: DeviceScope;
+  transport?: DeviceTerminalTransport;
+}
 
-  // A sleeping managed cloud device is started as soon as the tab opens, and
-  // the shell waits for it to connect.
-  const wake = useManagedDeviceWake(device.deviceId);
-  const availability = getTerminalAvailability(device, wake.status);
+/** Shared terminal UI and lifecycle; only the host's authorized transport varies. */
+export const DeviceTerminalPanel = memo<DeviceTerminalPanelProps>(
+  ({ availability, deviceId, onRetryAvailability, scope, transport }) => {
+    const { t } = useTranslation('setting');
+    const gateOpen = useTerminalGate(availability);
 
-  const gateOpen = useTerminalGate(availability);
+    const { reopen, state } = useDeviceTerminalSession({
+      deviceId,
+      enabled: gateOpen,
+      scope,
+      transport,
+    });
+    const showAvailability = !gateOpen;
 
-  const { reopen, state } = useDeviceTerminalSession({
-    deviceId: device.deviceId,
-    enabled: gateOpen,
-    scope: device.scope,
-  });
-  const showAvailability = !gateOpen;
+    const retryButton = (onClick: () => void) => (
+      <Button icon={<Icon icon={RotateCwIcon} />} onClick={onClick}>
+        {t('devices.terminal.retry')}
+      </Button>
+    );
 
-  const retryButton = (onClick: () => void) => (
-    <Button icon={<Icon icon={RotateCwIcon} />} onClick={onClick}>
-      {t('devices.terminal.retry')}
-    </Button>
-  );
-
-  const renderBody = () => {
-    if (showAvailability) return renderAvailability();
-    return renderSession();
-  };
-
-  const renderAvailability = () => {
-    switch (availability) {
-      case 'checking': {
-        return (
-          <TerminalState spin icon={LoaderCircleIcon} title={t('devices.terminal.checking')} />
-        );
-      }
-      case 'waking': {
-        return (
-          <TerminalState
-            spin
-            description={t('devices.terminal.wakingDesc')}
-            icon={LoaderCircleIcon}
-            title={t('devices.terminal.waking')}
-          />
-        );
-      }
-      case 'wakeSlow':
-      case 'wakeFailed': {
-        return (
-          <TerminalState
-            action={retryButton(wake.retry)}
-            icon={CloudOffIcon}
-            title={t(
-              availability === 'wakeFailed'
-                ? 'devices.terminal.wakeFailed'
-                : 'devices.terminal.wakeSlow',
-            )}
-          />
-        );
-      }
-      case 'offline': {
-        return (
-          <TerminalState
-            description={t('devices.terminal.offlineDesc')}
-            icon={MonitorOffIcon}
-            title={t('devices.terminal.offline')}
-          />
-        );
-      }
-      default: {
-        return (
-          <TerminalState
-            description={t('devices.terminal.unsupportedDesc')}
-            icon={TriangleAlertIcon}
-            title={t('devices.terminal.unsupported')}
-          />
-        );
-      }
-    }
-  };
-
-  const renderSession = () => {
-    switch (state.status) {
-      case 'open': {
-        return (
-          <div {...stylex.props(styles.view)}>
-            <TerminalView sessionId={state.sessionId} />
-          </div>
-        );
-      }
-      case 'exited': {
-        return (
-          <TerminalState
-            icon={SquareTerminalIcon}
-            title={t('devices.terminal.exited')}
-            action={
-              <Button icon={<Icon icon={SquareTerminalIcon} />} onClick={reopen}>
-                {t('devices.terminal.reopen')}
-              </Button>
-            }
-          />
-        );
-      }
-      case 'error': {
-        if (state.error === 'unsupported') {
+    const renderAvailability = () => {
+      switch (availability) {
+        case 'checking': {
+          return (
+            <TerminalState spin icon={LoaderCircleIcon} title={t('devices.terminal.checking')} />
+          );
+        }
+        case 'waking': {
+          return (
+            <TerminalState
+              spin
+              description={t('devices.terminal.wakingDesc')}
+              icon={CloudIcon}
+              title={t('devices.terminal.waking')}
+            />
+          );
+        }
+        case 'wakeSlow':
+        case 'wakeFailed': {
+          return (
+            <TerminalState
+              action={onRetryAvailability ? retryButton(onRetryAvailability) : undefined}
+              icon={CloudOffIcon}
+              title={t(
+                availability === 'wakeFailed'
+                  ? 'devices.terminal.wakeFailed'
+                  : 'devices.terminal.wakeSlow',
+              )}
+            />
+          );
+        }
+        case 'offline': {
+          return (
+            <TerminalState
+              description={t('devices.terminal.offlineDesc')}
+              icon={MonitorOffIcon}
+              title={t('devices.terminal.offline')}
+            />
+          );
+        }
+        default: {
           return (
             <TerminalState
               description={t('devices.terminal.unsupportedDesc')}
@@ -178,47 +143,100 @@ const DeviceTerminal = memo<DeviceTerminalProps>(({ device }) => {
             />
           );
         }
-        return (
-          <TerminalState
-            action={retryButton(reopen)}
-            description={state.error === 'offline' ? t('devices.terminal.offlineDesc') : undefined}
-            icon={state.error === 'offline' ? MonitorOffIcon : TriangleAlertIcon}
-            title={t(
-              state.error === 'offline' ? 'devices.terminal.offline' : 'devices.terminal.failed',
-            )}
-          />
-        );
       }
-      default: {
-        return (
-          <TerminalState spin icon={LoaderCircleIcon} title={t('devices.terminal.connecting')} />
-        );
+    };
+
+    const renderSession = () => {
+      switch (state.status) {
+        case 'open': {
+          return (
+            <div {...stylex.props(styles.view)}>
+              <TerminalView sessionId={state.sessionId} />
+            </div>
+          );
+        }
+        case 'exited': {
+          return (
+            <TerminalState
+              icon={SquareTerminalIcon}
+              title={t('devices.terminal.exited')}
+              action={
+                <Button icon={<Icon icon={SquareTerminalIcon} />} onClick={reopen}>
+                  {t('devices.terminal.reopen')}
+                </Button>
+              }
+            />
+          );
+        }
+        case 'error': {
+          if (state.error === 'unsupported') {
+            return (
+              <TerminalState
+                description={t('devices.terminal.unsupportedDesc')}
+                icon={TriangleAlertIcon}
+                title={t('devices.terminal.unsupported')}
+              />
+            );
+          }
+          return (
+            <TerminalState
+              action={retryButton(reopen)}
+              icon={state.error === 'offline' ? MonitorOffIcon : TriangleAlertIcon}
+              description={
+                state.error === 'offline' ? t('devices.terminal.offlineDesc') : undefined
+              }
+              title={t(
+                state.error === 'offline' ? 'devices.terminal.offline' : 'devices.terminal.failed',
+              )}
+            />
+          );
+        }
+        default: {
+          return (
+            <TerminalState spin icon={LoaderCircleIcon} title={t('devices.terminal.connecting')} />
+          );
+        }
       }
-    }
-  };
+    };
 
-  const connection = getTerminalConnection(gateOpen ? undefined : availability, state);
+    const connection = getTerminalConnection(gateOpen ? undefined : availability, state);
+    const title =
+      state.status === 'open'
+        ? `${shellName(state.shell)} — ${state.cwd}`
+        : t('devices.terminal.title');
 
-  const title =
-    state.status === 'open'
-      ? `${shellName(state.shell)} — ${state.cwd}`
-      : t('devices.terminal.title');
+    return (
+      <Flexbox gap={8}>
+        <TerminalWindow
+          connection={connection}
+          restartDisabled={!gateOpen || state.status === 'opening'}
+          sessionId={state.status === 'open' ? state.sessionId : undefined}
+          title={title}
+          onRestart={reopen}
+        >
+          {showAvailability ? renderAvailability() : renderSession()}
+        </TerminalWindow>
+        <Text fontSize={12} type={'secondary'}>
+          {t('devices.terminal.hint')}
+        </Text>
+      </Flexbox>
+    );
+  },
+);
+
+DeviceTerminalPanel.displayName = 'DeviceTerminalPanel';
+
+const DeviceTerminal = memo<DeviceTerminalProps>(({ device }) => {
+  const wake = useManagedDeviceWake(device.deviceId);
+  const availability = getTerminalAvailability(device, wake.status);
 
   return (
-    <Flexbox gap={8}>
-      <TerminalWindow
-        connection={connection}
-        restartDisabled={!gateOpen || state.status === 'opening'}
-        sessionId={state.status === 'open' ? state.sessionId : undefined}
-        title={title}
-        onRestart={reopen}
-      >
-        {renderBody()}
-      </TerminalWindow>
-      <Text fontSize={12} type={'secondary'}>
-        {t('devices.terminal.hint')}
-      </Text>
-    </Flexbox>
+    <DeviceTerminalPanel
+      availability={availability}
+      deviceId={device.deviceId}
+      scope={device.scope}
+      onRetryAvailability={wake.retry}
+    />
   );
 });
 

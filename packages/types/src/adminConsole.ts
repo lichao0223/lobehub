@@ -483,14 +483,14 @@ export interface AdminDeviceSummary {
  *   runs in. This supersedes the original CUST-010 "read-only ledger, paths
  *   never leave the database" rule (see CUSTOMIZATIONS.md).
  *
- * `devices.metadata` is never returned wholesale. Only the known keys listed in
- * {@link ADMIN_DEVICE_DETAIL_METADATA_KEYS} are projected, each as its own
- * top-level field (`appVersion`, `cliVersion`); an unknown metadata key has no
- * field and therefore no way out.
+ * `devices.metadata` is never returned wholesale. The detail exposes only the
+ * version keys listed in {@link ADMIN_DEVICE_DETAIL_METADATA_KEYS} and a boolean
+ * derived from the `terminal` capability; unknown metadata stays private.
  */
 export interface AdminDeviceDetail extends AdminDeviceSummary {
   /** `metadata.appVersion` of the last connect; absent for CLI/ghost rows. */
   appVersion?: string;
+  /** Most recent owner-scope gateway channels; empty when unreachable/offline. */
   channels: AdminDeviceChannel[];
   /** `metadata.cliVersion` of the last connect; absent for desktop rows. */
   cliVersion?: string;
@@ -500,11 +500,13 @@ export interface AdminDeviceDetail extends AdminDeviceSummary {
   hasFixedAgentBinding?: boolean;
   /** Managed cloud devices only; absent for regular machines. */
   managedPhase?: ManagedDevicePhase;
+  /** Whether an online desktop client advertises PTY support. */
+  terminalSupported: boolean;
   /** Directories work may run in, most recent first (detail reads only). */
   workingDirs: WorkingDirEntry[];
 }
 
-/** `metadata` keys the detail projection may read; nothing else is exposed. */
+/** Version metadata keys the detail projects; PTY support is exposed separately as a boolean. */
 export const ADMIN_DEVICE_DETAIL_METADATA_KEYS = ['appVersion', 'cliVersion'] as const;
 
 export type AdminDeviceDetailMetadataKey = (typeof ADMIN_DEVICE_DETAIL_METADATA_KEYS)[number];
