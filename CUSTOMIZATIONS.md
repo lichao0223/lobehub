@@ -628,6 +628,12 @@ T-100 修复（2026-11-26，分支 `feat/cust011-f-session-default-model`，提�
      依赖环境：worktree 原无 `node_modules`；`pnpm install --frozen-lockfile` 因 `.bunfig.toml` `save = false` 报 `ERR_PNPM_NO_LOCKFILE`，改用 `bun install`（3774 包 / 98s）并手工把 `node_modules/@achaos/*` 软链到 `../../packages/achaos/*`；本轮补 `boxide-js@0.1.1`、`fetch-socks@1.3.3`（`bun add` 对 `package.json` 的改动已 `git checkout` 还原，未进提交）。
      未执行：真实页面验收（CUST-010 UI 截图与 `unknown` 真机证据、CUST-007 真实认证中心联调）、Docker 镜像构建、目标服务器升级；主树 `/root/lobehub` 未触碰（无 checkout /stash/force push）。
 
+- 上游同步（2026-12-02 第二次）：合并 `origin/canary 910f4a3c73`（6 个提交 / 35 个文件，`+3519 −44`；本地起点 `2f3ab00e9d`），合并提交 `6ace824bb2`。本轮内容即 T-155 内网 SkillHub 技能商店（CUST-014）：服务端注册表（`c991c11cb7`）、MCP 之后新增 SkillHub Tab（`f7e6bd1a99`）、T-159 服务端 / T-160 前端两个集成分支（`d65519f7eb`、`0d62c7acba`）、lint 自动修复（`5ba4285e75`）与集成分支合入（`910f4a3c73`）。
+  与上一轮改动重叠仅 4 个文件：`CUSTOMIZATIONS.md`、`locales/{en-US,zh-CN}/setting.json`、`packages/locales/src/default/setting.ts`。Git 冲突只有 `CUSTOMIZATIONS.md` 一处，按并集保留（T-165 首轮记录 + 上游 CUST-014 条目），冲突标记计数 0；三个 i18n 文件自动合并，`skillStore.skillHub.*` 27 个 key 与 en-US /zh-CN 两侧一致。
+  质量门：`tsrs --noEmit -p tsconfig.type-check.json --checkers 4` 退出码 0（212s，0 错误）；`bun run check --lint` 29 个改动 TS 文件 clean（0 warning / 0 error）。测试：`apps/server` SkillHub 4 文件 46 项通过（`services/skillHub/{client,config,installer}.test.ts` + `routers/lambda/skillHub.test.ts`）；`src/features/SkillStore` 9 文件 54 项通过。
+  环境注意：`apps/server` 的测试必须从**仓库根**跑（根 `vitest.config.mts` 才提供 `@/` 别名），在 `apps/server` 内直接 `bunx vitest` 会因 `@/server/services/skill/errors` 解析失败而报 3 个文件失败 —— 这不是合并缺陷。
+  未执行：真实内网注册表联调（CUST-014 验收记录见 T-155c）、Docker 镜像构建、目标服务器升级。
+
 ## CUST-012：自部署工作区（成员侧只读）
 
 - **差异**：云版工作区包含计费 / 套餐与前台工作区切换器；自部署只保留「管理台建工作区 + 加人 / 移人」与「设备共享、工作区筛选、工作区感知导航、URL 作用域」，不含计费与套餐。不做云版全量切换器（`ShellTopBar` 只显示当前工作区），成员经设置侧栏「我的工作区」进入。
