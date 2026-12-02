@@ -16,7 +16,7 @@ import type {
 } from '@lobechat/types';
 import { ADMIN_CONSOLE_SETTINGS_ID, ADMIN_DEVICE_MAX_PAGE_SIZE } from '@lobechat/types';
 import { TRPCError } from '@trpc/server';
-import { and, asc, count, desc, eq, ilike, inArray, isNull, ne, or, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, ilike, inArray, isNotNull, isNull, ne, or, sql } from 'drizzle-orm';
 
 import type { AdminConsoleSettingsItem } from '../schemas';
 import {
