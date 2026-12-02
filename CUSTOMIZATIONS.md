@@ -634,6 +634,12 @@ T-100 修复（2026-11-26，分支 `feat/cust011-f-session-default-model`，提�
   环境注意：`apps/server` 的测试必须从**仓库根**跑（根 `vitest.config.mts` 才提供 `@/` 别名），在 `apps/server` 内直接 `bunx vitest` 会因 `@/server/services/skill/errors` 解析失败而报 3 个文件失败 —— 这不是合并缺陷。
   未执行：真实内网注册表联调（CUST-014 验收记录见 T-155c）、Docker 镜像构建、目标服务器升级。
 
+- 上游同步（2026-12-02 第三次，追平）：合并 `upstream/canary 8a804a4aee`（1 个提交 / 6 个文件，`+197 −4`），合并提交 `e834ed20cc`，本地起点 `6ace824bb2`。**git 无冲突**，`ort` 全自动合并。
+  上游内容：`🐛 fix(channel): recover when a member's worktree folder is removed (#24236)` —— Channel 成员的工作树目录被外部移除后不再让整个 Channel run 失败：`packages/database/src/repositories/channel/worktree.ts` 新增存在性校验与重建路径、`execution.ts` 增加对应恢复分支、`ChannelCoordinator` 补 19 行恢复逻辑、`packages/types/src/channel.ts` 新增 6 行状态字段；纯新增 + 单测，无 API 破坏、无 drizzle 迁移。
+  二开影响（CUST-011 接点）：`ChannelCoordinator.ts:26/:361` 的 `getDeploymentDefaultAgentConfig()` 部署级默认模型回退在合并后仍在，本轮新增的 19 行未绕过该分支。其余 13 个 CUST 接点本轮文件均未触及。
+  质量门：`tsrs --noEmit -p tsconfig.type-check.json --checkers 4` 退出码 0（213s）；本次 6 个文件 `bun run check --lint` clean（5 files，0 warning / 0 error）；`bun run db:fork:reconcile --check` 通过（upstream 0–234 /fork 9000,9001,9002 / 基准 9002_snapshot.json）；channel 与 database 侧测试 45 文件 428 项中 426 通过、2 项为并发下 `createChannelFixture.setup` 的 10s hook 超时，`--no-file-parallelism` 单跑两文件 14 项全通过（属并发抖动，非合并缺陷）。
+  未执行：真实页面验收、Docker 镜像构建、目标服务器升级、`origin` 推送（等用户确认）。
+
 ## CUST-012：自部署工作区（成员侧只读）
 
 - **差异**：云版工作区包含计费 / 套餐与前台工作区切换器；自部署只保留「管理台建工作区 + 加人 / 移人」与「设备共享、工作区筛选、工作区感知导航、URL 作用域」，不含计费与套餐。不做云版全量切换器（`ShellTopBar` 只显示当前工作区），成员经设置侧栏「我的工作区」进入。
