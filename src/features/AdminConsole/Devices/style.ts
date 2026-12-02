@@ -116,7 +116,7 @@ export const styles = stylex.create({
     width: '100%',
   },
   memberAction: {
-    justifySelf: 'end',
+    justifySelf: 'center',
     position: 'relative',
     zIndex: 1,
   },
@@ -125,6 +125,9 @@ export const styles = stylex.create({
     fontSize: 12,
   },
   chevron: {
+    // Center the 16px box in the 44px column: a stretched grid item rotates
+    // around the column center, which slides the glyph sideways when open.
+    justifySelf: 'center',
     transitionDuration: '0.15s',
     transitionProperty: 'transform',
   },
