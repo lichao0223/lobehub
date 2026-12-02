@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
-import { getManageLibraryPath, getMarketplaceSubPath, hasCatalogPageHeader } from './paths';
+import { buildWorkspaceAwarePath } from '@/features/Workspace/workspaceAwarePath';
+
+import {
+  getAgentPickerManageLibraryPath,
+  getManageLibraryPath,
+  getMarketplaceSubPath,
+  hasCatalogPageHeader,
+} from './paths';
 
 describe('getMarketplaceSubPath', () => {
   it.each([
@@ -26,6 +33,30 @@ describe('getManageLibraryPath', () => {
     expect(getManageLibraryPath('skills')).toBe('/marketplace/skill/installed');
     expect(getManageLibraryPath('tools')).toBe('/marketplace/connector/installed');
     expect(getManageLibraryPath()).toBe('/marketplace/connector/installed');
+  });
+
+  it('opens the agent picker manager for the selected library kind', () => {
+    expect(getAgentPickerManageLibraryPath('skills')).toBe('/marketplace/skill/installed');
+    expect(getAgentPickerManageLibraryPath('tools')).toBe('/marketplace/connector/installed');
+    expect(getAgentPickerManageLibraryPath('all')).toBe('/marketplace/connector/installed');
+    expect(getAgentPickerManageLibraryPath()).toBe('/marketplace/connector/installed');
+  });
+
+  it('keeps the agent picker management path in the active workspace', () => {
+    expect(buildWorkspaceAwarePath(getAgentPickerManageLibraryPath('skills'), 'acme')).toBe(
+      '/acme/marketplace/skill/installed',
+    );
+    expect(buildWorkspaceAwarePath(getAgentPickerManageLibraryPath('tools'), 'acme')).toBe(
+      '/acme/marketplace/connector/installed',
+    );
+  });
+  it('keeps the skills management path in the active workspace', () => {
+    expect(buildWorkspaceAwarePath(getManageLibraryPath('skills'), 'acme')).toBe(
+      '/acme/marketplace/skill/installed',
+    );
+    expect(buildWorkspaceAwarePath(getManageLibraryPath('tools'), 'acme')).toBe(
+      '/acme/marketplace/connector/installed',
+    );
   });
 });
 
