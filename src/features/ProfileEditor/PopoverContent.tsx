@@ -1,12 +1,12 @@
 import { type ItemType } from '@lobehub/ui';
 import { createStaticStyles, cssVar, Flexbox, Icon, SearchBar, stopPropagation } from '@lobehub/ui';
-import { ChevronRight, ExternalLink, Settings, UserRoundPlus } from 'lucide-react';
+import { ChevronRight, ExternalLink, Settings, Store, UserRoundPlus } from 'lucide-react';
 import { memo, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { ScrollSignalProvider } from '@/features/ChatInput/ActionBar/Tools/ScrollSignalContext';
 import ToolsList, { toolsListStyles } from '@/features/ChatInput/ActionBar/Tools/ToolsList';
-import { MARKETPLACE_INSTALLED_CONNECTORS_PATH } from '@/features/Marketplace/paths';
+import { getAgentPickerManageLibraryPath } from '@/features/Marketplace/paths';
 import { useWorkspaceAwareNavigate } from '@/features/Workspace/useWorkspaceAwareNavigate';
 
 import Empty from './Empty';
@@ -62,14 +62,15 @@ const styles = createStaticStyles(({ css }) => ({
 
 interface PopoverContentProps {
   items: ItemType[];
+  manageSkills?: boolean;
   onClose?: () => void;
-  /** Connects an app for this agent alone, with an account the library does not hold. */
   onConnectForAgent?: () => void;
+  onOpenStore?: () => void;
   toolsOnly?: boolean;
 }
 
 const PopoverContent = memo<PopoverContentProps>((props) => {
-  const { items, onClose, onConnectForAgent, toolsOnly } = props;
+  const { items, manageSkills, onClose, onConnectForAgent, onOpenStore, toolsOnly } = props;
   const { t } = useTranslation('setting');
   const navigate = useWorkspaceAwareNavigate();
   const [searchKeyword, setSearchKeyword] = useState('');
@@ -115,13 +116,27 @@ const PopoverContent = memo<PopoverContentProps>((props) => {
             <Icon className={styles.trailingIcon} icon={ChevronRight} size={16} />
           </div>
         ) : null}
+        {onOpenStore ? (
+          <div
+            className={toolsListStyles.item}
+            role="button"
+            tabIndex={0}
+            onClick={onOpenStore}
+          >
+            <div className={toolsListStyles.itemIcon}>
+              <Icon icon={Store} size={SKILL_ICON_SIZE} />
+            </div>
+            <div className={toolsListStyles.itemContent}>{t('skillStore.title')}</div>
+            <Icon className={styles.trailingIcon} icon={ChevronRight} size={16} />
+          </div>
+        ) : null}
         <div
           className={toolsListStyles.item}
           role="button"
           tabIndex={0}
           onClick={() => {
             onClose?.();
-            navigate(MARKETPLACE_INSTALLED_CONNECTORS_PATH);
+            navigate(getAgentPickerManageLibraryPath(manageSkills ? 'skills' : 'tools'));
           }}
         >
           <div className={toolsListStyles.itemIcon}>
