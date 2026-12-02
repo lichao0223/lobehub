@@ -8,6 +8,24 @@ const mocks = vi.hoisted(() => ({
   requestManagedDeviceWake: vi.fn(),
 }));
 
+// These tests drive the device router with a synthetic workspace context; workspace
+// membership itself is covered by the device workspace-scope regression test, so the
+// workspace builders are plain procedures here and the file keeps testing the device
+// behaviour it owns.
+vi.mock('@/business/server/trpc-middlewares/workspaceAuth', async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
+  const { trpc } = await vi.importActual<{ trpc: any }>('@/libs/trpc/lambda/init');
+  const passThrough = trpc.middleware(async (opts: any) => opts.next());
+
+  return {
+    ...actual,
+    lobeWorkspaceAuth: passThrough,
+    requireWorkspaceRole: () => passThrough,
+    wsCompatProcedure: trpc.procedure,
+    wsProcedure: trpc.procedure,
+  };
+});
+
 vi.mock('@/database/core/db-adaptor', () => ({ getServerDB: vi.fn() }));
 vi.mock('@/database/models/device', () => ({
   DeviceModel: class {
@@ -69,7 +87,20 @@ describe('device.wakeManagedDevice', () => {
     ).rejects.toMatchObject({ code: 'NOT_FOUND' });
   });
 
-  it('answers BAD_GATEWAY when the provider refuses the wake', async () => {
+  it.each([
+    ['funds', 'MANAGED_DEVICE_FUNDS_EXHAUSTED'],
+    ['quota', 'MANAGED_DEVICE_QUOTA_EXCEEDED'],
+  ] as const)('answers a %s refusal with its own code', async (reason, message) => {
+    mocks.requestManagedDeviceWake.mockRejectedValue(
+      Object.assign(new Error('refused'), { wakeRefusal: reason }),
+    );
+
+    await expect(
+      personalCaller().wakeManagedDevice({ deviceId: 'managed-a' }),
+    ).rejects.toMatchObject({ code: 'FORBIDDEN', message });
+  });
+
+  it('answers BAD_GATEWAY when the provider fails to wake the device', async () => {
     mocks.requestManagedDeviceWake.mockRejectedValue(new Error('limit reached'));
 
     await expect(

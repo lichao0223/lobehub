@@ -88,6 +88,7 @@ export * from './service';
 export * from './session';
 export * from './signal';
 export * from './skill';
+export * from './skillHub';
 export * from './stepContext';
 export * from './task';
 export * from './tool';

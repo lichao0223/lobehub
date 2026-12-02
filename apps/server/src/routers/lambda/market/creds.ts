@@ -5,10 +5,14 @@ import debug from 'debug';
 import { z } from 'zod';
 
 import { withRbacPermission } from '@/business/server/trpc-middlewares/rbacPermission';
-import { cloudWorkspaceAuth } from '@/business/server/trpc-middlewares/workspaceAuth';
+import {
+  cloudWorkspaceAuth,
+  lobeWorkspaceAuthOrPersonal,
+} from '@/business/server/trpc-middlewares/workspaceAuth';
 import { publicProcedure, router } from '@/libs/trpc/lambda';
 import { marketUserInfo, requireMarketAuth, serverDatabase } from '@/libs/trpc/lambda/middleware';
 import { MarketService } from '@/server/services/market';
+import { listCredentialFacts } from '@/server/services/market/listCredentialFacts';
 import {
   getSandboxProviderKind,
   MarketSandboxProvider,
@@ -51,11 +55,14 @@ const credsProcedure = publicProcedure
   .use(serverDatabase)
   // `ctx.workspaceId` from the raw `X-Workspace-Id` header is NOT trustworthy on
   // its own (createLambdaContext copies it verbatim, with no membership check).
-  // `cloudWorkspaceAuth` verifies the caller is actually a member before letting
-  // `workspaceId` through — demoting it to `undefined` otherwise. `share`,
-  // `publish` and `unshare` below target `ctx.workspaceId`; this guarantees
-  // they can never reach a workspace the caller doesn't belong to.
+  // `cloudWorkspaceAuth` is Cloud's verifying seam; in a self-hosted deployment
+  // it is a pass-through, so `lobeWorkspaceAuthOrPersonal` does the check and
+  // demotes a caller who holds no active membership. `share`, `publish` and
+  // `unshare` below target `ctx.workspaceId`; this guarantees they can never
+  // reach a workspace the caller doesn't belong to. Demotion (not a 403) is the
+  // contract here: Market then acts on the caller's personal organization.
   .use(cloudWorkspaceAuth)
+  .use(lobeWorkspaceAuthOrPersonal)
   .use(marketUserInfo)
   .use(requireMarketAuth)
   .use(async ({ ctx, next }) => {
@@ -553,28 +560,9 @@ export const credsRouter = router({
    * server-mode runs read the same list.
    */
   listForContext: credsProcedure.query(async ({ ctx }) => {
-    const result = ctx.workspaceId
-      ? await ctx.marketService.market.organizations.creds({ workspaceId: ctx.workspaceId }).list()
-      : await ctx.marketService.market.creds.list();
-    const creds = (result.data ?? []) as Array<{
-      description?: string;
-      key: string;
-      name: string;
-      ownerDisplayName?: string;
-      ownerType?: 'organization' | 'user';
-      type: string;
-    }>;
+    const creds = await listCredentialFacts(ctx.marketService.market, ctx.workspaceId);
     log('listForContext success: %d credentials (workspace=%s)', creds.length, ctx.workspaceId);
-    return {
-      data: creds.map((cred) => ({
-        description: cred.description,
-        key: cred.key,
-        name: cred.name,
-        ownerDisplayName: cred.ownerDisplayName,
-        ownerType: cred.ownerType,
-        type: cred.type,
-      })),
-    };
+    return { data: creds };
   }),
 
   listOAuthConnections: credsManageProcedure.query(async ({ ctx }) => {
