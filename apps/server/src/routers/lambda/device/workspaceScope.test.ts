@@ -44,9 +44,10 @@ const peerId = 'scope-peer';
 
 const workspaceId = 'ws-scope-a';
 const peerWorkspaceId = 'ws-scope-b';
+const hiddenWorkspaceId = 'ws-scope-hidden';
 
 const userIds = [ownerId, memberId, viewerId, outsiderId, peerId];
-const workspaceIds = [workspaceId, peerWorkspaceId];
+const workspaceIds = [workspaceId, peerWorkspaceId, hiddenWorkspaceId];
 
 // Opened once, outside the hooks: the first call runs every migration, which is
 // longer than a Vitest hook timeout.
@@ -73,21 +74,32 @@ beforeEach(async () => {
   await serverDB.insert(workspaces).values([
     { id: workspaceId, name: 'Scope A', primaryOwnerId: ownerId, slug: 'ws-scope-a' },
     { id: peerWorkspaceId, name: 'Scope B', primaryOwnerId: outsiderId, slug: 'ws-scope-b' },
+    {
+      id: hiddenWorkspaceId,
+      name: 'Hidden Scope',
+      primaryOwnerId: peerId,
+      slug: 'ws-scope-hidden',
+    },
   ]);
 
   await serverDB.insert(workspaceMembers).values([
     { role: 'owner', userId: ownerId, workspaceId },
     { role: 'member', userId: memberId, workspaceId },
     { role: 'viewer', userId: viewerId, workspaceId },
+    { role: 'member', userId: ownerId, workspaceId: peerWorkspaceId },
     // The outsider owns a DIFFERENT workspace and holds no row in this one.
     { role: 'owner', userId: outsiderId, workspaceId: peerWorkspaceId },
+    { role: 'owner', userId: peerId, workspaceId: hiddenWorkspaceId },
   ]);
 
   await serverDB.insert(devices).values([
     // Shared pool of workspace A.
     {
       deviceId: 'shared-device',
+      architecture: 'arm64',
+      hostname: 'same-host',
       identitySource: 'machine-id',
+      platform: 'linux',
       userId: ownerId,
       visibility: 'public',
       workspaceId,
@@ -115,10 +127,34 @@ beforeEach(async () => {
     { deviceId: 'owner-personal-device', identitySource: 'machine-id', userId: ownerId },
     {
       deviceId: 'peer-workspace-device',
+      architecture: 'arm64',
+      hostname: 'same-host',
       identitySource: 'machine-id',
+      platform: 'linux',
       userId: outsiderId,
       visibility: 'public',
       workspaceId: peerWorkspaceId,
+    },
+    {
+      deviceId: 'owner-private-device',
+      identitySource: 'machine-id',
+      userId: ownerId,
+      visibility: 'private',
+      workspaceId,
+    },
+    {
+      deviceId: 'peer-workspace-private-device',
+      identitySource: 'machine-id',
+      userId: outsiderId,
+      visibility: 'private',
+      workspaceId: peerWorkspaceId,
+    },
+    {
+      deviceId: 'hidden-workspace-device',
+      identitySource: 'machine-id',
+      userId: peerId,
+      visibility: 'public',
+      workspaceId: hiddenWorkspaceId,
     },
   ]);
 });
@@ -130,6 +166,13 @@ const workspaceStubCaller = (ctx: Record<string, unknown>) =>
   workspaceStubRouter.createCaller(ctx as never);
 
 describe('X-Workspace-Id is a claim, not a credential', () => {
+  it('does not change the default personal device list response', async () => {
+    const rows = await deviceCaller({ userId: ownerId }).listDevices();
+
+    expect(rows.map((row) => row.deviceId)).toEqual(['owner-personal-device']);
+    expect(rows.every((row) => row.workspaceId === undefined)).toBe(true);
+  });
+
   it('refuses device.listDevices to a non-member carrying the workspace id', async () => {
     await expect(
       deviceCaller({ userId: outsiderId, workspaceId }).listDevices(),
@@ -195,6 +238,56 @@ describe('X-Workspace-Id is a claim, not a credential', () => {
 });
 
 describe('a member sees the workspace pool, a viewer cannot write', () => {
+  it('aggregates only active-member visible workspace rows with real row locations', async () => {
+    const ownerRows = await deviceCaller({ userId: ownerId }).listDevices({
+      includeVisibleWorkspaceDevices: true,
+    });
+    const workspaceRows = ownerRows.filter((row) => row.scope === 'workspace');
+
+    expect(workspaceRows.map(({ deviceId }) => deviceId).sort()).toEqual([
+      'admin-shared-device',
+      'owner-private-device',
+      'peer-workspace-device',
+      'shared-device',
+    ]);
+    expect(workspaceRows.find((row) => row.deviceId === 'shared-device')).toMatchObject({
+      deviceId: 'shared-device',
+      hostname: 'same-host',
+      platform: 'linux',
+      workspaceId,
+      workspaceName: 'Scope A',
+    });
+    expect(workspaceRows.find((row) => row.deviceId === 'peer-workspace-device')).toMatchObject({
+      deviceId: 'peer-workspace-device',
+      hostname: 'same-host',
+      platform: 'linux',
+      workspaceId: peerWorkspaceId,
+      workspaceName: 'Scope B',
+    });
+    expect(workspaceRows.every((row) => row.registered)).toBe(true);
+    expect(workspaceRows.every((row) => !('ownerPersonalDeviceId' in row))).toBe(true);
+
+    const memberRows = await deviceCaller({ userId: memberId }).listDevices({
+      includeVisibleWorkspaceDevices: true,
+    });
+    expect(memberRows.map((row) => row.deviceId)).not.toContain('peer-workspace-device');
+    expect(memberRows.map((row) => row.deviceId)).not.toContain('peer-workspace-private-device');
+    expect(memberRows.map((row) => row.deviceId)).not.toContain('hidden-workspace-device');
+  });
+
+  it('excludes workspaces after their membership is removed', async () => {
+    await serverDB
+      .update(workspaceMembers)
+      .set({ deletedAt: new Date() })
+      .where(inArray(workspaceMembers.workspaceId, [peerWorkspaceId]));
+
+    const rows = await deviceCaller({ userId: ownerId }).listDevices({
+      includeVisibleWorkspaceDevices: true,
+    });
+
+    expect(rows.map((row) => row.deviceId)).not.toContain('peer-workspace-device');
+  });
+
   it('lists the shared device and the caller’s own private device only', async () => {
     const memberRows = await deviceCaller({ userId: memberId, workspaceId }).listDevices();
 

@@ -296,8 +296,11 @@ export interface DeviceListItem {
   onlineUnknown?: boolean;
   platform: string | null;
   registered: boolean;
-  /** Personal (own) vs. workspace-enrolled device — drives picker grouping. */
   scope: DeviceScope;
+  /** Present when a personal-management query aggregates workspace rows. */
+  workspaceId?: string;
+  /** Present when a personal-management query aggregates workspace rows. */
+  workspaceName?: string;
   /**
    * Workspace-scope rows only: the row was created by the admin console, so
    * members (including the workspace owner) cannot remove or hide it.
