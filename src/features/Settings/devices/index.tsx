@@ -1,13 +1,11 @@
 'use client';
 
-import { isDesktop } from '@lobechat/const';
 import { Flexbox } from '@lobehub/ui';
 import { memo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
 
 import { DeviceConnectModal, DeviceDetailPage, DeviceManager } from '@/features/DeviceManager';
 
-import ThisComputer from './ThisComputer';
 import WorkspaceDevicesHint from './WorkspaceDevicesHint';
 
 interface PageProps {
@@ -40,7 +38,6 @@ const Page = memo<PageProps>(() => {
           like the share failed. */}
       <WorkspaceDevicesHint />
       <DeviceManager scope={'personal'} onConnect={handleConnect} onOpenDevice={openDevice} />
-      {isDesktop && <ThisComputer />}
     </Flexbox>
   );
 
