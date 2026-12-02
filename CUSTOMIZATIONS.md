@@ -14,10 +14,10 @@
 | CUST-004 | Fork 发布工作流隔离                                 | 官方专用发布 / 同步任务在 Fork 默认跳过，防止误执行官方发布路径                                                                                                                              | 下方列出的五个 `.github/workflows/` 文件                                                                                                                                                                                                                                                                  | 历史已有                                                                                                                                                                          |
 | CUST-005 | 个人 TFS / Azure DevOps Server 接入                 | 设置 → TFS / Azure DevOps 绑定个人身份；从 TFS 建项目；环境 Git 来源；PR / 构建 / 发布 / TFVC 只读浏览                                                                                       | 独立 `tfs` 模块；设置页 `src/features/Tfs/SettingsPage.tsx`；[详细维护说明](TFS_CUSTOMIZATION.md)                                                                                                                                                                                                         | 本次新增，REST / 本机 Git 已实测，产品页面和部署验收待完成                                                                                                                        |
 | CUST-006 | Fork CLI npm 发布                                   | canary 推送或手动 Actions 发布 `@lichao0223/lobehub-cli`；本机命令仍为 `lh`                                                                                                                  | `.github/workflows/release-cli.yml`、`apps/cli/package.json`                                                                                                                                                                                                                                              | 本次新增；需要 Fork 自己的 npm Token                                                                                                                                              |
-| CUST-007 | 统一认证平台 SSO_TICKET 接入                        | 门户菜单免登：`/api/auth/sso-ticket/callback` 换票、按工号建用户并建立本地会话                                                                                                               | 独立 `sso-ticket` 插件目录；[详细维护说明](SSO_TICKET_CUSTOMIZATION.md)                                                                                                                                                                                                                                   | 开发中；单测已交付，待与真实认证中心联调                                                                                                                                          |
+| CUST-007 | 统一认证平台 SSO\_TICKET 接入                       | 门户菜单免登：`/api/auth/sso-ticket/callback` 换票、按工号建用户并建立本地会话                                                                                                               | 独立 `sso-ticket` 插件目录；[详细维护说明](SSO_TICKET_CUSTOMIZATION.md)                                                                                                                                                                                                                                   | 开发中；单测已交付，待与真实认证中心联调                                                                                                                                          |
 | CUST-008 | 管理员控制台（P1 / P2 已交付）                      | `/admin`：用户管理（列表 / 搜索 / 禁用 / 设撤管理员 / 撤会话 / 物理删除用户）；P2 模型服务（Tellhow 内置厂商）                                                                               | [设计、实现清单与偏差](ADMIN_CONSOLE_DESIGN.md)、`prototypes/admin-console/`                                                                                                                                                                                                                              | P1 已落地（2026-11-23）；P2 已验收并合入 canary（2026-11-24）                                                                                                                     |
 | CUST-009 | 管理员统一实验室（Labs）开关                        | `/admin/labs` 一处设定全站 lab；普通用户看不到 Labs 设置页，启用的实验全站生效                                                                                                               | `packages/business-server/src/labs/`、`packages/business-server/src/adminConsole/labs.ts`、`src/features/AdminConsole/Labs/`、[设计](ADMIN_CONSOLE_DESIGN.md#16-cust-009管理员统一-labs-开关)                                                                                                             | 已验收并合入 canary（2026-11-25，`2bcbbb2bfc`）                                                                                                                                   |
-| CUST-010 | 管理控制台设备总览（只读，跨用户）                  | `/admin/devices`：全库设备台账（含他人 private、工作区设备），筛选 / 搜索 / 分页 + 详情整页 + 在线三态                                                                                       | `src/features/AdminConsole/Devices/`、`apps/server/src/routers/lambda/adminConsole/devices.ts`、`apps/server/src/routers/lambda/adminConsole/deviceDetail.ts`、`packages/database/src/models/adminConsole.ts`、[设计](ADMIN_CONSOLE_DESIGN.md#17-cust-010管理控制台设备总览)                              | 已合入 canary（2026-11-26）；接口级验证通过。详情概览已按个人端重做（读数取整、CPU / 内存 / 负载趋势图、状态条，见 §17.10，2026-11-27）；UI 截图与 `unknown` 真机证据待补         |
+| CUST-010 | 管理控制台设备总览（跨用户）                        | `/admin/devices`：全库设备台账（含他人 private、工作区设备），按物理机分组、移除单条登记、筛选 / 搜索 / 分页 + 详情整页 + 在线三态                                                           | `src/features/AdminConsole/Devices/`、`apps/server/src/routers/lambda/adminConsole/devices.ts`、`apps/server/src/routers/lambda/adminConsole/deviceDetail.ts`、`packages/database/src/models/adminConsole.ts`、[设计](ADMIN_CONSOLE_DESIGN.md#17-cust-010管理控制台设备总览)                              | 已合入 canary（2026-11-26）；接口级验证通过。详情概览已按个人端重做（读数取整、CPU / 内存 / 负载趋势图、状态条，见 §17.10，2026-11-27）；UI 截图与 `unknown` 真机证据待补         |
 | CUST-011 | 管理员默认值（全站模型默认）                        | `/admin` 模型服务「默认值」：chat /title/verify/embedding 成为全站默认模型；新用户厂商开关默认只开 TellhowAI                                                                                 | [设计与语义](ADMIN_CONSOLE_DESIGN.md#71-默认值解析cust-011)、[厂商默认开关](ADMIN_CONSOLE_DESIGN.md#72-厂商默认开关cust-011-c)、`packages/business-server/src/companyProvider.ts`、`packages/business-server/src/adminConsole/modelService.ts`                                                            | 已验收并合入 canary（2026-11-27）：存量 / 新注册 / SSO 均生效，首轮会话模型已跟随管理员主模型（T-100），管理端默认值选择器只列可生效模型（T-102）；记忆与验收的运行时证据待 T-101 |
 | CUST-012 | 自部署工作区（成员侧只读）                          | 自部署没有云版计费 / 工作区切换器；管理员在 `/admin/workspaces` 建工作区、加人，成员侧通过 `workspace.list` 读到自己的工作区，设备共享与工作区筛选据此列出真实数据                           | `packages/business-server/src/lambda-routers/workspace.ts`、`packages/business-server/src/trpc-middlewares/workspaceAuth.ts`、`apps/server/src/routers/lambda/device/procedures.ts`、`src/services/workspace.ts`、`src/business/client/hooks/useWorkspaces.ts`、`packages/locales/src/default/setting.ts` | 本次新增（2026-11-27）；单测覆盖成员 / 非成员 / 已移除成员，页面验收见 T-122                                                                                                      |
 | CUST-013 | 内置服务商自定义品牌（Tellhow AI）                  | 设置 → 服务商：Tellhow AI 在卡片、左侧菜单、详情页头部、排序弹窗四处统一显示「泰豪官方 logo + Tellhow AI」，不再出现灰色占位图形与 wordmark 不一致                                           | `packages/model-bank/src/types/providerCard.ts`、`modelProviders/tellhow.ts`、`public/avatars/tellhow-ai.png`、`src/features/Settings/provider/`、`src/components/ProviderLogo/index.tsx`、`src/store/aiInfra/slices/aiProvider/action.ts`、`packages/database/src/repositories/aiInfra/index.ts`         | 已合入 canary（2026-11-30）；3210 实测四处渲染通过（浅 / 深色），详见 §CUST-013                                                                                                   |
@@ -77,7 +77,7 @@
 
 ## CUST-005：TFS
 
-完整功能、文件、配置、安全边界及实测记录见 [TFS_CUSTOMIZATION.md](TFS_CUSTOMIZATION.md)。合并时至少保持：
+完整功能、文件、配置、安全边界及实测记录见 [TFS\_CUSTOMIZATION.md](TFS_CUSTOMIZATION.md)。合并时至少保持：
 
 1. 独立服务、RPC、前端 service /store/ UI 模块与共享类型；既有项目 / 环境表单中的接点和 en-US /zh-CN 文案。
 2. 每位用户一个个人 TFS 身份，同一外部身份也只能绑定一位用户；身份由服务端确认并经既有 KeyVault 加密，不复用他人凭据。
@@ -114,7 +114,7 @@
 
 ## CUST-008：管理员控制台（P1 已交付，P2 进行中）
 
-完整方案、数据模型、侵入清单与实施偏差见 [ADMIN_CONSOLE_DESIGN.md](ADMIN_CONSOLE_DESIGN.md)；可点击原型见 `prototypes/admin-console/index.html`。P1 分支：`feat/admin-console-p1`（2026-11-23）。验收报告：<http://192.168.14.51:3210/acceptance/89de762f-0f6f-4794-8b27-1eefd95cd09a> （8/8 passed）。
+完整方案、数据模型、侵入清单与实施偏差见 [ADMIN\_CONSOLE\_DESIGN.md](ADMIN_CONSOLE_DESIGN.md)；可点击原型见 `prototypes/admin-console/index.html`。P1 分支：`feat/admin-console-p1`（2026-11-23）。验收报告：<http://192.168.14.51:3210/acceptance/89de762f-0f6f-4794-8b27-1eefd95cd09a> （8/8 passed）。
 
 ### P1 交付内容
 
@@ -130,7 +130,7 @@
 
 - 详情抽屉的「危险操作」区可永久删除普通账号：输入账号名确认 + 二次确认；自己与 `admin` 角色不可删除（`SELF_LOCKOUT` / `ADMIN_PROTECTED`）。
 - 删除走 `UserModel.deleteUser` 的上游级联（含 share 访客话题、个人频道、项目环境等），新增的 `assertDeletable` 钩子在行锁后复核角色；对象存储由 `apps/server/src/services/adminConsole/userDeletion.ts` 回收独占文件。
-- 无墓碑、无软删除：邮箱 / SSO 身份释放，可重新注册或单点登录重建账号。细节与合并检查点见 [ADMIN_CONSOLE_DESIGN.md §18](ADMIN_CONSOLE_DESIGN.md#18-cust-008-p1-追加物理删除用户2026-11-26)。
+- 无墓碑、无软删除：邮箱 / SSO 身份释放，可重新注册或单点登录重建账号。细节与合并检查点见 [ADMIN\_CONSOLE\_DESIGN.md §18](ADMIN_CONSOLE_DESIGN.md#18-cust-008-p1-追加物理删除用户2026-11-26)。
 
 ### 共享文件改动（§8.2）
 
@@ -206,7 +206,7 @@
 
 ## CUST-009：管理员统一实验室（Labs）开关
 
-设计与三道闸门见 [ADMIN_CONSOLE_DESIGN.md §16](ADMIN_CONSOLE_DESIGN.md#16-cust-009管理员统一-labs-开关)。核心约束：**实验室开关必须挂在 `users.preference.lab` 链上，不能另建 feature flags 清单**，否则上游新增 lab 时本 Fork 需要维护第二份列表，自动跟随就断了。
+设计与三道闸门见 [ADMIN\_CONSOLE\_DESIGN.md §16](ADMIN_CONSOLE_DESIGN.md#16-cust-009管理员统一-labs-开关)。核心约束：**实验室开关必须挂在 `users.preference.lab` 链上，不能另建 feature flags 清单**，否则上游新增 lab 时本 Fork 需要维护第二份列表，自动跟随就断了。
 
 ### 功能与入口
 
@@ -304,17 +304,17 @@ node_modules/.bin/tsrs --noEmit -p tsconfig.type-check.json         # 全仓类�
 
 验收已通过并发布（<http://192.168.14.51:3210/acceptance/424bc1bf-5389-459b-a49c-7a22f1936aa7>），代码已合入 `canary`（2026-11-25，`2bcbbb2bfc`，父提交 `3ffc920630` + `0e603986ab`）；本机无 `gh` CLI 与 GitHub token，未开 PR，合入以直接推送的 merge 提交完成。`feat/admin-labs` 仍未删除，保留到下一次上游同步确认无回归后清理。
 
-## CUST-010：管理控制台设备总览（只读，跨用户）
+## CUST-010：管理控制台设备总览（跨用户）
 
-设计与偏差见 [ADMIN_CONSOLE_DESIGN.md §17](ADMIN_CONSOLE_DESIGN.md#17-cust-010管理控制台设备总览)。核心语义：这是**机器台账 + 详情复刻**。列表仍是机器台账（谁有一台什么设备、在不在线），**不做 owner 过滤**，管理员能看到全库所有行（含他人个人设备、所有工作区设备含 `private`）；**列表不返回任何文件系统路径**。
+设计与偏差见 [ADMIN\_CONSOLE\_DESIGN.md §17](ADMIN_CONSOLE_DESIGN.md#17-cust-010管理控制台设备总览)。核心语义：这是**机器台账 + 详情复刻**。列表仍是机器台账（谁有一台什么设备、在不在线），**不做 owner 过滤**，管理员能看到全库所有行（含他人个人设备、所有工作区设备含 `private`）；**列表不返回任何文件系统路径**。
 
 详情页（`/admin/devices/:deviceId`，2026-11-27 起）改为对齐个人端 `/settings/devices/:id`：整页、Tabs「概览 / 文件目录 / Agent 运行时」，读操作一律**以设备持有人为主体**在服务端解析（客户端传入的 `ownerId` 只用于定位行，不构成越权依据），因此管理员能看到该设备的工作目录、运行中的话题、绑定的 Agent、目录与文件预览、Agent 运行时与终端。这推翻了原先「管理员看不到设备在哪个目录干活」的边界；`devices.metadata` 仍逐键投影，`recent_cwds` 仍不读。
 
 ### 功能与入口
 
-- **管理员** `/admin/devices`（控制台侧栏「设备」，`MonitorSmartphone` 图标，正式导航项非隐藏暗门）：跨用户设备列表 + 顶部计数（总 / 个人 / 工作区 / 按平台 / 近 7 天活跃 / 工作区数）+ 筛选（范围 personal/workspace、平台、可见性 private/public、在线三态）+ 搜索（`q`，匹配 hostname / 用户名）+ 分页；行点击进入详情整页（概览 / 文件目录 / Agent 运行时，见下）。
-- **写操作仅限「共享」**：管理员可把在线个人设备共享到工作区（`public`）、撤销共享；不提供删除、改可见性、改别名。跨用户删除仍被拒绝，且 `devices` 是 upsert 语义（删掉下次连接自动回来）。
-- **普通用户**：无侧栏入口；三个 procedure 全部走 `adminProcedure`，非管理员返回 `FORBIDDEN ADMIN_REQUIRED`，无会话 401。
+- **管理员** `/admin/devices`（控制台侧栏「设备」，`MonitorSmartphone` 图标，正式导航项非隐藏暗门）：跨用户设备列表，**一行 = 同一 owner 的一台物理机**（个人行 + 其工作区行合并，见 §17.11）+ 顶部机器计数（总 / 含个人 / 含工作区 / 多归属 / 按平台 / 近 7 天活跃 / 工作区数）+ 筛选（范围 personal/workspace/multi、平台、可见性 private/public、在线三态）+ 搜索（`q`，匹配 hostname / 用户名 / 工作区名）+ 分页；行内可展开组成员，成员点击进入详情整页（概览 / 文件目录 / Agent 运行时，见下）。
+- **写操作**：管理员可共享 / 撤销共享，并确认移除一条个人或工作区设备登记；删除以个人 `(ownerId, deviceId)` 或工作区 `(workspaceId, deviceId)` 精确定位，不级联其他登记。个人设备再次连接时可能重新登记。
+- **普通用户**：无侧栏入口；设备 procedure 全部走 `adminProcedure`，非管理员返回 `FORBIDDEN ADMIN_REQUIRED`，无会话 401。
 
 ### 共享文件接点（上游文件，逐文件行数）
 
@@ -341,17 +341,30 @@ Fork 自有新增（37 个文件，不产生合并冲突面）：`packages/types
 - **合并注意**：`device/registry.ts` 的设备列表新增 `sharedByAdmin`，`DeviceWorkspaceShare` 新增 `adminShared`；在上游改这两个文件的 PR 上合并时保持该字段。
 - **迁移合并注意**：`9002_device_admin_share.sql` 是 fork 对**上游表** `devices` 的 ALTER。`scripts/fork/reconcileMigrations.ts` 的 `FORK_TABLE_DELTAS` 已记录这两列与外键，重建 9002 快照时会叠加，`bun run db:fork:reconcile --check` 可通过。若以后 fork 再改上游表，必须在该常量里补同样的结构增量；运行时仍以 SQL 文件为准。
 
+### 2026-12-01 增量：按物理机合并展示
+
+`/admin/devices` 原先一行 = 一条 `devices` 注册记录。同一台机器在个人池与工作空间池各注册一次（`deviceId = sha256(machineId|principal|salt)`，两行 `deviceId` 必然不同），用户共享后就看到「一个设备两条数据」。现在**列表与统计按物理机合并**，详情与写操作仍按真实行键。设备投影、分组键及成员映射位于 `packages/database/src/models/adminConsole/device.ts`，查询入口仍在 `AdminConsoleModel`。
+
+- **口径**：只合并「同一 `user_id` 的同一台机器」—— 该 owner 的个人行 + 这台机器被共享 / 登记到的工作空间行（多个工作区仍一行）。**跨账号同机仍是两台设备**，不引入全局机器指纹、不做跨账号反查。
+- **组键**：`'u:' || user_id || ':' || COALESCE(owner_personal_device_id, device_id)`；服务端二次哈希成 `'g:' + sha256(group_key|ADMIN_DEVICE_GROUP_PEPPER).slice(0,24)` 的 `groupKey`，不可寻址。
+- **字段**：`devices.owner_personal_device_id varchar(32)`（可空），迁移 `9004_device_owner_personal_device_id.sql`，已登记 `scripts/fork/reconcileMigrations.ts` 的 `FORK_TABLE_DELTAS['public.devices'].columns`（`bun run db:fork:reconcile --check` 通过）。语义是「登记人对这台机器的个人 `deviceId`」，与「共享」语义的 `shared_from_device_id` 刻意分开。
+- **写入**：用户共享（`device/workspace.ts`）、管理员共享（`adminConsole/deviceShare.ts`）由服务端复制源个人行 `deviceId`；`lh connect --workspace` / 桌面端直连由 CLI 用 `deriveDeviceId(userId)` 派生上报（`apps/cli/src/device/register.ts` + `commands/connect/index.ts`）。旧客户端不传即 `NULL`；`fallback` 与 managed cloud 强制 `NULL`；重新注册时用 `COALESCE(excluded.owner_personal_device_id, devices.owner_personal_device_id)` 保留已有值。
+- **接口**：`adminConsole.listDevices` 返回 `AdminDeviceGroup[]`（`total` = 组数，新增 `memberTotal` = 行数）；筛选 `scope` 新增 `multi`；成员级筛选命中后整组返回；分页按组（`max(last_seen_at) DESC, group_key ASC`）；成员上限 `ADMIN_DEVICE_GROUP_MEMBER_CAP = 50`。`getDeviceStats` 同口径（`total` = 机器数，新增 `multiScope` / `rowTotal`，`personal + workspace` 可大于 `total`）。
+- **在线**：组级聚合「任一 online → online，否则任一 unknown → unknown，全 offline 才 offline」；`channelCount` 求和；每组至少探最新成员，principal 上限 50，超出成员保持 `unknown`，不误判 `offline`。
+- **UI**：新增 `DeviceGroupRow.tsx`（多归属列 + `+N` 折叠 + 成员展开）、`platformLabel.ts`；`utils.ts` / `useDeviceFilters.ts` 增加 `multi` 与组级语义；统计条补 `multiScope` 与口径说明；删除 `DeviceRow.tsx`。i18n 键在 `packages/locales/src/default/adminConsole.ts` + `locales/{en-US,zh-CN}/adminConsole.json`（`devices.filter.scope.multi`、`devices.stats.*`、`devices.ownership.more`、`devices.group.*`、`devices.member.open`）。
+- **不变**：行身份 `(user_id, device_id)` / `(workspace_id, device_id)`；详情 `limit(2)` 歧义即 `NOT_FOUND`；列表 metadata 白名单（`appVersion` / `cliVersion`）；三态在线；`adminProcedure` 与写操作边界。
+
 ### 配置与数据来源
 
-- **一次增量迁移**：`9002_device_admin_share.sql` 为 `devices` 增加 `share_origin` / `shared_by_user_id`（幂等 `ADD COLUMN IF NOT EXISTS`）。其余仍读既有表，经 `AdminConsoleModel`（`packages/database/src/models/adminConsole.ts`）新增 `listDevices` / `getDevice` / `getDeviceStats` / `listWorkspaces` / `listWorkspaceMembers` / `listAdminDeviceShares`。
-- **行身份 = 表真实唯一键**：personal 池是 `(user_id, device_id)`（`devices_user_id_device_id_unique`），workspace 池是 `(workspace_id, device_id)`。不能用 `(workspaceId, deviceId)` 一把梭 ——`lh connect --device-id` 可让两个 owner 用同一个 deviceId（`apps/cli/src/device/register.ts` 的 `resolveDeviceIdentity()` 在显式 id 时绕过哈希）。实现：`deviceRowKey` = `workspace ? wsId::deviceId : personal:${ownerId}::${deviceId}`；详情查询带 `ownerId`，`limit(2)` 后 `rows.length !== 1` 即 `NOT_FOUND`（歧义不猜）。
+- **两次增量迁移**：`9002_device_admin_share.sql` 为 `devices` 增加 `share_origin` / `shared_by_user_id`；`9004_device_owner_personal_device_id.sql` 增加 `owner_personal_device_id`（均为幂等 `ADD COLUMN IF NOT EXISTS`）。其余仍读既有表，经 `AdminConsoleModel`（`packages/database/src/models/adminConsole.ts`）新增 `listDevices` / `getDevice` / `getDeviceStats` / `listWorkspaces` / `listWorkspaceMembers` / `listAdminDeviceShares`。
+- **行身份 = 表真实唯一键**：personal 池是 `(user_id, device_id)`（`devices_user_id_device_id_unique`），workspace 池是 `(workspace_id, device_id)`。不能用 `(workspaceId, deviceId)` 一把梭 ——`lh connect --device-id` 可让两个 owner 用同一个 deviceId（`apps/cli/src/device/register.ts` 的 `resolveDeviceIdentity()` 在显式 id 时绕过哈希）。实现：`deviceRowKey` = `workspace ? wsId::deviceId : personal:${ownerId}::${deviceId}`；详情查询带 `ownerId`，`limit(2)` 后 `rows.length !== 1` 即 `NOT_FOUND`（歧义不猜）。列表 / 统计的分组发生在这一层之上（组键见 2026-12-01 增量），不改变行键。
 - i18n 用独立命名空间 `adminConsole`（新增 `packages/locales/src/default/adminConsole.ts` + 两个语言包 JSON）。`NS` 类型由 `typeof resources` 推导，`resources.ts` / `create.ts` / `loadI18nNamespaceModule*.ts` / `protectedPatterns.ts` / `i18next.d.ts` **均无需改**。
 - **不跑 `bun run i18n`**：fork 不自动产生其余 15 语翻译，缺失语种回落 en-US，属可接受降级。
 - 在线探测参数：`DEVICE_PROBE_CONCURRENCY = 5`、`DEVICE_PROBE_TIMEOUT_MS = 3000`、`DEVICE_READ_ATTEMPTS = 2`、`DEVICE_READ_RETRY_DELAY_MS = 250`，网关地址与 token 沿用上游 `DEVICE_GATEWAY_URL` / `DEVICE_GATEWAY_SERVICE_TOKEN`。
 
 ### 权限与运行边界
 
-- 三个 procedure 均为 `adminProcedure`：`adminConsole.listDevices` / `getDevice` / `getDeviceStats`。角色语义与「最后一个管理员」保护沿用 CUST-008。
+- 设备 procedure 均为 `adminProcedure`，包括 `adminConsole.listDevices` / `getDevice` / `getDeviceStats` / `removeDevice`。角色语义与「最后一个管理员」保护沿用 CUST-008。
 
 - **在线三态 `online | offline | unknown`**，`unknown` 与 `offline` 在任何一层都不得合并：
 
@@ -366,7 +379,7 @@ Fork 自有新增（37 个文件，不产生合并冲突面）：`packages/types
 
 - **`online` 筛选在 SQL 之后做**（在线是活状态，SQL 无法表达）：因此命中页可能短于 `pageSize`、`total` 仍是 SQL 全量，UI 用 `isDevicePagePartial` 提示，不伪造补页。
 
-- 只读语义：`devices.last_seen_at` 无索引，跨用户全表列表 MVP 接受（当前部署 8 行）；数据量上来再谈索引，不改基线。
+- 列表查询：`devices.last_seen_at` 无索引，跨用户全表列表 MVP 接受（当前部署 8 行）；数据量上来再谈索引，不改基线。
 
 ### 隐私白名单（三层纵深）
 
@@ -384,13 +397,15 @@ Fork 自有新增（37 个文件，不产生合并冲突面）：`packages/types
 
 ```bash
 node_modules/.bin/oxlint $( { git diff --name-only HEAD; git ls-files --others --exclude-standard; } | grep -E '\.(ts|tsx)$' )
-node_modules/.bin/vitest run \
-  src/features/AdminConsole/Devices/{utils,detail,useDeviceFilters}.test.ts \
+bunx vitest run \
+  src/features/AdminConsole/Devices \
   apps/server/src/services/deviceGateway/index.devices.test.ts \
-  apps/server/src/routers/lambda/adminConsole/devices.test.ts              # 91 项
-(cd packages/database && ../../node_modules/.bin/vitest run src/models/__tests__/adminConsole.devices.test.ts)   # 13 项
-(cd packages/types   && ../../node_modules/.bin/vitest run src/adminConsole.device.test.ts)                     # 5 项
-npx tsrs --noEmit -p tsconfig.type-check.json --checkers 4                 # 全仓类型检查
+  apps/server/src/routers/lambda/adminConsole/devices.test.ts \
+  apps/server/src/routers/lambda/adminConsole/deviceShare.test.ts
+(cd packages/database && bunx vitest run src/models/__tests__/adminConsole.devices.test.ts src/models/__tests__/device.coverage.test.ts)
+(cd packages/types   && bunx vitest run src/adminConsole.device.test.ts)
+bun run db:fork:reconcile --check
+npx tsrs --noEmit -p tsconfig.type-check.json --checkers 4
 ```
 
 ### 真实验收（2026-11-26，接口级）
@@ -414,16 +429,31 @@ npx tsrs --noEmit -p tsconfig.type-check.json --checkers 4                 # 全
 7. 隐私三层中的 `adminDeviceSelection` 投影与 `ADMIN_DEVICE_DETAIL_METADATA_KEYS` 是**唯一** metadata 出口；上游给 `devices.metadata` 加字段时不要顺手放开投影。
 8. 行身份必须仍是 `(user_id, device_id)` / `(workspace_id, device_id)`；上游给 `devices` 加唯一键或改 upsert 语义时重跑 `adminConsole.devices.test.ts` 的「双池互斥」与「他人 private 可见」两条语义锁。
 9. 已知限制（不修）：`DEVICE_GATEWAY_URL` 配了但 `DEVICE_GATEWAY_SERVICE_TOKEN` 缺失时，网关客户端 `getClient()` 返回 `null`，`readDeviceList` 会报 `GATEWAY_NOT_CONFIGURED` → 全部 `unknown`（**不会再误报 offline**）；但上游 `queryDeviceList` 在同样场景仍回落 `[]`，个人设置设备页行为不变。运维文档要求两者成对配置。
+10. **按物理机合并的组键表达式必须保留**：`('u:' || user_id || ':' || coalesce(owner_personal_device_id, device_id))`（`adminConsole/device.ts` 的 `deviceGroupKeySql`）。上游若重写 `listDevices` / `getDeviceStats`，先迁表达式与两阶段分组（先按组分页、再取整组成员），不要退回行级分页；也不要用 hostname /machineId 之类弱指纹替代（`owner_personal_device_id` 缺失时降级为单成员组是本设计的合法状态，见 §17.11.6）。
+11. **`owner_personal_device_id` 的三条写入路径不能被吞**：用户共享（`device/workspace.ts`）、管理员共享（`adminConsole/deviceShare.ts`）、CLI / 桌面端直连上报（`apps/cli/src/device/register.ts` + `commands/connect/index.ts`）。上游改设备注册入参时，保留可选 `ownerPersonalDeviceId` 与「`fallback` /managed cloud 丢弃客户端值」的规则；否则共享后又会变回两行。
+12. **`adminDeviceSelection` 投影仍只 `appVersion` / `cliVersion`**：`owner_personal_device_id` 只参与分组，不得加进 `metadata` 白名单或列表 / 详情投影（§17.5、§17.11.7）。上游给 `devices.metadata` 加字段时不要顺手放开。
+13. **详情仍是行键**：`getDevice` 按 `(deviceId, ownerId?, workspaceId?)` 定位、`limit(2)` 歧义即 `NOT_FOUND`；`groupKey` 不可寻址，路由不得新增 `?groupKey=`（§17.2、§17.11.4）。
+14. **在线三态与探测预算不能被简化**：`unknown` 不得折叠成 `offline`；组级聚合「任一 online → online，否则任一 unknown → unknown，全 offline 才 offline」；`ADMIN_DEVICE_GROUP_PROBE_PRINCIPAL_CAP = 50` 之外的成员保持 `unknown`（§17.3、§17.11.5）。上游把探测改成「失败即 offline」时先补回再合并。
+
+### 变更记录
+
+| 日期       | 变更                                                                                         | 迁移 / 影响                                                          |
+| ---------- | -------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| 2026-11-26 | 设备总览上线：跨用户台账、筛选 / 搜索 / 分页、详情整页、在线三态                             | 无                                                                   |
+| 2026-11-27 | 详情概览按个人端重做；管理员把在线个人设备共享到工作区（`share_origin='admin'`）             | `9002_device_admin_share.sql`                                        |
+| 2026-12-01 | 列表与统计按物理机合并（同一 owner 同机一行）；`scope` 新增 `multi`；统计 `total` 改为机器数 | `9004_device_owner_personal_device_id.sql`（可空列，历史行不做回填） |
 
 ### 当前发布状态
 
 代码已完成并通过本地质量门与接口级验证，已随 `feat/admin-labs` 合入 `canary`（2026-11-26，合并提交 `fb30266fd8`）。**未发布 acceptance 报告**：三态中的 `unknown` 只有单测覆盖，未在真机停网关复现；UI 侧列表 / 详情抽屉 / 普通用户被拒三张截图未归档。因此本条目状态是「代码已合入、产品验收待补」，不是「已验收」—— 补证后需回填本节与总表行。
 
+2026-12-01 的「按物理机合并展示」在分支 `feat/admin-device-group` 上完成：数据层 / 路由 / 前端单测与接口级回归通过（R1–R21，含同机不同账号两组、撤销共享后单人组、工作区删除无空组、fallback /managed 单独成组、网关不可达仍 `unknown`），列表 / 多归属筛选 / 成员展开三张截图归档在 `.acceptances/task-T-131/`。三态 `unknown` 的「真机停网关」仍以「网关地址不可达」方式验证，未在部署环境停服务复现。
+
 ## CUST-011：管理员默认值 = 全站默认值
 
 一句话：管理员在 `/admin` 模型服务里设的 `defaults`（chat /title/verify/embedding）是**全站默认模型**—— 存量用户、新注册、SSO 首次登录，以及标题生成 / 记忆向量 / 任务验收等后台任务，只要用户没自选，都按它解析；用户自选过则保留自选。
 
-完整语义（映射表、自选判定、逐槽位兜底顺序、不可用模型回退、备选口径）见 [ADMIN_CONSOLE_DESIGN.md §7.1](ADMIN_CONSOLE_DESIGN.md#71-默认值解析cust-011)；产品面描述见同文档 §5.5。
+完整语义（映射表、自选判定、逐槽位兜底顺序、不可用模型回退、备选口径）见 [ADMIN\_CONSOLE\_DESIGN.md §7.1](ADMIN_CONSOLE_DESIGN.md#71-默认值解析cust-011)；产品面描述见同文档 §5.5。
 
 ### 功能与语义
 
@@ -637,7 +667,7 @@ T-100 修复（2026-11-26，分支 `feat/cust011-f-session-default-model`，提�
 - 上游同步（2026-12-02 第三次，追平）：合并 `upstream/canary 8a804a4aee`（1 个提交 / 6 个文件，`+197 −4`），合并提交 `e834ed20cc`，本地起点 `6ace824bb2`。**git 无冲突**，`ort` 全自动合并。
   上游内容：`🐛 fix(channel): recover when a member's worktree folder is removed (#24236)` —— Channel 成员的工作树目录被外部移除后不再让整个 Channel run 失败：`packages/database/src/repositories/channel/worktree.ts` 新增存在性校验与重建路径、`execution.ts` 增加对应恢复分支、`ChannelCoordinator` 补 19 行恢复逻辑、`packages/types/src/channel.ts` 新增 6 行状态字段；纯新增 + 单测，无 API 破坏、无 drizzle 迁移。
   二开影响（CUST-011 接点）：`ChannelCoordinator.ts:26/:361` 的 `getDeploymentDefaultAgentConfig()` 部署级默认模型回退在合并后仍在，本轮新增的 19 行未绕过该分支。其余 13 个 CUST 接点本轮文件均未触及。
-  质量门：`tsrs --noEmit -p tsconfig.type-check.json --checkers 4` 退出码 0（213s）；本次 6 个文件 `bun run check --lint` clean（5 files，0 warning / 0 error）；`bun run db:fork:reconcile --check` 通过（upstream 0–234 /fork 9000,9001,9002 / 基准 9002_snapshot.json）；channel 与 database 侧测试 45 文件 428 项中 426 通过、2 项为并发下 `createChannelFixture.setup` 的 10s hook 超时，`--no-file-parallelism` 单跑两文件 14 项全通过（属并发抖动，非合并缺陷）。
+  质量门：`tsrs --noEmit -p tsconfig.type-check.json --checkers 4` 退出码 0（213s）；本次 6 个文件 `bun run check --lint` clean（5 files，0 warning / 0 error）；`bun run db:fork:reconcile --check` 通过（upstream 0–234 /fork 9000,9001,9002 / 基准 9002\_snapshot.json）；channel 与 database 侧测试 45 文件 428 项中 426 通过、2 项为并发下 `createChannelFixture.setup` 的 10s hook 超时，`--no-file-parallelism` 单跑两文件 14 项全通过（属并发抖动，非合并缺陷）。
   未执行：真实页面验收、Docker 镜像构建、目标服务器升级、`origin` 推送（等用户确认）。
 
 ## CUST-012：自部署工作区（成员侧只读）

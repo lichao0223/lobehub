@@ -49,6 +49,12 @@ const FORK_TABLE_DELTAS: Record<
         primaryKey: false,
         notNull: false,
       },
+      owner_personal_device_id: {
+        name: 'owner_personal_device_id',
+        type: 'varchar(32)',
+        primaryKey: false,
+        notNull: false,
+      },
     },
     foreignKeys: {
       devices_shared_by_user_id_users_id_fk: {

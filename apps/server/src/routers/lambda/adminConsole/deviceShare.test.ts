@@ -93,6 +93,9 @@ describe('admin device shares', () => {
       shareOrigin: 'admin',
       sharedByUserId: ids.admin,
       sharedFromDeviceId: 'alice-laptop',
+      // The owner's personal deviceId is the console's machine grouping key, so
+      // an admin share joins the owner's personal row immediately (CUST-010).
+      ownerPersonalDeviceId: 'alice-laptop',
     });
 
     const shares = await caller().listDeviceShares(target);
