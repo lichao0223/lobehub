@@ -89,6 +89,9 @@ class AdminConsoleService {
   listDevices = async (params: AdminDeviceListParams = {}): Promise<AdminDeviceListResult> =>
     lambdaClient.adminConsole.listDevices.query(params);
 
+  removeDevice = async (target: AdminDeviceTarget) =>
+    lambdaClient.adminConsole.removeDevice.mutate(target);
+
   /** Read-only projection; filesystem paths are absent from the type by design. */
   getDevice = async (input: {
     deviceId: string;

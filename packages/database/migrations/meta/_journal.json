@@ -1666,6 +1666,13 @@
       "when": 1796039260422,
       "tag": "9002_device_admin_share",
       "breakpoints": true
+    },
+    {
+      "idx": 9004,
+      "version": "7",
+      "when": 1796039260423,
+      "tag": "9004_device_owner_personal_device_id",
+      "breakpoints": true
     }
   ],
   "version": "6"

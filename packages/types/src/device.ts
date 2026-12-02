@@ -297,10 +297,6 @@ export interface DeviceListItem {
   platform: string | null;
   registered: boolean;
   scope: DeviceScope;
-  /** Present when a personal-management query aggregates workspace rows. */
-  workspaceId?: string;
-  /** Present when a personal-management query aggregates workspace rows. */
-  workspaceName?: string;
   /**
    * Workspace-scope rows only: the row was created by the admin console, so
    * members (including the workspace owner) cannot remove or hide it.
@@ -325,6 +321,10 @@ export interface DeviceListItem {
    */
   visibility: DeviceVisibility | null;
   workingDirs: WorkingDirEntry[];
+  /** Present when a personal-management query aggregates workspace rows. */
+  workspaceId?: string;
+  /** Present when a personal-management query aggregates workspace rows. */
+  workspaceName?: string;
 }
 
 export interface DeviceDirectoryBrowseEntry {

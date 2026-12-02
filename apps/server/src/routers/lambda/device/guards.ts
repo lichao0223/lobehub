@@ -17,6 +17,20 @@ import { canOperateWorkspaceDevice } from '../deviceWorkspaceGuard';
  */
 export const clientIdentitySourceSchema = z.enum(['machine-id', 'fallback']);
 
+/**
+ * The owner's PERSONAL deviceId for the machine an enrollment is about
+ * (`sha256(machineId | userId | salt)`, 32 hex chars) — see the schema comment
+ * on `devices.ownerPersonalDeviceId`.
+ *
+ * Optional so clients that predate the field keep working (NULL → the row
+ * forms its own single-member admin group until a reconnect writes it back).
+ * `fallback` devices report it too, but `DeviceModel` drops the value for them
+ * (`ownerKeyOf`): a fallback id is not a stable machine identity.
+ */
+export const ownerPersonalDeviceIdSchema = z
+  .string()
+  .regex(/^[0-9a-f]{32}$/, 'ownerPersonalDeviceId must be 32 lowercase hex chars');
+
 /** Check an identity source a device reported over RPC (share flow). */
 export const parseReportedIdentitySource = (value: unknown) => {
   const parsed = clientIdentitySourceSchema.safeParse(value);

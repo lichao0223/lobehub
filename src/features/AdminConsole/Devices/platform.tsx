@@ -43,19 +43,4 @@ export const platformIcon = (platform: string | null | undefined, size = 18) => 
   }
 };
 
-const PLATFORM_LABEL: Record<string, string> = {
-  android: 'Android',
-  darwin: 'macOS',
-  ios: 'iOS',
-  linux: 'Linux',
-  win32: 'Windows',
-};
-
-/** "macOS · arm64"; `undefined` when neither part is known. */
-export const platformLabel = (
-  platform: string | null | undefined,
-  architecture: string | null | undefined,
-) => {
-  const os = platform ? (PLATFORM_LABEL[platform] ?? platform) : undefined;
-  return [os, architecture].filter(Boolean).join(' · ') || undefined;
-};
+export { platformLabel } from './platformLabel';

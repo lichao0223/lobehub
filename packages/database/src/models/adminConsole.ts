@@ -5,8 +5,6 @@ import type {
   AdminDeviceListParams,
   AdminDeviceListResult,
   AdminDeviceStats,
-  AdminDeviceSummary,
-  AdminDeviceVisibility,
   AdminRole,
   AdminUserDetail,
   AdminUserListParams,
@@ -18,20 +16,7 @@ import type {
 } from '@lobechat/types';
 import { ADMIN_CONSOLE_SETTINGS_ID, ADMIN_DEVICE_MAX_PAGE_SIZE } from '@lobechat/types';
 import { TRPCError } from '@trpc/server';
-import {
-  and,
-  asc,
-  count,
-  desc,
-  eq,
-  ilike,
-  inArray,
-  isNotNull,
-  isNull,
-  ne,
-  or,
-  sql,
-} from 'drizzle-orm';
+import { and, asc, count, desc, eq, ilike, inArray, isNull, ne, or, sql } from 'drizzle-orm';
 
 import type { AdminConsoleSettingsItem } from '../schemas';
 import {
@@ -47,6 +32,14 @@ import {
 } from '../schemas';
 import type { LobeChatDatabase, Transaction } from '../type';
 import { ilikeContains } from '../utils/like';
+import {
+  type AdminDeviceGroupRow,
+  adminDeviceSelection,
+  adminDeviceWhere,
+  deviceGroupKeySql,
+  toAdminDeviceGroup,
+  toAdminDeviceSummary,
+} from './adminConsole/device';
 import { AGENT_TRANSFER_PENDING_OWNER_DELETE } from './agentTransferJob';
 import { UserModel } from './user';
 
@@ -674,40 +667,103 @@ export class AdminConsoleModel extends AdminConsoleSettingsModel {
    * other members' `private` workspace rows. The projection stops at
    * `adminDeviceSelection` (no cwd fields, no raw metadata).
    *
-   * `onlineStats` is a placeholder — presence belongs to the gateway probe the
-   * interface layer runs after this query, so the model cannot tally it.
+   * The unit is a MACHINE as its owner sees it, not a row: rows sharing the
+   * owner-scoped key are one {@link AdminDeviceGroup} (CUST-010 §17.11). The
+   * page is cut on groups, `total` counts groups, and `onlineStats` is a
+   * placeholder — presence belongs to the gateway probe the interface layer
+   * runs after this query, so the model cannot tally it.
    */
   listDevices = async (params: AdminDeviceListParams = {}): Promise<AdminDeviceListResult> => {
     const page = Math.max(1, params.page ?? 1);
     const pageSize = Math.min(ADMIN_DEVICE_MAX_PAGE_SIZE, Math.max(1, params.pageSize ?? 20));
     const where = adminDeviceWhere(params);
 
-    const [totalRow, rows] = await Promise.all([
+    // Stage 1 — one machine per row. Member-level filters narrow the rows
+    // (`matched`), the owner-scoped key collapses them into groups, and the
+    // page is cut on the group level. `total` / `memberTotal` ride along as
+    // window functions so the counters and the page come from one snapshot.
+    const matched = this.db.$with('matched').as(
       this.db
-        .select({ value: count() })
+        .select({ ...adminDeviceSelection, groupKey: deviceGroupKeySql.as('group_key') })
         .from(devices)
         .leftJoin(users, eq(users.id, devices.userId))
         .leftJoin(workspaces, eq(workspaces.id, devices.workspaceId))
         .where(where),
-      this.db
-        .select(adminDeviceSelection)
-        .from(devices)
-        .leftJoin(users, eq(users.id, devices.userId))
-        .leftJoin(workspaces, eq(workspaces.id, devices.workspaceId))
-        .where(where)
-        // `last_seen_at` has no index; MVP data volume tolerates the sort (see
-        // CUST-010 delivery notes). The tiebreaker keeps paging deterministic.
-        .orderBy(desc(devices.lastSeenAt), asc(devices.deviceId))
-        .limit(pageSize)
-        .offset((page - 1) * pageSize),
-    ]);
+    );
+
+    const groups = await this.db
+      .with(matched)
+      .select({
+        groupKey: matched.groupKey,
+        lastSeenAt: sql<Date>`max(${matched.lastSeenAt})`.as('last_seen_at'),
+        memberCount: count().as('member_count'),
+        memberTotal: sql<number>`sum(count(*)) over ()`.as('member_total'),
+        total: sql<number>`count(*) over ()`.as('total'),
+      })
+      .from(matched)
+      .groupBy(matched.groupKey)
+      // `scope: 'multi'` is the only group-level filter: both kinds of member.
+      .having(
+        params.scope === 'multi'
+          ? sql`bool_or(${matched.workspaceId} is null) and bool_or(${matched.workspaceId} is not null)`
+          : undefined,
+      )
+      // `last_seen_at` has no index; MVP data volume tolerates the sort (see
+      // CUST-010 delivery notes). The tiebreaker keeps paging deterministic.
+      .orderBy(desc(sql`max(${matched.lastSeenAt})`), asc(matched.groupKey))
+      .limit(pageSize)
+      .offset((page - 1) * pageSize);
+
+    if (groups.length === 0) {
+      return {
+        items: [],
+        memberTotal: 0,
+        onlineStats: { offline: 0, online: 0, unknown: 0 },
+        page,
+        pageSize,
+        total: 0,
+      };
+    }
+
+    // Stage 2 — every member of the page's groups, deliberately WITHOUT the
+    // member filters: filtering by a workspace or a keyword must still answer
+    // "what else does this machine belong to".
+    const pageKeys = groups.map((group) => group.groupKey);
+    const rows = await this.db
+      .select({
+        ...adminDeviceSelection,
+        groupKey: deviceGroupKeySql,
+        ownerPersonalDeviceId: devices.ownerPersonalDeviceId,
+      })
+      .from(devices)
+      .leftJoin(users, eq(users.id, devices.userId))
+      .leftJoin(workspaces, eq(workspaces.id, devices.workspaceId))
+      .where(inArray(deviceGroupKeySql, pageKeys))
+      .orderBy(desc(devices.lastSeenAt), asc(devices.deviceId));
+
+    const membersByGroup = new Map<string, AdminDeviceGroupRow[]>();
+    for (const row of rows) {
+      const list = membersByGroup.get(row.groupKey);
+      if (list) list.push(row);
+      else membersByGroup.set(row.groupKey, [row]);
+    }
 
     return {
-      items: rows.map(toAdminDeviceSummary),
+      items: groups.map((group) => {
+        const members = membersByGroup.get(group.groupKey) ?? [];
+        // `memberCount` is the machine's real member count, not just the rows
+        // the filters matched: stage 2 returned the whole group.
+        return toAdminDeviceGroup(
+          group.groupKey,
+          members.length || Number(group.memberCount),
+          members,
+        );
+      }),
+      memberTotal: Number(groups[0]?.memberTotal ?? 0),
       onlineStats: { offline: 0, online: 0, unknown: 0 },
       page,
       pageSize,
-      total: totalRow[0]?.value ?? 0,
+      total: Number(groups[0]?.total ?? 0),
     };
   };
 
@@ -787,25 +843,62 @@ export class AdminConsoleModel extends AdminConsoleSettingsModel {
    * Two aggregate queries plus one distinct count, no per-row round-trips.
    */
   getDeviceStats = async (): Promise<AdminDeviceStats> => {
-    const [totals, platformRows, workspaceRow] = await Promise.all([
+    // Count in machines, exactly like the list: the same owner-scoped key
+    // collapses rows, then `agg` answers the per-machine questions in SQL.
+    const keyed = this.db.$with('keyed').as(
       this.db
         .select({
-          activeLast7d: sql<number>`count(*) filter (where ${devices.lastSeenAt} >= now() - interval '7 days')`,
-          personal: sql<number>`count(*) filter (where ${devices.workspaceId} is null)`,
-          total: count(),
-          workspace: sql<number>`count(*) filter (where ${devices.workspaceId} is not null)`,
+          groupKey: deviceGroupKeySql.as('group_key'),
+          lastSeenAt: devices.lastSeenAt,
+          platform: devices.platform,
+          workspaceId: devices.workspaceId,
         })
         .from(devices),
+    );
+
+    const agg = this.db.$with('agg').as(
       this.db
-        .select({ platform: devices.platform, value: count() })
-        .from(devices)
-        .groupBy(devices.platform),
+        .with(keyed)
+        .select({
+          groupKey: keyed.groupKey,
+          lastSeenAt: sql<Date>`max(${keyed.lastSeenAt})`.as('last_seen_at'),
+          hasPersonal: sql<boolean>`bool_or(${keyed.workspaceId} is null)`.as('has_personal'),
+          hasWorkspace: sql<boolean>`bool_or(${keyed.workspaceId} is not null)`.as('has_workspace'),
+          // Dominant platform: the newest member's, which is the same choice the
+          // list makes for a group.
+          platform: sql<
+            string | null
+          >`(array_agg(${keyed.platform} order by ${keyed.lastSeenAt} desc) filter (where ${keyed.platform} is not null))[1]`.as(
+            'platform',
+          ),
+        })
+        .from(keyed)
+        .groupBy(keyed.groupKey),
+    );
+
+    const [totals, platformRows, workspaceRow, rowRow] = await Promise.all([
+      this.db
+        .with(agg)
+        .select({
+          activeLast7d: sql<number>`count(*) filter (where ${agg.lastSeenAt} >= now() - interval '7 days')`,
+          multiScope: sql<number>`count(*) filter (where ${agg.hasPersonal} and ${agg.hasWorkspace})`,
+          personal: sql<number>`count(*) filter (where ${agg.hasPersonal})`,
+          total: count(),
+          workspace: sql<number>`count(*) filter (where ${agg.hasWorkspace})`,
+        })
+        .from(agg),
+      this.db
+        .with(agg)
+        .select({ platform: agg.platform, value: count() })
+        .from(agg)
+        .groupBy(agg.platform),
       this.db.select({ value: sql<number>`count(distinct ${devices.workspaceId})` }).from(devices),
+      this.db.select({ value: count() }).from(devices),
     ]);
 
     const byPlatform: Record<string, number> = {};
-    for (const row of platformRows) {
-      byPlatform[row.platform ?? 'unknown'] = Number(row.value);
+    for (const platformRow of platformRows) {
+      byPlatform[platformRow.platform ?? 'unknown'] = Number(platformRow.value);
     }
 
     const row = totals[0];
@@ -813,7 +906,9 @@ export class AdminConsoleModel extends AdminConsoleSettingsModel {
     return {
       activeLast7d: Number(row?.activeLast7d ?? 0),
       byPlatform,
+      multiScope: Number(row?.multiScope ?? 0),
       personal: Number(row?.personal ?? 0),
+      rowTotal: Number(rowRow[0]?.value ?? 0),
       total: Number(row?.total ?? 0),
       workspace: Number(row?.workspace ?? 0),
       workspaceCount: Number(workspaceRow[0]?.value ?? 0),

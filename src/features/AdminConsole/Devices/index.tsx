@@ -1,9 +1,10 @@
 'use client';
 
-import type { AdminDeviceSummary } from '@lobechat/types';
+import type { AdminDeviceGroupMember } from '@lobechat/types';
 import {
   Button,
   Center,
+  confirmModal,
   Empty,
   Flexbox,
   Pagination,
@@ -12,27 +13,32 @@ import {
   Select,
   Spin,
   Text,
+  toast,
   Tooltip,
 } from '@lobehub/ui';
 import { memo, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
 
+import { DEVICE_BOUND_TO_FIXED_AGENT } from '@/features/DeviceManager/deviceActionError';
 import NavHeader from '@/features/NavHeader';
 import SettingContainer from '@/features/Setting/SettingContainer';
+import { adminConsoleService } from '@/services/adminConsole';
 import { useDensityTokens } from '@/styles/density';
 import { sx } from '@/styles/sx';
 
 import { useAdminDevices, useAdminDeviceStats } from '../hooks/useAdminDevices';
-import DeviceRow from './DeviceRow';
+import DeviceGroupRow from './DeviceGroupRow';
 import { DEVICE_LIST_COLUMNS, styles } from './style';
 import { useDeviceFilters } from './useDeviceFilters';
 import type { OnlineFilter, ScopeFilter, VisibilityFilter } from './utils';
 import {
   buildDeviceListParams,
-  deviceRowKey,
+  deviceGroupKey,
   hasActiveDeviceFilters,
   isDevicePagePartial,
+  memberDetailHref,
+  memberDisplayName,
   PAGE_SIZE,
 } from './utils';
 
@@ -68,7 +74,7 @@ const Devices = memo(() => {
   const params = useMemo(() => buildDeviceListParams(filters), [filters]);
 
   const { data, error, isLoading, mutate } = useAdminDevices(params);
-  const { data: stats } = useAdminDeviceStats();
+  const { data: stats, mutate: mutateStats } = useAdminDeviceStats();
 
   const items = data?.items ?? [];
   const total = data?.total ?? 0;
@@ -76,13 +82,51 @@ const Devices = memo(() => {
   const hasFilters = hasActiveDeviceFilters(filters);
   const pagePartial = isDevicePagePartial(filters, items.length, total);
 
-  const handleSelect = (device: AdminDeviceSummary) => {
-    // The same deviceId can exist in two pools, so the row is addressed by the
-    // pair as well; the detail page reads both from the query string.
-    const params = new URLSearchParams();
-    params.set('ownerId', device.owner.userId);
-    if (device.workspace?.workspaceId) params.set('workspaceId', device.workspace.workspaceId);
-    navigate(`/admin/devices/${encodeURIComponent(device.deviceId)}?${params.toString()}`);
+  const handleOpenMember = (member: AdminDeviceGroupMember) => {
+    // A grouped row is not addressable: the detail page keeps its row identity
+    // `(ownerId | workspaceId, deviceId)`, so open the real member behind it.
+    navigate(memberDetailHref(member));
+  };
+
+  const handleRemoveMember = (member: AdminDeviceGroupMember) => {
+    const target =
+      member.scope === 'personal'
+        ? { deviceId: member.deviceId, ownerId: member.ownerId }
+        : { deviceId: member.deviceId, workspaceId: member.workspaceId! };
+    const name = memberDisplayName(member);
+
+    confirmModal({
+      cancelText: t('cancel', { ns: 'common' }),
+      content: t('devices.member.removeConfirmContent', {
+        name,
+        scope: t(`devices.scope.${member.scope}`),
+      }),
+      okButtonProps: { danger: true },
+      okText: t('devices.member.removeConfirm'),
+      title: t('devices.member.removeConfirmTitle'),
+      onOk: async () => {
+        try {
+          await adminConsoleService.removeDevice(target);
+        } catch (error) {
+          const data = (error as { data?: { code?: string; errorData?: { code?: string } } })?.data;
+          const message =
+            data?.errorData?.code === DEVICE_BOUND_TO_FIXED_AGENT
+              ? t('devices.errors.boundToFixedAgent', { ns: 'setting' })
+              : data?.code === 'PRECONDITION_FAILED'
+                ? t('devices.member.disconnectError')
+                : t('devices.member.removeError');
+          toast.error(message);
+          return;
+        }
+
+        toast.success(t('devices.member.removed'));
+        try {
+          await Promise.all([mutate(), mutateStats()]);
+        } catch {
+          toast.error(t('devices.member.refreshError'));
+        }
+      },
+    });
   };
 
   return (
@@ -96,12 +140,23 @@ const Devices = memo(() => {
         paddingInline={tokens.pagePaddingInline}
       >
         <Flexbox gap={16}>
-          <div {...sx(styles.statsRow)}>
-            <StatItem label={t('devices.stats.total')} value={stats?.total ?? 0} />
-            <StatItem label={t('devices.stats.personal')} value={stats?.personal ?? 0} />
-            <StatItem label={t('devices.stats.workspace')} value={stats?.workspace ?? 0} />
-            <StatItem label={t('devices.stats.activeLast7d')} value={stats?.activeLast7d ?? 0} />
-          </div>
+          <Flexbox gap={4}>
+            <div {...sx(styles.statsRow)}>
+              <StatItem label={t('devices.stats.total')} value={stats?.total ?? 0} />
+              <StatItem label={t('devices.stats.personal')} value={stats?.personal ?? 0} />
+              <StatItem label={t('devices.stats.workspace')} value={stats?.workspace ?? 0} />
+              <StatItem label={t('devices.stats.multiScope')} value={stats?.multiScope ?? 0} />
+              <StatItem label={t('devices.stats.activeLast7d')} value={stats?.activeLast7d ?? 0} />
+            </div>
+            {/*
+             * The counters are machine counts, so the three scope numbers
+             * overlap. Saying it once here keeps "personal + workspace > total"
+             * from reading as a bug; the overlap is exactly `multiScope`.
+             */}
+            <Text fontSize={12} type={'secondary'}>
+              {t('devices.stats.hint')}
+            </Text>
+          </Flexbox>
 
           <Flexbox horizontal align={'center'} gap={12} justify={'space-between'} wrap={'wrap'}>
             <SearchBar
@@ -114,7 +169,7 @@ const Devices = memo(() => {
             />
             {/*
              * Fixed geometry: every control is mounted in every scope, so
-             * switching 全部/个人/工作空间 cannot reflow the bar. The workspace-only
+             * switching 全部/个人/工作空间/多归属 cannot reflow the bar. The workspace-only
              * visibility filter stays in place, disabled and explained, instead of
              * appearing and pushing the whole toolbar onto another line.
              */}
@@ -126,6 +181,7 @@ const Devices = memo(() => {
                   { label: t('devices.filter.scope.all'), value: 'all' },
                   { label: t('devices.filter.scope.personal'), value: 'personal' },
                   { label: t('devices.filter.scope.workspace'), value: 'workspace' },
+                  { label: t('devices.filter.scope.multi'), value: 'multi' },
                 ]}
                 onChange={(value) => setScope(value as ScopeFilter)}
               />
@@ -143,11 +199,15 @@ const Devices = memo(() => {
                 }}
               />
               <Tooltip
-                title={scope === 'workspace' ? undefined : t('devices.filter.visibility.hint')}
+                title={
+                  scope === 'workspace' || scope === 'multi'
+                    ? undefined
+                    : t('devices.filter.visibility.hint')
+                }
               >
                 <div style={{ display: 'flex' }}>
                   <Select
-                    disabled={scope !== 'workspace'}
+                    disabled={scope !== 'workspace' && scope !== 'multi'}
                     style={{ width: 148 }}
                     value={visibility}
                     options={[
@@ -175,7 +235,6 @@ const Devices = memo(() => {
               <span>{t('devices.column.owner')}</span>
               <span>{t('devices.column.scope')}</span>
               <span>{t('devices.column.online')}</span>
-              <span>{t('devices.column.platform')}</span>
               <span>{t('devices.column.lastSeen')}</span>
               <span />
             </div>
@@ -219,8 +278,13 @@ const Devices = memo(() => {
                     {t('devices.pagePartial', { shown: items.length, total })}
                   </Text>
                 )}
-                {items.map((device) => (
-                  <DeviceRow device={device} key={deviceRowKey(device)} onSelect={handleSelect} />
+                {items.map((group) => (
+                  <DeviceGroupRow
+                    group={group}
+                    key={deviceGroupKey(group)}
+                    onOpenMember={handleOpenMember}
+                    onRemoveMember={handleRemoveMember}
+                  />
                 ))}
               </>
             )}
