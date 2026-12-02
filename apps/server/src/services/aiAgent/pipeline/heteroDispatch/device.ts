@@ -387,6 +387,7 @@ export const dispatchToCliDevice = async (
     ...uncommittedContext,
     agentSystemContext: initializedSystemContext,
     conversationHistory: resumeSessionId ? undefined : conversationHistory,
+    repos: topicRepos,
     unansweredUserTurns,
   });
   const deviceResumeFallbackSystemContext =
@@ -396,6 +397,7 @@ export const dispatchToCliDevice = async (
           ...uncommittedContext,
           agentSystemContext: initializedSystemContext,
           conversationHistory,
+          repos: topicRepos,
         })
       : undefined;
 
