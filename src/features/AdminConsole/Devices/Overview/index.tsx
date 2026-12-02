@@ -7,7 +7,6 @@ import * as stylex from '@stylexjs/stylex';
 import {
   ActivityIcon,
   BotIcon,
-  CableIcon,
   CalendarClockIcon,
   CpuIcon,
   FolderIcon,
@@ -31,6 +30,7 @@ import { useAdminDeviceActivity, useAdminDeviceOverview } from '../../hooks/useA
 import { platformIcon, platformLabel } from '../platform';
 import PresenceBadge from '../PresenceBadge';
 import { DetailCard, EmptyValue, InfoRow, StatCard } from './cards';
+import Connections from './Connections';
 import { LOAD_THRESHOLDS } from './format';
 import { HealthCharts, HealthLegend } from './Health';
 import { ShareCard } from './ShareCard';
@@ -118,9 +118,6 @@ const OverviewTab = memo<OverviewTabProps>(({ device, target }) => {
               <EmptyValue />
             )}
           </InfoRow>
-          <InfoRow icon={CableIcon} label={t('devices.detail.channels')}>
-            <Text>{device.channels?.length ?? 0}</Text>
-          </InfoRow>
           <InfoRow icon={CalendarClockIcon} label={t('devices.detail.lastSeenAt')}>
             <Text>{new Date(device.lastSeenAt).toLocaleString()}</Text>
           </InfoRow>
@@ -162,6 +159,8 @@ const OverviewTab = memo<OverviewTabProps>(({ device, target }) => {
           </InfoRow>
         </DetailCard>
       </div>
+
+      <Connections device={device} />
 
       <div {...stylex.props(styles.statGrid)}>
         <StatCard
