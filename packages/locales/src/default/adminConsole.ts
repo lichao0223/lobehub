@@ -232,6 +232,18 @@ export default {
   'devices.detail.connection': 'Connection',
   'devices.detail.presence': 'Presence',
   'devices.detail.channels': 'Channels',
+  'devices.channelUpdate.check': 'Check for updates',
+  'devices.channelUpdate.install': 'Install and restart',
+  'devices.channelUpdate.installTitle': 'Install desktop update?',
+  'devices.channelUpdate.confirm':
+    'This device belongs to {{owner}}. During {{mode}}, it will go offline and restart, which may interrupt running tasks. This action is audited.',
+  'devices.channelUpdate.desktopUpdate': 'the desktop update',
+  'devices.channelUpdate.cliUpdate': 'the CLI update or restart',
+  'devices.channelUpdate.offline': 'The device is offline; remote updates are unavailable.',
+  'devices.channelUpdate.unknown':
+    'The device is not responding; remote updates are temporarily unavailable.',
+  'devices.channelUpdate.retryCheck': 'Check again',
+  'devices.channelUpdate.managed': 'Managed cloud devices do not support remote updates.',
   'devices.detail.managedPhase': 'Lifecycle',
   'devices.detail.version': 'Version',
   'devices.detail.appVersion': 'App version',

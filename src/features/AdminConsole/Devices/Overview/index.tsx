@@ -30,6 +30,7 @@ import { useAdminDeviceActivity, useAdminDeviceOverview } from '../../hooks/useA
 import { platformIcon, platformLabel } from '../platform';
 import PresenceBadge from '../PresenceBadge';
 import { DetailCard, EmptyValue, InfoRow, StatCard } from './cards';
+import { renderAdminChannelUpdate } from './ChannelUpdateActions';
 import Connections from './Connections';
 import { LOAD_THRESHOLDS } from './format';
 import { HealthCharts, HealthLegend } from './Health';
@@ -160,7 +161,17 @@ const OverviewTab = memo<OverviewTabProps>(({ device, target }) => {
         </DetailCard>
       </div>
 
-      <Connections device={device} />
+      <Connections
+        device={device}
+        renderExtra={(view) =>
+          renderAdminChannelUpdate(
+            device,
+            target,
+            view,
+            device.channels.some((channel) => channel.channel?.startsWith('cli')),
+          )
+        }
+      />
 
       <div {...stylex.props(styles.statGrid)}>
         <StatCard

@@ -157,16 +157,17 @@ const Connections = memo<ConnectionsProps>(({ device, renderExtra }) => {
       ) : (
         <Flexbox gap={8}>
           {views.map((view) => (
-            <ConnectionCard
-              channel={view.channel ?? t('devices.channel.unknown')}
-              extra={renderExtra?.(view)}
-              key={view.key}
-              live={view.live}
-              version={view.version}
-              status={plainStatus(
-                t('devices.channel.connected', { time: dayjs(view.connectedAt).fromNow() }),
-              )}
-            />
+            <Flexbox gap={4} key={view.key}>
+              <ConnectionCard
+                channel={view.channel ?? t('devices.channel.unknown')}
+                extra={renderExtra?.(view)}
+                live={view.live}
+                version={view.version}
+                status={plainStatus(
+                  t('devices.channel.connected', { time: dayjs(view.connectedAt).fromNow() }),
+                )}
+              />
+            </Flexbox>
           ))}
         </Flexbox>
       )}
