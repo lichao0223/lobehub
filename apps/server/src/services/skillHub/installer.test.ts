@@ -192,10 +192,12 @@ describe('SkillHubInstaller.install', () => {
     mocks.findByIdentifier.mockResolvedValue({ id: 'old', name: 'Demo Skill', userId: 'someone' });
 
     await expect(
-      installer(client(), { userId: 'user1', workspaceId: 'ws1', workspaceRole: 'member' }).install({
-        overwrite: true,
-        slug: 'demo-skill',
-      }),
+      installer(client(), { userId: 'user1', workspaceId: 'ws1', workspaceRole: 'member' }).install(
+        {
+          overwrite: true,
+          slug: 'demo-skill',
+        },
+      ),
     ).rejects.toMatchObject({ code: 'FORBIDDEN' });
   });
 

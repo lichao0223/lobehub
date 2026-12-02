@@ -1,7 +1,7 @@
 import {
   type SkillHubLabel,
-  type SkillHubListResult,
   type SkillHubListItem,
+  type SkillHubListResult,
   type SkillHubOwner,
   type SkillHubSearchResult,
   type SkillHubSkillDetail,
@@ -95,9 +95,7 @@ const toListItem = (raw: RawSkill): SkillHubListItem | undefined => {
   if (!slug) return;
 
   const latestVersion =
-    asString(raw.latestVersion?.version) ??
-    asString(raw.version) ??
-    asString(raw.tags?.latest);
+    asString(raw.latestVersion?.version) ?? asString(raw.version) ?? asString(raw.tags?.latest);
 
   return {
     displayName: asString(raw.displayName) ?? slug,
@@ -369,7 +367,10 @@ export class SkillHubClient {
    * Resolve which version a caller means: the requested one when it is
    * published, otherwise the latest.
    */
-  async resolveVersion(slug: string, version?: string): Promise<{
+  async resolveVersion(
+    slug: string,
+    version?: string,
+  ): Promise<{
     meta: Awaited<ReturnType<SkillHubClient['getSkillMeta']>>;
     version: string;
     versions: SkillHubVersionSummary[];

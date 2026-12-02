@@ -48,9 +48,17 @@ afterEach(() => {
 
 describe('SkillHubClient request assembly', () => {
   it('maps list params onto the registry query', async () => {
-    const { client, fetch } = stubFetch({ '/api/v1/skills': () => json({ items: [], totalCount: 0 }) });
+    const { client, fetch } = stubFetch({
+      '/api/v1/skills': () => json({ items: [], totalCount: 0 }),
+    });
 
-    await client.listSkills({ cursor: 'c1', dir: 'desc', label: '开发', limit: 20, sort: 'downloads' });
+    await client.listSkills({
+      cursor: 'c1',
+      dir: 'desc',
+      label: '开发',
+      limit: 20,
+      sort: 'downloads',
+    });
 
     const [requested] = fetch.mock.calls[0] as unknown as [string];
     const url = new URL(requested);
@@ -63,7 +71,9 @@ describe('SkillHubClient request assembly', () => {
   });
 
   it('leaves unset list params out of the query', async () => {
-    const { client, fetch } = stubFetch({ '/api/v1/skills': () => json({ items: [], totalCount: 0 }) });
+    const { client, fetch } = stubFetch({
+      '/api/v1/skills': () => json({ items: [], totalCount: 0 }),
+    });
 
     await client.listSkills({ label: '', limit: undefined });
 

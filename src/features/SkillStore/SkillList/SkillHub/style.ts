@@ -45,7 +45,7 @@ export const skillHubItemStyles = stylex.create({
     fontWeight: 500,
     lineHeight: 'inherit',
     color: {
-      default: cssVar.colorText,
+      'default': cssVar.colorText,
       ':hover': cssVar.colorPrimary,
     },
     textAlign: 'start',

@@ -1,7 +1,11 @@
 import { createHash } from 'node:crypto';
 
 import { type LobeChatDatabase } from '@lobechat/database';
-import { type SkillHubInstallResult, type SkillManifest, type SkillResourceMeta } from '@lobechat/types';
+import {
+  type SkillHubInstallResult,
+  type SkillManifest,
+  type SkillResourceMeta,
+} from '@lobechat/types';
 import debug from 'debug';
 import pMap from 'p-map';
 
@@ -11,8 +15,8 @@ import { SkillParser } from '@/server/services/skill/parser';
 import { SkillResourceService } from '@/server/services/skill/resource';
 
 import { type SkillHubClient } from './client';
-import { SkillHubError } from './errors';
 import { type SkillHubConfig } from './config';
+import { SkillHubError } from './errors';
 
 const log = debug('lobe-chat:service:skillhub:installer');
 
@@ -212,20 +216,35 @@ export class SkillHubInstaller {
 
     const packageHash = createHash('sha256')
       .update(
-        [slug, version, ...[...resources.keys()].sort().map((path) => `${path}:${sha256(resources.get(path)!)}`)]
-          .join('\n'),
+        [
+          slug,
+          version,
+          ...[...resources.keys()].sort().map((path) => `${path}:${sha256(resources.get(path)!)}`),
+        ].join('\n'),
       )
       .digest('hex');
 
-    const parsed = this.parseSkillMd(skillMd.buffer.toString('utf8'), meta.displayName, meta.summary);
+    const parsed = this.parseSkillMd(
+      skillMd.buffer.toString('utf8'),
+      meta.displayName,
+      meta.summary,
+    );
 
     const manifest: SkillManifest = {
       ...parsed.manifest,
       version,
-      ...(this.config.siteUrl && { sourceUrl: `${this.config.siteUrl}/${encodeURIComponent(slug)}` }),
+      ...(this.config.siteUrl && {
+        sourceUrl: `${this.config.siteUrl}/${encodeURIComponent(slug)}`,
+      }),
     };
 
-    log('install: slug=%s version=%s files=%d resources=%d', slug, version, files.length, resources.size);
+    log(
+      'install: slug=%s version=%s files=%d resources=%d',
+      slug,
+      version,
+      files.length,
+      resources.size,
+    );
 
     const resourceIds: Record<string, SkillResourceMeta> =
       resources.size > 0 ? await this.resourceService.storeResources(packageHash, resources) : {};
