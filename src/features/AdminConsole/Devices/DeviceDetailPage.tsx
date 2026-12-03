@@ -16,18 +16,12 @@ import {
 } from '@lobehub/ui';
 import { cssVar } from '@lobehub/ui/stylex/cssVar.stylex';
 import * as stylex from '@stylexjs/stylex';
-import {
-  ArrowLeftIcon,
-  BotIcon,
-  FolderIcon,
-  InfoIcon,
-  RefreshCwIcon,
-  SquareTerminalIcon,
-} from 'lucide-react';
+import { ArrowLeftIcon, BotIcon, FolderIcon, InfoIcon, SquareTerminalIcon } from 'lucide-react';
 import { memo, type PropsWithChildren, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate, useParams, useSearchParams } from 'react-router';
 
+import { AgentRuntimesView } from '@/features/DeviceManager/AgentRuntimes';
 import { DeviceTerminalPanel } from '@/features/DeviceManager/DeviceTerminal';
 import NavHeader from '@/features/NavHeader';
 import SettingContainer from '@/features/Setting/SettingContainer';
@@ -179,44 +173,29 @@ const FilesTab = memo<{ device: AdminDeviceDetail; target: AdminDeviceTarget }>(
 
 FilesTab.displayName = 'AdminDeviceFilesTab';
 
-const AgentsTab = memo<{ target: AdminDeviceTarget }>(({ target }) => {
-  const { t } = useTranslation(['adminConsole', 'common']);
-  const { data, isLoading, mutate } = useAdminDeviceAgents(target);
-  const entries = Object.entries(data?.agents ?? {});
+/**
+ * The console renders the owner page's runtime list (same rows, states and
+ * rescan); only the RPC differs, because the read runs as the device's owner.
+ */
+const AgentsTab = memo<{ device: AdminDeviceDetail; target: AdminDeviceTarget }>(
+  ({ device, target }) => {
+    const { data, error, isLoading, isValidating, mutate } = useAdminDeviceAgents(target);
 
-  return (
-    <Flexbox gap={12}>
-      <Flexbox horizontal align={'center'} justify={'space-between'}>
-        <Text type={'secondary'}>{t('devices.detail.agentsInstalled')}</Text>
-        <Button icon={<Icon icon={RefreshCwIcon} />} loading={isLoading} onClick={() => mutate()}>
-          {t('devices.detail.rescan')}
-        </Button>
-      </Flexbox>
-
-      {data?.error && <Text type={'danger'}>{data.error}</Text>}
-
-      {isLoading ? (
-        <Center style={{ padding: 24 }}>
-          <Spin />
-        </Center>
-      ) : entries.length === 0 ? (
-        <Empty description={t('devices.detail.emptyRuntimes')} />
-      ) : (
-        <Flexbox>
-          {entries.map(([type, status]) => (
-            <Flexbox horizontal align={'center'} justify={'space-between'} key={type} padding={8}>
-              <Text>{type}</Text>
-              <Flexbox horizontal gap={8}>
-                {status.version && <Text code>{status.version}</Text>}
-                <Tag>{status.available ? '✓' : '—'}</Tag>
-              </Flexbox>
-            </Flexbox>
-          ))}
-        </Flexbox>
-      )}
-    </Flexbox>
-  );
-});
+    return (
+      <AgentRuntimesView
+        showMissing
+        agents={data?.agents}
+        error={error?.message ?? data?.error}
+        isValidating={isValidating}
+        // `unknown` still tries the scan and reports the gateway's own error;
+        // only a confirmed offline device skips the call.
+        isLoading={isLoading}
+        online={device.online !== 'offline'}
+        onRescan={() => mutate()}
+      />
+    );
+  },
+);
 
 AgentsTab.displayName = 'AdminDeviceAgentsTab';
 
@@ -367,7 +346,7 @@ const DeviceDetailPage = memo(() => {
         <Flexbox gap={20}>
           {activeTab === 'overview' && <OverviewTab device={device} target={target} />}
           {activeTab === 'files' && <FilesTab device={device} target={target} />}
-          {activeTab === 'agents' && <AgentsTab target={target} />}
+          {activeTab === 'agents' && <AgentsTab device={device} target={target} />}
           {activeTab === 'terminal' && terminalEnabled && terminalTransport && (
             <DeviceTerminalPanel
               availability={terminalAvailability}

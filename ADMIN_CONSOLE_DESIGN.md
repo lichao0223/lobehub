@@ -953,7 +953,7 @@ P1 只交付用户管理：`/admin` 用户列表、搜索、详情、禁用 / �
 
 - 路由：`/admin/devices/:deviceId?ownerId=&workspaceId=&tab=`，列表行点击进入；`tab` 可取 `overview | files | agents`。
 - 文件目录：只浏览与进入子目录，不提供写 / 删除 / 移动；根目录来自该设备的工作目录。
-- Agent 运行时：经设备连接扫描，支持重扫。
+- Agent 运行时：经设备连接扫描，支持重扫；列表复用个人端 `DeviceManager/AgentRuntimes` 的视图（同一行样式 / 状态 / 重扫），管理台只额外保留一行「未安装」摘要，读取仍走 `adminConsole.getDeviceAgents` 的 owner 上下文。
 
 ### 17.8 已知限制（不修）
 
