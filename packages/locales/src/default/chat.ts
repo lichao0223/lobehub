@@ -1078,6 +1078,10 @@ export default {
   'heteroAgent.executionTarget.sandboxFreeTag': 'Free for now',
   'heteroAgent.executionTarget.workspaceGroup': 'Workspace Devices',
   'heteroAgent.executionTarget.myDevicesGroup': 'Personal devices',
+  'heteroAgent.executionTarget.cloudMachineCardDesc':
+    'Persistent files, no install, auto-sleeps when idle',
+  'heteroAgent.executionTarget.cloudMachineCardTitle': 'Use a Cloud Machine',
+  'heteroAgent.executionTarget.cloudMachineRecommended': 'Recommended',
   'heteroAgent.executionTarget.downloadDesktop': 'Get Desktop App',
   'heteroAgent.executionTarget.downloadDesktopDesc': 'Run agents with access to your computer',
   'heteroAgent.executionTarget.downloadDesktopTitle': 'Get the desktop app',
@@ -1092,6 +1096,7 @@ export default {
   'heteroAgent.executionTarget.wakeFailed': 'Could not wake this cloud machine. Try again.',
   'heteroAgent.executionTarget.wakeStarting':
     'The cloud machine is still starting. A run on it waits until it is ready.',
+  'heteroAgent.executionTarget.wakeUpgradeAction': 'View plans & balance',
   'heteroAgent.executionTarget.wakesWhenUsed': 'Wakes when used',
   'hideForYou':
     "Direct message content is hidden. Please enable 'Show Direct Message Content' in settings to view.",
@@ -1708,8 +1713,6 @@ export default {
   'newPiAgent': 'Add Pi',
   'newQoderAgent': 'Add Qoder',
   'newTraeAgent': 'Add TRAE CLI',
-  'newPlatformAgent': 'Connect External Agents',
-  'newPlatformAgentDesc': 'Connect Claude Code, OpenClaw, and other agents',
   'newGroupChat': 'Create Group',
   'agent.copyId': 'Copy Agent ID',
   'agent.copyIdSuccess': 'Agent ID copied',
@@ -1751,6 +1754,8 @@ export default {
   // Connect Agent wizard (device-first): pick a machine, auto-scan the agents
   // installed on it, connect the selected ones
   'connectAgent.create.title': 'Connect Agent',
+  'connectAgent.create.pickRuntimeDevice': 'Choose a personal device to see its installed agents.',
+  'connectAgent.create.noRuntimeDevices': 'No personal devices online',
   'connectAgent.create.stepDevice':
     'Step 1 of 3 · Pick the machine your agents run on — it will be scanned automatically.',
   'connectAgent.create.stepAgents': 'Step 2 of 3 · {{device}}',
@@ -1785,6 +1790,7 @@ export default {
   'connectAgent.create.detectedCount': '{{total}} detected — select the ones to connect',
   'connectAgent.create.notInstalled': 'Not installed',
   'connectAgent.create.selectFirst': 'Select at least one detected agent',
+  'connectAgent.create.selectRuntime': 'Choose an installed runtime',
   'connectAgent.create.customizeName': 'Customize Name…',
   'connectAgent.create.connect': 'Connect',
   'connectAgent.create.connectOne': 'Connect {{name}}',
@@ -3865,20 +3871,6 @@ export default {
   'tool.intervention.mode.manual': 'Manual',
   'tool.intervention.mode.manualDesc':
     'Asks before each invocation, except actions you chose not to be asked about again',
-  'tool.intervention.onboarding.agentIdentity.editHint':
-    'You can edit the name or avatar directly below.',
-  'tool.intervention.onboarding.agentIdentity.namePlaceholder': 'Agent name',
-  'tool.intervention.onboarding.agentIdentity.title': "I'll update my name and avatar",
-  'tool.intervention.onboarding.agentIdentity.titleAvatarOnly': "I'll update my avatar",
-  'tool.intervention.onboarding.agentIdentity.titleNameOnly': "I'll update my name",
-  'tool.intervention.onboarding.userProfile.applyHint':
-    'These details will be saved to your profile after approval.',
-  'tool.intervention.onboarding.userProfile.description':
-    'Approving this change updates your onboarding profile so the Agent can tailor future replies.',
-  'tool.intervention.onboarding.userProfile.eyebrow': 'Onboarding approval',
-  'tool.intervention.onboarding.userProfile.fullName': 'Full name',
-  'tool.intervention.onboarding.userProfile.responseLanguage': 'Response language',
-  'tool.intervention.onboarding.userProfile.title': 'Confirm your profile update',
   'tool.intervention.reject': 'Reject',
   'tool.intervention.rejectOnly': 'Reject',
   'tool.intervention.rejectReasonPlaceholder': "Tell the agent what you'd like instead",
@@ -4106,7 +4098,6 @@ export default {
   'workflow.toolDisplayName.execScript': 'Executed a script',
   'workflow.toolDisplayName.execute': 'Executed calculation',
   'workflow.toolDisplayName.executeCode': 'Executed code',
-  'workflow.toolDisplayName.finishOnboarding': 'Finished onboarding',
   'workflow.toolDisplayName.getCommandOutput': 'Read command output',
   'workflow.toolDisplayName.getDocument': 'Read a document',
   'workflow.toolDisplayName.getPageContent': 'Read Page content',
@@ -4132,10 +4123,7 @@ export default {
   'workflow.toolDisplayName.renameLocalFile': 'Renamed a file',
   'workflow.toolDisplayName.replaceText': 'Replaced text',
   'workflow.toolDisplayName.runCommand': 'Ran a command',
-  'workflow.toolDisplayName.saveUserQuestion': 'Recorded info',
   'workflow.toolDisplayName.search': 'Searched the web',
-  'workflow.toolDisplayName.showAgentMarketplace': 'Assembled agent team',
-  'workflow.toolDisplayName.submitAgentPick': 'Picked agents',
   'workflow.toolDisplayName.searchAgent': 'Searched agents',
   'workflow.toolDisplayName.searchKnowledgeBase': 'Searched knowledge base',
   'workflow.toolDisplayName.searchLocalFiles': 'Searched files',
@@ -4148,7 +4136,6 @@ export default {
   'workflow.toolDisplayName.updateLoadRule': 'Updated load rule',
   'workflow.toolDisplayName.updatePlan': 'Updated plan',
   'workflow.toolDisplayName.updateTodos': 'Updated todos',
-  'workflow.toolDisplayName.writeDocument': 'Wrote a document',
   'workflow.toolDisplayName.writeLocalFile': 'Wrote a file',
   'workflow.awaitingConfirmation': 'Awaiting your confirmation',
   'workflow.collapse': 'Collapse',
@@ -4602,7 +4589,8 @@ export default {
   'workingPanel.files.download.preparing': 'Preparing {{name}}\u2026',
   'workingPanel.files.sandbox.expired': 'Sandbox recycled',
   'workingPanel.files.sandbox.expiredDesc':
-    "This conversation's temporary sandbox was recycled, and the files in it are no longer available. To keep files, pick a folder on your cloud drive in the sandbox menu below the input.",
+    "This conversation's temporary sandbox was recycled, and the files in it are no longer available. Switch this agent to a Cloud Machine to keep files persistently across sessions.",
+  'workingPanel.files.sandbox.switchToCloud': 'Use Cloud Machine',
   'workingPanel.files.sandbox.notStarted': 'Sandbox not started yet',
   'workingPanel.files.sandbox.notStartedDesc':
     'Files the agent writes in its temporary sandbox show up here while it runs.',
