@@ -12,10 +12,14 @@ const TARGET_POINTS = 144;
 
 export interface DeviceMetricSeriesRequest {
   deviceId: string;
-  /** Principal the metrics live under — the owner, never the console reader. */
+  /**
+   * Gateway principal the metrics live under — the owner, never the console
+   * reader. Empty for a workspace enrollment: the gateway keys a workspace
+   * connection's history by its hub, whose user id is empty.
+   */
   userId: string;
   windowMs?: number;
-  /** Owner's workspace when the device row is a workspace enrollment. */
+  /** The device row's workspace when it is a workspace enrollment. */
   workspaceId?: string;
 }
 

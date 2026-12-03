@@ -109,7 +109,13 @@ beforeEach(async () => {
   await serverDB.insert(devices).values([
     // The owner's personal machine, also enrolled in workspace A under the same
     // id: the aggregate list must show ONE card, personal first.
-    { deviceId: 'owner-machine', identitySource: 'machine-id', userId: ownerId },
+    {
+      defaultCwd: '/srv/owner',
+      deviceId: 'owner-machine',
+      identitySource: 'machine-id',
+      userId: ownerId,
+      workingDirs: [{ path: '/srv/owner', repoType: 'git' }],
+    },
     {
       deviceId: 'owner-machine',
       identitySource: 'machine-id',
@@ -219,6 +225,18 @@ describe('device.listAllDevices — personal scope across workspaces', () => {
     // The personal row itself carries the source workspaces, not the link.
     const personal = rows.find((row) => row.deviceId === 'owner-machine');
     expect(personal?.sharedFromDeviceId).toBeUndefined();
+  });
+
+  it('gives a member the shared personal row’s directories on the twin card', async () => {
+    const rows = await caller({ userId: memberId }).listAllDevices();
+    const twin = rows.find((row) => row.deviceId === 'owner-machine-ws');
+
+    // The owner's personal card is not in the member's list; the machine's
+    // directories travel with the share the member can already use.
+    expect(twin).toMatchObject({
+      defaultCwd: '/srv/owner',
+      workingDirs: [{ path: '/srv/owner', repoType: 'git' }],
+    });
   });
 
   it('dedupes a personal row against the same deviceId in a workspace', async () => {

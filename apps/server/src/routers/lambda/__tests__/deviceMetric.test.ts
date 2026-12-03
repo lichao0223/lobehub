@@ -77,8 +77,10 @@ describe('deviceMetricRouter.getSeries', () => {
 
     const series = await personal.getSeries({ deviceId: 'dev-ws', scope: 'workspace' });
 
+    // The workspace connection's history lives under the workspace hub, whose
+    // user id is empty — not under the member reading the page.
     expect(queryDeviceMetrics).toHaveBeenCalledWith(
-      expect.objectContaining({ deviceId: 'dev-ws', userId: 'user-1', workspaceId: 'ws-9' }),
+      expect.objectContaining({ deviceId: 'dev-ws', userId: '', workspaceId: 'ws-9' }),
     );
     expect(series.points).toEqual([]);
   });
@@ -152,7 +154,7 @@ describe('deviceMetricRouter.getSeries', () => {
     const series = await workspace.getSeries({ deviceId: 'dev-ws' });
 
     expect(queryDeviceMetrics).toHaveBeenCalledWith(
-      expect.objectContaining({ deviceId: 'dev-ws', workspaceId: 'ws-1' }),
+      expect.objectContaining({ deviceId: 'dev-ws', userId: '', workspaceId: 'ws-1' }),
     );
     expect(series.cpuCount).toBeNull();
     expect(series.points).toEqual([]);

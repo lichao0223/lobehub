@@ -139,7 +139,10 @@ export const aggregateRouter = router({
       return {
         architecture: row.architecture,
         channels,
-        defaultCwd: row.defaultCwd,
+        // A shared twin's own row has no directories; fall back to the source
+        // personal row so a member sees the directories the machine actually
+        // has (the same pair the admin console shows the owner).
+        defaultCwd: row.defaultCwd ?? row.sharedDefaultCwd,
         deviceId: row.deviceId,
         enroller: enrollerById.get(row.userId) ?? {
           avatar: null,
@@ -169,7 +172,10 @@ export const aggregateRouter = router({
         sharedFromPersonal: scope === 'workspace' ? !!row.sharedFromDeviceId : undefined,
         sharedWorkspaces: sourcesOf(grouped.get(row.deviceId) ?? [row]),
         visibility: scope === 'workspace' ? row.visibility : null,
-        workingDirs: (row.workingDirs ?? []).map(({ workspace: _workspace, ...rest }) => rest),
+        workingDirs: (row.workingDirs?.length
+          ? row.workingDirs
+          : (row.sharedWorkingDirs ?? [])
+        ).map(({ workspace: _workspace, ...rest }) => rest),
       };
     });
 

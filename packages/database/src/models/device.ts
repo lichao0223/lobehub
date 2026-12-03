@@ -13,6 +13,7 @@ import {
   or,
   sql,
 } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
 
 import type { DeviceItem } from '../schemas';
 import { agents, devices, workspaceMembers, workspaces } from '../schemas';
@@ -373,11 +374,31 @@ export class DeviceModel {
    * enrollment (the same rule as {@link queryWorkspaceDevices}). Workspace rows
    * carry their workspace name so the personal aggregate list labels its
    * sources without a second lookup per workspace.
+   *
+   * A row shared from a personal device (`sharedFromDeviceId`) also carries
+   * that source row's user-owned directories as `sharedDefaultCwd` /
+   * `sharedWorkingDirs`: a console-created share only registers the machine's
+   * identity, so the twin row has no directories of its own while the actual
+   * ones live on the owner's personal row.
    */
   queryVisibleDevicesAcrossWorkspaces = async () => {
+    const sharedSource = alias(devices, 'shared_source');
     return this.db
-      .select({ ...getTableColumns(devices), workspaceName: workspaces.name })
+      .select({
+        ...getTableColumns(devices),
+        sharedDefaultCwd: sharedSource.defaultCwd,
+        sharedWorkingDirs: sharedSource.workingDirs,
+        workspaceName: workspaces.name,
+      })
       .from(devices)
+      .leftJoin(
+        sharedSource,
+        and(
+          eq(sharedSource.userId, devices.userId),
+          eq(sharedSource.deviceId, devices.sharedFromDeviceId),
+          isNull(sharedSource.workspaceId),
+        ),
+      )
       .leftJoin(
         workspaceMembers,
         and(
