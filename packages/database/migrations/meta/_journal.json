@@ -1673,6 +1673,13 @@
       "when": 1796039260423,
       "tag": "9004_device_owner_personal_device_id",
       "breakpoints": true
+    },
+    {
+      "idx": 235,
+      "version": "7",
+      "when": 1796276552388,
+      "tag": "0235_channel_section_sort_and_pair_origin",
+      "breakpoints": true
     }
   ],
   "version": "6"
