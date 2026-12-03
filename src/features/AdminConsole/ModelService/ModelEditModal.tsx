@@ -17,9 +17,11 @@ import {
   toast,
   useModalContext,
 } from '@lobehub/ui';
-import type { AiModelType } from 'model-bank';
-import { type ReactNode, useState } from 'react';
+import type { AiModelReasoningEffortSettings, AiModelType } from 'model-bank';
+import { type ReactNode, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+
+import ReasoningEffortSettingsField from '@/components/ReasoningEffortSettingsField';
 
 import { capabilityLabelKey, MODEL_TYPES, modelTypeLabelKey } from './utils';
 
@@ -36,6 +38,7 @@ interface ModelFormOptions {
 const ModelForm = ({ model, existingIds, onSave, onRemove }: ModelFormOptions) => {
   const { t } = useTranslation('adminConsole');
   const { close } = useModalContext();
+  const reasoningEffortLabelId = useId();
   const isEdit = Boolean(model);
 
   const [name, setName] = useState(model?.name ?? '');
@@ -45,6 +48,9 @@ const ModelForm = ({ model, existingIds, onSave, onRemove }: ModelFormOptions) =
     model?.contextWindowTokens ?? null,
   );
   const [capabilities, setCapabilities] = useState<string[]>(model?.capabilities ?? []);
+  const [reasoningEffort, setReasoningEffort] = useState<
+    AiModelReasoningEffortSettings | undefined
+  >(model?.settings?.reasoningEffort);
   const [open, setOpen] = useState(model?.open ?? false);
   const [saving, setSaving] = useState(false);
 
@@ -66,6 +72,9 @@ const ModelForm = ({ model, existingIds, onSave, onRemove }: ModelFormOptions) =
       open,
       // The admin has reviewed the row: the pending marker is cleared.
       ...(model?.removedAt ? { removedAt: model.removedAt } : {}),
+      // Effort is a chat-card setting. Clearing every level is "not declared",
+      // so it must not leave an empty `settings` object in the catalog.
+      ...(type === 'chat' && reasoningEffort ? { settings: { reasoningEffort } } : {}),
       source: model?.source ?? 'manual',
       type,
     };
@@ -167,6 +176,18 @@ const ModelForm = ({ model, existingIds, onSave, onRemove }: ModelFormOptions) =
             onChange={setCapabilities}
           />
         </Flexbox>
+
+        {type === 'chat' && (
+          <Flexbox aria-labelledby={reasoningEffortLabelId} gap={6} role={'group'}>
+            <Text fontSize={13} id={reasoningEffortLabelId} weight={500}>
+              {t('modelService.edit.reasoningEffort')}
+            </Text>
+            <Text fontSize={12} type={'secondary'}>
+              {t('modelService.edit.reasoningEffortDesc')}
+            </Text>
+            <ReasoningEffortSettingsField value={reasoningEffort} onChange={setReasoningEffort} />
+          </Flexbox>
+        )}
 
         <Flexbox horizontal align={'center'} gap={12} justify={'space-between'}>
           <Flexbox gap={2}>

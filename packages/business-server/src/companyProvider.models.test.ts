@@ -102,6 +102,35 @@ describe('toCompanyModelCard', () => {
   });
 });
 
+describe('toCompanyModelCard reasoning effort', () => {
+  const effort = {
+    controlsThinking: true,
+    default: 'high' as const,
+    levels: ['none' as const, 'high' as const],
+  };
+
+  it('carries a declared reasoning effort onto the chat card', () => {
+    expect(
+      toCompanyModelCard({ ...visionModel, settings: { reasoningEffort: effort } }).settings,
+    ).toEqual({ reasoningEffort: effort });
+  });
+
+  it('leaves settings off when the catalog declares no effort', () => {
+    expect(toCompanyModelCard(visionModel)).not.toHaveProperty('settings');
+    expect(toCompanyModelCard({ ...visionModel, settings: {} })).not.toHaveProperty('settings');
+  });
+
+  it('drops settings for a non-chat card, which has no reasoning control', () => {
+    expect(
+      toCompanyModelCard({
+        ...visionModel,
+        type: 'embedding',
+        settings: { reasoningEffort: effort },
+      }),
+    ).not.toHaveProperty('settings');
+  });
+});
+
 describe('loadServerModelsWithCompanyCatalog', () => {
   it('merges the open catalog rows into the bundled bank', async () => {
     const models = await loadWith([visionModel]);

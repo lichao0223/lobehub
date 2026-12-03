@@ -190,6 +190,43 @@ describe('config validation', () => {
       serviceFor().updateConfig({ baseURL: 'https://ai.tellhowsoft.com', enabled: true }),
     ).rejects.toMatchObject({ code: 'BAD_REQUEST', message: 'PROVIDER_NOT_CONFIGURED' });
   });
+
+  it('stores a declared reasoning effort and drops an empty settings object', async () => {
+    const service = serviceFor();
+    const effort = {
+      controlsThinking: true,
+      default: 'high' as const,
+      levels: ['none' as const, 'high' as const],
+    };
+
+    const saved = await service.updateConfig({
+      enabled: false,
+      models: [
+        { ...chatModel, settings: { reasoningEffort: effort } },
+        { ...embeddingModel, settings: {} },
+      ],
+    });
+
+    expect(saved.config.models[0].settings).toEqual({ reasoningEffort: effort });
+    expect(saved.config.models[1]).not.toHaveProperty('settings');
+
+    const read = await service.getConfig();
+    expect(read.config.models[0].settings).toEqual({ reasoningEffort: effort });
+    expect(read.config.models[1]).not.toHaveProperty('settings');
+  });
+
+  it.each([
+    ['unordered levels', { levels: ['high', 'low'] }],
+    ['an unknown level', { levels: ['ultra'] }],
+    ['a default outside levels', { default: 'max', levels: ['low', 'high'] }],
+  ])('rejects %s instead of storing a broken control', async (_name, reasoningEffort) => {
+    await expect(
+      serviceFor().updateConfig({
+        enabled: false,
+        models: [{ ...chatModel, settings: { reasoningEffort: reasoningEffort as never } }],
+      }),
+    ).rejects.toMatchObject({ code: 'BAD_REQUEST', message: 'INVALID_MODEL' });
+  });
 });
 
 describe('optimistic locking', () => {
@@ -311,5 +348,39 @@ describe('adminConsole model service procedures', () => {
       .where(eq(userSettings.id, ids.admin));
 
     expect(after).toEqual(before);
+  });
+
+  it('accepts a declared reasoning effort and rejects unordered or unknown levels at the schema', async () => {
+    const admin = callerFor(ids.admin);
+    const models = (reasoningEffort: unknown) => [{ ...chatModel, settings: { reasoningEffort } }];
+
+    await expect(
+      admin.updateModelServiceConfig({
+        enabled: false,
+        models: models({ levels: ['high', 'low'] }) as never,
+      }),
+    ).rejects.toMatchObject({ code: 'BAD_REQUEST' });
+
+    await expect(
+      admin.updateModelServiceConfig({
+        enabled: false,
+        models: models({ levels: ['ultra'] }) as never,
+      }),
+    ).rejects.toMatchObject({ code: 'BAD_REQUEST' });
+
+    const effort = {
+      controlsThinking: true,
+      default: 'high' as const,
+      levels: ['none' as const, 'high' as const],
+    };
+    const saved = await admin.updateModelServiceConfig({
+      enabled: false,
+      models: [{ ...chatModel, settings: { reasoningEffort: effort } }],
+    });
+
+    expect(saved.config.models[0].settings).toEqual({ reasoningEffort: effort });
+    expect((await admin.getModelServiceConfig()).config.models[0].settings).toEqual({
+      reasoningEffort: effort,
+    });
   });
 });

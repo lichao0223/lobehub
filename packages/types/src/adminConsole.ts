@@ -1,4 +1,4 @@
-import type { AiModelType } from 'model-bank';
+import type { AiModelReasoningEffortSettings, AiModelType } from 'model-bank';
 
 import type { WorkingDirEntry } from './device';
 import type { ManagedDevicePhase } from './managedDevice';
@@ -52,6 +52,14 @@ export interface CompanyModel {
   pending?: boolean;
   /** Set when the upstream catalog no longer lists the model. */
   removedAt?: string;
+  /**
+   * Card settings the console declares for this model. Only reasoning effort is
+   * editable here: it is the one card-level control the built-in catalog would
+   * otherwise supply, and a company model has no built-in card to inherit from.
+   */
+  settings?: {
+    reasoningEffort?: AiModelReasoningEffortSettings;
+  };
   source: 'sync' | 'manual';
   type: AiModelType;
 }
