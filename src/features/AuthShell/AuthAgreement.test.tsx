@@ -5,6 +5,7 @@ import type { ReactElement } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { SignInEmailStep } from '@/features/Auth/SignIn/SignInEmailStep';
+import { SignInPasswordStep } from '@/features/Auth/SignIn/SignInPasswordStep';
 
 import AuthAgreement, { useAuthAgreement } from './AuthAgreement';
 import AuthFooterLinks from './AuthFooterLinks';
@@ -109,6 +110,38 @@ describe('SignInEmailStep', () => {
     },
   );
 
+  it('should hide the set-password entry for social-only accounts when only admins may sign in', () => {
+    const TestSignInEmailStep = () => {
+      const form = useForm<{ email: string }>();
+
+      return (
+        <SignInEmailStep
+          agreementChecked
+          isSocialOnly
+          serverConfigInit
+          continueWithAgreement={(next) => next()}
+          form={form}
+          loading={false}
+          oAuthSSOProviders={[]}
+          setAgreementChecked={vi.fn()}
+          socialLoading={null}
+          onGoToSignup={vi.fn()}
+          onResetEmail={vi.fn()}
+          onSetPassword={vi.fn()}
+          onSocialSignIn={vi.fn()}
+        />
+      );
+    };
+
+    render(<TestSignInEmailStep />);
+
+    // The hint links to the password-reset email, which admin-only sign-in drops.
+    expect(screen.queryByText('betterAuth.signin.socialOnlyHint')).toBeNull();
+    expect(screen.queryByText('betterAuth.signin.setPassword')).toBeNull();
+    // "Use a different email" is unrelated and stays available.
+    expect(screen.getByText('betterAuth.signin.emailSent.changeEmail')).toBeTruthy();
+  });
+
   it('should confirm the agreement before social sign-in', async () => {
     let confirmAgreement: (() => Promise<void>) | (() => void) | undefined;
     vi.spyOn(BaseUI, 'confirmModal').mockImplementation(({ onOk }) => {
@@ -152,6 +185,35 @@ describe('SignInEmailStep', () => {
     });
 
     expect(onSocialSignIn).toHaveBeenCalledWith('google');
+  });
+});
+
+describe('SignInPasswordStep', () => {
+  it('should not offer password reset when only admins may sign in', () => {
+    const TestSignInPasswordStep = () => {
+      const form = useForm<{ password: string }>();
+
+      return (
+        <SignInPasswordStep
+          email="admin@example.com"
+          forgotLoading={false}
+          form={form}
+          loading={false}
+          sendError="reset email failed"
+          onBackToEmail={vi.fn()}
+          onForgotPassword={vi.fn()}
+        />
+      );
+    };
+
+    render(<TestSignInPasswordStep />);
+
+    expect(screen.getByText('betterAuth.signin.passwordStep.title')).toBeTruthy();
+    // The fork sends no self-service reset email, so neither the entry nor its
+    // failure message is rendered; the way back to the email step stays.
+    expect(screen.queryByText('betterAuth.signin.forgotPassword')).toBeNull();
+    expect(screen.queryByText('reset email failed')).toBeNull();
+    expect(screen.getByText('betterAuth.signin.backToEmail')).toBeTruthy();
   });
 });
 

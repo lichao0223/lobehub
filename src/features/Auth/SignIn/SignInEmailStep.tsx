@@ -1,4 +1,4 @@
-import { BRANDING_NAME } from '@lobechat/business-const';
+import { ADMIN_ONLY_SIGNIN, BRANDING_NAME } from '@lobechat/business-const';
 import {
   Alert,
   Badge,
@@ -213,7 +213,9 @@ export const SignInEmailStep = ({
           </Button>
         </Form>
       )}
-      {isSocialOnly && (
+      {/* Fork (CUST-017): the "set a password" hint and its link both send a reset
+          email, which admin-only sign-in does not offer — hide the whole block. */}
+      {isSocialOnly && !ADMIN_ONLY_SIGNIN && (
         <Alert
           showIcon
           style={{ marginTop: 12 }}
@@ -239,7 +241,7 @@ export const SignInEmailStep = ({
           }
         />
       )}
-      {isSocialOnly && sendError && (
+      {isSocialOnly && !ADMIN_ONLY_SIGNIN && sendError && (
         <InlineErrorText style={{ marginTop: 12 }}>{sendError}</InlineErrorText>
       )}
       {isSocialOnly && (

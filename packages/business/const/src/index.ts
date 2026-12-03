@@ -8,6 +8,14 @@ export * from './url';
 export const ENABLE_BUSINESS_FEATURES = false;
 
 /**
+ * CUST-017 — 登录页只面向管理员（邮箱 + 密码）。
+ *
+ * true 时隐藏注册入口、找回密码入口与「设置密码」入口，并把
+ * `/reset-password` 直接重定向回 `/signin`；普通用户走 SSO ticket。
+ */
+export const ADMIN_ONLY_SIGNIN = true;
+
+/**
  * CUST-011-C — 厂商默认开关：除企业内置厂商（Tellhow AI）外全部默认关闭。
  *
  * 「默认关闭」不是「禁止」：服务端默认值只是新用户看到的初始状态，

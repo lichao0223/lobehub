@@ -1,3 +1,4 @@
+import { ADMIN_ONLY_SIGNIN } from '@lobechat/business-const';
 import { Button, Icon, InputPassword, Text } from '@lobehub/ui';
 import { Form, type FormInstance } from '@lobehub/ui/form';
 import { Lock } from 'lucide-react';
@@ -78,30 +79,36 @@ export const SignInPasswordStep = ({
           {t('betterAuth.signin.submit')}
         </Button>
       </Form>
-      <Text align={'center'} fontSize={13} style={{ marginTop: 16 }} type={'secondary'}>
-        <a
-          aria-disabled={forgotLoading}
-          role="button"
-          tabIndex={0}
-          style={{
-            color: 'inherit',
-            cursor: forgotLoading ? 'default' : 'pointer',
-            opacity: forgotLoading ? 0.5 : 1,
-            pointerEvents: forgotLoading ? 'none' : undefined,
-            textDecoration: 'underline',
-          }}
-          onClick={onForgotPassword}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' || e.key === ' ') {
-              e.preventDefault();
-              void onForgotPassword();
-            }
-          }}
-        >
-          {t('betterAuth.signin.forgotPassword')}
-        </a>
-      </Text>
-      {sendError && <InlineErrorText style={{ marginTop: 12 }}>{sendError}</InlineErrorText>}
+      {/* Fork (CUST-017): admin-only sign-in has no self-service password reset, so
+          neither the "Forgot password?" link nor its send error is shown. */}
+      {!ADMIN_ONLY_SIGNIN && (
+        <>
+          <Text align={'center'} fontSize={13} style={{ marginTop: 16 }} type={'secondary'}>
+            <a
+              aria-disabled={forgotLoading}
+              role="button"
+              tabIndex={0}
+              style={{
+                color: 'inherit',
+                cursor: forgotLoading ? 'default' : 'pointer',
+                opacity: forgotLoading ? 0.5 : 1,
+                pointerEvents: forgotLoading ? 'none' : undefined,
+                textDecoration: 'underline',
+              }}
+              onClick={onForgotPassword}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  void onForgotPassword();
+                }
+              }}
+            >
+              {t('betterAuth.signin.forgotPassword')}
+            </a>
+          </Text>
+          {sendError && <InlineErrorText style={{ marginTop: 12 }}>{sendError}</InlineErrorText>}
+        </>
+      )}
     </AuthCard>
   );
 };
