@@ -1101,6 +1101,8 @@ export default {
   'devices.share.revokeConfirmTitle': 'Unshare from {{name}}?',
   'devices.share.selectPlaceholder': 'Select a workspace',
   'devices.share.sharedByTag': 'Shared by {{name}}',
+  'devices.share.sourceSeparator': ', ',
+  'devices.share.sourceTag': 'Shared from {{names}}',
   'devices.share.success': 'Device shared to {{name}}',
   'devices.share.targetLabel': 'Share to',
   'devices.share.viewerHint': 'Viewers cannot share devices',

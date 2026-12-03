@@ -40,6 +40,7 @@ import { canOfferDeviceShare, removeConfirmDescKey } from './deviceCardActions';
 import { useDeviceMetricSeries } from './DeviceHealth/shared';
 import UsageMeter, { UsageMeterGroup, UsageMeterSkeleton } from './DeviceHealth/UsageMeter';
 import { latestUsageView } from './DeviceHealth/viewState';
+import { deviceShareSourceNames } from './deviceShareSources';
 import { getDeviceIcon, getPlatformLabel } from './getDeviceIcon';
 import ManagedDeviceBadge from './ManagedDeviceBadge';
 import { getManagedDeviceStatus, presenceDotColor } from './managedDeviceStatus';
@@ -138,16 +139,22 @@ interface DeviceCardProps {
   isCurrent?: boolean;
   /** Open this device's detail page. */
   onOpen: () => void;
+  /**
+   * The page runs inside an active workspace, where a workspace row's rename /
+   * visibility / remove (workspace-scoped writes) are available. False on the
+   * personal aggregate page, which has no workspace context.
+   */
+  workspaceContext: boolean;
 }
 
-const DeviceCard = memo<DeviceCardProps>(({ device, isCurrent, onOpen }) => {
+const DeviceCard = memo<DeviceCardProps>(({ device, isCurrent, workspaceContext, onOpen }) => {
   // Cards are not virtualized; only cards on screen keep their usage meters polling.
   const cardRef = useRef<HTMLDivElement>(null);
   const [inViewport] = useInViewport(cardRef);
   const { data, error } = useDeviceMetricSeries(device.deviceId, device.scope, !!inViewport);
   const { t } = useTranslation('setting');
   const { t: tCommon } = useTranslation('common');
-  const canEdit = useCanEditDevice()(device);
+  const canEdit = useCanEditDevice()(device) && (device.scope === 'personal' || workspaceContext);
   const currentUserId = useUserStore(userProfileSelectors.userId);
 
   const { removeDevice, setVisibility } = useDeviceCardMutations(device.scope);
@@ -251,6 +258,7 @@ const DeviceCard = memo<DeviceCardProps>(({ device, isCurrent, onOpen }) => {
     t('workspaceSetting.devices.unknownEnroller');
   const platformLabel = getPlatformLabel(device.platform, device.architecture, device.metadata);
   const usage = latestUsageView({ data, error });
+  const shareSourceNames = deviceShareSourceNames(device);
 
   return (
     <div
@@ -306,11 +314,15 @@ const DeviceCard = memo<DeviceCardProps>(({ device, isCurrent, onOpen }) => {
                 // "Shared by {name}" tag on workspace connectors/credentials.
                 <Tag size={'small'}>{t('devices.share.sharedByTag', { name: enrollerName })}</Tag>
               )}
-              {device.scope === 'personal' && !!device.sharedWorkspaces?.length && (
-                // At-a-glance "this machine also lives in N workspaces" marker;
-                // the per-workspace list (and revoke) sits on the detail page.
+              {shareSourceNames.length > 0 && (
+                // At-a-glance "this machine also lives in these workspaces"
+                // marker; the per-workspace list (and revoke) sits on the
+                // detail page. The aggregate page shows one card per
+                // `deviceId`, so every source is named here.
                 <Tag size={'small'}>
-                  {t('devices.share.badge', { count: device.sharedWorkspaces.length })}
+                  {t('devices.share.sourceTag', {
+                    names: shareSourceNames.join(t('devices.share.sourceSeparator')),
+                  })}
                 </Tag>
               )}
               {isFallback && (

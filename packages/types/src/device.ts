@@ -341,6 +341,14 @@ export interface AggregateDeviceWorkspace {
  * machine is visible in (empty for a device that only exists personally).
  */
 export interface AggregateDeviceListItem extends Omit<DeviceListItem, 'sharedWorkspaces'> {
+  /**
+   * Workspace rows only: the personal `deviceId` this enrollment was shared
+   * from, when the member shared a machine from their personal list. A
+   * personal surface folds such a workspace twin into the personal row's one
+   * card — the two rows are the same physical machine under different
+   * identities.
+   */
+  sharedFromDeviceId?: string;
   sharedWorkspaces: AggregateDeviceWorkspace[];
 }
 

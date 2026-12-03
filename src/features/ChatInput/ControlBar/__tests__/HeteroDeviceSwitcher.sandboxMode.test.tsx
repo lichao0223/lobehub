@@ -83,16 +83,22 @@ vi.mock('@/store/agent', () => ({
   useAgentStore: (selector: (s: object) => unknown) =>
     selector({ agentMap: { 'agent-1': { workspaceId: state.agentWorkspaceId } } }),
 }));
-vi.mock('@/store/device', () => ({
-  isDevicePresenceUnknown: () => false,
-  useDeviceList: () => ({
+vi.mock('@/store/device', () => {
+  const list = () => ({
     data: state.devices,
     error: undefined,
     isConfirmed: true,
     isValidating: false,
     mutate: vi.fn(),
-  }),
-}));
+  });
+  // Personal mode reads the cross-workspace aggregate; the fixtures here are
+  // one pool either way.
+  return {
+    isDevicePresenceUnknown: () => false,
+    useDeviceList: list,
+    useAllWorkspacesDeviceList: list,
+  };
+});
 vi.mock('@/store/electron', () => ({
   useElectronStore: (selector: (s: object) => unknown) =>
     selector({ gatewayDeviceInfo: undefined, useFetchGatewayDeviceInfo: () => () => undefined }),
@@ -232,6 +238,24 @@ describe('HeteroDeviceSwitcher — first level', () => {
     expect(screen.queryByText('heteroAgent.executionTarget.noneDesc')).toBeNull();
     expect(screen.queryByText('heteroAgent.executionTarget.autoDesc')).toBeNull();
     expect(screen.queryByText('heteroAgent.executionTarget.sandboxDesc')).toBeNull();
+  });
+
+  it('groups a personal agent’s own and workspace devices separately', () => {
+    state.devices = [
+      { channels: [], deviceId: 'mine', hostname: 'mine', online: true, scope: 'personal' },
+      {
+        channels: [],
+        deviceId: 'shared',
+        hostname: 'shared',
+        online: true,
+        scope: 'workspace',
+        visibility: 'public',
+      },
+    ];
+    render(<HeteroDeviceSwitcher agentId="agent-1" />);
+
+    expect(screen.getByText('heteroAgent.executionTarget.myDevicesGroup')).toBeTruthy();
+    expect(screen.getByText('heteroAgent.executionTarget.workspaceGroup')).toBeTruthy();
   });
 
   it('lists the cloud sandbox after auto and before the device groups', () => {

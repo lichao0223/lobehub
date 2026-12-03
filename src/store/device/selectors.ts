@@ -1,4 +1,5 @@
 import {
+  type AggregateDeviceListItem,
   DEVICE_TERMINAL_METADATA_KEY,
   type DeviceListItem,
   type DeviceMetricSeries,
@@ -16,13 +17,21 @@ import {
 } from './projection';
 
 const EMPTY_DEVICES: DeviceListItem[] = [];
+const EMPTY_ALL_DEVICES: AggregateDeviceListItem[] = [];
 
 const deviceList = (s: DeviceState): DeviceListItem[] =>
   s.deviceListMap[DEVICE_LIST_KEY] ?? EMPTY_DEVICES;
 
+/** The cross-workspace aggregate for personal surfaces (own + workspace devices). */
+const allDevicesList = (s: DeviceState): AggregateDeviceListItem[] =>
+  s.allDevicesMap[DEVICE_LIST_KEY] ?? EMPTY_ALL_DEVICES;
+
 /** The list is on screen — from the persisted copy or the server. */
 const isDeviceListLoaded = (s: DeviceState): boolean =>
   s.deviceListMap[DEVICE_LIST_KEY] !== undefined;
+
+const isAllDevicesListLoaded = (s: DeviceState): boolean =>
+  s.allDevicesMap[DEVICE_LIST_KEY] !== undefined;
 
 /**
  * The list was confirmed by the server this session. A persisted copy holds
@@ -31,6 +40,9 @@ const isDeviceListLoaded = (s: DeviceState): boolean =>
  */
 const isDeviceListConfirmed = (s: DeviceState): boolean =>
   s.deviceListReplica.entries[DEVICE_LIST_KEY]?.source === 'server';
+
+const isAllDevicesListConfirmed = (s: DeviceState): boolean =>
+  s.allDevicesReplica.entries[DEVICE_LIST_KEY]?.source === 'server';
 
 /**
  * The user's only own online device, when exactly one is online — the web
@@ -105,12 +117,15 @@ const getMetricSeries =
     s.deviceMetricSeriesMap[deviceMetricSeriesKey(params)];
 
 export const deviceSelectors = {
+  allDevicesList,
   deviceList,
   getDeviceById,
   getDeviceDefaultCwd,
   getDeviceWorkingDirs,
   getMetricSeries,
   hasTerminalTarget,
+  isAllDevicesListConfirmed,
+  isAllDevicesListLoaded,
   isDeviceListConfirmed,
   isDeviceListLoaded,
   soleOwnDeviceId,

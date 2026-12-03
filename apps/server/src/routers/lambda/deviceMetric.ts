@@ -13,6 +13,7 @@ import { router } from '@/libs/trpc/lambda';
 import { serverDatabase } from '@/libs/trpc/lambda/middleware';
 
 import { buildDeviceMetricSeries } from './device/metricSeries';
+import { resolveWorkspaceDeviceScope } from './device/procedures';
 
 const deviceMetricProcedure = wsCompatProcedure.use(serverDatabase).use(async (opts) => {
   const { ctx } = opts;
@@ -36,11 +37,24 @@ const deviceMetricProcedure = wsCompatProcedure.use(serverDatabase).use(async (o
     deviceId: string,
     scope?: DeviceScope,
   ): Promise<string | undefined> => {
-    if (
-      workspaceId &&
-      scope !== 'personal' &&
-      (await deviceModel.findWorkspaceDeviceById(deviceId))
-    )
+    // Personal context (the aggregate device page): the device may be a
+    // workspace enrollment the caller can see, and S1 resolves it to the
+    // workspace whose identity its metrics report under — the same rule every
+    // `device.*` call applies to a named `deviceId`.
+    if (!workspaceId) {
+      const resolved =
+        scope === 'personal'
+          ? undefined
+          : await resolveWorkspaceDeviceScope(ctx, deviceId, opts.path);
+      if (resolved) return resolved.workspaceId;
+
+      if (!(await deviceModel.findPersonalByDeviceId(deviceId))) {
+        throw new TRPCError({ code: 'NOT_FOUND', message: 'Device not found.' });
+      }
+      return undefined;
+    }
+
+    if (scope !== 'personal' && (await deviceModel.findWorkspaceDeviceById(deviceId)))
       return workspaceId;
 
     if (scope === 'workspace' || !(await deviceModel.findPersonalByDeviceId(deviceId))) {

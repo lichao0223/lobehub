@@ -123,6 +123,12 @@ interface DeviceDetailProps {
   isConfirmed: boolean;
   isCurrent?: boolean;
   onBack: () => void;
+  /**
+   * The page runs inside an active workspace, where a workspace row's
+   * rename / cwd / remove (workspace-scoped writes) are available. False on the
+   * personal aggregate route, which has no workspace context.
+   */
+  workspaceContext: boolean;
 }
 
 /**
@@ -130,11 +136,12 @@ interface DeviceDetailProps {
  * (`/settings/devices/:sub`, `/:slug/settings/devices/:sub`). The list stays a
  * plain card grid and every card opens here.
  */
-const DeviceDetail = memo<DeviceDetailProps>(({ device, isConfirmed, isCurrent, onBack }) => {
+const DeviceDetail = memo<DeviceDetailProps>((props) => {
+  const { device, isConfirmed, isCurrent, onBack, workspaceContext } = props;
   const { t } = useTranslation(['setting', 'device']);
   // Permission alone drives the read-only hint; confirmation only defers edits.
   const isEditableRow = useCanEditDevice()(device);
-  const canEdit = isEditableRow && isConfirmed;
+  const canEdit = isEditableRow && isConfirmed && (device.scope === 'personal' || workspaceContext);
   const canOperate = useCanOperateDevice()(device) && isConfirmed;
   // Health monitoring and the directory settings are separate jobs; a tab each
   // keeps the charts from pushing the directories below the fold. The active

@@ -207,13 +207,15 @@ export const groupExecutionTargetDevices = (devices: DeviceListItem[] | undefine
 /**
  * The devices an agent's runs can actually reach.
  *
- * A deviceId encodes the identity it was enrolled under
- * (`sha256(machineUUID + userId)` for personal, `… + workspace:<id>` for
- * workspace), so the two pools are not interchangeable: a workspace agent
- * cannot resolve a personal machine, nor a personal agent a workspace one.
- * Offering the other pool would let a user pin a machine the run can never use
- * — and a Task makes that worse than a chat, because its scheduled runs execute
- * under the workspace principal rather than whoever is looking at it.
+ * A workspace agent lists the workspace pools only: a personal deviceId encodes
+ * a different identity (`sha256(machineUUID + userId)`), and a Task makes that
+ * worse than a chat because its scheduled runs execute under the workspace
+ * principal rather than whoever is looking at it.
+ *
+ * A personal agent lists its own devices first, then the workspace devices it
+ * can see. That is not a cross-identity guess: the server resolves the device's
+ * own workspace from the deviceId and dispatches there, so picking a shared
+ * machine from a personal conversation is a run that can execute.
  *
  * Order is the picker's: the workspace pool lists private rows before public
  * ones, the personal pool is flat.
@@ -224,7 +226,9 @@ export const devicePoolForAgent = (
 ): DeviceListItem[] => {
   const { personal, privateWorkspace, workspace } = groupExecutionTargetDevices(devices);
 
-  return workspaceAgent ? [...privateWorkspace, ...workspace] : personal;
+  return workspaceAgent
+    ? [...privateWorkspace, ...workspace]
+    : [...personal, ...privateWorkspace, ...workspace];
 };
 
 /**

@@ -17,7 +17,11 @@ vi.mock('@/business/server/trpc-middlewares/workspaceAuth', async () => {
   };
 });
 
-const deviceModel = { findPersonalByDeviceId: vi.fn(), findWorkspaceDeviceById: vi.fn() };
+const deviceModel = {
+  findEnrollmentsWithCallerRole: vi.fn(),
+  findPersonalByDeviceId: vi.fn(),
+  findWorkspaceDeviceById: vi.fn(),
+};
 vi.mock('@/database/models/device', () => ({
   DeviceModel: vi.fn(function () {
     return deviceModel;
@@ -56,7 +60,27 @@ describe('deviceMetricRouter.getSeries', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    deviceModel.findEnrollmentsWithCallerRole.mockResolvedValue([]);
     queryDeviceMetrics.mockResolvedValue([]);
+  });
+
+  it('resolves a visible workspace device in personal context to its workspace', async () => {
+    deviceModel.findEnrollmentsWithCallerRole.mockResolvedValue([
+      {
+        lastSeenAt: new Date(),
+        userId: 'user-1',
+        visibility: 'public',
+        workspaceId: 'ws-9',
+        workspaceRole: 'member',
+      },
+    ]);
+
+    const series = await personal.getSeries({ deviceId: 'dev-ws', scope: 'workspace' });
+
+    expect(queryDeviceMetrics).toHaveBeenCalledWith(
+      expect.objectContaining({ deviceId: 'dev-ws', userId: 'user-1', workspaceId: 'ws-9' }),
+    );
+    expect(series.points).toEqual([]);
   });
 
   it('reads the gateway for a visible personal device and buckets 12 hours into 5-minute points', async () => {

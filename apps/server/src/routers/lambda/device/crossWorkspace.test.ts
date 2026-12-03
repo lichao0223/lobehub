@@ -117,6 +117,16 @@ beforeEach(async () => {
       visibility: 'public',
       workspaceId: workspaceA,
     },
+    // Shared from the owner's personal list: the workspace identity is derived,
+    // so the link back to the personal card travels as `sharedFromDeviceId`.
+    {
+      deviceId: 'owner-machine-ws',
+      identitySource: 'machine-id',
+      sharedFromDeviceId: 'owner-machine',
+      userId: ownerId,
+      visibility: 'public',
+      workspaceId: workspaceA,
+    },
     // A public workspace device enrolled by another member.
     {
       deviceId: 'ws-public',
@@ -183,11 +193,32 @@ describe('device.listAllDevices — personal scope across workspaces', () => {
     const byId = new Map(rows.map((row) => [row.deviceId, row]));
 
     // Personal + workspace A (public) + workspace B (public).
-    expect([...byId.keys()].sort()).toEqual(['b-public', 'multi-ws', 'owner-machine', 'ws-public']);
+    expect([...byId.keys()].sort()).toEqual([
+      'b-public',
+      'multi-ws',
+      'owner-machine',
+      'owner-machine-ws',
+      'ws-public',
+    ]);
     // Another member's private device stays out of the aggregate list.
     expect(byId.has('member-private')).toBe(false);
     // A removed membership hides its pool.
     expect(byId.has('removed-ws')).toBe(false);
+  });
+
+  it('links a shared workspace twin back to the personal device it came from', async () => {
+    const rows = await caller({ userId: ownerId }).listAllDevices();
+    const twin = rows.find((row) => row.deviceId === 'owner-machine-ws');
+
+    expect(twin).toMatchObject({
+      scope: 'workspace',
+      sharedFromDeviceId: 'owner-machine',
+      sharedFromPersonal: true,
+      workspaceId: workspaceA,
+    });
+    // The personal row itself carries the source workspaces, not the link.
+    const personal = rows.find((row) => row.deviceId === 'owner-machine');
+    expect(personal?.sharedFromDeviceId).toBeUndefined();
   });
 
   it('dedupes a personal row against the same deviceId in a workspace', async () => {

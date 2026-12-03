@@ -47,7 +47,7 @@ import { useLocalMachineDeviceIds } from '@/hooks/useLocalMachineDeviceIds';
 import { deviceService } from '@/services/device';
 import { localFileService } from '@/services/electron/localFileService';
 import { useAgentStore } from '@/store/agent';
-import { useDeviceList } from '@/store/device';
+import { useAllWorkspacesDeviceList, useDeviceList } from '@/store/device';
 import { useElectronStore } from '@/store/electron';
 
 import { useTopicId } from '../hooks/useTopicId';
@@ -264,13 +264,18 @@ const HeteroDeviceSwitcher = memo<HeteroDeviceSwitcherProps>(({ agentId, placeme
 
   // The device replica, partitioned by workspace: a reload paints the persisted
   // list first, so the chip names the bound device instead of "Unknown device".
+  // A personal agent reads the cross-workspace aggregate instead, so a machine
+  // shared to one of their workspaces is pickable without entering it; both
+  // hooks stay mounted and the aggregate is gated off for workspace agents.
+  const scopeDeviceList = useDeviceList();
+  const aggregateDeviceList = useAllWorkspacesDeviceList({ enabled: !isWorkspaceAgent });
   const {
     data: devices,
     error: deviceListError,
     isConfirmed: isDeviceListConfirmed,
     isValidating: isDeviceListValidating,
     mutate: refreshDevices,
-  } = useDeviceList();
+  } = isWorkspaceAgent ? scopeDeviceList : aggregateDeviceList;
 
   // The current machine's own gateway deviceId (desktop only): what a `local`
   // pick resolves to, so the topic tag can tell whether this topic runs here.
@@ -470,13 +475,14 @@ const HeteroDeviceSwitcher = memo<HeteroDeviceSwitcherProps>(({ agentId, placeme
   if (!canShowExecutionTarget) return null;
 
   // The picker splits by whether the caller is inside a workspace agent:
-  // - **Personal agent** — flat list of the caller's personal-scope devices
-  //   only; never `scope: 'workspace'` rows (no workspace context here).
+  // - **Personal agent** — own devices first, then the workspace devices the
+  //   caller can see (the server resolves the device's workspace from the
+  //   deviceId, so a shared machine picked here really runs). The two are
+  //   rendered as separate groups.
   // - **Workspace agent** — `Private` / `Workspace` groups by workspace-scope
-  //   visibility, dropping `scope: 'personal'`: personal devices run under a
-  //   different identity (`sha256(machineUUID + userId)` vs
-  //   `sha256(machineUUID + workspace:<id>)`), and the `local` chip already
-  //   covers "run on my machine" as a per-user override.
+  //   visibility, dropping `scope: 'personal'`: those run under a different
+  //   identity, and the `local` chip already covers "run on my machine" as a
+  //   per-user override.
   //
   // Naming — Personal is reserved for the account-tier concept; workspace
   // groupings say Private/Workspace (私人/工作区) instead.
@@ -518,6 +524,10 @@ const HeteroDeviceSwitcher = memo<HeteroDeviceSwitcherProps>(({ agentId, placeme
   const personalOnlyDevices = isWorkspaceAgent ? [] : personal;
   const personalCloudDevices = personalOnlyDevices.filter(isManagedCloudDevice);
   const personalOwnDevices = personalOnlyDevices.filter((d) => !isManagedCloudDevice(d));
+  // Personal mode lists every reachable workspace device as one "Workspace"
+  // group (cloud machines included): the caller picked a machine, and the
+  // workspace it belongs to is the group.
+  const personalWorkspaceDevices = isWorkspaceAgent ? [] : [...privateWorkspace, ...workspace];
   // Workspace agents always render the Private / Workspace group split (even
   // when one side is empty — the labels tell the user which pool they're
   // looking at). Personal mode stays flat.
@@ -901,6 +911,17 @@ const HeteroDeviceSwitcher = memo<HeteroDeviceSwitcherProps>(({ agentId, placeme
               ? 'heteroAgent.executionTarget.otherDevicesGroup'
               : 'heteroAgent.executionTarget.myDevicesGroup',
           )}
+        />
+      ) : null}
+      {/* Personal mode: one row per pool — own devices above, the machines the
+          caller's workspaces share below. */}
+      {!showDeviceGroups && personalWorkspaceDevices.length > 0 ? (
+        <DeviceGroupSubmenu
+          activeDeviceId={activeDeviceId}
+          devices={personalWorkspaceDevices}
+          kind={'workspace'}
+          label={t('heteroAgent.executionTarget.workspaceGroup')}
+          renderDevice={renderDeviceRow}
         />
       ) : null}
       {poolStatus === 'loading' ? (

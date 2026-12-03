@@ -1,4 +1,9 @@
-import type { DeviceListItem, DeviceMetricSeries, WorkingDirEntry } from '@lobechat/types';
+import type {
+  AggregateDeviceListItem,
+  DeviceListItem,
+  DeviceMetricSeries,
+  WorkingDirEntry,
+} from '@lobechat/types';
 
 import { createReplicaSlice, recordLens, type ReplicaSyncResult } from '@/libs/replica';
 import { deviceService } from '@/services/device';
@@ -7,6 +12,7 @@ import { type StoreSetter } from '@/store/types';
 import { nextWorkingDirs, removeWorkingDir, WORKING_DIRS_MAX } from './deviceCwd';
 import {
   DEVICE_LIST_KEY,
+  deviceAllDevicesResource,
   type DeviceListParams,
   deviceListResource,
   type DeviceMetricSeriesParams,
@@ -50,6 +56,7 @@ export const deviceSlice = (set: Setter, get: () => DeviceStore, _api?: unknown)
 export class DeviceActionImpl {
   readonly #get: () => DeviceStore;
   readonly #list;
+  readonly #allDevices;
   readonly #metricSeries;
 
   constructor(set: Setter, get: () => DeviceStore, _api?: unknown) {
@@ -62,6 +69,14 @@ export class DeviceActionImpl {
       set,
       stateKey: 'deviceListReplica',
       view: recordLens<DeviceStore, DeviceListItem[]>('deviceListMap'),
+    });
+    this.#allDevices = createReplicaSlice(deviceAllDevicesResource, {
+      actionPrefix: 'device/listAllDevices',
+      fetcher: () => deviceService.listAllDevices(),
+      get,
+      set,
+      stateKey: 'allDevicesReplica',
+      view: recordLens<DeviceStore, AggregateDeviceListItem[]>('allDevicesMap'),
     });
     this.#metricSeries = createReplicaSlice(deviceMetricSeriesResource, {
       actionPrefix: 'device/metricSeries',
@@ -241,6 +256,23 @@ export class DeviceActionImpl {
       enabled,
       ...schedule,
     });
+
+  /**
+   * Fetch orchestration for the personal-scope aggregate across workspaces.
+   * Same contract as {@link useFetchDevices}, separate partition.
+   */
+  useFetchAllDevices = (
+    enabled = false,
+    schedule?: { refreshInterval?: number },
+  ): ReplicaSyncResult =>
+    this.#allDevices.useSync(LIST_PARAMS, {
+      dedupingInterval: DEVICE_LIST_DEDUPING_INTERVAL,
+      enabled,
+      ...schedule,
+    });
+
+  /** Re-fetch the cross-workspace aggregate (no-op while nothing reads it). */
+  refreshAllDevices = (): Promise<unknown> => this.#allDevices.revalidate(DEVICE_LIST_KEY);
 
   /**
    * Fetch orchestration for one device's health series; read it with

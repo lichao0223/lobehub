@@ -784,6 +784,8 @@
   "devices.share.revokeConfirmTitle": "取消共享到「{{name}}」？",
   "devices.share.selectPlaceholder": "选择一个工作区",
   "devices.share.sharedByTag": "由 {{name}} 共享",
+  "devices.share.sourceSeparator": "、",
+  "devices.share.sourceTag": "共享自 {{names}}",
   "devices.share.success": "设备已共享到 {{name}}",
   "devices.share.targetLabel": "共享至",
   "devices.share.viewerHint": "查看者无法共享设备",

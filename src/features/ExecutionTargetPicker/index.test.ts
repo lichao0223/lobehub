@@ -138,8 +138,10 @@ describe('devicePoolForAgent', () => {
     expect(devicePoolForAgent(all, true)).toEqual([privateWorkspace, publicWorkspace]);
   });
 
-  it('gives an agent outside a workspace the caller’s personal machines', () => {
-    expect(devicePoolForAgent(all, false)).toEqual([personal]);
+  it('gives an agent outside a workspace its own machines, then the workspace pool', () => {
+    // A personal run can reach a workspace device: the server resolves the
+    // device's workspace from its deviceId, so both pools are pickable.
+    expect(devicePoolForAgent(all, false)).toEqual([personal, privateWorkspace, publicWorkspace]);
   });
 
   it('survives an unloaded list', () => {
@@ -150,15 +152,24 @@ describe('devicePoolForAgent', () => {
   it('lets the task creator pin their own private devices too', () => {
     const asCreator = { includeOwnPrivate: true };
     expect(devicePoolForTask(all, true, asCreator)).toEqual([privateWorkspace, publicWorkspace]);
-    expect(devicePoolForTask(all, false, asCreator)).toEqual([personal]);
+    expect(devicePoolForTask(all, false, asCreator)).toEqual([
+      personal,
+      privateWorkspace,
+      publicWorkspace,
+    ]);
     expect(devicePoolForTask(undefined, true, asCreator)).toEqual([]);
   });
 
-  // The creator's scheduled runs cannot resolve a collaborator's private row.
+  // For a workspace task the creator's scheduled runs cannot resolve a
+  // collaborator's private row; the personal pool keeps the agent's own pool.
   it('gives a collaborator on someone else’s task only the public workspace pool', () => {
     const asCollaborator = { includeOwnPrivate: false };
     expect(devicePoolForTask(all, true, asCollaborator)).toEqual([publicWorkspace]);
-    expect(devicePoolForTask(all, false, asCollaborator)).toEqual([personal]);
+    expect(devicePoolForTask(all, false, asCollaborator)).toEqual([
+      personal,
+      privateWorkspace,
+      publicWorkspace,
+    ]);
   });
 });
 

@@ -45,7 +45,7 @@ const notAWorkspaceMember = () =>
  * workspace lookup. Returns `undefined` when the call stays personal (the
  * caller's own personal row wins, or the id is unknown).
  */
-const resolveWorkspaceDeviceScope = async (
+export const resolveWorkspaceDeviceScope = async (
   ctx: { serverDB: LobeChatDatabase; userId: string },
   deviceId: string,
   path: string,

@@ -162,6 +162,9 @@ export const aggregateRouter = router({
         ...(row.workspaceId
           ? { workspaceId: row.workspaceId, workspaceName: row.workspaceName ?? undefined }
           : {}),
+        ...(row.workspaceId && row.sharedFromDeviceId
+          ? { sharedFromDeviceId: row.sharedFromDeviceId }
+          : {}),
         sharedByAdmin: scope === 'workspace' ? row.shareOrigin === 'admin' : undefined,
         sharedFromPersonal: scope === 'workspace' ? !!row.sharedFromDeviceId : undefined,
         sharedWorkspaces: sourcesOf(grouped.get(row.deviceId) ?? [row]),

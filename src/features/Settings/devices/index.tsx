@@ -1,12 +1,9 @@
 'use client';
 
-import { Flexbox } from '@lobehub/ui';
 import { memo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
 
 import { DeviceConnectModal, DeviceDetailPage, DeviceManager } from '@/features/DeviceManager';
-
-import WorkspaceDevicesHint from './WorkspaceDevicesHint';
 
 interface PageProps {
   mobile?: boolean;
@@ -28,17 +25,12 @@ const Page = memo<PageProps>(() => {
   const openDevice = (id: string) => navigate(`/settings/devices/${encodeURIComponent(id)}`);
   const backToList = () => navigate('/settings/devices');
 
-  // Same toolbar + card grid as the workspace devices page. The personal pool
-  // has no visibility tabs, and the shared settings header already shows the
-  // page title, so the toolbar's leading slot stays empty.
+  // Same toolbar + card grid as the workspace devices page. The personal page
+  // lists the cross-workspace aggregate, so a device shared to a workspace is
+  // visible here without entering it; the shared settings header already shows
+  // the page title.
   const list = (
-    <Flexbox gap={24}>
-      {/* A device shared to a workspace only lists inside that workspace, so
-          the personal page hands the caller the way there instead of looking
-          like the share failed. */}
-      <WorkspaceDevicesHint />
-      <DeviceManager scope={'personal'} onConnect={handleConnect} onOpenDevice={openDevice} />
-    </Flexbox>
+    <DeviceManager scope={'personal'} onConnect={handleConnect} onOpenDevice={openDevice} />
   );
 
   const connectModal = (

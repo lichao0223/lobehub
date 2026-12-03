@@ -8,7 +8,7 @@ import { memo } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import AsyncBoundary from '@/components/AsyncBoundary';
-import { useDeviceList } from '@/store/device';
+import { useAllWorkspacesDeviceList, useDeviceList } from '@/store/device';
 import { useElectronStore } from '@/store/electron';
 
 import DeviceDetail from './DeviceDetail';
@@ -25,15 +25,29 @@ interface DeviceDetailPageProps {
 /**
  * Resolves a `:sub` device id against the shared device list, then renders the
  * detail page — or a not-found state for a removed device or a stale link.
+ *
+ * The personal route resolves against the cross-workspace aggregate, so a
+ * device shared to one of the caller's workspaces opens here without entering
+ * that workspace. A personal row comes from the personal list when it is there:
+ * that row still carries the per-workspace share entries the detail page can
+ * revoke.
  */
 const DeviceDetailPage = memo<DeviceDetailPageProps>(({ deviceId, onBack, scope }) => {
   const { t } = useTranslation('setting');
-  const deviceList = useDeviceList();
-  const { data, error, isConfirmed, mutate } = deviceList;
-  const device = data?.find((d) => d.deviceId === deviceId && d.scope === scope);
+  const scopeList = useDeviceList();
+  const aggregateList = useAllWorkspacesDeviceList({ enabled: scope === 'personal' });
+  const list = scope === 'personal' ? aggregateList : scopeList;
+  const { error, isConfirmed, mutate } = list;
+  const personalRow = scopeList.isConfirmed
+    ? scopeList.data?.find((d) => d.deviceId === deviceId && d.scope === 'personal')
+    : undefined;
+  const device =
+    scope === 'personal'
+      ? (personalRow ?? aggregateList.data?.find((d) => d.deviceId === deviceId))
+      : scopeList.data?.find((d) => d.deviceId === deviceId && d.scope === 'workspace');
   // A persisted copy missing this device may just be stale: only the server
   // can say it is gone.
-  const boundary = getDeviceListBoundary(deviceList, !device);
+  const boundary = getDeviceListBoundary(list, !device);
 
   // The machine the user is on right now (desktop only) — personal pool only.
   const useFetchDeviceInfo = useElectronStore((s) => s.useFetchGatewayDeviceInfo);
@@ -76,6 +90,7 @@ const DeviceDetailPage = memo<DeviceDetailPageProps>(({ deviceId, onBack, scope 
           isConfirmed={isConfirmed}
           isCurrent={isCurrent}
           key={deviceDetailKey(device.deviceId, isConfirmed)}
+          workspaceContext={scope === 'workspace'}
           onBack={() => onBack(device)}
         />
       )}
