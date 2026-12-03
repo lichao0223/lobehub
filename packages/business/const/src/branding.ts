@@ -4,7 +4,10 @@
 
 export const LOBE_CHAT_CLOUD = 'LobeHub Cloud';
 
-export const BRANDING_NAME = '御风Hub';
+// Widened to `string`: white-label deployments override this name, and the
+// literal type made every `BRANDING_NAME !== 'LobeHub'` branding check a
+// compile error.
+export const BRANDING_NAME: string = '御风Hub';
 export const BRANDING_LOGO_URL = '';
 
 /**
