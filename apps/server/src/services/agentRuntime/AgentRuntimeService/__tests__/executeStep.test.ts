@@ -104,6 +104,18 @@ vi.mock('model-bank', (...args) =>
   import('./testUtils').then((m) => (m.modelBankModule as (...a: any[]) => any)(...args)),
 );
 
+// The administrator's catalog lives outside the bundled bank; this suite pins
+// a model from it to prove the compression budget reads the configured window.
+const { mockCompanyModels } = vi.hoisted(() => ({
+  mockCompanyModels: [
+    { contextWindowTokens: 272_000, id: 'deepseek-flash-latest', providerId: 'tellhow' },
+  ],
+}));
+
+vi.mock('@/business/server/companyProvider', () => ({
+  loadServerModelsWithCompanyCatalog: vi.fn().mockResolvedValue(mockCompanyModels),
+}));
+
 describe('AgentRuntimeService', () => {
   let service: AgentRuntimeService;
   let mockCoordinator: any;
@@ -211,12 +223,47 @@ describe('AgentRuntimeService', () => {
         'gpt-4o-mini',
         'contextWindowTokens',
         'openai',
+        mockCompanyModels,
       );
       expect(capturedConfig).toEqual(
         expect.objectContaining({
           compressionConfig: expect.objectContaining({
             enabled: true,
             maxWindowToken: 200_000,
+          }),
+        }),
+      );
+    });
+
+    it('reads a company-catalog model window so compression is not capped at the 128K default', async () => {
+      // Mirror the real lookup: resolve the window off the catalog it receives.
+      vi.mocked(getModelPropertyWithFallback).mockImplementationOnce(
+        async (id: string, property: string, _provider?: string, models?: any[]) =>
+          models?.find((model) => model.id === id)?.[property],
+      );
+
+      let capturedConfig: any;
+      const serviceWithFactory = new AgentRuntimeService(mockDb, mockUserId, {
+        agentFactory: (config) => {
+          capturedConfig = config;
+          return { runner: vi.fn() } as any;
+        },
+      });
+
+      await (serviceWithFactory as any).createAgentRuntime({
+        agentState: {
+          world: { agent: { chatConfig: { enableContextCompression: true } } as any },
+          modelRuntimeConfig: { model: 'deepseek-flash-latest', provider: 'tellhow' },
+        },
+        operationId: 'test-operation-1',
+        stepIndex: 1,
+      });
+
+      expect(capturedConfig).toEqual(
+        expect.objectContaining({
+          compressionConfig: expect.objectContaining({
+            enabled: true,
+            maxWindowToken: 272_000,
           }),
         }),
       );

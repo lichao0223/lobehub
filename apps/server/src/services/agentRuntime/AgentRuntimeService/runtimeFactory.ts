@@ -17,6 +17,7 @@ import { type UIChatMessage } from '@lobechat/types';
 import { RequestTrigger } from '@lobechat/types';
 import debug from 'debug';
 
+import { loadServerModelsWithCompanyCatalog } from '@/business/server/companyProvider';
 import { AgentInboxModel } from '@/database/models/agentInbox';
 import {
   createRuntimeExecutors,
@@ -275,12 +276,17 @@ export async function createAgentRuntime(
 ) {
   const state = agentState as AgentState | undefined;
   const modelRuntimeConfig = state?.modelRuntimeConfig;
+  // The bundled bank has no entry for administrator-managed catalogs (e.g. the
+  // `tellhow` company provider), so a model pinned from one resolved to the
+  // 128K default and compressed at 64K instead of half its real window. Pass
+  // the merged catalog so the compression budget reads the configured window.
   const contextWindowTokens =
     modelRuntimeConfig?.model && modelRuntimeConfig?.provider
       ? await getModelPropertyWithFallback<number | undefined>(
           modelRuntimeConfig.model,
           'contextWindowTokens',
           modelRuntimeConfig.provider,
+          await loadServerModelsWithCompanyCatalog({ db: deps.serverDB }),
         )
       : undefined;
 
