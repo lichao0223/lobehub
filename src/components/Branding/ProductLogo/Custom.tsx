@@ -36,7 +36,9 @@ const CustomImageLogo = memo<Omit<ImageProps, 'alt' | 'src'> & { size: number }>
       <Image
         alt={BRANDING_NAME}
         height={size}
-        src={BRANDING_LOGO_URL}
+        // ponytail: white-label fallback. The fork ships an empty BRANDING_LOGO_URL, whose
+        // empty src renders a broken image; replace the placeholder once a 御风 logo asset exists.
+        src={BRANDING_LOGO_URL || '/app-icons/icon-192x192.png'}
         unoptimized={true}
         width={size}
         {...rest}
