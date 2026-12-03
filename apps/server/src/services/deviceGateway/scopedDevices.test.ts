@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
   markSeen: vi.fn(),
   queryDeviceList: vi.fn(),
-  queryPersonal: vi.fn(),
+  queryVisibleDevices: vi.fn(),
   queryWorkspaceDevices: vi.fn(),
 }));
 
@@ -13,7 +13,7 @@ vi.mock('@/database/models/device', () => ({
   DeviceModel: vi.fn().mockImplementation(function () {
     return {
       markSeen: mocks.markSeen,
-      queryPersonal: mocks.queryPersonal,
+      queryVisibleDevicesAcrossWorkspaces: mocks.queryVisibleDevices,
       queryWorkspaceDevices: mocks.queryWorkspaceDevices,
     };
   }),
@@ -26,13 +26,14 @@ vi.mock('./index', () => ({
 const { getScopedOnlineDevices } = await import('./scopedDevices');
 
 const serverDB = {} as unknown as LobeChatDatabase;
-const row = (deviceId: string) => ({
+const row = (deviceId: string, workspaceId?: string) => ({
   deviceId,
   id: `row-${deviceId}`,
   friendlyName: null,
   hostname: `${deviceId}-db`,
   lastSeenAt: new Date('2026-09-09T00:00:00.000Z'),
   platform: 'darwin',
+  workspaceId: workspaceId ?? null,
 });
 const live = (deviceId: string) => ({
   channels: [
@@ -48,7 +49,7 @@ const live = (deviceId: string) => ({
 describe('getScopedOnlineDevices', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mocks.queryPersonal.mockResolvedValue([]);
+    mocks.queryVisibleDevices.mockResolvedValue([]);
     mocks.queryWorkspaceDevices.mockResolvedValue([]);
     mocks.queryDeviceList.mockResolvedValue([]);
   });
@@ -56,7 +57,7 @@ describe('getScopedOnlineDevices', () => {
   it('records registered devices the gateway reports online as seen', async () => {
     // Before: lastSeenAt kept the registration time while a session stayed open,
     // so a device that dropped a minute ago read "last connected 2 months ago".
-    mocks.queryPersonal.mockResolvedValue([row('online'), row('offline')]);
+    mocks.queryVisibleDevices.mockResolvedValue([row('online'), row('offline')]);
     mocks.queryDeviceList.mockResolvedValue([live('online')]);
 
     await getScopedOnlineDevices(serverDB, 'user-1');
@@ -93,7 +94,7 @@ describe('getScopedOnlineDevices', () => {
   });
 
   it('marks managed cloud devices so the device tool treats them as always online', async () => {
-    mocks.queryPersonal.mockResolvedValue([
+    mocks.queryVisibleDevices.mockResolvedValue([
       { ...row('cloud-asleep'), identitySource: MANAGED_CLOUD_DEVICE_IDENTITY_SOURCE },
       { ...row('desktop'), identitySource: 'machine-id' },
     ]);
@@ -118,6 +119,32 @@ describe('getScopedOnlineDevices', () => {
     const result = await getScopedOnlineDevices(serverDB, 'user-1', 'workspace-1');
 
     expect(result).toEqual([]);
+  });
+
+  /**
+   * @example A personal run may use the workspace devices its caller can see.
+   */
+  it('lists accessible workspace devices in the personal pool with their principal', async () => {
+    mocks.queryVisibleDevices.mockResolvedValue([
+      row('personal-device'),
+      row('workspace-device', 'workspace-1'),
+    ]);
+    mocks.queryDeviceList.mockImplementation(async (_userId: string, workspaceId?: string) =>
+      workspaceId === 'workspace-1' ? [live('workspace-device')] : [],
+    );
+
+    const result = await getScopedOnlineDevices(serverDB, 'user-1');
+
+    expect(result.find((device) => device.deviceId === 'personal-device')).toMatchObject({
+      scope: 'personal',
+    });
+    // Presence comes from the workspace's own gateway pool: the device has no
+    // personal connection, so the tagging and the pool must travel together.
+    expect(result.find((device) => device.deviceId === 'workspace-device')).toMatchObject({
+      online: true,
+      scope: 'workspace',
+      workspaceId: 'workspace-1',
+    });
   });
 
   /**

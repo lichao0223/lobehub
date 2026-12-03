@@ -81,6 +81,8 @@ export interface ToolDiscoveryInput {
 export interface ToolDiscoveryResult {
   activeDeviceId?: string;
   activeDeviceScope?: 'personal' | 'workspace';
+  /** The `workspace:<id>` principal holding a workspace device's connection. */
+  activeDeviceWorkspaceId?: string;
   agentPlugins: string[];
   builtinModels: Awaited<ReturnType<typeof loadServerModelsWithCompanyCatalog>>;
   composioManifests: LobeToolManifest[];

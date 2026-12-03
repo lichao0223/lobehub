@@ -34,6 +34,13 @@ export interface DeviceAttachment {
    * pick the workspace one when asked.
    */
   scope?: DeviceScope;
+  /**
+   * The workspace whose `workspace:<id>` gateway principal holds this device's
+   * connection. Set on every workspace device; absent for personal ones. A
+   * personal-context run routed to a workspace device addresses it through this
+   * pool — the device has no personal connection to fall back to.
+   */
+  workspaceId?: string;
 }
 
 /**

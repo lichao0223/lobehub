@@ -202,6 +202,13 @@ export interface ToolExecutionContext {
    */
   activeDeviceScope?: 'personal' | 'workspace';
   /**
+   * The `workspace:<id>` principal holding `activeDeviceId`'s connection, when
+   * it is a workspace device. A personal run routed to one addresses its
+   * gateway calls through this pool; `workspaceId` (the content scope) is empty
+   * there and must not be used instead.
+   */
+  activeDeviceWorkspaceId?: string;
+  /**
    * Agent files the run already has on the active device: the start-of-run
    * scan plus every mid-run discovery. File tools compare against it before
    * asking the device for a directory's `AGENTS.md` and skills.

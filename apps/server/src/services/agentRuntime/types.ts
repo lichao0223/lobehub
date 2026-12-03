@@ -504,6 +504,13 @@ export interface OperationCreationParams {
    * personal `(userId, deviceId)` pool instead of the `workspace:<id>` pool.
    */
   activeDeviceScope?: 'personal' | 'workspace';
+  /**
+   * The `workspace:<id>` principal holding the routed device's connection.
+   * Differs from `workspaceId` (the run's CONTENT scope) when a personal run is
+   * routed to a workspace device: content stays personal, gateway calls go to
+   * this pool.
+   */
+  activeDeviceWorkspaceId?: string;
   /** Caller-attached context rendered into every step; see `AgentState.additionalContexts`. */
   additionalContexts?: RuntimeAdditionalContextFragment[];
   agentConfig?: any;

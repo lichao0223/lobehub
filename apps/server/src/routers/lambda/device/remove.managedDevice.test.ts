@@ -8,6 +8,7 @@ import { workspaceRouter } from './workspace';
 const mocks = vi.hoisted(() => ({
   delete: vi.fn(),
   deleteWorkspaceDevice: vi.fn(),
+  findEnrollmentsWithCallerRole: vi.fn(),
   findWorkspaceDeviceById: vi.fn(),
   hasFixedAgentBinding: vi.fn(),
   onManagedDeviceRemoved: vi.fn(),
@@ -35,6 +36,7 @@ vi.mock('@/database/models/device', () => ({
   DeviceModel: class {
     delete = mocks.delete;
     deleteWorkspaceDevice = mocks.deleteWorkspaceDevice;
+    findEnrollmentsWithCallerRole = mocks.findEnrollmentsWithCallerRole;
     findWorkspaceDeviceById = mocks.findWorkspaceDeviceById;
     hasFixedAgentBinding = mocks.hasFixedAgentBinding;
   },
@@ -66,6 +68,7 @@ describe('removing a managed cloud device', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.onManagedDeviceRemoved.mockResolvedValue(undefined);
+    mocks.findEnrollmentsWithCallerRole.mockResolvedValue([]);
     mocks.findWorkspaceDeviceById.mockResolvedValue(row('machine-id', 'workspace-1'));
     mocks.hasFixedAgentBinding.mockResolvedValue(false);
     mocks.queryDeviceList.mockResolvedValue([]);

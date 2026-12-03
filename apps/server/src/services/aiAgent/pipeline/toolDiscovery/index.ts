@@ -167,6 +167,7 @@ export const discoverTools = async (
   let sleepingCloudDevices: DeviceAttachment[] = [];
   let activeDeviceId: string | undefined;
   let activeDeviceScope: 'personal' | 'workspace' | undefined;
+  let activeDeviceWorkspaceId: string | undefined;
   let executionPlan: ExecutionPlan | undefined;
   let hasAgentDocuments = false;
   let hasEnabledKnowledgeBases = false;
@@ -601,6 +602,7 @@ export const discoverTools = async (
     executionPlan = devicePlan.executionPlan;
     activeDeviceId = devicePlan.activeDeviceId;
     activeDeviceScope = devicePlan.activeDeviceScope;
+    activeDeviceWorkspaceId = devicePlan.activeDeviceWorkspaceId;
     const { deviceCapable, deviceLocked, supportedDeviceTools } = devicePlan;
 
     const group = await resolveOperationGroup(deps, ctx, botContext);
@@ -924,6 +926,7 @@ export const discoverTools = async (
   return {
     activeDeviceId,
     activeDeviceScope,
+    activeDeviceWorkspaceId,
     agentPlugins,
     builtinModels,
     composioManifests,

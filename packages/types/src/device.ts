@@ -327,6 +327,23 @@ export interface DeviceListItem {
   workspaceName?: string;
 }
 
+/** A workspace one aggregated device is visible in. */
+export interface AggregateDeviceWorkspace {
+  id: string;
+  name: string | null;
+}
+
+/**
+ * A device row of the personal-scope aggregate list (`device.listAllDevices`):
+ * the personal device plus every workspace device the caller may see, one entry
+ * per `deviceId`. The remaining fields are the {@link DeviceListItem} contract;
+ * `sharedWorkspaces` replaces its personal-share map with the workspaces this
+ * machine is visible in (empty for a device that only exists personally).
+ */
+export interface AggregateDeviceListItem extends Omit<DeviceListItem, 'sharedWorkspaces'> {
+  sharedWorkspaces: AggregateDeviceWorkspace[];
+}
+
 export interface DeviceDirectoryBrowseEntry {
   isSymlink: boolean;
   name: string;

@@ -35,6 +35,7 @@ export interface RunFacts {
   deviceSystemInfo: (
     deviceId: string,
     scope?: 'personal' | 'workspace',
+    deviceWorkspaceId?: string,
   ) => Promise<DeviceSystemInfo | undefined>;
   /**
    * The run user's `users.preference`. Read for the Labs → Self-evolving switch, which gates
@@ -79,14 +80,16 @@ export const DEVICE_SYSTEM_INFO_MAX_AGE_MS = 3 * 60 * 1000;
 
 export const createRunFacts = ({ db, userId, workspaceId }: RunFactsSource): RunFacts => {
   const readDeviceSystemInfo = memoize(async (key: string) => {
-    const [deviceId, scope] = key.split(KEY_SEPARATOR);
+    const [deviceId, scope, deviceWorkspaceId] = key.split(KEY_SEPARATOR);
     // Workspace devices need the workspace id to resolve their connection;
     // personal ones (including a workspace run routed to the caller's own
-    // machine) must not receive it.
+    // machine) must not receive it. The routed device's own workspace wins:
+    // a personal run can reach a workspace device, and its run workspace id is
+    // empty there.
     return deviceGateway.queryDeviceSystemInfo(
       userId,
       deviceId,
-      scope === 'workspace' ? workspaceId : undefined,
+      scope === 'workspace' ? deviceWorkspaceId || workspaceId : undefined,
       { maxAgeMs: DEVICE_SYSTEM_INFO_MAX_AGE_MS },
     );
   });
@@ -119,8 +122,10 @@ export const createRunFacts = ({ db, userId, workspaceId }: RunFactsSource): Run
 
   return {
     db,
-    deviceSystemInfo: (deviceId, scope) =>
-      readDeviceSystemInfo([deviceId, scope ?? 'personal'].join(KEY_SEPARATOR)),
+    deviceSystemInfo: (deviceId, scope, deviceWorkspaceId) =>
+      readDeviceSystemInfo(
+        [deviceId, scope ?? 'personal', deviceWorkspaceId ?? ''].join(KEY_SEPARATOR),
+      ),
     userPreference: readUserPreference,
     userSettings: (targetUserId) => readUserSettings(targetUserId ?? userId),
   };

@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
   assertNoCrossUserPrivateConflict: vi.fn(),
   enrollWorkspace: vi.fn(),
   findByDeviceId: vi.fn(),
+  findEnrollmentsWithCallerRole: vi.fn(),
   findWorkspaceDeviceById: vi.fn(),
   overwriteSharedWorkspaceDevice: vi.fn(),
   register: vi.fn(),
@@ -41,6 +42,7 @@ vi.mock('@/database/models/device', async (importOriginal) => ({
   DeviceModel: class {
     assertNoCrossUserPrivateConflict = mocks.assertNoCrossUserPrivateConflict;
     findByDeviceId = mocks.findByDeviceId;
+    findEnrollmentsWithCallerRole = mocks.findEnrollmentsWithCallerRole;
     findWorkspaceDeviceById = mocks.findWorkspaceDeviceById;
     overwriteSharedWorkspaceDevice = mocks.overwriteSharedWorkspaceDevice;
     register = mocks.register;
@@ -71,6 +73,7 @@ const workspaceCaller = () =>
 describe('registering a managed cloud device id', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.findEnrollmentsWithCallerRole.mockResolvedValue([]);
     mocks.findWorkspaceDeviceById.mockResolvedValue(undefined);
   });
 

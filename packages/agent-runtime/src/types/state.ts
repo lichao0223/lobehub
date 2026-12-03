@@ -152,6 +152,12 @@ export interface AgentRunPrincipal {
      * run was routed to the caller's own device via a per-user `local` override.
      */
     deviceScope?: 'personal' | 'workspace';
+    /**
+     * The `workspace:<id>` principal holding the routed device's connection,
+     * when that differs from the run's content workspace (a personal run
+     * routed to a workspace device).
+     */
+    deviceWorkspaceId?: string;
     /** Shared-agent visitor marker. Present only for a share-visitor run. */
     shareVisitor?: AgentShareVisitorContext;
   };

@@ -205,6 +205,15 @@ export const resolveDevicePlan = async (
   const activeDeviceScope = activeDeviceId
     ? onlineDevices.find((d) => d.deviceId === activeDeviceId)?.scope
     : wakingDevice?.scope;
+  // The `workspace:<id>` pool a workspace device lives in. A personal run can
+  // route to one too (the personal pool now lists the workspace devices the
+  // caller may see), and every gateway call for it must use this id instead of
+  // the run's content workspace — a personal run has none.
+  const activeDeviceWorkspaceId =
+    activeDeviceScope === 'workspace'
+      ? (onlineDevices.find((d) => d.deviceId === activeDeviceId)?.workspaceId ??
+        wakingDevice?.workspaceId)
+      : undefined;
   log(
     'execAgent: execution plan → kind=%s deviceId=%s scope=%s',
     executionPlan.kind,
@@ -234,7 +243,11 @@ export const resolveDevicePlan = async (
   const supportedDeviceTools = systemInfoDeviceId
     ? (
         await traceDiscoveryStage('device_system_info', () =>
-          ctx.runFacts.deviceSystemInfo(systemInfoDeviceId, activeDeviceScope),
+          ctx.runFacts.deviceSystemInfo(
+            systemInfoDeviceId,
+            activeDeviceScope,
+            activeDeviceWorkspaceId,
+          ),
         )
       )?.supportedTools
     : undefined;
@@ -242,6 +255,7 @@ export const resolveDevicePlan = async (
   return {
     activeDeviceId,
     activeDeviceScope,
+    activeDeviceWorkspaceId,
     deviceCapable,
     deviceLocked,
     executionPlan,

@@ -1,9 +1,21 @@
 import type { WorkingDirEntry } from '@lobechat/types';
 import { MANAGED_CLOUD_DEVICE_IDENTITY_SOURCE } from '@lobechat/types';
-import { and, desc, eq, inArray, isNotNull, isNull, lt, ne, or, sql } from 'drizzle-orm';
+import {
+  and,
+  desc,
+  eq,
+  getTableColumns,
+  inArray,
+  isNotNull,
+  isNull,
+  lt,
+  ne,
+  or,
+  sql,
+} from 'drizzle-orm';
 
 import type { DeviceItem } from '../schemas';
-import { agents, devices, workspaces } from '../schemas';
+import { agents, devices, workspaceMembers, workspaces } from '../schemas';
 import type { LobeChatDatabase } from '../type';
 import { buildWorkspaceWhere } from '../utils/workspace';
 
@@ -352,6 +364,72 @@ export class DeviceModel {
       orderBy: [desc(devices.lastSeenAt)],
       where: buildWorkspaceWhere({ userId: this.userId, workspaceId: this.workspaceId }, devices),
     });
+  };
+
+  /**
+   * Every device row the caller may see across scopes, in ONE query: their
+   * personal rows plus the rows of each workspace they hold an active
+   * membership in, restricted there to public devices and their own private
+   * enrollment (the same rule as {@link queryWorkspaceDevices}). Workspace rows
+   * carry their workspace name so the personal aggregate list labels its
+   * sources without a second lookup per workspace.
+   */
+  queryVisibleDevicesAcrossWorkspaces = async () => {
+    return this.db
+      .select({ ...getTableColumns(devices), workspaceName: workspaces.name })
+      .from(devices)
+      .leftJoin(
+        workspaceMembers,
+        and(
+          eq(workspaceMembers.workspaceId, devices.workspaceId),
+          eq(workspaceMembers.userId, this.userId),
+          isNull(workspaceMembers.deletedAt),
+        ),
+      )
+      .leftJoin(workspaces, eq(workspaces.id, devices.workspaceId))
+      .where(
+        or(
+          and(eq(devices.userId, this.userId), isNull(devices.workspaceId)),
+          and(
+            isNotNull(devices.workspaceId),
+            isNotNull(workspaceMembers.userId),
+            or(eq(devices.visibility, 'public'), eq(devices.userId, this.userId)),
+          ),
+        ),
+      );
+  };
+
+  /**
+   * One `deviceId`'s rows as a personal-context caller sees them, in ONE query:
+   * their own personal row plus every workspace enrollment of that id, each
+   * carrying the caller's active role (`null` outside their memberships). This
+   * lets a personal call pick the enrollment it may act on while still refusing
+   * the ones it may not — without a lookup per workspace, and without a second
+   * "does it exist" probe whose answer would have to differ from the refusal.
+   */
+  findEnrollmentsWithCallerRole = async (deviceId: string) => {
+    return this.db
+      .select({
+        ...getTableColumns(devices),
+        workspacePrimaryOwnerId: workspaces.primaryOwnerId,
+        workspaceRole: workspaceMembers.role,
+      })
+      .from(devices)
+      .leftJoin(
+        workspaceMembers,
+        and(
+          eq(workspaceMembers.workspaceId, devices.workspaceId),
+          eq(workspaceMembers.userId, this.userId),
+          isNull(workspaceMembers.deletedAt),
+        ),
+      )
+      .leftJoin(workspaces, eq(workspaces.id, devices.workspaceId))
+      .where(
+        and(
+          eq(devices.deviceId, deviceId),
+          or(eq(devices.userId, this.userId), isNotNull(devices.workspaceId)),
+        ),
+      );
   };
 
   /**

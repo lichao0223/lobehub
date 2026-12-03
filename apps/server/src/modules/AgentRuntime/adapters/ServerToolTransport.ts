@@ -319,6 +319,7 @@ export class ServerToolTransport implements ToolTransport {
                 resolveRunActiveDeviceId(context.state),
               ),
               activeDeviceScope: context.state.principal?.actor?.deviceScope,
+              activeDeviceWorkspaceId: context.state.principal?.actor?.deviceWorkspaceId,
               agentId: context.state.origin?.agentId,
               agentMember: buildServerAgentMemberRunner(
                 this.ctx,

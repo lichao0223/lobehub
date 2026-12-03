@@ -11,7 +11,7 @@ const log = debug('lobe-server:device-scope');
 
 type DeviceScopeContext = Pick<
   ToolExecutionContext,
-  'activeDeviceScope' | 'agentId' | 'serverDB' | 'workspaceId'
+  'activeDeviceScope' | 'activeDeviceWorkspaceId' | 'agentId' | 'serverDB' | 'workspaceId'
 >;
 
 /**
@@ -99,11 +99,17 @@ export const resolveContentWorkspaceId = async (
  *) must be addressed through the personal `(userId, deviceId)`
  * pool — that device has no connection under the `workspace:<id>` principal,
  * so a workspace-addressed call would simply miss it.
+ *
+ * The reverse also holds: a PERSONAL run routed to a workspace device carries
+ * that device's workspace (`activeDeviceWorkspaceId`) and must be addressed
+ * through `workspace:<id>` — its content has no workspace, but the machine has
+ * no personal connection either.
  */
 export const resolveRunWorkspaceId = async (
   context: DeviceScopeContext,
 ): Promise<string | undefined> => {
   if (context.activeDeviceScope === 'personal') return undefined;
+  if (context.activeDeviceWorkspaceId) return context.activeDeviceWorkspaceId;
 
   return resolveContentWorkspaceId(context);
 };

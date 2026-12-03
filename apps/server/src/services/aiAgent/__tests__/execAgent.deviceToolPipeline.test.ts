@@ -71,6 +71,8 @@ vi.mock('@/database/models/device', () => ({
       findByDeviceId: vi.fn().mockResolvedValue(undefined),
       findWorkspaceDeviceById: mockFindWorkspaceDeviceById,
       queryPersonal: vi.fn().mockResolvedValue([]),
+      // Personal-scope pool: personal rows plus visible workspace rows, one query.
+      queryVisibleDevicesAcrossWorkspaces: vi.fn().mockResolvedValue([]),
       queryWorkspaceDevices: mockQueryWorkspaceDevices,
       queryWorkspaceHiddenDeviceIds: vi.fn().mockResolvedValue([]),
     };

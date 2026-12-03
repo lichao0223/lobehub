@@ -49,7 +49,7 @@ export const MANAGED_PHASES_TIMEOUT_MS = 3000;
  * {@link MANAGED_PHASES_TIMEOUT_MS} leaves the phases unknown: the list must
  * still load, and a managed device then reads like any other offline device.
  */
-const loadManagedPhases = async (
+export const loadManagedPhases = async (
   rows: { identitySource: string }[],
   scope: { userId: string; workspaceId?: string },
 ): Promise<Record<string, ManagedDevicePhase>> => {

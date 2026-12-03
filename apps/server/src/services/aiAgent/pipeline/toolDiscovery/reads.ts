@@ -434,8 +434,11 @@ const readDevicePool = async (
       const personalPool = await getScopedOnlineDevices(deps.db, deps.userId).catch(
         () => [] as DeviceAttachment[],
       );
+      // The personal-scope pool also lists workspace devices the caller may
+      // see; this union is for the caller's OWN machines only (the workspace
+      // pool never contains them), so keep personal-scope entries.
       const personalMatches = personalPool.filter(
-        (d) => d.online && personalCandidateIds.includes(d.deviceId),
+        (d) => d.scope === 'personal' && d.online && personalCandidateIds.includes(d.deviceId),
       );
       if (personalMatches.length > 0) {
         devices = [...devices, ...personalMatches];

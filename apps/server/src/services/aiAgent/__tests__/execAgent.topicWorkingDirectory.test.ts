@@ -96,6 +96,7 @@ vi.mock('@/database/models/device', () => ({
       findByDeviceId: mockFindByDeviceId,
       findWorkspaceDeviceById: vi.fn().mockResolvedValue(undefined),
       queryPersonal: vi.fn().mockResolvedValue([]),
+      queryVisibleDevicesAcrossWorkspaces: vi.fn().mockResolvedValue([]),
       queryWorkspaceDevices: vi.fn().mockResolvedValue([]),
       queryWorkspaceHiddenDeviceIds: vi.fn().mockResolvedValue([]),
       update: mockUpdateDevice,
