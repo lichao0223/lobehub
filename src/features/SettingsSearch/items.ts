@@ -265,28 +265,6 @@ export const SETTINGS_SEARCH_ITEMS: SettingsSearchItem[] = [
     tab: SettingsTabs.Profile,
   },
   {
-    anchor: 'profile-username',
-    keywords: ['username', 'handle', 'user name'],
-    labelKey: 'profile.username',
-    ns: 'auth',
-    tab: SettingsTabs.Profile,
-  },
-  {
-    anchor: 'profile-interests',
-    keywords: ['interests', 'topics', 'personalization'],
-    labelKey: 'profile.interests',
-    ns: 'auth',
-    tab: SettingsTabs.Profile,
-  },
-  {
-    anchor: 'profile-password',
-    keywords: ['password', 'change password', 'set password', 'reset password'],
-    labelKey: 'profile.password',
-    ns: 'auth',
-    tab: SettingsTabs.Profile,
-    visible: (ctx) => ctx.isLogin && !ctx.isDesktop && !ctx.disableEmailPassword,
-  },
-  {
     anchor: 'profile-email',
     keywords: ['email', 'email address', 'update email', 'change email'],
     labelKey: 'profile.email',

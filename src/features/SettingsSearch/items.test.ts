@@ -157,3 +157,13 @@ describe('settings search after the Marketplace migration', () => {
     }
   });
 });
+
+describe('settings search for the hidden profile rows', () => {
+  // Username / interests / password rows are hidden on the profile page, so a
+  // search hit must not offer an anchor that no longer exists.
+  it('indexes no profile username, interests or password entry', () => {
+    for (const anchor of ['profile-username', 'profile-interests', 'profile-password']) {
+      expect(SETTINGS_SEARCH_ITEMS.some((item) => item.anchor === anchor)).toBe(false);
+    }
+  });
+});

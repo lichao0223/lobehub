@@ -1,17 +1,13 @@
 'use client';
 
 import { isDesktop } from '@lobechat/const';
-import { Block, Flexbox, Icon, Text } from '@lobehub/ui';
+import { Flexbox, Text } from '@lobehub/ui';
 import { Form } from '@lobehub/ui/form';
 import { cssVar } from '@lobehub/ui/stylex/cssVar.stylex';
 import { media } from '@lobehub/ui/stylex/media.stylex';
 import * as stylex from '@stylexjs/stylex';
-import { BriefcaseIcon } from 'lucide-react';
 import { type ReactNode } from 'react';
-import { useTranslation } from 'react-i18next';
 
-import { INTEREST_AREAS } from '@/features/Onboarding/config';
-import { serverConfigSelectors, useServerConfigStore } from '@/store/serverConfig';
 import { useUserStore } from '@/store/user';
 import { authSelectors, userProfileSelectors } from '@/store/user/selectors';
 
@@ -92,50 +88,18 @@ export const SettingsProfileRowSkeleton = ({
 );
 
 /**
- * The interest chips are static copy (the onboarding interest areas plus
- * "Other"), so they render as the same outlined chips the row shows; only the
- * user's selection is unknown and stays unhighlighted.
- */
-const InterestsSkeleton = () => {
-  const { t, ready } = useTranslation('onboarding');
-  const chips = [
-    ...INTEREST_AREAS.map(({ icon, key }) => ({ icon, key, label: t(`interests.area.${key}`) })),
-    { icon: BriefcaseIcon, key: 'other', label: t('interests.area.other') },
-  ];
-
-  return (
-    <Flexbox horizontal align={'center'} gap={8} style={{ width: '100%' }} wrap={'wrap'}>
-      {chips.map(({ icon, key, label }) => (
-        <Block horizontal gap={8} key={key} padding={8} variant={'outlined'}>
-          <Icon color={cssVar.colorTextSecondary} icon={icon} size={14} />
-          {ready ? (
-            <Text fontSize={13} weight={500}>
-              {label}
-            </Text>
-          ) : (
-            <SkeletonBar height={13} width={56} />
-          )}
-        </Block>
-      ))}
-    </Flexbox>
-  );
-};
-
-/**
  * The profile tab's account group: same title and row labels as the settled
  * group, with placeholders only for the user's values. Rows the settled page
- * shows conditionally (password, email) follow the same conditions.
+ * shows conditionally (email) follow the same conditions.
  */
 const SettingsProfileSkeleton = () => {
   const isLogin = useUserStore(authSelectors.isLogin);
   const email = useUserStore(userProfileSelectors.email);
-  const disableEmailPassword = useServerConfigStore(serverConfigSelectors.disableEmailPassword);
   const text = useSkeletonText('auth');
   const label = (key: string, width: number) => {
     const node = text(key, width, 22);
     return typeof node === 'string' ? node : undefined;
   };
-  const showPassword = !isDesktop && isLogin && !disableEmailPassword;
 
   return (
     <Form.Group
@@ -160,33 +124,6 @@ const SettingsProfileSkeleton = () => {
           label={label('profile.fullName', 72)}
           labelWidth={72}
         />
-        <div {...stylex.props(styles.divider)} />
-        <SettingsProfileRowSkeleton
-          action={false}
-          bodyWidth={194}
-          height={68}
-          label={label('profile.username', 88)}
-          labelWidth={88}
-        />
-        <div {...stylex.props(styles.divider)} />
-        <SettingsProfileRowSkeleton
-          action={false}
-          body={<InterestsSkeleton />}
-          label={label('profile.interests', 64)}
-          labelWidth={64}
-        />
-        {showPassword && (
-          <>
-            <div {...stylex.props(styles.divider)} />
-            <SettingsProfileRowSkeleton
-              actionNode={<SkeletonBar height={24} radius={cssVar.borderRadius} width={88} />}
-              body={null}
-              height={56}
-              label={label('profile.password', 48)}
-              labelWidth={48}
-            />
-          </>
-        )}
         {isLogin && email && (
           <>
             <div {...stylex.props(styles.divider)} />
