@@ -54,6 +54,7 @@ vi.mock('@/libs/better-auth/utils/client', () => ({
 vi.mock('@lobechat/business-const', () => ({
   BRANDING_NAME: 'LobeHub',
   ORG_NAME: 'LobeHub',
+  SKIP_ACCOUNT_ONBOARDING: true,
 }));
 
 vi.mock('@/business/client/hooks/useBusinessSignin', () => ({
@@ -394,7 +395,7 @@ describe('useSignIn', () => {
       expect(mockSignInSocial).toHaveBeenCalledWith(
         expect.objectContaining({
           callbackURL: `${authOrigin}/workspace?tab=members`,
-          newUserCallbackURL: `${authOrigin}/onboarding?callbackUrl=%2Fworkspace%3Ftab%3Dmembers`,
+          newUserCallbackURL: `${authOrigin}/workspace?tab=members`,
         }),
       );
     });
@@ -410,7 +411,7 @@ describe('useSignIn', () => {
 
       expect(mockSignInSocial).toHaveBeenCalledWith(
         expect.objectContaining({
-          newUserCallbackURL: `${originalLocation.origin}/onboarding`,
+          newUserCallbackURL: `${originalLocation.origin}/`,
           provider: 'google',
         }),
       );
@@ -428,7 +429,7 @@ describe('useSignIn', () => {
 
       expect(mockSignInSocial).toHaveBeenCalledWith(
         expect.objectContaining({
-          newUserCallbackURL: `${originalLocation.origin}/onboarding`,
+          newUserCallbackURL: `${originalLocation.origin}/`,
           provider: 'custom-oidc',
         }),
       );
@@ -673,7 +674,7 @@ describe('useSignIn', () => {
       expect(mockSignInMagicLink).toHaveBeenCalledWith(
         expect.objectContaining({
           callbackURL: `${originalLocation.origin}/`,
-          newUserCallbackURL: `${originalLocation.origin}/onboarding`,
+          newUserCallbackURL: `${originalLocation.origin}/`,
         }),
       );
       expect(result.current.step).toBe('emailSent');

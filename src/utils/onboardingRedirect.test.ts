@@ -1,4 +1,5 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import type * as BusinessConst from '@lobechat/business-const';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   buildOnboardingRedirectUrl,
@@ -55,21 +56,23 @@ describe('toAbsoluteAuthCallbackUrl', () => {
 });
 
 describe('buildOnboardingRedirectUrl', () => {
-  it('should return plain onboarding path for default or missing callbackUrl', () => {
-    expect(buildOnboardingRedirectUrl()).toBe('/onboarding');
-    expect(buildOnboardingRedirectUrl(null)).toBe('/onboarding');
-    expect(buildOnboardingRedirectUrl('/')).toBe('/onboarding');
+  it('should return the home page for default or missing callbackUrl', () => {
+    expect(buildOnboardingRedirectUrl()).toBe('/');
+    expect(buildOnboardingRedirectUrl(null)).toBe('/');
+    expect(buildOnboardingRedirectUrl('/')).toBe('/');
   });
 
-  it('should thread an explicit target through the callbackUrl query param', () => {
-    expect(buildOnboardingRedirectUrl('/agent/abc?message=hi')).toBe(
-      '/onboarding?callbackUrl=%2Fagent%2Fabc%3Fmessage%3Dhi',
-    );
+  it('should return the explicit target without threading onboarding', () => {
+    expect(buildOnboardingRedirectUrl('/agent/abc?message=hi')).toBe('/agent/abc?message=hi');
+    expect(buildOnboardingRedirectUrl('/settings?tab=profile')).toBe('/settings?tab=profile');
   });
 
-  it('should not nest when the target is already an onboarding path', () => {
-    expect(buildOnboardingRedirectUrl('/onboarding')).toBe('/onboarding');
-    expect(buildOnboardingRedirectUrl('/onboarding/agent')).toBe('/onboarding/agent');
+  it('should never use /onboarding as a redirect target', () => {
+    // CUST-019 regression: the account onboarding wizard is switched off, so
+    // neither a bare `/onboarding` nor a nested one may come back as a target.
+    expect(buildOnboardingRedirectUrl('/onboarding')).toBe('/');
+    expect(buildOnboardingRedirectUrl('/onboarding/agent')).toBe('/');
+    expect(buildOnboardingRedirectUrl('/onboarding?step=2')).toBe('/');
   });
 
   it('should send Lobot sign-ups straight back to the authorization', () => {
@@ -80,28 +83,47 @@ describe('buildOnboardingRedirectUrl', () => {
     expect(buildOnboardingRedirectUrl(mobile)).toBe(mobile);
   });
 
-  it('should keep onboarding for other OIDC clients and unsafe Lobot targets', () => {
+  it('should keep other OIDC callbacks and still drop unsafe external targets', () => {
     expect(buildOnboardingRedirectUrl('/oidc/auth?client_id=lobehub-desktop')).toBe(
-      '/onboarding?callbackUrl=%2Foidc%2Fauth%3Fclient_id%3Dlobehub-desktop',
+      '/oidc/auth?client_id=lobehub-desktop',
     );
     expect(buildOnboardingRedirectUrl('https://evil.com/oidc/auth?client_id=lobot-desktop')).toBe(
-      '/onboarding',
+      '/',
     );
   });
 
   it('should drop unsafe external targets', () => {
-    expect(buildOnboardingRedirectUrl('https://evil.com')).toBe('/onboarding');
-    expect(buildOnboardingRedirectUrl('//evil.com')).toBe('/onboarding');
-    expect(buildOnboardingRedirectUrl('/\\evil.com')).toBe('/onboarding');
+    expect(buildOnboardingRedirectUrl('https://evil.com')).toBe('/');
+    expect(buildOnboardingRedirectUrl('//evil.com')).toBe('/');
+    expect(buildOnboardingRedirectUrl('/\\evil.com')).toBe('/');
+    expect(buildOnboardingRedirectUrl('javascript:alert(1)')).toBe('/');
   });
 
   it('should normalize same-origin absolute URLs to relative paths', () => {
     const origin = window.location.origin;
     expect(buildOnboardingRedirectUrl(`${origin}/settings?tab=profile`)).toBe(
-      '/onboarding?callbackUrl=%2Fsettings%3Ftab%3Dprofile',
+      '/settings?tab=profile',
     );
-    expect(buildOnboardingRedirectUrl(`${origin}/`)).toBe('/onboarding');
-    expect(buildOnboardingRedirectUrl(`${origin}/onboarding/agent`)).toBe('/onboarding/agent');
+    expect(buildOnboardingRedirectUrl(`${origin}/`)).toBe('/');
+    expect(buildOnboardingRedirectUrl(`${origin}/onboarding/agent`)).toBe('/');
+  });
+
+  it('should keep the upstream onboarding threading when the switch is off', async () => {
+    vi.resetModules();
+    vi.doMock('@lobechat/business-const', async (importOriginal) => ({
+      ...(await importOriginal<typeof BusinessConst>()),
+      SKIP_ACCOUNT_ONBOARDING: false,
+    }));
+
+    const { buildOnboardingRedirectUrl: build } = await import('./onboardingRedirect');
+
+    expect(build()).toBe('/onboarding');
+    expect(build('/agent/abc?message=hi')).toBe(
+      '/onboarding?callbackUrl=%2Fagent%2Fabc%3Fmessage%3Dhi',
+    );
+
+    vi.doUnmock('@lobechat/business-const');
+    vi.resetModules();
   });
 });
 

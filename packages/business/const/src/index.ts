@@ -8,10 +8,12 @@ export * from './url';
 export const ENABLE_BUSINESS_FEATURES = false;
 
 /**
- * CUST-017 — 登录页只面向管理员（邮箱 + 密码）。
+ * CUST-019 — 登录页只面向管理员（邮箱 + 密码），不提供自助注册 / 找回密码。
  *
- * true 时隐藏注册入口、找回密码入口与「设置密码」入口，并把
- * `/reset-password` 直接重定向回 `/signin`；普通用户走 SSO ticket。
+ * true 时隐藏注册入口、找回密码入口与「设置密码」入口，把 `/signup` 与
+ * `/reset-password` 直接重定向回 `/signin`，并让 better-auth
+ * `emailAndPassword.disableSignUp` 强制关闭（`POST /api/auth/sign-up/email` 被拒）。
+ * 邮箱 + 密码登录本身不受影响；普通用户走 SSO ticket（CUST-007）。
  */
 export const ADMIN_ONLY_SIGNIN = true;
 
@@ -41,6 +43,25 @@ export const ADMIN_ONLY_SIGNIN = true;
  * `getAiProviderSpecificConfig()` 里显式放行，而不是改 `ENABLE_BUSINESS_FEATURES`。
  */
 export const DEFAULT_ONLY_COMPANY_PROVIDER_ENABLED = true;
+
+/**
+ * CUST-019 — 关闭账号 onboarding 向导（fork 策略）。
+ *
+ * 御风Hub 不提供账号引导：新账号（邮箱注册 / SSO ticket 首登）与未完成
+ * onboarding 的老账号都应直接落到 callbackUrl 或首页，不再进入 `/onboarding`。
+ *
+ * 生效位置只有两处，上游合并时看这两个接点即可：
+ * - `src/utils/onboardingRedirect.ts` `buildOnboardingRedirectUrl()`：不再拼
+ *   `/onboarding?callbackUrl=…`，直接返回安全化后的目标（仍走
+ *   `isSafeRedirectPath` 防开放重定向）。
+ * - `src/layout/GlobalProvider/useUserStateRedirect.ts`
+ *   `getOnboardingRedirectUrl()`：直接返回 `undefined`（不跳转）。
+ *
+ * 另外 `/onboarding` 路由保留注册但直接 `<Navigate replace to="/" />`。
+ * `onboardingSelectors.needsOnboarding` 与 `src/features/Onboarding/**` 原样保留，
+ * 便于后续跟上游合并。
+ */
+export const SKIP_ACCOUNT_ONBOARDING = true;
 
 /**
  * Whether Settings → Tools (per-user search provider / crawler ordering) is

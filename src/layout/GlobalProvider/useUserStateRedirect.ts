@@ -1,5 +1,6 @@
 'use client';
 
+import { SKIP_ACCOUNT_ONBOARDING } from '@lobechat/business-const';
 import { useCallback } from 'react';
 
 import { isDesktop } from '@/const/version';
@@ -99,6 +100,9 @@ export const getOnboardingRedirectUrl = ({
   search,
   state,
 }: OnboardingRedirectInput): string | undefined => {
+  // CUST-019：账号 onboarding 向导已关闭，任何情况下都不再把用户送进 `/onboarding`。
+  if (SKIP_ACCOUNT_ONBOARDING) return;
+
   if (!onboardingSelectors.needsOnboarding(state)) return;
   if (pathname.startsWith('/onboarding')) return;
   if (isDesktopRuntime && isPathUnder(pathname, DESKTOP_LOCAL_SETUP_PATH)) return;

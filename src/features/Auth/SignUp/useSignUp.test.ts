@@ -28,6 +28,7 @@ vi.mock('@/libs/better-auth/auth-client', () => ({
 vi.mock('@lobechat/business-const', () => ({
   BRANDING_NAME: 'LobeHub',
   ORG_NAME: 'LobeHub',
+  SKIP_ACCOUNT_ONBOARDING: true,
 }));
 
 vi.mock('@/business/client/hooks/useBusinessSignup', () => ({
@@ -139,7 +140,7 @@ describe('useSignUp', () => {
       expect(mockSignUpEmail).not.toHaveBeenCalled();
     });
 
-    it('should redirect to onboarding on success', async () => {
+    it('should redirect to the home page on success', async () => {
       mockSignUpEmail.mockResolvedValue({ error: null });
 
       const { result } = renderHook(() => useSignUp());
@@ -148,10 +149,10 @@ describe('useSignUp', () => {
         await result.current.onSubmit(validValues);
       });
 
-      expect(window.location.href).toBe('/onboarding');
+      expect(window.location.href).toBe('/');
     });
 
-    it('should thread callbackUrl from search params through onboarding', async () => {
+    it('should pass the callbackUrl straight through on sign up', async () => {
       mockSearchParamsGet.mockImplementation((key: string) =>
         key === 'callbackUrl' ? '/dashboard' : null,
       );
@@ -165,10 +166,10 @@ describe('useSignUp', () => {
 
       expect(mockSignUpEmail).toHaveBeenCalledWith(
         expect.objectContaining({
-          callbackURL: `${originalLocation.origin}/onboarding?callbackUrl=%2Fdashboard`,
+          callbackURL: `${originalLocation.origin}/dashboard`,
         }),
       );
-      expect(window.location.href).toBe('/onboarding?callbackUrl=%2Fdashboard');
+      expect(window.location.href).toBe('/dashboard');
     });
 
     it('should redirect to verify-email when email verification is enabled', async () => {
@@ -360,7 +361,7 @@ describe('useSignUp', () => {
         }),
       );
       expect(mockMessageError).not.toHaveBeenCalled();
-      expect(window.location.href).toBe('/onboarding');
+      expect(window.location.href).toBe('/');
     });
 
     it('should stop sign up when captcha modal is cancelled', async () => {

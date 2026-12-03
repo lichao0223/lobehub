@@ -213,7 +213,7 @@ export const SignInEmailStep = ({
           </Button>
         </Form>
       )}
-      {/* Fork (CUST-017): the "set a password" hint and its link both send a reset
+      {/* Fork (CUST-019): the "set a password" hint and its link both send a reset
           email, which admin-only sign-in does not offer — hide the whole block. */}
       {isSocialOnly && !ADMIN_ONLY_SIGNIN && (
         <Alert
@@ -263,7 +263,8 @@ export const SignInEmailStep = ({
         </Text>
       )}
       {!showEmailForm && <AuthAgreement />}
-      {showEmailForm && (
+      {/* Fork (CUST-019): admin-only sign-in has no self-service registration. */}
+      {showEmailForm && !ADMIN_ONLY_SIGNIN && (
         <Text align={'center'} fontSize={13} style={{ marginTop: 16 }} type={'secondary'}>
           {t('betterAuth.signin.noAccount')}{' '}
           <a

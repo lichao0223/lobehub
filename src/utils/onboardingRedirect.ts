@@ -1,3 +1,4 @@
+import { SKIP_ACCOUNT_ONBOARDING } from '@lobechat/business-const';
 import { LOBOT_OIDC_CLIENT_IDS } from '@lobechat/const/desktop';
 
 const ONBOARDING_PATH = '/onboarding';
@@ -72,6 +73,15 @@ const isLobotAuthorization = (path: string): boolean => {
 
 export const buildOnboardingRedirectUrl = (callbackUrl?: string | null): string => {
   const target = callbackUrl && toRelativePath(callbackUrl);
+
+  // CUST-019：账号 onboarding 向导关闭后不再拼 `/onboarding`，直接回到安全化后的
+  // 原始目标；无目标（或目标本身就是 onboarding）时回首页。仍然经过
+  // `sanitizeRedirectPath`，开放重定向防护不变。
+  if (SKIP_ACCOUNT_ONBOARDING) {
+    const safeTarget = sanitizeRedirectPath(target, '/');
+    return safeTarget.startsWith(ONBOARDING_PATH) ? '/' : safeTarget;
+  }
+
   if (!target || target === '/' || !isSafeRedirectPath(target)) return ONBOARDING_PATH;
   if (isLobotAuthorization(target)) return target;
   if (target.startsWith(ONBOARDING_PATH)) return target;

@@ -142,6 +142,37 @@ describe('SignInEmailStep', () => {
     expect(screen.getByText('betterAuth.signin.emailSent.changeEmail')).toBeTruthy();
   });
 
+  it('should hide the sign-up entry when only admins may sign in', () => {
+    const TestSignInEmailStep = () => {
+      const form = useForm<{ email: string }>();
+
+      return (
+        <SignInEmailStep
+          agreementChecked
+          serverConfigInit
+          continueWithAgreement={(next) => next()}
+          form={form}
+          isSocialOnly={false}
+          loading={false}
+          oAuthSSOProviders={[]}
+          setAgreementChecked={vi.fn()}
+          socialLoading={null}
+          onGoToSignup={vi.fn()}
+          onResetEmail={vi.fn()}
+          onSetPassword={vi.fn()}
+          onSocialSignIn={vi.fn()}
+        />
+      );
+    };
+
+    render(<TestSignInEmailStep />);
+
+    // Admin-only sign-in has no self-service registration (CUST-019).
+    expect(screen.getByRole('textbox')).toBeTruthy();
+    expect(screen.queryByText('betterAuth.signin.noAccount')).toBeNull();
+    expect(screen.queryByText('betterAuth.signin.signupLink')).toBeNull();
+  });
+
   it('should confirm the agreement before social sign-in', async () => {
     let confirmAgreement: (() => Promise<void>) | (() => void) | undefined;
     vi.spyOn(BaseUI, 'confirmModal').mockImplementation(({ onOk }) => {
