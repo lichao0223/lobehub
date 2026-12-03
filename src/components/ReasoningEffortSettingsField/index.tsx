@@ -63,7 +63,7 @@ const ReasoningEffortSettingsField = memo<ReasoningEffortSettingsFieldProps>(
         />
         {value && (
           <Flexbox horizontal align={'center'} gap={8}>
-            <Text type={'secondary'}>
+            <Text style={{ flexShrink: 0, whiteSpace: 'nowrap' }} type={'secondary'}>
               {t('providerModels.item.modelConfig.reasoningEffort.default')}
             </Text>
             <Select
