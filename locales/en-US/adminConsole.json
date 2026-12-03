@@ -263,6 +263,8 @@
   "modelService.edit.namePlaceholder": "The name users see in the list",
   "modelService.edit.open": "Open to everyone",
   "modelService.edit.openDesc": "Only affects user-side visibility; writes nothing into user settings.",
+  "modelService.edit.reasoningEffort": "Reasoning effort",
+  "modelService.edit.reasoningEffortDesc": "Declare the effort levels this model accepts; users pick one in chat. Leave every level unchecked to hide the control.",
   "modelService.edit.remove": "Remove from catalog",
   "modelService.edit.removeConfirm": "Remove",
   "modelService.edit.removeContent": "Removes \"{{name}}\" from the catalog so users no longer see it. Existing user settings stay untouched.",

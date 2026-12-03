@@ -5,10 +5,10 @@ import { memo, useEffect, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import MaxTokenSlider from '@/components/MaxTokenSlider';
+import ReasoningEffortSettingsField from '@/components/ReasoningEffortSettingsField';
 import { type ChatModelCard } from '@/types/llm';
 
 import ExtendParamsSelect from './ExtendParamsSelect';
-import ReasoningEffortSettingsField from './ReasoningEffortSettingsField';
 import TTSVoiceSelect from './TTSVoiceSelect';
 import { CUSTOM_MODEL_TYPES, hasDuplicateModelId } from './utils';
 

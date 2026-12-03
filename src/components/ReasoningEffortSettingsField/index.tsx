@@ -25,6 +25,9 @@ interface ReasoningEffortSettingsFieldProps {
  * Clearing every level or the default lets it resolve from the same model
  * under other providers; without one there is no control, and a control
  * without a default takes the middle level.
+ *
+ * Shared by the personal custom-model form and the admin console model
+ * catalog, so a model declared in either place renders the same control.
  */
 const ReasoningEffortSettingsField = memo<ReasoningEffortSettingsFieldProps>(
   ({ disabled, onChange, value }) => {
@@ -60,7 +63,7 @@ const ReasoningEffortSettingsField = memo<ReasoningEffortSettingsFieldProps>(
         />
         {value && (
           <Flexbox horizontal align={'center'} gap={8}>
-            <Text type={'secondary'}>
+            <Text style={{ flexShrink: 0, whiteSpace: 'nowrap' }} type={'secondary'}>
               {t('providerModels.item.modelConfig.reasoningEffort.default')}
             </Text>
             <Select

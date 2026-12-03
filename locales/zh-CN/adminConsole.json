@@ -263,6 +263,8 @@
   "modelService.edit.namePlaceholder": "用户在列表里看到的名字",
   "modelService.edit.open": "对全员开放",
   "modelService.edit.openDesc": "只影响用户侧可见性，不写任何用户设置。",
+  "modelService.edit.reasoningEffort": "推理强度",
+  "modelService.edit.reasoningEffortDesc": "声明该模型支持的推理强度档位，用户在聊天中选择；全部不勾选则不显示该控件。",
   "modelService.edit.remove": "从目录移除",
   "modelService.edit.removeConfirm": "移除",
   "modelService.edit.removeContent": "将从目录移除「{{name}}」，用户侧不再显示它；用户已有的个人配置不受影响。",

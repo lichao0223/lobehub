@@ -1,5 +1,5 @@
 import { type AdminConsoleAiConfigUpdate, COMPANY_MODEL_CAPABILITIES } from '@lobechat/types';
-import { AiModelTypeSchema } from 'model-bank';
+import { AiModelReasoningEffortSettingsSchema, AiModelTypeSchema } from 'model-bank';
 import { z } from 'zod';
 
 import { createAdminConsoleModelCatalogService } from '@/business/server/adminConsole/modelCatalog';
@@ -20,6 +20,11 @@ const companyModelSchema = z.object({
   name: z.string().trim().min(1).max(200),
   open: z.boolean(),
   removedAt: z.string().datetime({ offset: true }).optional(),
+  // Reuses the card schema, so unordered or out-of-range levels are rejected
+  // here instead of reaching every user's reasoning-effort control.
+  settings: z
+    .object({ reasoningEffort: AiModelReasoningEffortSettingsSchema.optional() })
+    .optional(),
   source: z.enum(['sync', 'manual']),
   pending: z.boolean().optional(),
   type: AiModelTypeSchema,

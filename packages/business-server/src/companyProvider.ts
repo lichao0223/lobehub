@@ -294,6 +294,7 @@ export const ensureCompanyProviderReady = async (
 /** Catalog row → server model card. `enabled` is what makes it selectable. */
 export const toCompanyModelCard = (model: CompanyModel): LobeDefaultAiModelListItem => {
   const capabilities = new Set(model.capabilities ?? []);
+  const reasoningEffort = model.settings?.reasoningEffort;
 
   return {
     // Always an object: the model bank's list items carry a non-optional
@@ -309,6 +310,9 @@ export const toCompanyModelCard = (model: CompanyModel): LobeDefaultAiModelListI
     enabled: true,
     id: model.id,
     providerId: COMPANY_PROVIDER_ID,
+    // Reasoning effort is a chat control; other card types have no `settings`
+    // to render, so declaring it there would be dead configuration.
+    ...(model.type === 'chat' && reasoningEffort ? { settings: { reasoningEffort } } : {}),
     type: model.type,
   };
 };

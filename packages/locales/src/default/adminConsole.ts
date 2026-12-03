@@ -418,6 +418,9 @@ export default {
   'modelService.edit.context': 'Context (tokens)',
   'modelService.edit.contextPlaceholder': 'e.g. 128000',
   'modelService.edit.capabilities': 'Capabilities',
+  'modelService.edit.reasoningEffort': 'Reasoning effort',
+  'modelService.edit.reasoningEffortDesc':
+    'Declare the effort levels this model accepts; users pick one in chat. Leave every level unchecked to hide the control.',
   'modelService.edit.open': 'Open to everyone',
   'modelService.edit.openDesc':
     'Only affects user-side visibility; writes nothing into user settings.',

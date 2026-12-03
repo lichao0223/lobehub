@@ -13,7 +13,7 @@ import type {
 } from '@lobechat/types';
 import { ADMIN_CONSOLE_ERROR, COMPANY_MODEL_CAPABILITIES } from '@lobechat/types';
 import { TRPCError } from '@trpc/server';
-import { AiModelTypeSchema } from 'model-bank';
+import { AiModelReasoningEffortSettingsSchema, AiModelTypeSchema } from 'model-bank';
 
 import { KeyVaultsGateKeeper } from '@/server/modules/KeyVaultsEncrypt';
 
@@ -125,6 +125,17 @@ const normalizeModel = (model: CompanyModel): CompanyModel => {
     }
   }
 
+  let settings: CompanyModel['settings'];
+  if (model.settings?.reasoningEffort !== undefined) {
+    const parsed = AiModelReasoningEffortSettingsSchema.safeParse(model.settings.reasoningEffort);
+    if (!parsed.success) {
+      throw invalidConfig(ADMIN_CONSOLE_ERROR.invalidModel);
+    }
+    // `settings: {}` and an empty control both mean "not declared"; storing an
+    // empty object would make later reads look configured.
+    settings = { reasoningEffort: parsed.data };
+  }
+
   return {
     ...(capabilities ? { capabilities } : {}),
     ...(model.contextWindowTokens !== undefined
@@ -135,6 +146,7 @@ const normalizeModel = (model: CompanyModel): CompanyModel => {
     open: model.open,
     ...(model.pending === true ? { pending: true } : {}),
     ...(model.removedAt ? { removedAt: new Date(model.removedAt).toISOString() } : {}),
+    ...(settings ? { settings } : {}),
     source: model.source,
     type: model.type,
   };
