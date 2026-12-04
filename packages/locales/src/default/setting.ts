@@ -1603,7 +1603,6 @@ export default {
   'settingAgent.envPage.modes.cloud.desc':
     'Persistent files, 24/7 auto-wake, sleeps free after 5 min idle.',
   'settingAgent.envPage.modes.sandbox.title': 'Cloud Sandbox',
-  'settingAgent.envPage.modes.sandbox.badge': 'Free for now',
   'settingAgent.envPage.modes.sandbox.desc':
     'Temporary cloud workspace. Files clear when the session ends.',
   'settingAgent.envPage.modes.device.title': 'My Devices',
