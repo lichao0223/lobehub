@@ -1,5 +1,6 @@
 import { hasMandatoryApproval } from '@lobechat/const/plugin';
 
+import type { WorkspaceRole } from '@/business/server/trpc-middlewares/workspaceAuth';
 import { AgentModel } from '@/database/models/agent';
 import { ConnectorModel, type PublicConnectorRecord } from '@/database/models/connector';
 import { ConnectorToolModel } from '@/database/models/connectorTool';
@@ -47,7 +48,7 @@ const CONNECTION_TYPES = new Set(['http', 'stdio']);
  * (and an agent the caller cannot see) reads as not found.
  */
 export class ConnectorRestService extends BaseService {
-  private readonly ctx: { userId: string; workspaceId?: string; workspaceRole?: string };
+  private readonly ctx: { userId: string; workspaceId?: string; workspaceRole?: WorkspaceRole };
   private readonly agentModel: AgentModel;
   private readonly connectorModel: ConnectorModel;
   private readonly connectorToolModel: ConnectorToolModel;
@@ -56,7 +57,7 @@ export class ConnectorRestService extends BaseService {
     db: LobeChatDatabase,
     userId: string | null,
     workspaceId?: string,
-    workspaceRole?: string,
+    workspaceRole?: WorkspaceRole,
   ) {
     super(db, userId, workspaceId);
     this.ctx = { userId: this.userId, workspaceId, workspaceRole };
