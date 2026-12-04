@@ -1,6 +1,35 @@
 import { describe, expect, it } from 'vitest';
 
-import { pageAfterRemove, personDisplayName, personSecondaryText, selectionNames } from './utils';
+import {
+  filterMembers,
+  pageAfterRemove,
+  personDisplayName,
+  personSecondaryText,
+  selectionNames,
+} from './utils';
+
+describe('filterMembers', () => {
+  const members = [
+    { email: 'zhao@tellhow.com', fullName: '赵辉', userId: 'u1', username: 'zhaohui' },
+    { email: 'gong@tellhow.com', fullName: null, userId: 'u2', username: 'gongyi' },
+    { email: null, fullName: '超', userId: 'u3', username: null },
+  ];
+
+  it('keeps everyone when the keyword is blank or whitespace', () => {
+    expect(filterMembers(members, '')).toHaveLength(3);
+    expect(filterMembers(members, '   ')).toHaveLength(3);
+  });
+
+  it('matches name, account and email, case-insensitively', () => {
+    expect(filterMembers(members, '赵').map((m) => m.userId)).toEqual(['u1']);
+    expect(filterMembers(members, 'GONGYI').map((m) => m.userId)).toEqual(['u2']);
+    expect(filterMembers(members, 'tellhow').map((m) => m.userId)).toEqual(['u1', 'u2']);
+  });
+
+  it('returns nothing for a miss instead of falling back to everyone', () => {
+    expect(filterMembers(members, 'nobody')).toEqual([]);
+  });
+});
 
 describe('pageAfterRemove', () => {
   it('stays put while the page still has rows left', () => {

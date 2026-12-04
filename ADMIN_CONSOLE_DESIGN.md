@@ -910,6 +910,14 @@ P1 只交付用户管理：`/admin` 用户列表、搜索、详情、禁用 / �
 | 删除之后 | 关掉正打开的那个工作区的抽屉 → `mutate()`；当前页只剩一行且不是第 1 页时回上一页（offset 分页下非末页必然满页，所以「只剩一行」即末页）                                                                |
 | 失败     | `getWorkspaceErrorText` 把稳定码映射成整句（`WORKSPACE_HAS_ENVIRONMENTS` / `AGENT_TRANSFER_PENDING_OWNER_DELETE`），弹窗保持打开、输入不清空（可重试）                                                 |
 
+### 17.1.3 成员抽屉的搜索在客户端过滤
+
+一次 `listWorkspaceMembers` 就把整个花名册取回来了（没有分页），所以抽屉顶部的搜索框**不请求服务端**，直接对 `fullName / username / email` 做大小写不敏感的子串匹配：
+
+- 每敲一个字发一次请求只会让输入变慢，且服务端没有可以省下的数据量；
+- 空关键词保留全部成员；无匹配时给「没有匹配的成员」而不是「暂无成员」—— 两者该有不同的反应；
+- 抽屉按 `workspace.id` 加 `key`，在一个工作区里敲的搜索词不会跟着进下一个工作区的花名册。
+
 ### 17.2 行身份必须用真实唯一键
 
 `devices` 的两个唯一键是 `(user_id, device_id)`（`devices_user_id_device_id_unique`）与 `(workspace_id, device_id)`。不能用 `(workspaceId, deviceId)` 一把梭：`lh connect --device-id` 可让两个 owner 用同一个 deviceId（`apps/cli/src/device/register.ts` 的 `resolveDeviceIdentity()` 在显式 id 时绕过哈希）。
