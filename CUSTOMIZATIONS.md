@@ -847,10 +847,10 @@ T-100 修复（2026-11-26，分支 `feat/cust011-f-session-default-model`，提�
 
 - **为什么**：本部署是自部署，没有云主机服务；`managed_cloud_device` 特性开关默认关闭（`packages/app-config/src/featureFlags/schema.ts`），上游仍把「云主机 / 推荐」和沙箱「限时免费」当默认卖点渲染，页面上留下了不可用的入口和促销徽标。
 - **做法（只改渲染，不删底层代码）**：
-  - `src/features/HeterogeneousAgent/ExecutionEnvironment/AgentEnvironmentPanel.tsx`：`modes` 数组里的 `cloud` 项改为仅在 `serverConfigSelectors.enableManagedCloudDevice` 为真时展开；云上下文面板条件由 `activeMode === 'cloud'` 收紧为 `showManagedDeviceCreate && activeMode === 'cloud'`。`handleChooseMode('cloud')`、`CloudMachineSummaryCard`、`ManagedDeviceCreateEntry` 及其文案全部保留，开关打开即恢复。
+  - `src/features/HeterogeneousAgent/ExecutionEnvironment/AgentEnvironmentPanel.tsx`：`modes` 数组里的 `cloud` 项改为仅在 `serverConfigSelectors.enableManagedCloudDevice` 为真时展开；云上下文面板条件由 `activeMode === 'cloud'` 收紧为 `cloudMachineEnabled && activeMode === 'cloud'`。`handleChooseMode('cloud')`、`CloudMachineSummaryCard`、`ManagedDeviceCreateEntry` 及其文案全部保留，开关打开即恢复。
   - 卡片网格按实际卡数选布局：新增 `modeGrid2`（两卡，异构助理即沙箱 + 设备），`modeGrid3` / `modeGrid4` 保留；窄容器下仍单列。
   - 沙箱卡去掉右上角 `<Tag>`（`settingAgent.envPage.modes.sandbox.badge`）；标题、描述、禁用态（异构 runtime 不支持沙箱）不动。
   - `src/features/HeterogeneousAgent/ExecutionEnvironment/environmentMode.ts`（新增，纯函数）：负责面板初始模式。绑定的托管云设备在开关关闭时回落到「我的设备」，不会停在已被隐藏的云主机面板上；`environmentMode.test.ts` 覆盖该回归（4 例）。
 - **i18n**：`settingAgent.envPage.modes.sandbox.badge` 在 `packages/locales/src/default/setting.ts`、`locales/en-US/setting.json`、`locales/zh-CN/setting.json` 三处一并删除（已无引用点）。`settingAgent.envPage.modes.cloud.*` 与 `settingAgent.envPage.cloud.*` 保留，供开关打开时使用。
-- **上游合并检查点**：① `modes` 里 `cloud` 项的 `showManagedDeviceCreate` 条件不能被上游改回常量展开，否则自部署会重新出现空壳云主机卡；② 云上下文面板的 `showManagedDeviceCreate &&` 前缀同样要保留，否则只隐藏卡片仍会残留入口；③ 上游若改写网格选择逻辑，确保三卡仍是 `modeGrid3`、两卡不是四列；④ 上游重新加回 `modes.sandbox.badge` 文案或徽标时，按本部署需求再次删除；⑤ `resolveEnvironmentMode` 的 `cloudEnabled` 回落分支必须保留。
+- **上游合并检查点**：① `modes` 里 `cloud` 项的 `cloudMachineEnabled` 条件不能被上游改回常量展开，否则自部署会重新出现空壳云主机卡；② 云上下文面板的 `cloudMachineEnabled &&` 前缀同样要保留，否则只隐藏卡片仍会残留入口；③ 上游若改写网格选择逻辑，确保三卡仍是 `modeGrid3`、两卡不是四列；④ 上游重新加回 `modes.sandbox.badge` 文案或徽标时，按本部署需求再次删除；⑤ `resolveEnvironmentMode` 的 `cloudEnabled` 回落分支必须保留。
 - **验证**：`bun run check` 覆盖改动文件（lint clean、`environmentMode.test.ts` 4 例通过）；`tsrs --noEmit -p tsconfig.type-check.json` 仅剩 `packages/openapi` 4 处与 `packages/context-engine` 1 处既有错误（主检出 canary 同样存在，与本次改动无关）；产品页验收见 T-202。
