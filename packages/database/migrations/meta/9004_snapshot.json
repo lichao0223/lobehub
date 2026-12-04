@@ -6,9 +6,9 @@
   },
   "dialect": "postgresql",
   "enums": {},
-  "id": "2b3a5ec2-798d-40df-acf5-4895db553f16",
+  "id": "2b8551a6-a1a1-42f9-b5c6-18cd371a2310",
   "policies": {},
-  "prevId": "16ccd98a-f044-4776-af79-ba7422fe8778",
+  "prevId": "56cd6a37-a542-49f1-833f-2c4c4de709a2",
   "roles": {},
   "schemas": {},
   "sequences": {
@@ -15534,6 +15534,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "section_sort": {
+          "name": "section_sort",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
         "pinned": {
           "name": "pinned",
           "type": "boolean",
@@ -16545,11 +16551,23 @@
           "primaryKey": false,
           "notNull": false
         },
+        "agent_pair_origin_id": {
+          "name": "agent_pair_origin_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "title": {
           "name": "title",
           "type": "text",
           "primaryKey": false,
           "notNull": true
+        },
+        "avatar": {
+          "name": "avatar",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
         },
         "sequence": {
           "name": "sequence",
@@ -16766,6 +16784,15 @@
           "columnsFrom": ["peer_user_id"],
           "columnsTo": ["id"],
           "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "channels_agent_pair_origin_id_channels_id_fk": {
+          "name": "channels_agent_pair_origin_id_channels_id_fk",
+          "tableFrom": "channels",
+          "tableTo": "channels",
+          "columnsFrom": ["agent_pair_origin_id"],
+          "columnsTo": ["id"],
+          "onDelete": "set null",
           "onUpdate": "no action"
         }
       },
