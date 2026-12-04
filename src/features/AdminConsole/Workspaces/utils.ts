@@ -28,6 +28,25 @@ export const personSecondaryText = (
 };
 
 /**
+ * Members matching a keyword on name, account or email. A blank keyword keeps
+ * everyone. Filtering happens here rather than on the server: one workspace
+ * roster arrives in a single response, so a round trip per keystroke would only
+ * make the box feel slower.
+ */
+export const filterMembers = <T extends WorkspacePerson>(
+  members: readonly T[],
+  keyword: string,
+): readonly T[] => {
+  const q = keyword.trim().toLowerCase();
+  if (!q) return members;
+  return members.filter((member) =>
+    [member.fullName, member.username, member.email].some((field) =>
+      field?.toLowerCase().includes(q),
+    ),
+  );
+};
+
+/**
  * Page to show after a successful delete.
  *
  * Pages are offset-based, so every page before the last one is full: a page

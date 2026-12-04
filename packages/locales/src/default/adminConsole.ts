@@ -106,6 +106,8 @@ export default {
   'workspaces.removeMemberContent':
     'They lose access to the devices shared with this workspace. Their own data is not deleted, and you can add them back later.',
   'workspaces.noMembers': 'No member yet.',
+  'workspaces.memberSearchPlaceholder': 'Search name, account or email',
+  'workspaces.noMemberMatch': 'No member matches this search.',
   'workspaces.addModal.title': 'Add members',
   'workspaces.addModal.search': 'Search name, account or email',
   'workspaces.addModal.empty': 'Everyone already belongs to this workspace.',
