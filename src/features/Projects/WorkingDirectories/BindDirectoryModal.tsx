@@ -16,7 +16,7 @@ import { useTranslation } from 'react-i18next';
 
 import AsyncError from '@/components/AsyncError';
 import { getDeviceIcon } from '@/features/DeviceManager/getDeviceIcon';
-import { deviceSelectors, useDeviceStore } from '@/store/device';
+import { useProjectDeviceList } from '@/features/DeviceManager/useScopedDeviceList';
 import { useCurrentProjectList, useProjectStore } from '@/store/project';
 import { useProjectDirectoryStore, useProjectEnvironments } from '@/store/projectWorkingDirectory';
 
@@ -44,8 +44,7 @@ function BindDirectoryContent(options: BindDirectoryOptions) {
   const { pending, error, save: bindDirectory } = useBindDirectory(options, close);
   const projectSync = useProjectStore((s) => s.useFetchProjectList)();
   const projects = useCurrentProjectList();
-  useDeviceStore((s) => s.useFetchDevices)(true);
-  const devices = useDeviceStore(deviceSelectors.deviceList);
+  const { data: devices = [] } = useProjectDeviceList();
   const device = devices.find((d) => d.deviceId === options.deviceId);
   const deviceName = device?.friendlyName ?? options.deviceId;
   const environmentsRequest = useProjectDirectoryStore((s) => s.useFetchEnvironments)();

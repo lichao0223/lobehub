@@ -29,8 +29,8 @@ vi.mock('@/features/ChatInput/hooks/useSelectExecutionTarget', () => ({
   useSelectExecutionTarget: () => mocks.selectExecutionTarget,
 }));
 
-vi.mock('@/store/device', () => ({
-  useDeviceList: () => ({
+vi.mock('@/features/DeviceManager/useScopedDeviceList', () => ({
+  useProjectDeviceList: () => ({
     data: [
       { deviceId: 'device_1', friendlyName: 'Studio Mac', online: true, scope: 'personal' },
       { deviceId: 'device_2', friendlyName: 'Build box', online: false, scope: 'personal' },

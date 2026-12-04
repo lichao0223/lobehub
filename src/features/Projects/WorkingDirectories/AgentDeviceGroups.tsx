@@ -1,5 +1,5 @@
 import { getHeterogeneousTypeLabel } from '@lobechat/heterogeneous-agents';
-import type { LobeAgentAgencyConfig, resolveAgencyConfig } from '@lobechat/types';
+import type { DeviceListItem, LobeAgentAgencyConfig, resolveAgencyConfig } from '@lobechat/types';
 import { agentDisplayName, resolveAgentAgencyConfig } from '@lobechat/types';
 import { Button, cssVar, Flexbox, Icon, Tag, Text } from '@lobehub/ui';
 import { PlusIcon } from 'lucide-react';
@@ -80,6 +80,7 @@ const useMemberAgencyConfig = (agent: MemberAgent, override: DeviceOverride) => 
 interface AgentOwnDeviceRowProps {
   agent: MemberAgent;
   canManage: boolean;
+  devices: readonly DeviceListItem[];
   directories: readonly ProjectDirectory[];
   environmentId?: string;
   override: DeviceOverride;
@@ -90,6 +91,7 @@ interface AgentOwnDeviceRowProps {
 const AgentOwnDeviceRow = ({
   agent,
   canManage,
+  devices,
   directories,
   environmentId,
   override,
@@ -97,7 +99,6 @@ const AgentOwnDeviceRow = ({
 }: AgentOwnDeviceRowProps) => {
   const { t } = useTranslation('project');
   const { t: tCommon } = useTranslation('common');
-  const devices = useDeviceStore(deviceSelectors.deviceList);
   const agencyConfig = useMemberAgencyConfig(agent, override);
   const ownDevice = getAgentOwnDevice(agencyConfig);
   const deviceDefaultCwd = useDeviceStore((s) =>
@@ -200,6 +201,7 @@ const AgentOwnDeviceRow = ({
 
 interface AgentDeviceGroupsProps {
   canManage: boolean;
+  devices: readonly DeviceListItem[];
   directories: readonly ProjectDirectory[];
   environmentId?: string;
   projectId: string;
@@ -214,6 +216,7 @@ interface AgentDeviceGroupsProps {
  */
 export function AgentDeviceGroups({
   canManage,
+  devices,
   directories,
   environmentId,
   projectId,
@@ -238,6 +241,7 @@ export function AgentDeviceGroups({
         <AgentOwnDeviceRow
           agent={agent}
           canManage={canManage}
+          devices={devices}
           directories={directories}
           environmentId={environmentId}
           key={agent.id}

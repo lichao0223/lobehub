@@ -15,8 +15,8 @@ import { useTranslation } from 'react-i18next';
 
 import AsyncError from '@/components/AsyncError';
 import { useDeviceSelectOptions } from '@/features/DeviceManager/useDeviceSelectOptions';
+import { useProjectDeviceList } from '@/features/DeviceManager/useScopedDeviceList';
 import { deviceService } from '@/services/device';
-import { deviceSelectors, useDeviceStore } from '@/store/device';
 import type { ProjectDirectory } from '@/store/projectWorkingDirectory';
 import { useProjectDirectoryStore } from '@/store/projectWorkingDirectory';
 
@@ -46,8 +46,8 @@ function EditDirectoryContent({
   projectId: string;
 }) {
   const { t } = useTranslation('project');
-  const deviceRequest = useDeviceStore((s) => s.useFetchDevices)(true);
-  const devices = useDeviceStore(deviceSelectors.deviceList);
+  const deviceRequest = useProjectDeviceList();
+  const devices = deviceRequest.data ?? [];
   const [deviceId, setDevice] = useState(directory.deviceId);
   const [path, setPath] = useState(directory.path);
   const deviceOptions = useDeviceSelectOptions(devices, deviceId);
@@ -106,7 +106,7 @@ function EditDirectoryContent({
         />
       ) : null}
       {deviceRequest.error ? (
-        <AsyncError error={deviceRequest.error} onRetry={() => deviceRequest.revalidate()} />
+        <AsyncError error={deviceRequest.error} onRetry={() => void deviceRequest.mutate()} />
       ) : null}
       <Flexbox horizontal gap={8} justify="flex-end">
         <Button disabled={pending} onClick={close}>
