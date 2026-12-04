@@ -47,6 +47,7 @@ import { localFileService } from '@/services/electron/localFileService';
 import { useAgentStore } from '@/store/agent';
 import { useAllWorkspacesDeviceList, useDeviceList } from '@/store/device';
 import { useElectronStore } from '@/store/electron';
+import { densityTokens } from '@/styles/density.stylex';
 
 import { useTopicId } from '../hooks/useTopicId';
 import { formatLockedControlTooltip } from '../utils/lockedControlTooltip';
@@ -110,7 +111,7 @@ const styles = stylex.create({
     transition: 'color 0.2s',
   },
   empty: {
-    paddingBlock: '8px',
+    paddingBlock: densityTokens['--lobe-density-space-sm'],
     paddingInline: '8px',
     fontSize: '12px',
     color: cssVar.colorTextQuaternary,
@@ -120,7 +121,7 @@ const styles = stylex.create({
     display: 'flex',
     gap: '8px',
     alignItems: 'center',
-    paddingBlock: '6px',
+    paddingBlock: densityTokens['--lobe-density-space-xs'],
     paddingInline: '8px',
     borderRadius: cssVar.borderRadius,
     textDecoration: 'none',
@@ -152,7 +153,7 @@ const styles = stylex.create({
     gap: '6px',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingBlock: '4px',
+    paddingBlock: densityTokens['--lobe-density-space2xs'],
     paddingInline: '8px',
   },
   headerInfo: {
