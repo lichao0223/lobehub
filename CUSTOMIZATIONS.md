@@ -706,6 +706,7 @@ T-100 修复（2026-11-26，分支 `feat/cust011-f-session-default-model`，提�
      上游本次主题：APNs 推送扩展设备类型（#24416，含 0237 迁移）、项目协调者在未绑定 Channel 中继交接（#24306）、Channel 侧栏分节默认隐藏（#24327）、挂到 owner 的 expertise 组不再下发到每个 Agent（#24415）、用户自定义 MCP 默认关闭（#24398）、CLI `lh channel create-thread`（#24394）、图片预扣费前拒绝无价查询参数（#24409）、设备选择器显示共享设备登记人（#24417）。
      质量门：`tsrs --noEmit -p tsconfig.type-check.json --checkers 4` 退出码 0（241s，0 错误）；74 个改动 TS/TSX 文件 oxlint 0 warning / 0 error；`db:fork:reconcile --check` 通过（upstream 0–237 / 238 条，fork 9000,9001,9002,9004，基准 `9004_snapshot.json`）；测试 292 项通过（aiAgent pipeline 44、push/APNs 75、database 模型 88、prompts 30、chat-input 工具选择 33、connector 相关 22）。
      环境注意（非合并缺陷）：worktree 用 `bun install` 后仍需手工补 `node_modules/@achaos/*` 七个软链，否则 `tsrs` 报 25 处假错；`tsconfig.type-check.tsbuildinfo` 需先删，否则复用旧缓存会误报。
+     推送前远端多出一条 Fork 提交 `e8438967db`（T-223 项目作用域读设备），再合并为 `32d254ff08`：该提交把 `useAgentDeviceList` 提为共享的 `src/features/DeviceManager/useScopedDeviceList.ts`，`AgentEnvironmentPanel.tsx` 的 CUST-020 接点（`cloudMachineEnabled` 条件、`resolveEnvironmentMode`）全部保留，仅 hook 引用改名。
      未执行：真实页面验收、Docker 镜像构建、目标服务器升级。
 
 ## CUST-012：自部署工作区（成员侧只读）
