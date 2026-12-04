@@ -277,6 +277,43 @@ describe('admin device detail — degradation', () => {
     expect(result.systemInfo).toBeNull();
     expect(result.metrics.points).toEqual([]);
     expect(mocks.queryDeviceSystemInfo).toHaveBeenCalledWith(ids.alice, 'alice-laptop', undefined);
+    // A personal row's metrics live under its owner, unchanged.
+    expect(mocks.queryDeviceMetrics).toHaveBeenCalledWith(
+      expect.objectContaining({ userId: ids.alice, workspaceId: undefined }),
+    );
+  });
+
+  // Regression (T-195): the workspace entry of a machine showed no CPU / memory /
+  // load at all, because metrics were read as the row's owner. A workspace
+  // connection reports on its workspace hub, whose user id is empty — the same
+  // rule the personal page follows (`deviceMetric.getSeries`).
+  it('reads a workspace row’s metrics on the workspace hub, not as the owner', async () => {
+    const now = Date.now();
+    mocks.queryDeviceMetrics.mockResolvedValue([
+      {
+        connected: true,
+        cpuCount: 16,
+        cpuPercent: 31,
+        diskTotalBytes: 1000,
+        diskUsedBytes: 500,
+        load1: 1,
+        load15: 1,
+        load5: 1,
+        memoryTotalBytes: 200,
+        memoryUsedBytes: 100,
+        observedAt: now - 60_000,
+      },
+    ]);
+
+    const result = await caller().getDeviceOverview({ deviceId: 'ws-machine', workspaceId: ws1 });
+
+    expect(mocks.queryDeviceMetrics).toHaveBeenCalledWith(
+      expect.objectContaining({ deviceId: 'ws-machine', userId: '', workspaceId: ws1 }),
+    );
+    expect(result.metrics.points).toHaveLength(1);
+    expect(result.metrics.cpuCount).toBe(16);
+    // System info stays an owner RPC: only the metric storage is hub-keyed.
+    expect(mocks.queryDeviceSystemInfo).toHaveBeenCalledWith(ids.alice, 'ws-machine', ws1);
   });
 
   it('returns null for a file read when the device does not answer', async () => {

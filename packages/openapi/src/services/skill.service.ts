@@ -1,5 +1,6 @@
 import type { SkillItem, SkillListItem, SkillManifest } from '@lobechat/types';
 
+import type { WorkspaceRole } from '@/business/server/trpc-middlewares/workspaceAuth';
 import type { LobeChatDatabase } from '@/database/type';
 import { agentSkillsRouter } from '@/server/routers/lambda/agentSkills';
 
@@ -69,13 +70,13 @@ export const toSkill = (item: SkillItem): SkillResponse => ({
  * skill manager in the app.
  */
 export class SkillRestService extends BaseService {
-  private readonly ctx: { userId: string; workspaceId?: string; workspaceRole?: string };
+  private readonly ctx: { userId: string; workspaceId?: string; workspaceRole?: WorkspaceRole };
 
   constructor(
     db: LobeChatDatabase,
     userId: string | null,
     workspaceId?: string,
-    workspaceRole?: string,
+    workspaceRole?: WorkspaceRole,
   ) {
     super(db, userId, workspaceId);
     this.ctx = { userId: this.userId, workspaceId, workspaceRole };

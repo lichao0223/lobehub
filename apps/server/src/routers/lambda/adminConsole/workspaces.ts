@@ -118,10 +118,11 @@ export const adminWorkspaceProcedures = {
   /**
    * Delete a workspace. Irreversible, so every side effect is handled here:
    *
-   * 1. owner-only — `WorkspaceModel.delete` scopes its `DELETE` to
-   *    `primaryOwnerId = acting user`, which would silently remove 0 rows when
-   *    an admin deletes someone else's workspace. Refuse loudly instead of
-   *    reporting a success that changed nothing.
+   * 1. any workspace — the console governs the deployment, so the admin is not
+   *    held to workspaces they own. `WorkspaceModel.delete` scopes its `DELETE`
+   *    to a `primaryOwnerId`, so it is constructed with the workspace's owner:
+   *    acting as the admin would remove 0 rows and report a success that
+   *    changed nothing.
    * 2. pending agent-TRANSFER — checked *before* anything mutates, so a refusal
    *    leaves the workspace, its devices and its connections untouched.
    * 3. workspace devices — each row is its own enrollment, so close the
@@ -136,10 +137,6 @@ export const adminWorkspaceProcedures = {
     .input(z.object({ workspaceId: workspaceIdSchema }))
     .mutation(async ({ ctx, input }) => {
       const workspace = await assertWorkspace(ctx.serverDB, ctx.adminUserId, input.workspaceId);
-
-      if (workspace.primaryOwnerId !== ctx.adminUserId) {
-        throw new TRPCError({ code: 'BAD_REQUEST', message: 'NOT_WORKSPACE_OWNER' });
-      }
 
       if (
         await AgentTransferJobModel.hasPendingJobTouchingWorkspace(ctx.serverDB, input.workspaceId)
@@ -176,7 +173,7 @@ export const adminWorkspaceProcedures = {
         await ctx.adminModel.deleteWorkspaceDeviceRow(input.workspaceId, row.deviceId);
       }
 
-      await new WorkspaceModel(ctx.serverDB, ctx.adminUserId).delete(input.workspaceId);
+      await new WorkspaceModel(ctx.serverDB, workspace.primaryOwnerId).delete(input.workspaceId);
 
       return { removedDevices: deviceRows.length, success: true as const };
     }),

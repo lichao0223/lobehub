@@ -1,3 +1,4 @@
+import { BRANDING_NAME } from '@lobechat/business-const/branding';
 import type {
   DesktopNotificationResult,
   ShowDesktopNotificationParams,
@@ -39,7 +40,7 @@ export default class NotificationCtr extends ControllerModule {
     }
 
     const notification = new Notification({
-      body: 'LobeHub can now send you notifications.',
+      body: `${BRANDING_NAME} can now send you notifications.`,
       title: 'Notification Permission',
     });
 

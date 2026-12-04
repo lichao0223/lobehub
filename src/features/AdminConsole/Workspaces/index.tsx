@@ -30,9 +30,10 @@ import { useDensityTokens } from '@/styles/density';
 import { useAdminWorkspaceMembers, useAdminWorkspaces } from '../hooks/useAdminWorkspaces';
 import AddMemberModal from './AddMemberModal';
 import { openCreateWorkspaceModal } from './createWorkspaceModal';
+import { openDeleteWorkspaceModal } from './deleteWorkspaceModal';
 import { getWorkspaceErrorText } from './errorText';
 import MemberRow from './MemberRow';
-import { pageAfterRemove } from './utils';
+import { filterMembers, pageAfterRemove } from './utils';
 import WorkspaceRow from './WorkspaceRow';
 
 /** How long typing settles before a keystroke becomes a workspace query. */
@@ -44,6 +45,7 @@ const RENAME_MAX_LENGTH = 255;
 const MembersDrawer = memo<{ onClose: () => void; workspace: AdminWorkspaceListItem | null }>(
   ({ onClose, workspace }) => {
     const { t } = useTranslation('adminConsole');
+    const [memberKeyword, setMemberKeyword] = useState('');
     const { data, isLoading, mutate } = useAdminWorkspaceMembers(workspace?.id ?? null);
 
     const workspaceId = workspace?.id;
@@ -98,6 +100,7 @@ const MembersDrawer = memo<{ onClose: () => void; workspace: AdminWorkspaceListI
     };
 
     const members = data ?? [];
+    const visibleMembers = filterMembers(members, memberKeyword);
 
     return (
       <Drawer
@@ -118,15 +121,27 @@ const MembersDrawer = memo<{ onClose: () => void; workspace: AdminWorkspaceListI
               </Button>
             </Flexbox>
 
+            <SearchBar
+              allowClear
+              placeholder={t('workspaces.memberSearchPlaceholder')}
+              value={memberKeyword}
+              variant={'filled'}
+              onInputChange={setMemberKeyword}
+            />
+
             {isLoading && members.length === 0 ? (
               <Center height={160}>
                 <Spin />
               </Center>
-            ) : members.length === 0 ? (
-              <Empty description={t('workspaces.noMembers')} />
+            ) : visibleMembers.length === 0 ? (
+              <Empty
+                description={t(
+                  members.length === 0 ? 'workspaces.noMembers' : 'workspaces.noMemberMatch',
+                )}
+              />
             ) : (
               <Flexbox>
-                {members.map((member) => (
+                {visibleMembers.map((member) => (
                   <MemberRow key={member.userId} member={member} onRemove={handleRemove} />
                 ))}
               </Flexbox>
@@ -187,15 +202,9 @@ const Workspaces = memo(() => {
   };
 
   const openDelete = (workspace: AdminWorkspaceListItem) => {
-    confirmModal({
-      cancelText: t('cancel', { ns: 'common' }),
-      content: t('workspaces.deleteContent'),
-      okButtonProps: { danger: true },
-      okText: t('workspaces.delete'),
-      title: t('workspaces.deleteTitle', { name: workspace.name }),
-      // The modal keeps its confirm button loading (and therefore inert) until
-      // this settles, so a second click cannot send a second delete.
-      onOk: async () => {
+    openDeleteWorkspaceModal({
+      name: workspace.name,
+      onConfirm: async () => {
         try {
           await adminConsoleService.deleteWorkspace(workspace.id);
         } catch (error) {
@@ -292,7 +301,12 @@ const Workspaces = memo(() => {
         </Flexbox>
       </SettingContainer>
 
-      <MembersDrawer workspace={selected} onClose={() => setSelected(null)} />
+      {/* Keyed by workspace so a search typed in one roster does not follow into the next. */}
+      <MembersDrawer
+        key={selected?.id ?? 'none'}
+        workspace={selected}
+        onClose={() => setSelected(null)}
+      />
     </>
   );
 });

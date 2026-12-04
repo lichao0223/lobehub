@@ -356,8 +356,6 @@ export const ADMIN_CONSOLE_ERROR = {
   memberNotFound: 'MEMBER_NOT_FOUND',
   /** The workspace itself does not exist. */
   workspaceNotFound: 'WORKSPACE_NOT_FOUND',
-  /** Deleting a workspace the acting admin does not own. */
-  notWorkspaceOwner: 'NOT_WORKSPACE_OWNER',
   /**
    * Deleting a workspace whose execution environments still reference it. The
    * FK is `restrict`, so the row cannot go before its builds do.
