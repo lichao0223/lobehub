@@ -35,7 +35,6 @@ import {
 } from '@/features/DeviceManager/managedDeviceStatus';
 import { useWorkspaceAwareNavigate } from '@/features/Workspace/useWorkspaceAwareNavigate';
 import { deviceService } from '@/services/device';
-import { useDeviceList } from '@/store/device';
 import { densityTokens } from '@/styles/density.stylex';
 import { sx } from '@/styles/sx';
 import { formatSize } from '@/utils/format';
@@ -163,6 +162,8 @@ interface CloudMachineSummaryCardProps {
   devices?: DeviceListItem[];
   isDeviceDisabled?: (device: DeviceListItem) => boolean;
   onSelectDevice?: (deviceId: string) => void;
+  /** Re-fetch the list this card's rows came from, after a wake. */
+  refreshDevices?: () => Promise<DeviceListItem[] | undefined>;
 }
 
 /**
@@ -176,10 +177,10 @@ const CloudMachineSummaryCard = ({
   devices,
   isDeviceDisabled,
   onSelectDevice,
+  refreshDevices = async () => undefined,
 }: CloudMachineSummaryCardProps) => {
   const { t } = useTranslation(['setting', 'chat']);
   const navigate = useWorkspaceAwareNavigate();
-  const { mutate: refreshDevices } = useDeviceList();
   const { data, error } = useDeviceMetricSeries(device.deviceId, device.scope);
   const [waking, setWaking] = useState(false);
 

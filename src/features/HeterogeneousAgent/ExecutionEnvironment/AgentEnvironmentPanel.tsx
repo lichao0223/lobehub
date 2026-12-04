@@ -36,17 +36,13 @@ import {
   useCurrentMachine,
 } from '@/features/DeviceManager/devicePicker';
 import { OfflineDevicesToggle } from '@/features/DeviceManager/OfflineDevicesToggle';
-import {
-  devicePoolForAgent,
-  ExecutionTargetDeviceStatus,
-  ExecutionTargetIcon,
-} from '@/features/ExecutionTargetPicker';
+import { ExecutionTargetDeviceStatus, ExecutionTargetIcon } from '@/features/ExecutionTargetPicker';
 import { getPrivateDeviceBlock } from '@/features/HeterogeneousAgent/ExecutionEnvironment/heteroTargetSelection';
+import { useAgentDeviceList } from '@/features/HeterogeneousAgent/ExecutionEnvironment/useAgentDeviceList';
 import { useAgentManagementAccess } from '@/features/ResourcePermission/useAgentManagementAccess';
 import { useWorkspaceAwareNavigate } from '@/features/Workspace/useWorkspaceAwareNavigate';
 import { isHeterogeneousSandboxExecutionAvailable } from '@/helpers/executionTarget';
 import { useAgentStore } from '@/store/agent';
-import { useDeviceList } from '@/store/device';
 import { serverConfigSelectors, useServerConfigStore } from '@/store/serverConfig';
 import { densityTokens } from '@/styles/density.stylex';
 
@@ -281,8 +277,10 @@ const AgentEnvironmentPanel = ({
   );
   const managedDeviceFeatured = useManagedDeviceFeatured(scope);
 
-  const { data: devices, error, isConfirmed, mutate } = useDeviceList();
-  const pool = devicePoolForAgent(devices, isWorkspaceAgent);
+  // A workspace agent lists the active workspace; a personal agent reads the
+  // cross-workspace aggregate, so a machine shared to one of their workspaces is
+  // pickable here — the server routes a personal run by the device's workspace.
+  const { error, isConfirmed, mutate, pool } = useAgentDeviceList(scope);
   const cloudDevices = pool.filter(isManagedCloudDevice);
   const connectedDevices = pool.filter((d) => !isManagedCloudDevice(d));
   const boundDevice = target === 'device' ? pool.find((d) => d.deviceId === deviceId) : undefined;
@@ -568,6 +566,7 @@ const AgentEnvironmentPanel = ({
               <CloudMachineSummaryCard
                 device={selectedCloudDevice}
                 devices={cloudDevices}
+                refreshDevices={mutate}
                 createAction={
                   showManagedDeviceCreate ? (
                     <ManagedDeviceCreateEntry
