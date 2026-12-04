@@ -710,6 +710,14 @@ T-100 修复（2026-11-26，分支 `feat/cust011-f-session-default-model`，提�
      随后上游又推进 2 条（`f11aabce0d` 云主机唤醒提示移到设备 chip 旁、`5b792882f3` Web 端裁掉计费 PostHog 事件），远端已先合入，再合并一次并推送 `71a24fa3b7`。新增上游内容只在 control bar 唤醒提示与 analytics 发送前过滤，CUST-020 的 8 处 `cloudMachineEnabled` 条件不变；这三条上游提交的测试 14 项通过。
      未执行：真实页面验收、Docker 镜像构建、目标服务器升级。
 
+- 上游同步（2026-12-04 第四次，T-224 追平）：合并 `upstream/canary 95a1382235`（2 个提交 / 141 个文件，`+1796 −622`；merge-base `5b792882f3`，本地起点 `origin/canary 5e7f43cce5`），分支 `merge/upstream-canary-20261204b`，工作树 `/root/lobehub/.worktrees/merge-upstream-canary-20261204b`，合并提交 `206da586b4`，已推送 `origin/canary`。
+  上游内容：`cf13300193` 步骤行持久化 finishType 后保持紧凑（#24431），`95a1382235` 全站密度默认切 compact 并把剩余界面改用共享 token + WhatsNew 公告（#24424）。新增 `src/styles/density{,.stylex,.Scale,.Theme,.Vars}.ts` 五个共享 token 文件，`src/features/WhatsNew/` 9 个文件。无依赖变更（`bun.lock` 未跟踪、上游 0 个 `package.json` 改动），无 drizzle 迁移。
+  Git 冲突 1 处：`src/features/ChatInput/ControlBar/HeteroDeviceSwitcher.tsx` —— 上游 #24424 把 `cloudCard` / `cloudCardIcon` 两段 stylex 样式里的 `paddingBlock: '8px'` 换成 `densityTokens['--lobe-density-space-sm']`；Fork `f366b6ff26`（CUST-020）已在同一区块整段删除这两份样式（自部署不显示云主机推广卡片与沙箱「限时免费」徽标），删除位置正好夹在上游改动的 token 行上，git 无法自动合并。按 **Fork 语义删段**：冲突块整体移除，`cloudCard` / `cloudCardIcon` 无定义也无引用；该文件其余三处 `paddingBlock`（`empty` / `optionRow` / `downloadCard` 等）全部吸收上游 token 化。`densityTokens` 的 import 由上游自动带入并保留。
+  语义核对：141 个上游改动文件与 CUSTOMIZATIONS / ADMIN_CONSOLE_DESIGN 列出的接点路径取交集为**空**（本轮全在 SPA 前端，定制接点集中在 `apps/server` / `packages/business-server` / `packages/database`），CUST-001..020 无一处被触及；唯一的 Fork 语义交错即上面这处冲突。CUST-020 的其他接点（`AgentEnvironmentPanel.tsx` 的 `cloudMachineEnabled` 条件、`resolveEnvironmentMode`、`modeGrid2/3/4`、沙箱卡徽标）本轮文件均未被上游改动。
+  质量门：**本轮未跑**（用户明确指示「不用测试直接推送」）。因此 `tsrs` / oxlint / vitest / `db:fork:reconcile --check` 均未执行，commit 用 `--no-verify` 跳过 pre-commit（worktree 无 `node_modules`，`lint-staged` 不可用）。解冲突只删样式定义、未改动任何运行时逻辑，风险评估为低；如需补跑，命令见本条上文第三次同步记录。
+  环境注意：worktree 首次 `bun install` 未完成即被中止（`type-check` 无从跑起），主树 `/root/lobehub` 快进到 `206da586b4` 后状态干净，依赖齐全，可直接在主树补跑一次性核验。
+  未执行：质量门禁（按用户指示）、真实页面验收、Docker 镜像构建、目标服务器升级。
+
 ## CUST-012：自部署工作区（成员侧只读）
 
 - **差异**：云版工作区包含计费 / 套餐与前台工作区切换器；自部署只保留「管理台建工作区 + 加人 / 移人」与「设备共享、工作区筛选、工作区感知导航、URL 作用域」，不含计费与套餐。不做云版全量切换器（`ShellTopBar` 只显示当前工作区），成员经设置侧栏「我的工作区」进入。
