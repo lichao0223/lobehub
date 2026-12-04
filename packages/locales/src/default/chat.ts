@@ -838,6 +838,9 @@ export default {
     'Bind the agent to a pool of its own type in its environment settings.',
   'heteroAgent.accountPool.error.viewPool': 'View pool',
   'heteroAgent.accountPool.error.retry': 'Retry',
+  'heteroAgent.deviceRejected.fallback':
+    'The device did not give a reason. Check its connection, then retry.',
+  'heteroAgent.deviceRejected.title': 'The device declined this run',
   'heteroAgent.claudeQuota.manage.modeAutoHint':
     'Route each run to the account with the most weekly headroom.',
   'heteroAgent.claudeQuota.manage.modeManual': 'Pin one',
@@ -4542,6 +4545,11 @@ export default {
   'workingPanel.skills.convert.title': 'Convert document to skill',
   'workingPanel.skills.convert.titleLabel': 'Title',
   'workingPanel.skills.convert.titlePlaceholder': 'e.g. Weekly Report',
+  'workingPanel.skills.delete.content':
+    'This will delete the skill and all its files from this agent.',
+  'workingPanel.skills.delete.error': 'Could not delete the skill.',
+  'workingPanel.skills.delete.success': 'Skill deleted',
+  'workingPanel.skills.delete.title': 'Delete “{{name}}”?',
   'workingPanel.skills.detail.title': 'Skill details',
   'workingPanel.skills.empty': 'No skills available',
   'workingPanel.skills.noSearchResults': 'No matching skills',
