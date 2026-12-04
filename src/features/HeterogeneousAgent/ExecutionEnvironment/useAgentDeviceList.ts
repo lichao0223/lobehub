@@ -6,7 +6,7 @@ import { devicePoolForAgent } from '@/features/ExecutionTargetPicker';
 import { useAllWorkspacesDeviceList, useDeviceList } from '@/store/device';
 
 /**
- * The device list an agent's pickers read, and the pool its runs can reach.
+ * The device list an agent's screens read, and the pool its runs can reach.
  *
  * A workspace agent lists the active workspace (`useDeviceList`). A personal
  * agent reads the cross-workspace aggregate instead: a machine shared to one of

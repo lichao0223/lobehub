@@ -179,7 +179,13 @@ const EnvironmentEditor = memo(() => {
         );
       }
       case 'device': {
-        return <DeviceCliStatusCard deviceId={panel.deviceId} provider={heterogeneousProvider} />;
+        return (
+          <DeviceCliStatusCard
+            deviceId={panel.deviceId}
+            provider={heterogeneousProvider}
+            scope={isWorkspaceAgent ? 'workspace' : 'personal'}
+          />
+        );
       }
       case 'local':
       case 'runtime': {

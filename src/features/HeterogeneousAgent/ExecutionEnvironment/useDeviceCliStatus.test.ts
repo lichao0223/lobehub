@@ -20,24 +20,33 @@ const linuxDevice = {
 
 const refreshDevices = vi.fn();
 
-const mockDevices = (devices: DeviceListItem[]) =>
-  vi.spyOn(deviceList, 'useDeviceList').mockReturnValue({
-    data: devices,
-    error: undefined,
-    isConfirmed: true,
-    isLoading: false,
-    isValidating: false,
-    mutate: refreshDevices,
-  });
+const mockList = (devices: DeviceListItem[]) => ({
+  data: devices,
+  error: undefined,
+  isConfirmed: true,
+  isLoading: false,
+  isValidating: false,
+  mutate: refreshDevices,
+});
+
+// Both lists the hook can read: the workspace pool and the cross-workspace
+// aggregate a personal agent uses.
+const mockDevices = (devices: DeviceListItem[], aggregateDevices: DeviceListItem[] = []) => {
+  vi.spyOn(deviceList, 'useDeviceList').mockReturnValue(mockList(devices));
+  vi.spyOn(deviceList, 'useAllWorkspacesDeviceList').mockReturnValue(mockList(aggregateDevices));
+};
 
 // A fresh SWR cache per test, so one test's scan never answers another's.
 const wrapper = ({ children }: { children: ReactNode }) =>
   createElement(SWRConfig, { value: { dedupingInterval: 0, provider: () => new Map() } }, children);
 
-const renderStatus = () =>
-  renderHook(() => useDeviceCliStatus({ agentType: 'claude-code', deviceId: 'device-us-1' }), {
-    wrapper,
-  });
+const renderStatus = (scope: 'personal' | 'workspace' = 'workspace') =>
+  renderHook(
+    () => useDeviceCliStatus({ agentType: 'claude-code', deviceId: 'device-us-1', scope }),
+    {
+      wrapper,
+    },
+  );
 
 describe('useDeviceCliStatus', () => {
   beforeEach(() => {
@@ -123,5 +132,30 @@ describe('useDeviceCliStatus', () => {
         status: 'scanFailed',
       }),
     );
+  });
+
+  // T-201: a personal agent can bind a machine shared to one of its workspaces,
+  // and the workspace-scoped list never holds that row. Reading it there made
+  // the bound machine look removed right under the picker that just offered it.
+  it('resolves a personal agent bound to a workspace-shared device', async () => {
+    mockDevices([], [{ ...linuxDevice, deviceId: 'device-ws-1', scope: 'workspace' }]);
+    vi.spyOn(deviceService, 'scanAgents').mockResolvedValue({
+      agents: { 'claude-code': { available: true, version: '2.1.0' } },
+    });
+
+    const { result } = renderHook(
+      () =>
+        useDeviceCliStatus({
+          agentType: 'claude-code',
+          deviceId: 'device-ws-1',
+          scope: 'personal',
+        }),
+      { wrapper },
+    );
+
+    await waitFor(() =>
+      expect(result.current.state).toEqual({ status: 'available', version: '2.1.0' }),
+    );
+    expect(result.current.device?.deviceId).toBe('device-ws-1');
   });
 });

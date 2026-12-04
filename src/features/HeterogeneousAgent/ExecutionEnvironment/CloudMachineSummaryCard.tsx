@@ -163,7 +163,7 @@ interface CloudMachineSummaryCardProps {
   isDeviceDisabled?: (device: DeviceListItem) => boolean;
   onSelectDevice?: (deviceId: string) => void;
   /** Re-fetch the list this card's rows came from, after a wake. */
-  refreshDevices?: () => Promise<DeviceListItem[] | undefined>;
+  refreshDevices: () => Promise<DeviceListItem[] | undefined>;
 }
 
 /**
@@ -177,7 +177,7 @@ const CloudMachineSummaryCard = ({
   devices,
   isDeviceDisabled,
   onSelectDevice,
-  refreshDevices = async () => undefined,
+  refreshDevices,
 }: CloudMachineSummaryCardProps) => {
   const { t } = useTranslation(['setting', 'chat']);
   const navigate = useWorkspaceAwareNavigate();
