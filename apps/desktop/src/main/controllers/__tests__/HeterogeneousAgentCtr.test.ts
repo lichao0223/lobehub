@@ -5,6 +5,7 @@ import * as os from 'node:os';
 import path from 'node:path';
 import { PassThrough } from 'node:stream';
 
+import { BRANDING_NAME } from '@lobechat/business-const/branding';
 import type { CodexQuotaSnapshot, KimiCodeQuotaSnapshot } from '@lobechat/electron-client-ipc';
 import { HeterogeneousAgentSessionErrorCode } from '@lobechat/electron-client-ipc';
 import {
@@ -14,8 +15,7 @@ import {
 } from '@lobechat/heterogeneous-agents/protocol';
 import type * as spawnModule from '@lobechat/heterogeneous-agents/spawn';
 import { AcpRpcResponseError } from '@lobechat/heterogeneous-agents/spawn';
-// `electron` is mocked below; this binding is the mock object so tests can
-// flip `isPackaged` to exercise the packaged-build tracing gate.
+// `electron` is mocked below; this binding is the mock object so tests can flip `isPackaged` to exercise the packaged-build tracing gate.
 import { app as electronAppMock } from 'electron';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -2548,7 +2548,7 @@ describe('HeterogeneousAgentCtr', () => {
           sessionId: providerSession.sessionId,
         }),
       ).rejects.toThrow(
-        'Kimi Code 0.6.0 or newer is required to use a LobeHub provider. Installed version: 0.5.0.',
+        `Kimi Code 0.6.0 or newer is required to use a ${BRANDING_NAME} provider. Installed version: 0.5.0.`,
       );
       expect(spawnCalls).toHaveLength(0);
 
@@ -4224,7 +4224,7 @@ describe('HeterogeneousAgentCtr', () => {
           sessionId: providerSession.sessionId,
         }),
       ).rejects.toThrow(
-        'TRAE CLI 0.201.2 or newer is required to use a LobeHub provider. Installed version: 0.201.1.',
+        `TRAE CLI 0.201.2 or newer is required to use a ${BRANDING_NAME} provider. Installed version: 0.201.1.`,
       );
       expect(traeAcpSessionConstructMock).not.toHaveBeenCalled();
 
