@@ -18,6 +18,7 @@ import { useChatInputResourceAccess } from '@/features/ChatInput/hooks/useChatIn
 import DeviceLoadMeter, { useDeviceLoad } from '@/features/DeviceManager/DeviceLoadMeter';
 import { isCurrentMachineDevice, useCurrentMachine } from '@/features/DeviceManager/devicePicker';
 import { OfflineDevicesToggle } from '@/features/DeviceManager/OfflineDevicesToggle';
+import { useProjectDeviceList } from '@/features/DeviceManager/useScopedDeviceList';
 import { ExecutionTargetDeviceStatus, ExecutionTargetIcon } from '@/features/ExecutionTargetPicker';
 import { getProjectSettingsPath } from '@/features/Projects/Layout/navigation';
 import { useCanManageProject } from '@/features/Projects/useCanManageProject';
@@ -27,7 +28,6 @@ import { useWorkspaceAwareNavigate } from '@/features/Workspace/useWorkspaceAwar
 import { type OwnDeviceNotice, ownDeviceNoticeKey } from '@/helpers/agentOwnDevice';
 import { useAgentStore } from '@/store/agent';
 import { agentByIdSelectors } from '@/store/agent/selectors';
-import { useDeviceList } from '@/store/device';
 import {
   type ProjectDirectory,
   useProjectDirectoryStore,
@@ -147,7 +147,7 @@ const ProjectDeviceSwitcher = ({
   // Without a project this would read the scope-wide list, so it is ignored.
   const [scopedEnvironment] = useProjectEnvironments(projectId);
   const projectEnvironment = projectId ? scopedEnvironment : undefined;
-  const { data: devices } = useDeviceList();
+  const { data: devices } = useProjectDeviceList();
   const load = useDeviceLoad(devices?.find((d) => d.deviceId === directory?.deviceId));
   // The shared row, not the topic-pinned effective config: a fixed target is
   // the author's setting, and it is what the server checks the move against.
