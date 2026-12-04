@@ -20,17 +20,16 @@ import {
 } from '@/features/DeviceManager/devicePicker';
 import { OfflineDevicesToggle } from '@/features/DeviceManager/OfflineDevicesToggle';
 import {
-  devicePoolForAgent,
   ExecutionTargetLabel,
   executionTargetSelectClassNames,
   executionTargetValue,
   groupExecutionTargetDevices,
   parseExecutionTargetValue,
 } from '@/features/ExecutionTargetPicker';
+import { useAgentDeviceList } from '@/features/HeterogeneousAgent/ExecutionEnvironment/useAgentDeviceList';
 import { useAgentManagementAccess } from '@/features/ResourcePermission/useAgentManagementAccess';
 import { isHeterogeneousSandboxExecutionAvailable } from '@/helpers/executionTarget';
 import { useAgentStore } from '@/store/agent';
-import { useDeviceList } from '@/store/device';
 
 import {
   getPrivateDeviceBlock,
@@ -83,8 +82,15 @@ export const HeteroExecutionTargetSelect = memo<HeteroExecutionTargetSelectProps
     const supportsSandbox = isHeterogeneousSandboxExecutionAvailable(providerType);
     const builtin = !providerType;
 
-    const { data: devices, error, isConfirmed, isLoading, mutate } = useDeviceList();
-    const { personal, privateWorkspace, workspace } = groupExecutionTargetDevices(devices);
+    const {
+      data: devices,
+      error,
+      isConfirmed,
+      isLoading,
+      mutate,
+      pool,
+    } = useAgentDeviceList(isWorkspaceAgent ? 'workspace' : 'personal');
+    const { privateWorkspace, workspace } = groupExecutionTargetDevices(devices);
     const privateDeviceBlock = getPrivateDeviceBlock({
       canManageAgent,
       isWorkspaceAgent,
@@ -195,9 +201,9 @@ export const HeteroExecutionTargetSelect = memo<HeteroExecutionTargetSelectProps
       const { available, offline } = splitPickerDevices(rows, currentMachine);
       return [...available, ...offline].filter((device) => !folds(device));
     };
-    const foldedDevices = (
-      isWorkspaceAgent ? [...privateWorkspace, ...workspace] : personal
-    ).filter(folds);
+    const foldedDevices = (isWorkspaceAgent ? [...privateWorkspace, ...workspace] : pool).filter(
+      folds,
+    );
     const offlineGroup: SelectOptions<string> =
       !error && foldedDevices.length > 0
         ? [
@@ -247,14 +253,16 @@ export const HeteroExecutionTargetSelect = memo<HeteroExecutionTargetSelectProps
       },
     ];
 
-    // A personal agent lists the account's own devices flat, as the chat
-    // switcher does: Private / Workspace name workspace pools only.
+    // A personal agent lists its own devices plus the workspace machines it can
+    // see, flat, as the chat switcher does: the server routes a personal run by
+    // the device's own workspace, so a shared machine picked here really runs.
+    // Private / Workspace name workspace pools only.
     const deviceOptions: SelectOptions<string> = error
       ? []
       : !isWorkspaceAgent
         ? [
-            ...ordered(personal).map((device) => toDeviceOption(device)),
-            ...poolStatusOptions(personal, t('chat:heteroAgent.executionTarget.noDevices')),
+            ...ordered(pool).map((device) => toDeviceOption(device)),
+            ...poolStatusOptions(pool, t('chat:heteroAgent.executionTarget.noDevices')),
           ]
         : [
             // Only the caller's own private devices reach this list, so the
@@ -308,9 +316,7 @@ export const HeteroExecutionTargetSelect = memo<HeteroExecutionTargetSelectProps
             if (!selection) return option.label;
             if (selection.target !== 'device')
               return renderFixedTargetLabel(selection.target, true);
-            const device = devicePoolForAgent(devices, isWorkspaceAgent).find(
-              (item) => item.deviceId === selection.deviceId,
-            );
+            const device = pool.find((item) => item.deviceId === selection.deviceId);
             if (device) return renderDeviceLabel(device, true);
 
             // The bound device is not in this caller's pool (removed, unshared,
