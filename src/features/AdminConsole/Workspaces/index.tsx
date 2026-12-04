@@ -30,6 +30,7 @@ import { useDensityTokens } from '@/styles/density';
 import { useAdminWorkspaceMembers, useAdminWorkspaces } from '../hooks/useAdminWorkspaces';
 import AddMemberModal from './AddMemberModal';
 import { openCreateWorkspaceModal } from './createWorkspaceModal';
+import { openDeleteWorkspaceModal } from './deleteWorkspaceModal';
 import { getWorkspaceErrorText } from './errorText';
 import MemberRow from './MemberRow';
 import { pageAfterRemove } from './utils';
@@ -187,15 +188,9 @@ const Workspaces = memo(() => {
   };
 
   const openDelete = (workspace: AdminWorkspaceListItem) => {
-    confirmModal({
-      cancelText: t('cancel', { ns: 'common' }),
-      content: t('workspaces.deleteContent'),
-      okButtonProps: { danger: true },
-      okText: t('workspaces.delete'),
-      title: t('workspaces.deleteTitle', { name: workspace.name }),
-      // The modal keeps its confirm button loading (and therefore inert) until
-      // this settles, so a second click cannot send a second delete.
-      onOk: async () => {
+    openDeleteWorkspaceModal({
+      name: workspace.name,
+      onConfirm: async () => {
         try {
           await adminConsoleService.deleteWorkspace(workspace.id);
         } catch (error) {

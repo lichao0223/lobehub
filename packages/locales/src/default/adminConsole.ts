@@ -98,6 +98,7 @@ export default {
   'workspaces.deleteTitle': 'Delete "{{name}}"?',
   'workspaces.deleteContent':
     'Members lose access to this workspace and to the devices shared with it. Its devices are unbound from the workspace. Deleting a workspace cannot be undone.',
+  'workspaces.deleteHint': 'Type {{name}} to confirm.',
   'workspaces.deleted': 'Workspace deleted',
   'workspaces.remove': 'Remove',
   'workspaces.removeMember': 'Remove {{name}}',
@@ -123,7 +124,6 @@ export default {
   'workspaces.error.ownerImmutable': "The owner's role cannot be changed.",
   'workspaces.error.userNotFound': 'That account no longer exists.',
   'workspaces.error.workspaceNotFound': 'This workspace no longer exists.',
-  'workspaces.error.notWorkspaceOwner': 'Only the workspace owner can delete this workspace.',
   'workspaces.error.workspaceHasEnvironments':
     'This workspace still has execution environments. Stop or remove them before deleting it.',
   'workspaces.error.agentTransferPendingDelete':

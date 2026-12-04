@@ -29,9 +29,6 @@ describe('getWorkspaceErrorText', () => {
   });
 
   it('explains why a delete was refused instead of showing the code', () => {
-    expect(text(new Error('NOT_WORKSPACE_OWNER'))).toBe(
-      'resolved:workspaces.error.notWorkspaceOwner',
-    );
     expect(text(new Error('WORKSPACE_HAS_ENVIRONMENTS'))).toBe(
       'resolved:workspaces.error.workspaceHasEnvironments',
     );

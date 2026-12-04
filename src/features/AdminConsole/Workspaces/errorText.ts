@@ -14,7 +14,6 @@ const MAPPED_CODES: Record<string, string> = {
     'workspaces.error.agentTransferPendingDelete',
   [ADMIN_CONSOLE_ERROR.alreadyMember]: 'workspaces.error.alreadyMember',
   [ADMIN_CONSOLE_ERROR.memberNotFound]: 'workspaces.error.memberNotFound',
-  [ADMIN_CONSOLE_ERROR.notWorkspaceOwner]: 'workspaces.error.notWorkspaceOwner',
   [ADMIN_CONSOLE_ERROR.ownerCannotBeRemoved]: 'workspaces.error.ownerCannotBeRemoved',
   [ADMIN_CONSOLE_ERROR.ownerImmutable]: 'workspaces.error.ownerImmutable',
   [ADMIN_CONSOLE_ERROR.userNotFound]: 'workspaces.error.userNotFound',

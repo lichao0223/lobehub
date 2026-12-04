@@ -345,21 +345,34 @@ describe('admin workspace management', () => {
     ).toHaveLength(0);
   });
 
-  it('refuses to delete a workspace owned by somebody else', async () => {
-    // WorkspaceModel.delete would remove 0 rows here; the console must say so
-    // instead of reporting a success that changed nothing.
+  it('deletes a workspace owned by somebody else', async () => {
+    // `WorkspaceModel.delete` scopes its DELETE to a primaryOwnerId, so the
+    // console has to act as the owner: acting as the admin would remove 0 rows
+    // and still report success.
     await serverDB.insert(workspaces).values({
       id: 'alice-workspace',
       name: 'Alice Team',
       primaryOwnerId: ids.alice,
       slug: 'alice-team',
     });
+    await serverDB.insert(devices).values({
+      deviceId: 'alice-laptop',
+      identitySource: 'machine-id',
+      userId: ids.alice,
+      workspaceId: 'alice-workspace',
+    });
 
-    await expect(admin().deleteWorkspace({ workspaceId: 'alice-workspace' })).rejects.toMatchObject(
-      { code: 'BAD_REQUEST', message: 'NOT_WORKSPACE_OWNER' },
-    );
+    await expect(admin().deleteWorkspace({ workspaceId: 'alice-workspace' })).resolves.toEqual({
+      removedDevices: 1,
+      success: true,
+    });
 
-    expect(await serverDB.query.workspaces.findMany()).toHaveLength(1);
+    expect(await serverDB.query.workspaces.findMany()).toHaveLength(0);
+    expect(mocks.unenrollWorkspace).toHaveBeenCalledWith({
+      deviceId: 'alice-laptop',
+      userId: ids.alice,
+      workspaceId: 'alice-workspace',
+    });
   });
 
   it('refuses to delete while an agent transfer still points at the workspace', async () => {
