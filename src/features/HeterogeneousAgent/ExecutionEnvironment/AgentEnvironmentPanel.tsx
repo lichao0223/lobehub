@@ -47,8 +47,7 @@ import { serverConfigSelectors, useServerConfigStore } from '@/store/serverConfi
 import { densityTokens } from '@/styles/density.stylex';
 
 import CloudMachineSummaryCard from './CloudMachineSummaryCard';
-
-type EnvironmentMode = 'cloud' | 'device' | 'none' | 'sandbox';
+import { type EnvironmentMode, resolveEnvironmentMode } from './environmentMode';
 
 const styles = stylex.create({
   card: {
@@ -161,6 +160,14 @@ const styles = stylex.create({
     cursor: 'not-allowed',
     opacity: 0.55,
   },
+  modeGrid2: {
+    display: 'grid',
+    gap: 10,
+    gridTemplateColumns: {
+      '@container (max-width: 420px)': 'minmax(0, 1fr)',
+      'default': 'repeat(2, minmax(0, 1fr))',
+    },
+  },
   modeGrid3: {
     display: 'grid',
     gap: 10,
@@ -233,24 +240,11 @@ interface AgentEnvironmentPanelProps {
   target: DeviceExecutionTarget;
 }
 
-const resolveInitialMode = ({
-  boundDevice,
-  target,
-}: {
-  boundDevice?: DeviceListItem;
-  target: DeviceExecutionTarget;
-}): EnvironmentMode => {
-  if (target === 'device' && boundDevice && isManagedCloudDevice(boundDevice)) return 'cloud';
-  if (target === 'sandbox') return 'sandbox';
-  if (target === 'none') return 'none';
-  return 'device';
-};
-
 /**
  * Full-page visual execution-environment selector for an Agent:
- * lays out Cloud Machine, Cloud Sandbox, My Devices, and Chat Only as scannable
- * decision cards, followed by the contextual configuration / summary panel for
- * the selected mode.
+ * lays out Cloud Sandbox, My Devices, and Chat Only as scannable decision cards —
+ * plus Cloud Machine where the deployment enables managed cloud devices — followed
+ * by the contextual configuration / summary panel for the selected mode.
  */
 const AgentEnvironmentPanel = ({
   agentId,
@@ -272,9 +266,7 @@ const AgentEnvironmentPanel = ({
   const selectExecutionTarget = useSelectExecutionTarget(agentId);
   const supportsSandbox = isHeterogeneousSandboxExecutionAvailable(providerType);
   const builtin = !providerType;
-  const showManagedDeviceCreate = useServerConfigStore(
-    serverConfigSelectors.enableManagedCloudDevice,
-  );
+  const cloudMachineEnabled = useServerConfigStore(serverConfigSelectors.enableManagedCloudDevice);
   const managedDeviceFeatured = useManagedDeviceFeatured(scope);
 
   // A workspace agent lists the active workspace; a personal agent reads the
@@ -285,7 +277,11 @@ const AgentEnvironmentPanel = ({
   const connectedDevices = pool.filter((d) => !isManagedCloudDevice(d));
   const boundDevice = target === 'device' ? pool.find((d) => d.deviceId === deviceId) : undefined;
 
-  const derivedMode = resolveInitialMode({ boundDevice, target });
+  const derivedMode = resolveEnvironmentMode({
+    boundDevice,
+    cloudEnabled: cloudMachineEnabled,
+    target,
+  });
   const targetKey = `${target}:${deviceId ?? ''}`;
   const [previewState, setPreviewState] = useState<{ key: string; mode: EnvironmentMode } | null>(
     null,
@@ -385,23 +381,24 @@ const AgentEnvironmentPanel = ({
     key: EnvironmentMode;
     title: string;
   }[] = [
+    // Cloud Machine only exists where managed cloud devices are enabled; elsewhere the card
+    // (and the cloud context panel below) has no reachable entry and must not render.
+    ...(cloudMachineEnabled
+      ? [
+          {
+            badge: (
+              <Tag color={'info'} size={'small'} style={{ flex: 'none' }}>
+                {t('settingAgent.envPage.modes.cloud.badge')}
+              </Tag>
+            ),
+            desc: t('settingAgent.envPage.modes.cloud.desc'),
+            icon: <Icon icon={CloudIcon} size={17} />,
+            key: 'cloud' as const,
+            title: t('settingAgent.envPage.modes.cloud.title'),
+          },
+        ]
+      : []),
     {
-      badge: (
-        <Tag color={'info'} size={'small'} style={{ flex: 'none' }}>
-          {t('settingAgent.envPage.modes.cloud.badge')}
-        </Tag>
-      ),
-      desc: t('settingAgent.envPage.modes.cloud.desc'),
-      icon: <Icon icon={CloudIcon} size={17} />,
-      key: 'cloud',
-      title: t('settingAgent.envPage.modes.cloud.title'),
-    },
-    {
-      badge: supportsSandbox ? (
-        <Tag color={'green'} size={'small'} style={{ flex: 'none' }}>
-          {t('settingAgent.envPage.modes.sandbox.badge')}
-        </Tag>
-      ) : undefined,
       desc: supportsSandbox
         ? t('settingAgent.envPage.modes.sandbox.desc')
         : t('chat:heteroAgent.executionTarget.sandboxUnsupported', {
@@ -508,7 +505,13 @@ const AgentEnvironmentPanel = ({
         <div
           aria-label={t('settingAgent.envPage.modeTitle')}
           role={'radiogroup'}
-          {...stylex.props(modes.length === 4 ? styles.modeGrid4 : styles.modeGrid3)}
+          {...stylex.props(
+            modes.length >= 4
+              ? styles.modeGrid4
+              : modes.length === 3
+                ? styles.modeGrid3
+                : styles.modeGrid2,
+          )}
         >
           {modes.map((mode) => {
             const active = activeMode === mode.key;
@@ -559,7 +562,7 @@ const AgentEnvironmentPanel = ({
       {error ? <AsyncError error={error} variant={'inline'} onRetry={() => void mutate()} /> : null}
 
       {/* ─── Contextual panel for the active mode ─── */}
-      {activeMode === 'cloud' && (
+      {cloudMachineEnabled && activeMode === 'cloud' && (
         <Flexbox gap={12}>
           {cloudDevices.length > 0 ? (
             selectedCloudDevice ? (
@@ -568,7 +571,7 @@ const AgentEnvironmentPanel = ({
                 devices={cloudDevices}
                 refreshDevices={mutate}
                 createAction={
-                  showManagedDeviceCreate ? (
+                  cloudMachineEnabled ? (
                     <ManagedDeviceCreateEntry
                       placement={'toolbar'}
                       scope={scope}
@@ -598,7 +601,7 @@ const AgentEnvironmentPanel = ({
                     {t('settingAgent.envPage.cloud.listTitle')}
                   </Text>
                   <Flexbox horizontal align={'center'} gap={8}>
-                    {showManagedDeviceCreate && (
+                    {cloudMachineEnabled && (
                       <ManagedDeviceCreateEntry
                         placement={'toolbar'}
                         scope={scope}
@@ -620,7 +623,7 @@ const AgentEnvironmentPanel = ({
                 </Flexbox>
               </Flexbox>
             )
-          ) : showManagedDeviceCreate && managedDeviceFeatured ? (
+          ) : cloudMachineEnabled && managedDeviceFeatured ? (
             <ManagedDeviceCreateEntry
               placement={'banner'}
               scope={scope}
@@ -657,7 +660,7 @@ const AgentEnvironmentPanel = ({
                 </span>
               </Flexbox>
 
-              {showManagedDeviceCreate && (
+              {cloudMachineEnabled && (
                 <ManagedDeviceCreateEntry
                   placement={'empty'}
                   scope={scope}
