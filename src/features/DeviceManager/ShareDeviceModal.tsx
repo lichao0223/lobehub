@@ -28,6 +28,7 @@ import { densityVars } from '@/styles/densityVars';
 
 import { refreshDeviceList } from './const';
 import { type DeviceShareErrorView, getDeviceShareErrorView } from './deviceActionError';
+import { SHARE_DEVICE_DEFAULT_VISIBILITY } from './deviceCardActions';
 
 const styles = createStaticStyles(({ css }) => ({
   footer: css`
@@ -81,7 +82,7 @@ const ShareDeviceContent = memo<ShareDeviceContentProps>(({ device }) => {
   const renderWorkspaceLabel = useWorkspaceOptionLabel();
 
   const [targetId, setTargetId] = useState<string>();
-  const [visibility, setVisibility] = useState<DeviceVisibility>('private');
+  const [visibility, setVisibility] = useState<DeviceVisibility>(SHARE_DEVICE_DEFAULT_VISIBILITY);
   const [sharing, setSharing] = useState(false);
   /** Share failure, shown above the footer buttons: the modal stays open with the chosen workspace and scope. */
   const [shareError, setShareError] = useState<DeviceShareErrorView>();
@@ -130,16 +131,16 @@ const ShareDeviceContent = memo<ShareDeviceContentProps>(({ device }) => {
       (
         [
           {
-            desc: tSetting('workspace.general.transferScope.private.desc'),
-            icon: Lock,
-            label: tSetting('workspace.general.transferScope.private.label'),
-            value: 'private',
-          },
-          {
             desc: tSetting('workspace.general.transferScope.workspace.desc'),
             icon: Users,
             label: tSetting('workspace.general.transferScope.workspace.label'),
             value: 'public',
+          },
+          {
+            desc: tSetting('workspace.general.transferScope.private.desc'),
+            icon: Lock,
+            label: tSetting('workspace.general.transferScope.private.label'),
+            value: 'private',
           },
         ] as const
       ).map((item) => ({

@@ -1105,6 +1105,8 @@ export default {
     'This machine is already enrolled in this workspace with {{current}} access. Continue to change it to {{next}} and link it to this device.',
   'devices.share.overwriteConfirmOk': 'Overwrite',
   'devices.share.overwriteConfirmTitle': 'Already in {{name}} — overwrite?',
+  'devices.share.privateHint':
+    'Private shares are visible only to you. Publish one so workspace members can see the device and run agents on it.',
   'devices.share.revoke': 'Unshare',
   'devices.share.revokeConfirmDesc':
     'This removes the device from that workspace. Members can no longer dispatch runs to it; you can share it again anytime.',

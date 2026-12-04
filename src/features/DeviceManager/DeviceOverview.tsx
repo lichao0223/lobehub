@@ -4,6 +4,7 @@ import { isDesktop } from '@lobechat/const';
 import type { DeviceListItem, DeviceWorkspaceShare } from '@lobechat/types';
 import {
   ActionIcon,
+  Button,
   confirmModal,
   createStaticStyles,
   cssVar,
@@ -43,6 +44,7 @@ import { useTranslation } from 'react-i18next';
 import SkeletonBar from '@/components/Skeleton/Bar';
 import UserAvatar from '@/components/UserAvatar';
 import { useGatewayKeepAwake } from '@/features/Electron/connection/useGatewayKeepAwake';
+import VisibilityConfirmContent from '@/features/VisibilityConfirmContent';
 import { createWorkspaceLambdaClient } from '@/libs/trpc/client';
 import { densityVars } from '@/styles/densityVars';
 import { formatSize } from '@/utils/format';
@@ -50,6 +52,7 @@ import { formatSize } from '@/utils/format';
 import Connections from './Connections';
 import { refreshDeviceList } from './const';
 import { BoundAgentList, RunningTopicList } from './DeviceActivity';
+import { hasPrivateShare } from './deviceCardActions';
 import DeviceHealth, { HealthLegend } from './DeviceHealth';
 import {
   formatPercent,
@@ -107,6 +110,11 @@ const styles = createStaticStyles(({ css }) => ({
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
     gap: ${densityVars.sectionGap};
+  `,
+  hint: css`
+    padding-block: 10px 12px;
+    padding-inline: ${densityVars.cardPadding};
+    border-block-start: 1px solid ${cssVar.colorBorderSecondary};
   `,
   row: css`
     min-height: 48px;
@@ -330,6 +338,31 @@ const DeviceOverview = ({ canOperate, device, isCurrent }: DeviceOverviewProps) 
       }),
     });
 
+  // Shares created before the dialog defaulted to workspace-visible are private
+  // rows only the sharer can see; publishing is the one-click fix, and it stays
+  // reversible from the same row. Reuses the shared visibility-confirm body so
+  // the consequences copy matches the device card / agents / files.
+  const handlePublishShare = (share: DeviceWorkspaceShare) =>
+    confirmModal({
+      content: <VisibilityConfirmContent variant={'publish'} />,
+      okText: t('devices.visibility.publish'),
+      onOk: async () => {
+        try {
+          await createWorkspaceLambdaClient(
+            share.workspaceId,
+          ).device.setWorkspaceDeviceVisibility.mutate({
+            deviceId: share.deviceId,
+            visibility: 'public',
+          });
+          refreshDeviceList();
+        } catch (error) {
+          toast.error((error as Error).message);
+          throw error;
+        }
+      },
+      title: t('devices.visibility.publishConfirmTitle'),
+    });
+
   return (
     <Flexbox gap={16}>
       <div className={styles.infoGrid}>
@@ -522,15 +555,36 @@ const DeviceOverview = ({ canOperate, device, isCurrent }: DeviceOverviewProps) 
                   {t('devices.share.adminShared')}
                 </Tag>
               ) : (
-                <ActionIcon
-                  icon={XIcon}
-                  size={'small'}
-                  title={t('devices.share.revoke')}
-                  onClick={() => handleRevokeShare(share)}
-                />
+                <>
+                  {/* A private share is invisible to every other member, so the
+                      row offers publishing right here. */}
+                  {share.visibility === 'private' && (
+                    <Button
+                      size={'small'}
+                      variant={'text'}
+                      onClick={() => handlePublishShare(share)}
+                    >
+                      {t('devices.visibility.publish')}
+                    </Button>
+                  )}
+                  <ActionIcon
+                    icon={XIcon}
+                    size={'small'}
+                    title={t('devices.share.revoke')}
+                    onClick={() => handleRevokeShare(share)}
+                  />
+                </>
               )}
             </Flexbox>
           ))}
+          {/* Private rows are the sharer's own (console-created shares are
+              always public), so the hint only appears where publishing is
+              actually possible. */}
+          {hasPrivateShare(device.sharedWorkspaces) && (
+            <Text className={styles.hint} fontSize={12} type={'secondary'}>
+              {t('devices.share.privateHint')}
+            </Text>
+          )}
         </DetailCard>
       )}
     </Flexbox>

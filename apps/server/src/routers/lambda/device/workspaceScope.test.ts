@@ -385,3 +385,56 @@ describe('a member sees the workspace pool, a viewer cannot write', () => {
     ).rejects.toMatchObject({ code: 'NOT_FOUND' });
   });
 });
+
+describe('a device shared from its owner’s personal list reaches the whole workspace', () => {
+  // Regression: the share dialog defaulted to `private`, so a shared device was
+  // registered as a private row and every other member's `listDevices` filtered
+  // it out. A share made with the default (workspace-visible) visibility must
+  // show up for a peer.
+  it('lists a workspace-visible share for a peer member', async () => {
+    await serverDB.insert(devices).values({
+      deviceId: 'shared-from-personal',
+      hostname: 'owner-laptop',
+      identitySource: 'machine-id',
+      ownerPersonalDeviceId: 'owner-personal-device',
+      platform: 'linux',
+      sharedFromDeviceId: 'owner-personal-device',
+      userId: ownerId,
+      visibility: 'public',
+      workspaceId,
+    });
+
+    const memberRows = await deviceCaller({ userId: memberId, workspaceId }).listDevices();
+    const shared = memberRows.find((row) => row.deviceId === 'shared-from-personal');
+
+    expect(shared).toMatchObject({
+      deviceId: 'shared-from-personal',
+      hostname: 'owner-laptop',
+      scope: 'workspace',
+      visibility: 'public',
+      workspaceId,
+    });
+    // The sharer's personal row itself never crosses into the workspace list.
+    expect(memberRows.map((row) => row.deviceId)).not.toContain('owner-personal-device');
+  });
+
+  // The complement, kept next to it so the pair documents the rule rather than
+  // one half of it: the same share made private stays sharer-only.
+  it('keeps the same share invisible to a peer when it is private', async () => {
+    await serverDB.insert(devices).values({
+      deviceId: 'shared-from-personal-private',
+      hostname: 'owner-laptop',
+      identitySource: 'machine-id',
+      sharedFromDeviceId: 'owner-personal-device',
+      userId: ownerId,
+      visibility: 'private',
+      workspaceId,
+    });
+
+    const memberRows = await deviceCaller({ userId: memberId, workspaceId }).listDevices();
+    const ownerRows = await deviceCaller({ userId: ownerId, workspaceId }).listDevices();
+
+    expect(memberRows.map((row) => row.deviceId)).not.toContain('shared-from-personal-private');
+    expect(ownerRows.map((row) => row.deviceId)).toContain('shared-from-personal-private');
+  });
+});
