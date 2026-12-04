@@ -19,6 +19,7 @@ import {
   useCurrentMachine,
 } from '@/features/DeviceManager/devicePicker';
 import { OfflineDevicesToggle } from '@/features/DeviceManager/OfflineDevicesToggle';
+import { useScopedDeviceList } from '@/features/DeviceManager/useScopedDeviceList';
 import {
   ExecutionTargetLabel,
   executionTargetSelectClassNames,
@@ -26,7 +27,6 @@ import {
   groupExecutionTargetDevices,
   parseExecutionTargetValue,
 } from '@/features/ExecutionTargetPicker';
-import { useAgentDeviceList } from '@/features/HeterogeneousAgent/ExecutionEnvironment/useAgentDeviceList';
 import { useAgentManagementAccess } from '@/features/ResourcePermission/useAgentManagementAccess';
 import { isHeterogeneousSandboxExecutionAvailable } from '@/helpers/executionTarget';
 import { useAgentStore } from '@/store/agent';
@@ -89,7 +89,7 @@ export const HeteroExecutionTargetSelect = memo<HeteroExecutionTargetSelectProps
       isLoading,
       mutate,
       pool,
-    } = useAgentDeviceList(isWorkspaceAgent ? 'workspace' : 'personal');
+    } = useScopedDeviceList(isWorkspaceAgent ? 'workspace' : 'personal');
     const { privateWorkspace, workspace } = groupExecutionTargetDevices(devices);
     const privateDeviceBlock = getPrivateDeviceBlock({
       canManageAgent,

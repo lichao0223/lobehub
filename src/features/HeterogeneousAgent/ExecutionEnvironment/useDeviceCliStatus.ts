@@ -1,8 +1,9 @@
 import type { DeviceScope } from '@lobechat/types';
 
+import { useScopedDeviceList } from '@/features/DeviceManager/useScopedDeviceList';
+
 import { getBoundDevicePresence } from './boundDevicePresence';
 import { resolveDeviceCliState } from './deviceCliStatus';
-import { useAgentDeviceList } from './useAgentDeviceList';
 import { useDeviceAgentScan } from './useDeviceAgentScan';
 
 /**
@@ -30,7 +31,7 @@ export const useDeviceCliStatus = ({
     isConfirmed,
     isValidating: isRefreshingDevices,
     mutate: refreshDevices,
-  } = useAgentDeviceList(scope);
+  } = useScopedDeviceList(scope);
   const device = devices?.find((item) => item.deviceId === deviceId);
   const presence = getBoundDevicePresence(deviceId, device, isConfirmed);
   const scan = useDeviceAgentScan(presence === 'online' ? deviceId : undefined);
