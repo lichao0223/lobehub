@@ -707,6 +707,7 @@ T-100 修复（2026-11-26，分支 `feat/cust011-f-session-default-model`，提�
      质量门：`tsrs --noEmit -p tsconfig.type-check.json --checkers 4` 退出码 0（241s，0 错误）；74 个改动 TS/TSX 文件 oxlint 0 warning / 0 error；`db:fork:reconcile --check` 通过（upstream 0–237 / 238 条，fork 9000,9001,9002,9004，基准 `9004_snapshot.json`）；测试 292 项通过（aiAgent pipeline 44、push/APNs 75、database 模型 88、prompts 30、chat-input 工具选择 33、connector 相关 22）。
      环境注意（非合并缺陷）：worktree 用 `bun install` 后仍需手工补 `node_modules/@achaos/*` 七个软链，否则 `tsrs` 报 25 处假错；`tsconfig.type-check.tsbuildinfo` 需先删，否则复用旧缓存会误报。
      推送前远端多出一条 Fork 提交 `e8438967db`（T-223 项目作用域读设备），再合并为 `32d254ff08`：该提交把 `useAgentDeviceList` 提为共享的 `src/features/DeviceManager/useScopedDeviceList.ts`，`AgentEnvironmentPanel.tsx` 的 CUST-020 接点（`cloudMachineEnabled` 条件、`resolveEnvironmentMode`）全部保留，仅 hook 引用改名。
+     随后上游又推进 2 条（`f11aabce0d` 云主机唤醒提示移到设备 chip 旁、`5b792882f3` Web 端裁掉计费 PostHog 事件），远端已先合入，再合并一次并推送 `71a24fa3b7`。新增上游内容只在 control bar 唤醒提示与 analytics 发送前过滤，CUST-020 的 8 处 `cloudMachineEnabled` 条件不变；这三条上游提交的测试 14 项通过。
      未执行：真实页面验收、Docker 镜像构建、目标服务器升级。
 
 ## CUST-012：自部署工作区（成员侧只读）
