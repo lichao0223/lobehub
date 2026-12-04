@@ -34,7 +34,10 @@ import { loadDeviceBoundAgents } from '../deviceBoundAgents';
  *    row (the same pair its unique index enforces); the row is then resolved
  *    server-side and the gateway/model call receives `row.owner.userId` and
  *    `row.workspace?.workspaceId`. A client cannot point a read at a principal
- *    the row does not belong to.
+ *    the row does not belong to. Metrics are the exception, and only in
+ *    placement: a workspace enrollment reports them on its workspace hub
+ *    (`userId: ''` + `workspaceId`), exactly as the personal page reads them
+ *    (see `getDeviceOverview`).
  * 2. Live reads need the device to answer. `managedPhase` devices are served by
  *    the managed-cloud provider, not by a gateway principal, so gateway-backed
  *    procedures reject them (`MANAGED_DEVICE_UNSUPPORTED`) instead of hanging.
@@ -246,12 +249,22 @@ export const adminDeviceDetailProcedures = {
     ),
 
   /**
-   * System info + metric series for the overview card. Both come from the
-   * gateway under the owner principal and keep the personal shapes, so the
-   * detail page can reuse the same presentational components.
+   * System info + metric series for the overview card, in the personal shapes
+   * so the detail page can reuse the same presentational components. System
+   * info is a live RPC as the owner; metrics are storage, read on the principal
+   * they were written under (see the comment inside).
    */
   getDeviceOverview: adminProcedure.input(deviceTargetInput).query(async ({ ctx, input }) => {
-    const { principal } = await resolveAdminDevice(ctx, input, { live: true });
+    const { device, principal } = await resolveAdminDevice(ctx, input, { live: true });
+
+    // Metrics are the one read whose principal differs from the RPC principal:
+    // a workspace enrollment's connection reports on the workspace hub, whose
+    // user id is empty, so asking with the owner's id answers no samples (the
+    // same rule the personal page follows — see `routers/lambda/deviceMetric.ts`).
+    const metricPrincipal =
+      device.scope === 'workspace'
+        ? { userId: '', workspaceId: principal.workspaceId }
+        : { userId: principal.userId };
 
     const [systemInfo, metrics] = await Promise.all([
       deviceGateway.queryDeviceSystemInfo(
@@ -261,8 +274,8 @@ export const adminDeviceDetailProcedures = {
       ),
       buildDeviceMetricSeries({
         deviceId: principal.deviceId,
-        userId: principal.userId,
-        workspaceId: principal.workspaceId,
+        userId: metricPrincipal.userId,
+        workspaceId: metricPrincipal.workspaceId,
       }),
     ]);
 
