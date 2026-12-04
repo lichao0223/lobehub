@@ -697,6 +697,17 @@ T-100 修复（2026-11-26，分支 `feat/cust011-f-session-default-model`，提�
   质量门：`bun run type-check`（`tsrs --checkers 4`）退出码 0；冲突与接点 11 个文件 `bun run check --lint --test` → lint clean、126 例通过；`bun run db:fork:reconcile --check` 通过（upstream 0–236 / 237 条，fork 9000,9001,9002,9004）。
   未执行：真实页面验收（webhook 话题是否按上游出现在侧栏、验收 Agent 话题是否仍被隐藏需真机看一眼）、Docker 镜像构建、目标服务器升级。
 
+- 上游同步（2026-12-04 第三次，T-224）：合并 `upstream/canary 7ec153e4a5`（8 个提交 / 81 个文件，`+56697 −53936`；merge-base `a8042d0510`，本地起点 `origin/canary e0c360d31a`），分支 `merge/upstream-canary-20261204`，工作树 `/root/lobehub/.worktrees/merge-upstream-canary-20261204`。
+  Git 冲突 3 处，无一处整文件选 ours /theirs：
+  1. `packages/database/migrations/meta/_journal.json`：上游新增 `0237_push_tokens_app`，Fork `9000–9004` 被挤到 237 之后；手工解冲突取「上游 0237 + Fork 9000/9001/9002/9004 追加队尾」，再跑 `db:fork:reconcile` 把四条 `when` 推到 0237 之后（+1/+2/+3/+4ms）并以上游快照为基准重建 `9004_snapshot.json`；重建后按 prettier 重排，避免把整份快照压成多行。
+  2. `apps/server/src/services/aiAgent/pipeline/operationPrep.ts`：上游 #24306 把项目上下文那条三元改成「有 projectId 才建项目上下文，否则在带 Channel 工具时建协调者交接上下文（`buildCoordinatorHandoffContext`）」，Fork 侧同一处在 `buildRunProjectContextPrompt` 的 options 里多传了 `topicId`（TFS 上下文按话题取）。按上游结构取分支，把 `topicId` 留在有项目的那一支。
+  3. `src/features/ServiceModel/ServiceModelForm/index.tsx`：上游 #24327 用 `useChannelsEnabled()` 取代直接读 `serverConfigSelectors.enableChannels`，Fork 在同一行区域有 CUST-011 的 `adminDefaultTiers`。取上游 hook，保留 `adminDefaultTiers`，并补回被上游删掉的 `serverConfigSelectors` / `useServerConfigStore` 导入（自动合并不报冲突但会缺 import）。
+     语义核对：双方都改过的 11 个文件逐行比对 —— 上游新增行缺失 0、Fork 新增行除缩进变化外全部保留。CUST-001 Dockerfile NTLM + `publish-custom-image.yml`、CUST-002 `deployResume` 启动块与 `deploy-custom-image.{sh,test.py}`、CUST-003 Onlyboxes、CUST-004 六份工作流 Fork 条件、CUST-005 TFS（`SettingsTabs.Tfs` / `src/features/Tfs/`）、CUST-006 `release-cli.yml`、CUST-009 `ALL_LAB_FEATURES` + `useLabsSettingsVisible`、CUST-010 `readDeviceList`、CUST-011 `getDeploymentDefaultAgentConfig` / `serverDefault`、CUST-012 `wsCompatProcedure` 328 处、CUST-013 `ProviderLogo`、CUST-014 SkillHub 服务、CUST-016 `ProductLogo/Custom.tsx`、CUST-017 `owner_personal_device_id` 与设备共享路由、CUST-018 资料页三行仍不渲染且搜索锚点仍为 0、CUST-019 两个 fork 开关与四处接点、CUST-020 `cloudMachineEnabled` 条件与 `resolveEnvironmentMode`，逐项 grep 均在。
+     上游本次主题：APNs 推送扩展设备类型（#24416，含 0237 迁移）、项目协调者在未绑定 Channel 中继交接（#24306）、Channel 侧栏分节默认隐藏（#24327）、挂到 owner 的 expertise 组不再下发到每个 Agent（#24415）、用户自定义 MCP 默认关闭（#24398）、CLI `lh channel create-thread`（#24394）、图片预扣费前拒绝无价查询参数（#24409）、设备选择器显示共享设备登记人（#24417）。
+     质量门：`tsrs --noEmit -p tsconfig.type-check.json --checkers 4` 退出码 0（241s，0 错误）；74 个改动 TS/TSX 文件 oxlint 0 warning / 0 error；`db:fork:reconcile --check` 通过（upstream 0–237 / 238 条，fork 9000,9001,9002,9004，基准 `9004_snapshot.json`）；测试 292 项通过（aiAgent pipeline 44、push/APNs 75、database 模型 88、prompts 30、chat-input 工具选择 33、connector 相关 22）。
+     环境注意（非合并缺陷）：worktree 用 `bun install` 后仍需手工补 `node_modules/@achaos/*` 七个软链，否则 `tsrs` 报 25 处假错；`tsconfig.type-check.tsbuildinfo` 需先删，否则复用旧缓存会误报。
+     未执行：真实页面验收、Docker 镜像构建、目标服务器升级。
+
 ## CUST-012：自部署工作区（成员侧只读）
 
 - **差异**：云版工作区包含计费 / 套餐与前台工作区切换器；自部署只保留「管理台建工作区 + 加人 / 移人」与「设备共享、工作区筛选、工作区感知导航、URL 作用域」，不含计费与套餐。不做云版全量切换器（`ShellTopBar` 只显示当前工作区），成员经设置侧栏「我的工作区」进入。

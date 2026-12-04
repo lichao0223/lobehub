@@ -15,8 +15,10 @@ import AutoSaveHint from '@/components/Editor/AutoSaveHint';
 import { ServiceModelFormSkeleton } from '@/components/Skeleton/Settings/tabs/ServiceModel';
 import { FORM_STYLE } from '@/const/layoutTokens';
 import { SettingsSearchAnchor } from '@/features/SettingsSearch/anchor';
+import { useChannelsEnabled } from '@/hooks/useChannelsEnabled';
 import { usePermission } from '@/hooks/usePermission';
 import { useSaveState } from '@/hooks/useSaveState';
+// CUST-011: the administrator-set default tiers shape the picker's fallback label.
 import { serverConfigSelectors, useServerConfigStore } from '@/store/serverConfig';
 import { useUserStore } from '@/store/user';
 import {
@@ -105,7 +107,7 @@ interface ServiceModelFormProps {
 
 const ServiceModelForm = ({ scope = 'personal' }: ServiceModelFormProps) => {
   const { t } = useTranslation('setting');
-  const enableChannels = useServerConfigStore(serverConfigSelectors.enableChannels);
+  const enableChannels = useChannelsEnabled();
   // CUST-011: tiers the administrator set a default for. Their fallback is that
   // default, so the picker names it 「管理员默认」 instead of 「系统推荐」.
   const adminDefaultTiers = useServerConfigStore(serverConfigSelectors.companyDefaultTiers);

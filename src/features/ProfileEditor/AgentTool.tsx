@@ -44,6 +44,7 @@ import { createSkillStoreModal } from '@/features/SkillStore';
 import {
   getConnectedConnectorIds,
   getConnectorIdentifiers,
+  getOptInConnectorIds,
 } from '@/helpers/toolEngineering/connectorActivation';
 import { useFetchInstalledPlugins } from '@/hooks/useFetchInstalledPlugins';
 import { usePermission } from '@/hooks/usePermission';
@@ -173,10 +174,11 @@ const AgentTool = memo<AgentToolProps>(
         : builtinToolSelectors.metaList,
       isEqual,
     );
-    const connectedIds = useToolStore(
-      (s) => getConnectedConnectorIds(s, effectiveAgentId),
-      isEqual,
-    );
+    // A user-defined MCP is left out: it is on only once this agent turns it on.
+    const connectedIds = useToolStore((s) => {
+      const optIn = new Set(getOptInConnectorIds(s, effectiveAgentId));
+      return getConnectedConnectorIds(s, effectiveAgentId).filter((id) => !optIn.has(id));
+    }, isEqual);
     const installedBuiltinSkills = useToolStore(
       builtinToolSelectors.installedBuiltinSkills,
       isEqual,

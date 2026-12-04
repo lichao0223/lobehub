@@ -6,9 +6,9 @@
   },
   "dialect": "postgresql",
   "enums": {},
-  "id": "2b8551a6-a1a1-42f9-b5c6-18cd371a2310",
+  "id": "8fdc906f-9394-4165-8cf8-cf32efca1e0e",
   "policies": {},
-  "prevId": "56cd6a37-a542-49f1-833f-2c4c4de709a2",
+  "prevId": "69154884-1c96-4cda-9902-e9e787f92e76",
   "roles": {},
   "schemas": {},
   "sequences": {
@@ -36299,6 +36299,13 @@
           "type": "text",
           "primaryKey": false,
           "notNull": true
+        },
+        "app": {
+          "name": "app",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'lobehub'"
         },
         "apns_environment": {
           "name": "apns_environment",
