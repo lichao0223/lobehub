@@ -784,6 +784,7 @@
   "devices.share.overwriteConfirmDesc": "这台设备已注册在该工作区，当前访问权限为「{{current}}」。继续将改为「{{next}}」，并与当前设备关联。",
   "devices.share.overwriteConfirmOk": "覆盖",
   "devices.share.overwriteConfirmTitle": "已在「{{name}}」中，是否覆盖？",
+  "devices.share.privateHint": "私人共享只有你自己能看到。发布后工作区成员才能看到这台设备并用它运行 Agent。",
   "devices.share.revoke": "取消共享",
   "devices.share.revokeConfirmDesc": "这会将设备从该工作区移除，成员将无法再向它派发任务；您随时可以重新共享。",
   "devices.share.revokeConfirmTitle": "取消共享到「{{name}}」？",

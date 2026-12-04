@@ -1,7 +1,13 @@
+import type { DeviceWorkspaceShare } from '@lobechat/types';
 import { MANAGED_CLOUD_DEVICE_IDENTITY_SOURCE } from '@lobechat/types';
 import { describe, expect, it } from 'vitest';
 
-import { canOfferDeviceShare, removeConfirmDescKey } from './deviceCardActions';
+import {
+  canOfferDeviceShare,
+  hasPrivateShare,
+  removeConfirmDescKey,
+  SHARE_DEVICE_DEFAULT_VISIBILITY,
+} from './deviceCardActions';
 
 const connected = {
   identitySource: 'machine-id',
@@ -36,5 +42,41 @@ describe('removeConfirmDescKey', () => {
 
   it('keeps the reconnect wording for a connected device', () => {
     expect(removeConfirmDescKey(connected)).toBe('devices.remove.confirmDesc');
+  });
+});
+
+describe('SHARE_DEVICE_DEFAULT_VISIBILITY', () => {
+  // Regression: the share dialog opened on 'private', so "share to workspace"
+  // produced a row only its sharer could see and every other member stayed
+  // locked out of the device.
+  it('shares to the workspace by default', () => {
+    expect(SHARE_DEVICE_DEFAULT_VISIBILITY).toBe('public');
+  });
+});
+
+describe('hasPrivateShare', () => {
+  const share = (
+    workspaceId: string,
+    visibility: DeviceWorkspaceShare['visibility'],
+  ): DeviceWorkspaceShare => ({
+    deviceId: `dev-${workspaceId}`,
+    visibility,
+    workspaceId,
+    workspaceName: workspaceId,
+  });
+
+  it('flags a device that still holds a private share', () => {
+    expect(hasPrivateShare([share('ws-a', 'private')])).toBe(true);
+  });
+
+  // Regression: an unconditional hint sent users to publish a share that was
+  // already visible to everyone.
+  it('stays quiet when every share is workspace-visible', () => {
+    expect(hasPrivateShare([share('ws-a', 'public'), share('ws-b', 'public')])).toBe(false);
+  });
+
+  it('treats a device with no shares as having nothing private', () => {
+    expect(hasPrivateShare(undefined)).toBe(false);
+    expect(hasPrivateShare([])).toBe(false);
   });
 });
