@@ -20,9 +20,12 @@ describe('MAIN_SIDEBAR_EXCLUDE_TRIGGERS', () => {
       TopicTrigger.Eval,
       TopicTrigger.GoalSupervision,
       TopicTrigger.RunTask,
-      TopicTrigger.Webhook,
     ]) {
       expect(MAIN_SIDEBAR_EXCLUDE_TRIGGERS).toContain(trigger);
     }
+  });
+
+  it('keeps webhook topics in the sidebar (upstream behaviour)', () => {
+    expect(MAIN_SIDEBAR_EXCLUDE_TRIGGERS).not.toContain(TopicTrigger.Webhook);
   });
 });
