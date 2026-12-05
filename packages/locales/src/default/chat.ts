@@ -2321,7 +2321,7 @@ export default {
   'tab.deliveries': 'Deliveries',
   'tab.skills': 'Skills',
   'tab.search': 'Search',
-  'tab.goalsAndTasks': 'Tasks and goals',
+  'tab.goalsAndTasks': 'Tasks and Goals',
   'tab.scheduled': 'Scheduled',
   'tab.tasks': 'Tasks',
   'task.activity.calling': 'Calling tool...',
@@ -4960,6 +4960,10 @@ export default {
   'shareModal.downloadFailedRetry': "Couldn't download the PDF. Check your network and try again.",
   'shareModal.generation.updateFailedRetry':
     "Couldn't update the share link. Check your network and try again.",
+  'starterAgents.add': 'Add {{count}}',
+  'starterAgents.dismiss': 'Dismiss',
+  'starterAgents.failed': "Couldn't add some of them. Try again.",
+  'starterAgents.title': 'Meet new friends',
   'taskDetail.statusCascade.applyFailedRetry':
     "Couldn't update the task status. Check your network and try again.",
 };
