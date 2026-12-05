@@ -885,6 +885,17 @@ T-100 修复（2026-11-26，分支 `feat/cust011-f-session-default-model`，提�
   依赖 / 环境变量 / 迁移：**均无新增**（无 `package.json` 依赖变化、无 `packages/env` 新增键、无 `.env.example` 改动）。镜像需重新构建仅因应用代码变更，无新的构建参数。
   需重新核对的品牌 / i18n：上游新增 4 个 `chat.starterAgents.*` key（en-US / zh-CN 已随上游进入），文案本身不含品牌词；CUST-016 的 locale 改写由 `brandPostProcessor` 运行时统一处理，新 key 自动经过后处理器，无需手工补品牌。
 
+- 上游同步（2026-12-05，第五轮）：合并 `upstream/canary 7e276d1bb3..54f5b324e2`（5 个提交 / 192 个文件，`+6850 −6105`）。
+  上游本次主题：Channel 回复指名 Agent 用于私聊线（`54f5b324e2`）、Agent topic 侧栏加来源筛选（`c9121da55b`）、英文 UI 改 sentence case（`304a707a1a`，大量 locale）、原生 provider 支持 MiniMax M4（`c00b372d60`）、**自托管默认改用 LobeBase + missing-key 卡片链到 provider（`7df071eb1e`）**。
+  Git 文本冲突 7 处，逐个解决：
+  - `packages/model-bank/src/modelProviders/index.ts`：上游把 `DEFAULT_MODEL_PROVIDER_LIST` 数组重构为 `SHARED_MODEL_PROVIDER_LIST` + `BUSINESS_MODEL_PROVIDER_LIST` / `SELF_HOSTED_MODEL_PROVIDER_LIST` + `getDefaultModelProviderList()` 函数（因 desktop renderer 加载后才切自托管模式）。**Tellhow 放在两个 per-mode 列表的第 2 位**，紧跟各自模式默认 provider，而不是像上一轮那样抢占首位——上游新增 `lobebase.test.ts` 断言「自托管以 lobebase 领衔、business 以 lobehub 领衔」，抢首位会与上游语义直接冲突。
+  - `src/store/aiInfra/slices/aiProvider/action.ts`：采用上游 `getDefaultModelProviderList().filter(p => p.enabled).map(...)`，保留 Fork 的 `logo` 字段。
+  - `packages/locales/src/default/chat.ts`、`packages/locales/src/default/setting.ts`、`locales/en-US/{common,project,setting}.json`：统一采用上游 sentence case 文案，Fork 新增 key 一律保留（`userPanel.adminConsole`、`userPanel.adminRole`、`serviceModel.tierDescSeparator`、`tab.tfs`、`environment.add.*`），已校验 Fork 独有 key 零丢失、上游新 key 零缺失。
+  **针对性适配（CUST-013）**：上游把 `DEFAULT_PROVIDER` 从 `deepseek` 改为 `lobebase`，并新增断言「`DEFAULT_PROVIDER` 必须在 `getDefaultModelProviderList()` 里 `enabled: true`」。本 Fork 有意让 LobeBase 保持 opt-in（`lobebase.ts` 的 `enabled: false`，见 CUST-013），该断言按设计不再成立。改法是让测试表达 Fork 语义而不是回退定制：`src/services/aiModel/index.test.ts` 现在断言 ① `DEFAULT_PROVIDER` 仍在列表内、② Tellhow 是默认启用项、③ LobeBase 不在默认启用项里。真实默认值仍由服务端 CUST-011-C（`getAiProviderSpecificConfig()` 只开 `COMPANY_PROVIDER_ID`）与部署默认层决定，两者均未改动，因此**默认模型行为没有回归**。
+  `packages/model-bank/src/modelProviders/tellhow.test.ts` 同步改为断言「每种模式下 Tellhow 紧跟在模式默认 provider 之后」，并新增 `getDefaultModelProviderList()[0]` 属于模式默认 provider 的约束。
+  质量门：`bun install` 无变化（4050 installs / 4376 packages）；`bun run type-check` 仅 27 条既有 `@achaos/*` 基线错误（`packages/*` workspaces 不含 `packages/achaos/*`），**新增 0 条**；`packages/model-bank` 303 项测试全过；受影响前端 / 数据层测试（`aiModel`、`aiProvider` replica、`getAiProviderList`、`validateToolLimits`、`useFilterMenu`、`chatTopicListQuery`、`useFetchChatTopics`、`spa-auth seoMeta`、`HomeSidebar/Footer`）共 88 项通过；改动文件 oxlint 仅剩 1 条上游自带 warning（`discover/providers.ts` 的 `prefer-structured-clone`）与 `e2e/tsconfig.json` 的既有 tsconfig 错误，均非本轮引入。
+  定制点复核：CUST-013 LobeBase `enabled: false` / Tellhow `enabled: true`、`./tellhow` 导出、CUST-021 Footer 无 Discord / GitHub 入口（11 项测试锁住）、CUST-011-C `DEFAULT_ONLY_COMPANY_PROVIDER_ENABLED` 生效点均在；迁移 journal 243 条无新增。
+
 ## CUST-021：左下角「帮助」菜单去掉 Discord 与 GitHub 社区入口
 
 - **为什么**：本部署是自部署的内部实例，Discord 社区与 GitHub 仓库都指向上游项目（`SOCIAL_URL.discord` → `discord.gg/AYFPHvv2jT`，`GITHUB` → 上游仓库），对本站用户没有意义，点进去只会把人带到别人的社区。
