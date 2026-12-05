@@ -12,7 +12,9 @@ const LobeBase: ModelProviderCard = {
   checkModel: 'gpt-6-luna',
   description:
     'LobeBase is an LLM API gateway from the LobeHub team: one API key for Claude, GPT, Gemini, Grok, Qwen, GLM, Kimi, DeepSeek, MiniMax and MiMo models, each served through its official API format and billed at official prices.',
-  enabled: true,
+  // Fork: LobeBase is upstream's default self-hosted gateway. This fork ships
+  // its own built-in provider (Tellhow), so keep LobeBase available but opt-in.
+  enabled: false,
   id: 'lobebase',
   modelsUrl: 'https://lobebase.com/prices',
   name: 'LobeBase',

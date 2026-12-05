@@ -32,6 +32,17 @@ describe('Tellhow provider', () => {
     expect(TellhowProviderCard.logo).toBe('/avatars/tellhow-ai.png');
   });
 
+  // Upstream ships LobeBase as the default self-hosted gateway. This fork's
+  // built-in provider is Tellhow, so LobeBase stays listed but opt-in — see
+  // CUST-013. `enabled` is what drives the default-on list in
+  // src/store/aiInfra/slices/aiProvider/action.ts.
+  it('leaves upstream LobeBase opt-in so Tellhow is the fork default', () => {
+    const lobeBase = DEFAULT_MODEL_PROVIDER_LIST.find((card) => card.id === 'lobebase');
+
+    expect(lobeBase?.enabled).toBe(false);
+    expect(TellhowProviderCard.enabled).toBe(true);
+  });
+
   it('hides credentials, endpoint and client-side relay from end users', () => {
     expect(TellhowProviderCard).toMatchObject({
       chatModels: [],
