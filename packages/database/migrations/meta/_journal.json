@@ -1668,6 +1668,13 @@
       "breakpoints": true
     },
     {
+      "idx": 238,
+      "version": "7",
+      "when": 1796466050708,
+      "tag": "0238_channel_sync_version",
+      "breakpoints": true
+    },
+    {
       "idx": 9000,
       "version": "7",
       "when": 1796380002789,
