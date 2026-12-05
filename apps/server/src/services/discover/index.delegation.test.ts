@@ -70,7 +70,7 @@ vi.mock('@/business/server/companyProvider', () => ({
   ]),
 }));
 vi.mock('model-bank/modelProviders', () => ({
-  DEFAULT_MODEL_PROVIDER_LIST: [
+  getDefaultModelProviderList: () => [
     { description: 'OpenAI provider', id: 'openai', name: 'OpenAI' },
     { description: 'OpenRouter provider', id: 'openrouter', name: 'OpenRouter' },
   ],

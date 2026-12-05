@@ -151,10 +151,8 @@ export const LOBE_DEFAULT_MODEL_LIST: ChatModelCard[] = [
   VercelAIGatewayProvider.chatModels,
 ].flat();
 
-export const DEFAULT_MODEL_PROVIDER_LIST = [
-  // Business builds serve hosted models through LobeHub; LobeBase is for self-hosted deployments.
-  ...(ENABLE_BUSINESS_FEATURES ? [LobeHubProvider] : [LobeBaseProvider]),
-  TellhowProvider,
+// Fork: Tellhow is this deployment's built-in provider and is available in every mode.
+const SHARED_MODEL_PROVIDER_LIST: ModelProviderCard[] = [
   AnthropicProvider,
   GoogleProvider,
   GLMCodingPlanProvider,
@@ -247,12 +245,39 @@ export const DEFAULT_MODEL_PROVIDER_LIST = [
   AntGroupProvider,
 ];
 
+// Business builds serve hosted models through LobeHub; LobeBase is for self-hosted deployments.
+// Business builds serve hosted models through LobeHub; LobeBase is for self-hosted deployments.
+// Fork: Tellhow is enabled in every mode, so it follows each mode's default gateway,
+// which upstream asserts stays first (`lobebase.test.ts`).
+const BUSINESS_MODEL_PROVIDER_LIST = [
+  LobeHubProvider,
+  TellhowProvider,
+  ...SHARED_MODEL_PROVIDER_LIST,
+];
+const SELF_HOSTED_MODEL_PROVIDER_LIST = [
+  LobeBaseProvider,
+  TellhowProvider,
+  ...SHARED_MODEL_PROVIDER_LIST,
+];
+
+/**
+ * Built-in providers in display order.
+ *
+ * A function rather than a module-level list because `ENABLE_BUSINESS_FEATURES`
+ * can change after this module loads: the desktop renderer starts in business
+ * mode and switches off once the server it connects to reports a self-hosted
+ * deployment. Each mode keeps one stable array, so callers may compare or
+ * memoize the result.
+ */
+export const getDefaultModelProviderList = (): ModelProviderCard[] =>
+  ENABLE_BUSINESS_FEATURES ? BUSINESS_MODEL_PROVIDER_LIST : SELF_HOSTED_MODEL_PROVIDER_LIST;
+
 export const filterEnabledModels = (provider: ModelProviderCard) => {
   return provider.chatModels.filter((v) => v.enabled).map((m) => m.id);
 };
 
 export const isProviderDisableBrowserRequest = (id: string) => {
-  const provider = DEFAULT_MODEL_PROVIDER_LIST.find(
+  const provider = getDefaultModelProviderList().find(
     (v) => v.id === id && (v.disableBrowserRequest || v.settings?.disableBrowserRequest),
   );
   return !!provider;
@@ -308,10 +333,10 @@ export const isProviderFetchOnClient = (
  * non-empty label.
  */
 export const getProviderDisplayName = (id: string) =>
-  DEFAULT_MODEL_PROVIDER_LIST.find((provider) => provider.id === id)?.name || id;
+  getDefaultModelProviderList().find((provider) => provider.id === id)?.name || id;
 
 export const isProviderOAuthDeviceFlow = (id?: string) =>
-  DEFAULT_MODEL_PROVIDER_LIST.some(
+  getDefaultModelProviderList().some(
     (provider) => provider.id === id && provider.settings?.authType === 'oauthDeviceFlow',
   );
 

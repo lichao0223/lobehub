@@ -1,8 +1,9 @@
+import { ENABLE_BUSINESS_FEATURES } from '@lobechat/business-const';
 import { describe, expect, it } from 'vitest';
 
 import { ModelProvider } from '../const/modelProvider';
 import {
-  DEFAULT_MODEL_PROVIDER_LIST,
+  getDefaultModelProviderList,
   getProviderDisplayName,
   isProviderDisableBrowserRequest,
   TellhowProviderCard as ExportedCard,
@@ -13,7 +14,7 @@ describe('Tellhow provider', () => {
   it('is registered as a built-in provider under the tellhow id', () => {
     expect(ModelProvider.Tellhow).toBe('tellhow');
     expect(ExportedCard).toBe(TellhowProviderCard);
-    expect(DEFAULT_MODEL_PROVIDER_LIST.filter((card) => card.id === 'tellhow')).toEqual([
+    expect(getDefaultModelProviderList().filter((card) => card.id === 'tellhow')).toEqual([
       TellhowProviderCard,
     ]);
     expect(getProviderDisplayName('tellhow')).toBe('Tellhow AI');
@@ -37,10 +38,20 @@ describe('Tellhow provider', () => {
   // CUST-013. `enabled` is what drives the default-on list in
   // src/store/aiInfra/slices/aiProvider/action.ts.
   it('leaves upstream LobeBase opt-in so Tellhow is the fork default', () => {
-    const lobeBase = DEFAULT_MODEL_PROVIDER_LIST.find((card) => card.id === 'lobebase');
+    const lobeBase = getDefaultModelProviderList().find((card) => card.id === 'lobebase');
 
     expect(lobeBase?.enabled).toBe(false);
     expect(TellhowProviderCard.enabled).toBe(true);
+  });
+
+  // Upstream splits the built-in list into a shared tail plus a per-mode head
+  // (LobeHub for cloud, LobeBase for self-hosted) and asserts that head stays
+  // first. This fork's own provider therefore sits right after it in both modes,
+  // so a self-hosted deployment lists Tellhow before the gateway it does not use.
+  it('follows each mode default provider in the built-in list', () => {
+    const ids = getDefaultModelProviderList().map((card) => card.id);
+
+    expect(ids.slice(0, 2)).toEqual([ENABLE_BUSINESS_FEATURES ? 'lobehub' : 'lobebase', 'tellhow']);
   });
 
   it('hides credentials, endpoint and client-side relay from end users', () => {
