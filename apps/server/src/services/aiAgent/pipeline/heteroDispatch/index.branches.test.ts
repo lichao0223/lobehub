@@ -25,6 +25,10 @@ const mocks = vi.hoisted(() => ({
   recordStart: vi.fn(),
   waitForVerifyPlan: vi.fn(),
   resolveDeviceDispatchAuthorizationFailure: vi.fn(),
+  // CUST-005: the Fork's TFS device checkout runs on the same dispatch path and
+  // reads the topic's initialization; upstream's mock only covered the sandbox
+  // session config, so this export was missing and every device spawn threw.
+  resolveSandboxInitialization: vi.fn(),
   resolveSandboxSessionConfig: vi.fn(),
   scheduleTimedOutDispatchConfirmation: vi.fn(),
   selectCodexDeviceDispatch: vi.fn(),
@@ -114,6 +118,7 @@ vi.mock('@/database/models/device', () => ({
 }));
 
 vi.mock('@/server/services/sandbox/session', () => ({
+  resolveSandboxInitialization: mocks.resolveSandboxInitialization,
   resolveSandboxSessionConfig: mocks.resolveSandboxSessionConfig,
 }));
 
@@ -219,6 +224,7 @@ beforeEach(() => {
   mocks.signUserJWT.mockResolvedValue('user-jwt');
   mocks.finalizeHeteroDispatchError.mockResolvedValue(true);
   mocks.resolveDeviceDispatchAuthorizationFailure.mockResolvedValue(undefined);
+  mocks.resolveSandboxInitialization.mockResolvedValue(undefined);
   mocks.resolveSandboxSessionConfig.mockResolvedValue(undefined);
   mocks.selectCodexDeviceDispatch.mockResolvedValue({ kind: 'exec' });
   mocks.dispatchAgentRun.mockResolvedValue({ success: true });
