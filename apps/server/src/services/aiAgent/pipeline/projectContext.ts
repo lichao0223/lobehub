@@ -1,5 +1,9 @@
 import type { LobeChatDatabase } from '@lobechat/database';
-import { buildCoordinatorHandoffPrompt, buildProjectContextPrompt } from '@lobechat/prompts';
+import {
+  buildCoordinatorHandoffPrompt,
+  buildProjectContextPrompt,
+  HETERO_ARTBOARD_RULES,
+} from '@lobechat/prompts';
 import debug from 'debug';
 
 import { ProjectModel } from '@/database/models/project';
@@ -131,7 +135,8 @@ export const buildCoordinatorHandoffContext = async (
 /**
  * The same project context for a heterogeneous (CLI) agent's system context,
  * which has no context engine to wrap it and no LobeHub task tools to follow
- * delegation rules with.
+ * delegation rules with. It carries the artboard rules instead: a CLI agent
+ * reaches the project's artboard only through `lh artboard`.
  */
 export const buildHeteroProjectContext = async (
   deps: ProjectContextDeps,
@@ -143,5 +148,5 @@ export const buildHeteroProjectContext = async (
     coordinationRules: false,
     topicId,
   });
-  return prompt && `<project_context>\n${prompt}\n</project_context>`;
+  return prompt && `<project_context>\n${prompt}\n${HETERO_ARTBOARD_RULES}\n</project_context>`;
 };
