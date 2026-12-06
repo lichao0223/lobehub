@@ -907,6 +907,15 @@ T-100 修复（2026-11-26，分支 `feat/cust011-f-session-default-model`，提�
   `apps/server/src/services/toolExecution` 全目录仍有 9 例失败，均为 **Fork 既有基线**、文件与实现在本轮合并中均未改动：2 例 MCP 设备不可达文案断言期望 `LobeHub`（实现走 `BRANDING_NAME` → `御风Hub`，CUST-016）、1 例 `preprocessLhCommand` 断言期望 `@lobehub/cli`（Fork 用 `@lichao0223/lobehub-cli`）、1 例 skills 沙箱回退文案同样是品牌名、其余 5 例为该目录 5s 默认超时（`agentAccount.test.ts` 单跑 22 例全过，属并行负载抖动）。
   定制点复核：CUST-017 跨工作区聚合（`readPersonalScopeDevices` + `queryVisibleDevicesAcrossWorkspaces`）在、CUST-016 `brandPostProcessor` 三处接入在、CUST-021 Footer 无 `communityGroup` 在、CUST-012/021 的 locale Fork 独有 key 未被上游 `webhook.*` 表格化改动覆盖。
 
+- 上游同步（2026-12-06，第七轮）：合并 `upstream/canary c202fd1923..a4e5a041e7`（2 个提交 / 17 个文件，`+751 −41`）。
+  上游本次主题：设备运行在没有工作目录、也拿不到工具凭据时仍能导出文件与显示图片（`a4e5a041e7`，新增 `deviceImageRead.ts` / 重写 `exportDeviceFile.ts` / `projectFiles.readExternalAssetForPublish` 增 `maxBytes`）、托管云电脑的连接账号可来自 vault 条目（`12b775beb9`，仅 `managedDeviceCredential/market.ts` 3 行）。
+  合并前先把 origin 快进：origin 上已有人合了上游同批的文档提交 `c202fd1923`（`docs/agent/remote-agents.mdx` 等 4 文件），本地快进到它之后本轮只剩 2 个提交。
+  Git 文本冲突 1 处：`apps/server/src/services/toolExecution/serverRuntimes/localSystem.ts`（第 296 行附近的返回段）。fork（CUST-005）在 `return withoutDeviceReplay(result)` 之前前置 TFS 检出报告 `checkoutReport`，上游 #24432 在同一位置插入 `readFile` 的图片回填 `uploadDeviceImageRead(...)`。两侧都是纯新增、共享同一插入锚点。
+  解法：**双留，且顺序是语义的一部分** —— 先跑上游的 `uploadDeviceImageRead`，再前置 CUST-005 的报告。原因：`deviceImageRead.ts` 用 `^\[Image: …\] \(upload unavailable` 锚定开头来判定「设备没传上来」的占位符，报告若先拼上去就会把这个占位符顶到行中，图片永远不会被回填。已在代码里留注释说明，并补回归用例 `a TFS checkout report on the same readFile call > keeps the report and still uploads the image`（同一 `readFile` 调用同时带 `topicId` 与图片路径，断言报告在首、`state.images` 有值）；实测把两段顺序对调后该用例失败。
+  其余 15 个文件自动合并，均未触碰 Fork 定制接点（`CUST-005` 的 `tfs/deviceCheckout` 与之只在本文件交汇）。
+  迁移车道：上游本轮 0 迁移 / 0 schema 变更，`db:fork:reconcile --check` 通过，journal 仍 243 条。
+  质量门：`tsrs` 类型检查仍 27 条既有 `@achaos/*` 基线、**新增 0**；改动 17 个 TS 文件 `oxlint` 0 warning 0 error；受影响测试 `toolExecution` + `deviceGateway` + `managedDeviceCredential` + `device-control` + `apps/cli/src/tools` + `desktop/controllers` 共 105 个文件 1600 例，单文件复跑后 1594 例通过，剩 6 例为并行负载下的 5s/10s 超时（`policy.test.ts` 需要测试库、`cloudSandbox` / `pluginResolution` 各文件单独跑全绿）。
+
 ## CUST-021：左下角「帮助」菜单去掉 Discord 与 GitHub 社区入口
 
 - **为什么**：本部署是自部署的内部实例，Discord 社区与 GitHub 仓库都指向上游项目（`SOCIAL_URL.discord` → `discord.gg/AYFPHvv2jT`，`GITHUB` → 上游仓库），对本站用户没有意义，点进去只会把人带到别人的社区。

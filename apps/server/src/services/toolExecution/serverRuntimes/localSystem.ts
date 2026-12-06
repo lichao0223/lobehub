@@ -19,6 +19,7 @@ import {
   withoutScanRequest,
   withScanRequest,
 } from './agentFileDiscovery';
+import { uploadDeviceImageRead } from './deviceImageRead';
 import { buildNoActiveDeviceResult, REMOTE_DEVICE_TOOL_IDENTIFIER } from './noActiveDevice';
 import { resolveContentWorkspaceId, resolveRunWorkspaceId } from './resolveWorkspaceScope';
 import { type ServerRuntimeRegistration } from './types';
@@ -292,11 +293,26 @@ export const localSystemRuntime: ServerRuntimeRegistration = {
           run: context.agentFiles ?? { instructionPaths: [], knownDirs: [], skillNames: [] },
         });
 
+        if (api.name === LocalSystemApiName.readFile)
+          result = await uploadDeviceImageRead(result, {
+            args: finalArgs,
+            cwd: finalArgs?.cwd,
+            deviceId: context.activeDeviceId!,
+            deviceWorkspaceId,
+            getContentWorkspaceId,
+            serverDB: context.serverDB,
+            userId: context.userId!,
+          });
+
         // CUST-005: a TFS project checkout ran before this call; surface its report.
+        // Runs after the image rewrite: `uploadDeviceImageRead` anchors its
+        // "upload unavailable" placeholder at `^`, so a prepended report would
+        // hide it and the image would never reach the model.
         if (checkoutReport && !checkoutReported) {
           checkoutReported = true;
           result = { ...result, content: `${checkoutReport}\n\n${result.content}` };
         }
+
         return withoutDeviceReplay(result);
       };
     }
