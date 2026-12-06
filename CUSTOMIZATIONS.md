@@ -916,6 +916,18 @@ T-100 修复（2026-11-26，分支 `feat/cust011-f-session-default-model`，提�
   迁移车道：上游本轮 0 迁移 / 0 schema 变更，`db:fork:reconcile --check` 通过，journal 仍 243 条。
   质量门：`tsrs` 类型检查仍 27 条既有 `@achaos/*` 基线、**新增 0**；改动 17 个 TS 文件 `oxlint` 0 warning 0 error；受影响测试 `toolExecution` + `deviceGateway` + `managedDeviceCredential` + `device-control` + `apps/cli/src/tools` + `desktop/controllers` 共 105 个文件 1600 例，单文件复跑后 1594 例通过，剩 6 例为并行负载下的 5s/10s 超时（`policy.test.ts` 需要测试库、`cloudSandbox` / `pluginResolution` 各文件单独跑全绿）。
 
+- 上游同步（2026-12-06，第八轮）：合并 `upstream/canary 83a53aa43a..9ccfafd897`（4 个提交，`+` 见下）。
+  上游本次主题：告诉 agent 哪些设备是用户自己的（`9ccfafd897` #24528，`DeviceAttachment` 新增 `ownedByCaller` / `ownerName`，`remoteDevice` 系统提示词输出 `owner="you|member"` + `owner-name`）、外部 agent 改用上传文件而不是粘贴本地路径（`b451428fc8` #24527）、服务端跳过每个工具批次后的整 topic 读（`041d90a39b` #24509，`tool.postBatchRead` 移到 `packages/agent-runtime`）、a2ui inline 视觉可选 flat/card/floor 并放开目录（`d125c5d011` #24494）、desktop 设备元数据标明应用（`1ec60ed42e` #24526）、`lh inbox pair --name/--avatar`（`8a77ec7784` #24519）。
+  合并前先把 origin 快进：origin 上已有人合了同批的 `1ec60ed42e` / `8a77ec7784` 与合并提交 `83a53aa43a`，本地快进后本轮只剩 4 个提交。
+  Git 文本冲突 2 处：
+  ① `apps/server/src/routers/lambda/device/registry.ts`（两段，`fromDb` 与 `ghosts` 的返回对象）。上游 #24528 在 `online` 之后插 `ownedByCaller: d.userId === ctx.userId`（`fromDb`）/ `ownedByCaller: scope === 'personal'`（`ghosts`）；fork 在同一锚点之后已有 `workspaceId` / `workspaceName` / `sharedByAdmin` 等 CUST-010 字段。**纯追加，双留**：`ownedByCaller` 插在 `online` 与 `platform` 之间，fork 字段原样保留。
+  ② `apps/server/src/services/deviceGateway/scopedDevices.test.ts` 的 `row()` 工厂。上游把签名从 `(deviceId)` 改成 `(deviceId, userId = 'user-1')`，fork 是 `(deviceId, workspaceId?)`（CUST-017 用例传工作区）。解法：**合并签名** `(deviceId, workspaceId?, userId = 'user-1')`，并把上游两处 `row('theirs', 'user-2')` 改成 `row('theirs', undefined, 'user-2')`（否则 `'user-2'` 会被当成 `workspaceId`，`ownedByCaller` 断言静默失效）。
+  **一处语义适配（自动合并但必须补）**：`scopedDevices.ts` 的 `readPersonalScopeDevices` 是 fork 独有的跨工作区聚合池（CUST-017），上游只改了工作区分支的 `getScopedOnlineDevices`。该池同样会带出其他成员的 public 设备，若不补 `ownedByCaller` / `ownerName`，个人 scope 下的 `ownedByCaller` 恒为 `undefined`，模型会把同事的机器当成自己的。已按工作区分支同规则补齐（`row.userId === userId`，非本人时查 `UserModel.getDisplayInfoByIds` 填 `ownerName`，查询失败只丢名字不丢归属），transient 条目固定 `ownedByCaller: true`。上游用例 `treats personal devices, including gateway-only ones, as the caller's own` 原本 mock `queryPersonal`，fork 个人池走 `queryVisibleDevicesAcrossWorkspaces`，已改 mock 并留注释。
+  其余 40+ 个文件自动合并，未触碰 Fork 定制接点（`remoteDevice` 的 `systemRole` 是纯上游新增，fork 未改该文件）。
+  迁移车道：上游本轮 0 迁移 / 0 schema 变更，`bun run db:fork:reconcile --check` 通过（upstream 0–238 共 239 条，fork 9000/9001/9002/9004，快照基准 `9004_snapshot.json`）。
+  质量门：`tsrs` 类型检查仍 27 条既有 `@achaos/*` 基线、**新增 0**；3 个冲突文件 `oxlint` 0 warning 0 error；`apps/server/src/routers/lambda/device/` 7 文件 138 例、`deviceGateway/scopedDevices` 10 例、`agentRuntime` + `modules/AgentRuntime` 91 文件 1455 例、`context-engine` 114 文件 1294 例、`agent-runtime` 49 文件 760 例、`builtin-tool-remote-device` 12 例、`builtin-tool-activator` 26 例、`builtin-tool-project` 11 例、`LobeA2ui` 5 文件 30 例全过。
+  未跑 / 既有基线：`packages/heterogeneous-agents` 的 `spawnAgent.argv.test.ts` 8 例快照失败 —— 本机以 `root` 运行时 `bypassPermissions` 被降级为 `acceptEdits`（`spawnAgent.permission.test.ts` 的 `runs bypass as plain acceptEdits as root` 即为此行为），与本次合并无关；`apps/cli` 不在 bun workspaces 列表内、`commander` 未安装，`inbox.test.ts` / `device.test.ts` 无法启动，属既有环境限制。
+
 ## CUST-021：左下角「帮助」菜单去掉 Discord 与 GitHub 社区入口
 
 - **为什么**：本部署是自部署的内部实例，Discord 社区与 GitHub 仓库都指向上游项目（`SOCIAL_URL.discord` → `discord.gg/AYFPHvv2jT`，`GITHUB` → 上游仓库），对本站用户没有意义，点进去只会把人带到别人的社区。

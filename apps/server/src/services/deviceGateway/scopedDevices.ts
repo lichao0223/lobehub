@@ -4,6 +4,7 @@ import { isManagedCloudDevice, sortDevicesByActivity } from '@lobechat/types';
 import debug from 'debug';
 
 import { DeviceModel } from '@/database/models/device';
+import { UserModel } from '@/database/models/user';
 
 import { deviceGateway } from './index';
 import { recordDevicesSeen } from './lastSeen';
@@ -71,6 +72,24 @@ export const getScopedOnlineDevices = async (
     deviceGateway.queryDeviceList(userId, workspaceId),
   ]);
 
+  // Workspace rows another member enrolled carry that member's name, so the
+  // model can tell "my computer" from a colleague's public machine. One lookup
+  // for all of them; a failed lookup only drops the names, never ownership.
+  const otherOwnerIds = [...new Set(rows.map((row) => row.userId))].filter(
+    (id): id is string => !!id && id !== userId,
+  );
+  const ownerNames = new Map<string, string | null>();
+  if (otherOwnerIds.length > 0) {
+    try {
+      const owners = await UserModel.getDisplayInfoByIds(serverDB, otherOwnerIds);
+      for (const owner of owners) {
+        ownerNames.set(owner.id, owner.fullName || owner.username || null);
+      }
+    } catch (error) {
+      log('device owner lookup failed: %O', error);
+    }
+  }
+
   const registeredDeviceIds = new Set(rows.map((device) => device.deviceId));
   const authorizedOnline = filterAuthorizedDevicePresence(registeredDeviceIds, online, scope);
   const liveById = new Map(authorizedOnline.map((d) => [d.deviceId, d]));
@@ -79,6 +98,7 @@ export const getScopedOnlineDevices = async (
   const fromDb = rows.map((row): DeviceAttachment => {
     seen.add(row.deviceId);
     const live = liveById.get(row.deviceId);
+    const ownedByCaller = row.userId === userId;
     return {
       channels: live?.channels,
       deviceId: row.deviceId,
@@ -87,6 +107,8 @@ export const getScopedOnlineDevices = async (
       lastSeen: live?.lastSeen ?? row.lastSeenAt.toISOString(),
       ...(isManagedCloudDevice(row) && { managed: true }),
       online: !!live,
+      ownedByCaller,
+      ...(!ownedByCaller && { ownerName: ownerNames.get(row.userId) ?? null }),
       platform: live?.platform ?? row.platform ?? '',
       scope,
       workspaceId,
@@ -99,7 +121,7 @@ export const getScopedOnlineDevices = async (
   // must never become visible or executable again.
   const transient = authorizedOnline
     .filter((d) => !seen.has(d.deviceId))
-    .map((d): DeviceAttachment => ({ ...d, friendlyName: null, scope }));
+    .map((d): DeviceAttachment => ({ ...d, friendlyName: null, ownedByCaller: true, scope }));
 
   // Online first, then most recently active — the same order the settings list
   // and the run-target picker render, so "the first device" means the same
@@ -127,6 +149,24 @@ const readPersonalScopeDevices = async (
     deviceGateway.queryDeviceList(userId, undefined),
   ]);
 
+  // Same ownership signal as the workspace pool: this pool also carries other
+  // members' public devices, so the model must be able to tell "my computer"
+  // from a colleague's. A failed lookup only drops the names, never ownership.
+  const otherOwnerIds = [...new Set(rows.map((row) => row.userId))].filter(
+    (id): id is string => !!id && id !== userId,
+  );
+  const ownerNames = new Map<string, string | null>();
+  if (otherOwnerIds.length > 0) {
+    try {
+      const owners = await UserModel.getDisplayInfoByIds(serverDB, otherOwnerIds);
+      for (const owner of owners) {
+        ownerNames.set(owner.id, owner.fullName || owner.username || null);
+      }
+    } catch (error) {
+      log('device owner lookup failed: %O', error);
+    }
+  }
+
   const workspaceIds = [
     ...new Set(rows.flatMap((row) => (row.workspaceId ? [row.workspaceId] : []))),
   ];
@@ -153,6 +193,7 @@ const readPersonalScopeDevices = async (
       isWorkspace ? 'workspace' : 'personal',
     ).find((conn) => conn.deviceId === row.deviceId);
     seen.add(row.deviceId);
+    const ownedByCaller = row.userId === userId;
     return {
       channels: live?.channels,
       deviceId: row.deviceId,
@@ -161,6 +202,8 @@ const readPersonalScopeDevices = async (
       lastSeen: live?.lastSeen ?? row.lastSeenAt.toISOString(),
       ...(isManagedCloudDevice(row) && { managed: true }),
       online: !!live,
+      ownedByCaller,
+      ...(!ownedByCaller && { ownerName: ownerNames.get(row.userId) ?? null }),
       platform: live?.platform ?? row.platform ?? '',
       scope: isWorkspace ? 'workspace' : 'personal',
       ...(row.workspaceId && { workspaceId: row.workspaceId }),
@@ -172,7 +215,14 @@ const readPersonalScopeDevices = async (
   // enrollment and authorization boundary.
   const transient = online
     .filter((device) => !seen.has(device.deviceId))
-    .map((device): DeviceAttachment => ({ ...device, friendlyName: null, scope: 'personal' }));
+    .map(
+      (device): DeviceAttachment => ({
+        ...device,
+        friendlyName: null,
+        ownedByCaller: true,
+        scope: 'personal',
+      }),
+    );
 
   await Promise.all([
     recordDevicesSeen(
