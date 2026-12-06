@@ -9,6 +9,7 @@ import {
   buildDeviceLhEnv,
   isDirectLhInvocation,
   isLhCommand,
+  LH_CLI_PACKAGE,
   preprocessLhCommand,
 } from '../preprocessLhCommand';
 
@@ -118,7 +119,9 @@ describe('preprocessLhCommand', () => {
     // `npx` — so it scopes to that one process and nothing else inherits it.
     const tokenLines = lines.filter((line) => line.includes('mock-jwt-token'));
     expect(tokenLines).toHaveLength(1);
-    expect(tokenLines[0]).toMatch(/^LOBEHUB_JWT='mock-jwt-token'.* exec npx -y @lobehub\/cli/);
+    expect(tokenLines[0]).toMatch(
+      new RegExp(`^LOBEHUB_JWT='mock-jwt-token'.* exec npx -y ${LH_CLI_PACKAGE.replaceAll('/', '\\/')}`),
+    );
   });
 
   it('should shell-escape values containing quotes', async () => {

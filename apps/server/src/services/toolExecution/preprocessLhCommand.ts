@@ -8,6 +8,9 @@ import { isDev } from '@/utils/env';
 
 const log = debug('lobe-server:lh-command');
 
+/** npm package the `lh` shim runs. Fork publishes its own build. */
+export const LH_CLI_PACKAGE = '@lichao0223/lobehub-cli';
+
 /** Error surfaced when an Agent Share visitor's sandbox command tries to invoke the `lh` CLI. */
 export const SHARE_VISITOR_LH_BLOCKED_MESSAGE =
   'The LobeHub CLI is unavailable in shared conversations.';
@@ -276,7 +279,7 @@ export const preprocessLhCommand = async (
         ` || { echo 'lh: could not set up LobeHub CLI credentials' >&2; exit 1; }`,
       '#!/bin/sh',
       ...(/\btfs\b/.test(command) ? [buildTfsCliDispatch(envAssignments)] : []),
-      `${envAssignments} exec npx -y @lichao0223/lobehub-cli "$@"`,
+      `${envAssignments} exec npx -y ${LH_CLI_PACKAGE} "$@"`,
       LH_SHIM_EOF,
       // A subshell, so the command's own `trap … EXIT` or `exit` cannot skip the
       // outer cleanup, and it exits with the command's own status. Jobs it left
