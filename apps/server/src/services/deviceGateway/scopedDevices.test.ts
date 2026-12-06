@@ -23,7 +23,7 @@ vi.mock('./index', () => ({
   deviceGateway: { queryDeviceList: mocks.queryDeviceList },
 }));
 
-const { getScopedOnlineDevices } = await import('./scopedDevices');
+const { getRunSelectableDevices, getScopedOnlineDevices } = await import('./scopedDevices');
 
 const serverDB = {} as unknown as LobeChatDatabase;
 const row = (deviceId: string, workspaceId?: string) => ({
@@ -161,6 +161,41 @@ describe('getScopedOnlineDevices', () => {
         online: true,
         scope: 'personal',
       }),
+    ]);
+  });
+});
+
+describe('getRunSelectableDevices', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.queryVisibleDevices.mockResolvedValue([]);
+    mocks.queryWorkspaceDevices.mockResolvedValue([]);
+    mocks.queryDeviceList.mockResolvedValue([]);
+  });
+
+  /**
+   * @example A workspace run may pick the caller's own machine, but not a workspace device
+   * another membership makes visible — the run stays inside one workspace.
+   */
+  it('adds only the caller own personal devices to a workspace run', async () => {
+    mocks.queryDeviceList.mockImplementation(async (_userId: string, workspaceId?: string) =>
+      workspaceId ? [live('workspace-device')] : [live('own-personal')],
+    );
+    mocks.queryWorkspaceDevices.mockResolvedValue([
+      { ...row('workspace-device'), sharedFromDeviceId: null },
+    ]);
+    mocks.queryVisibleDevices.mockResolvedValue([
+      row('own-personal'),
+      row('workspace-device', 'workspace-1'),
+      // Visible through ANOTHER membership, not this run's workspace.
+      row('other-workspace-device', 'workspace-2'),
+    ]);
+
+    const result = await getRunSelectableDevices(serverDB, 'user-1', 'workspace-1');
+
+    expect(result.map((device) => device.deviceId).sort()).toEqual([
+      'own-personal',
+      'workspace-device',
     ]);
   });
 });
