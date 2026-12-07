@@ -22,7 +22,9 @@ describe('resolveTfsManifest', () => {
 describe('resolveTfsManifestFromContext', () => {
   it('resolves the run facts from `context.tfs`', () => {
     expect(resolveTfsManifestFromContext({})).toBeNull();
-    expect(resolveTfsManifestFromContext({ tfs: { configured: true, hasBinding: false } })).toBeNull();
+    expect(
+      resolveTfsManifestFromContext({ tfs: { configured: true, hasBinding: false } }),
+    ).toBeNull();
     expect(resolveTfsManifestFromContext({ tfs: { configured: true, hasBinding: true } })).toBe(
       TfsManifest,
     );
