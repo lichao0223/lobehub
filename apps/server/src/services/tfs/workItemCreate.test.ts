@@ -54,6 +54,7 @@ describe('TfsWorkItemCreateService.create – inheritance', () => {
     const calls = mockTfs();
     const result = await service.create({
       activity: '开发',
+      description: '完成情景「1475545」的代码开发工作。',
       originalEstimate: 8,
       parentId: 1475545,
       project: 'RSMP',
@@ -84,6 +85,7 @@ describe('TfsWorkItemCreateService.create – inheritance', () => {
       activity: '开发',
       areaPath: 'RSMP\\其他',
       assignedTo: '王五',
+      description: 'd',
       iterationPath: 'RSMP\\迭代6-2026',
       originalEstimate: 4,
       parentId: 1475545,
@@ -116,6 +118,8 @@ describe('TfsWorkItemCreateService.create – inheritance', () => {
     const result = await service.create({
       activity: '开发',
       areaPath: 'RSMP',
+      assignedTo: 'TELLHOW\\lichao',
+      description: 'd',
       iterationPath: 'RSMP\\迭代5-2026',
       originalEstimate: 2,
       project: 'RSMP',
@@ -142,6 +146,8 @@ describe('TfsWorkItemCreateService.create – required fields', () => {
     expect(result.missing.map((field) => field.field)).toEqual([
       'System.AreaPath',
       'System.IterationPath',
+      'System.AssignedTo',
+      'System.Description',
       'Microsoft.VSTS.Common.Activity',
       'Microsoft.VSTS.Scheduling.OriginalEstimate',
       'Microsoft.VSTS.Scheduling.RemainingWork',
@@ -164,6 +170,8 @@ describe('TfsWorkItemCreateService.create – required fields', () => {
 
     if (!('missing' in result)) throw new Error('expected a gap report');
     expect(result.missing.map((field) => field.field)).toEqual([
+      'System.AssignedTo',
+      'System.Description',
       'Microsoft.VSTS.Common.Activity',
       'Microsoft.VSTS.Scheduling.OriginalEstimate',
       'Microsoft.VSTS.Scheduling.RemainingWork',
