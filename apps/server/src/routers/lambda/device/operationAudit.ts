@@ -21,6 +21,7 @@ export const AUDITED_DEVICE_OPERATIONS: ReadonlySet<string> = new Set([
   // Remote software maintenance changes what the machine runs next: an update
   // can install itself and a CLI restart drops the live connection.
   'installAppUpdate',
+  'killShellCommand',
   'listProjectDirectory',
   'moveProjectFiles',
   'openTunnel',

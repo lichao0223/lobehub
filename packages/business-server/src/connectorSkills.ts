@@ -13,18 +13,28 @@ import type { BuiltinSkill } from '@lobechat/types';
 export const businessConnectorSkills: BuiltinSkill[] = [];
 
 export interface BusinessConnectorSkillContext {
+  /** The agent the run is for, so connectors resolve as they will in the run. */
+  agentId?: string;
   /**
    * The run has the cloud sandbox tool (`lobe-cloud-sandbox`) enabled, where
    * connector CLIs are given the user's credentials.
    */
   cloudSandboxAvailable: boolean;
   db: LobeChatDatabase;
+  /**
+   * Whether the agent has the connector of `identifier` on: the same two-state
+   * switch as any connector (`getConnectorMode`), so turning Feishu off on one
+   * agent withholds its connector skill there only.
+   */
+  isConnectorEnabled: (identifier: string) => boolean;
   /** An Agent Share visitor's run, which executes as the creator. */
   isShareRun: boolean;
   /** The agent's skill activation mode; `manual` exposes only selected skills. */
   skillActivateMode?: 'auto' | 'manual';
   /** The user the run executes as. */
   userId: string;
+  /** The workspace the run belongs to; connectors resolve in its scope. */
+  workspaceId?: string;
 }
 
 export interface BusinessConnectorSkillIds {

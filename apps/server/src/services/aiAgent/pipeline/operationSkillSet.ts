@@ -4,7 +4,11 @@ import { mentionsTopic } from '@lobechat/context-engine';
 import type { LobeChatDatabase } from '@lobechat/database';
 import { assembleSkillPool } from '@lobechat/mecha';
 import { resourcesTreePrompt } from '@lobechat/prompts';
-import { FILESYSTEM_SKILL_SELECTION_PREFIX, getActivePluginIds } from '@lobechat/types';
+import {
+  FILESYSTEM_SKILL_SELECTION_PREFIX,
+  getActivePluginIds,
+  getConnectorMode,
+} from '@lobechat/types';
 import debug from 'debug';
 
 import {
@@ -98,16 +102,23 @@ export const collectSelectedSkillIds = (
  * connector state is unknown must not be offered.
  */
 export const resolveConnectorSkillIds = async (
-  deps: Pick<OperationSkillSetDeps, 'db' | 'userId'>,
+  deps: Pick<OperationSkillSetDeps, 'db' | 'userId' | 'workspaceId'>,
   facts: {
+    agentId?: string;
     cloudSandboxAvailable: boolean;
+    isConnectorEnabled: (identifier: string) => boolean;
     isShareRun: boolean;
     skillActivateMode?: 'auto' | 'manual';
   },
 ): Promise<BusinessConnectorSkillIds> => {
   if (businessConnectorSkills.length === 0) return { offered: [], withheld: [] };
   try {
-    return await resolveBusinessConnectorSkillIds({ db: deps.db, userId: deps.userId, ...facts });
+    return await resolveBusinessConnectorSkillIds({
+      db: deps.db,
+      userId: deps.userId,
+      workspaceId: deps.workspaceId,
+      ...facts,
+    });
   } catch (error) {
     log('execAgent: failed to resolve business connector skills: %O', error);
     return { offered: [], withheld: businessConnectorSkills.map((skill) => skill.identifier) };
@@ -147,7 +158,11 @@ export const buildOperationSkillSet = async (
   try {
     // Started first: it is independent of every read below.
     const connectorSkillsPromise = resolveConnectorSkillIds(deps, {
+      agentId: resolvedAgentId,
       cloudSandboxAvailable: cloudSandboxAvailable ?? false,
+      // The agent's connector switch, read the way the Tools page writes it.
+      isConnectorEnabled: (identifier) =>
+        getConnectorMode(agentConfig.plugins, identifier, agentConfig.chatConfig) === 'auto',
       isShareRun: !!shareGate,
       skillActivateMode: agentConfig.chatConfig?.skillActivateMode,
     });
