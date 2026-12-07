@@ -1,6 +1,7 @@
 import { LocalSystemApiName, LocalSystemIdentifier } from '@lobechat/builtin-tool-local-system';
 import type { LobeChatDatabase } from '@lobechat/database';
 import { parseTfsRepository } from '@lobechat/utils/tfs';
+import debug from 'debug';
 
 import { DeviceModel } from '@/database/models/device';
 import { executeAuthorizedDeviceToolCall } from '@/server/services/deviceGateway/authorizedToolCall';
@@ -8,6 +9,8 @@ import { resolveSandboxInitialization } from '@/server/services/sandbox/session'
 
 import { buildTfsDeviceCheckout } from './deviceCheckoutCommand';
 import { tfsGitCredentialConfig } from './gitCommand';
+
+const log = debug('lobe-server:tfs-device-checkout');
 
 export type TfsDeviceGitConfig = [string, string][];
 
@@ -24,6 +27,9 @@ export const initializeTfsDeviceCheckout = async (params: {
   /** Receives the temporary config after a successful checkout for the same run. */
   onCredential?: (config: TfsDeviceGitConfig) => void;
 }): Promise<string | undefined> => {
+  // A read the deployment cannot answer (an unseeded project row, a table it
+  // does not have) means there is no TFS source to check out, not that the whole
+  // device dispatch should fail.
   const init = await resolveSandboxInitialization({
     serverDB: params.db,
     topicId: params.topicId,
@@ -31,6 +37,9 @@ export const initializeTfsDeviceCheckout = async (params: {
     workspaceId: params.workspaceId,
     sharedDrive: false,
     useProjectDefault: true,
+  }).catch((error) => {
+    log('TFS checkout: resolveSandboxInitialization failed: %O', error);
+    return undefined;
   });
   if (!init?.sources.some((source) => parseTfsRepository(source.url))) return;
   if (!params.cwd)

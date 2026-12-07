@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
   dispatchAgentRun: vi.fn(),
   finalizeHeteroDispatchError: vi.fn(),
   findByDeviceId: vi.fn(),
+  findResolvableByDeviceId: vi.fn(),
   mutateWorkspaceDeviceWorkingDirs: vi.fn(),
   isRunningOnTopic: vi.fn(),
   readDeviceSystemInfo: vi.fn(),
@@ -45,7 +46,10 @@ vi.mock('@/database/models/device', () => ({
   DeviceModel: vi.fn().mockImplementation(function () {
     return {
       findByDeviceId: mocks.findByDeviceId,
-      findResolvableByDeviceId: vi.fn().mockResolvedValue(undefined),
+      // Fork: the dispatch resolves the bound device through the scope-aware
+      // lookup (a personal run may reach a machine its workspace shares), so the
+      // working-directory tests drive it here.
+      findResolvableByDeviceId: mocks.findResolvableByDeviceId,
       findWorkspaceDeviceById: vi.fn().mockResolvedValue(undefined),
       mutateWorkspaceDeviceWorkingDirs: mocks.mutateWorkspaceDeviceWorkingDirs,
     };
@@ -132,6 +136,7 @@ beforeEach(() => {
   mocks.dispatchAgentRun.mockResolvedValue({ success: true });
   mocks.finalizeHeteroDispatchError.mockResolvedValue(true);
   mocks.findByDeviceId.mockResolvedValue(undefined);
+  mocks.findResolvableByDeviceId.mockResolvedValue(undefined);
   mocks.mutateWorkspaceDeviceWorkingDirs.mockResolvedValue([]);
   mocks.isRunningOnTopic.mockResolvedValue(true);
   mocks.resolveDeviceAgentRunCredential.mockResolvedValue(undefined);
@@ -315,7 +320,7 @@ describe('run credential', () => {
     const agencyConfig = { workingDirByDevice: { 'managed-a': { path: '/home/agent' } } };
 
     it('lists the run cwd on the device so its files can be previewed', async () => {
-      mocks.findByDeviceId.mockResolvedValue(workspaceDevice);
+      mocks.findResolvableByDeviceId.mockResolvedValue(workspaceDevice);
       const { deps } = createDeps();
 
       await dispatch(deps, { agentType: 'claude-code' }, agencyConfig);
@@ -328,7 +333,7 @@ describe('run credential', () => {
     });
 
     it('does not list the cwd for a run the device is not authorized for', async () => {
-      mocks.findByDeviceId.mockResolvedValue(workspaceDevice);
+      mocks.findResolvableByDeviceId.mockResolvedValue(workspaceDevice);
       mocks.resolveDeviceDispatchAuthorizationFailure.mockResolvedValue({ reason: 'not-found' });
       const { deps } = createDeps();
 
@@ -339,7 +344,7 @@ describe('run credential', () => {
     });
 
     it('does not list the cwd for a run stopped while its dispatch prepared', async () => {
-      mocks.findByDeviceId.mockResolvedValue(workspaceDevice);
+      mocks.findResolvableByDeviceId.mockResolvedValue(workspaceDevice);
       // Still running once the device is online, stopped by the final pre-dispatch check.
       mocks.isRunningOnTopic.mockResolvedValueOnce(true).mockResolvedValue(false);
       const { deps } = createDeps();
