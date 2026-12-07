@@ -57,6 +57,27 @@ export class TfsClient {
     };
   }
 
+  /**
+   * `POST /_apis/wit/wiql` is the only accepted shape: this collection answers
+   * `405` to the GET form, so the query travels as a JSON body, and `$top` stays
+   * on the URL. A WIQL answer carries no continuation token.
+   */
+  async wiql<T>(
+    schema: z.ZodType<T>,
+    wiql: string,
+    query: Record<string, string | undefined> = {},
+  ) {
+    const result = await requestTfs(
+      this.collection,
+      this.credentials,
+      '/_apis/wit/wiql',
+      { 'api-version': process.env.TFS_API_VERSION || '6.0', ...query },
+      'application/json',
+      { body: JSON.stringify({ query: wiql }), contentType: 'application/json' },
+    );
+    return schema.parse(JSON.parse(result.body.toString('utf8')) as unknown);
+  }
+
   /** One JSON Patch POST (TFS 6.0's only write shape this build uses). */
   async write<T>(
     path: string,

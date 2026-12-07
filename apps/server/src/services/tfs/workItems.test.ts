@@ -20,17 +20,20 @@ const detailCalls: string[] = [];
 
 /** One stub routes the WIQL query to `ids` and every details read to `details`. */
 const mockTfs = (ids: number[], details: Record<number, Record<string, unknown>> = {}) => {
-  vi.mocked(requestTfs).mockImplementation(async (_base, _credentials, path, query) => {
-    if (path === '/_apis/wit/wiql') {
-      wiqlCalls.push(query!);
-      return json({ workItems: ids.map((id) => ({ id })) });
-    }
-    const requested = (query!.ids as string).split(',');
-    detailCalls.push(query!.ids as string);
-    return json({
-      value: requested.map((id) => ({ fields: details[Number(id)] ?? {}, id: Number(id) })),
-    });
-  });
+  vi.mocked(requestTfs).mockImplementation(
+    async (_base, _credentials, path, query, _accept, write) => {
+      if (path === '/_apis/wit/wiql') {
+        // The query travels as a JSON body: this collection answers 405 to the GET form.
+        wiqlCalls.push({ ...query, wiql: JSON.parse(write!.body).query });
+        return json({ workItems: ids.map((id) => ({ id })) });
+      }
+      const requested = (query!.ids as string).split(',');
+      detailCalls.push(query!.ids as string);
+      return json({
+        value: requested.map((id) => ({ fields: details[Number(id)] ?? {}, id: Number(id) })),
+      });
+    },
+  );
 };
 
 beforeEach(() => {

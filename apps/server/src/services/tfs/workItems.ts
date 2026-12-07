@@ -228,10 +228,7 @@ export class TfsWorkItemsService {
     assertWiql(wiql);
     const limit = limitOf(top);
     // One row past the page size tells us whether the result was cut, without a second query.
-    const { data } = await this.client.read('/_apis/wit/wiql', wiqlResponse, {
-      $top: String(limit + 1),
-      wiql,
-    });
+    const data = await this.client.wiql(wiqlResponse, wiql, { $top: String(limit + 1) });
     const ids = (data.workItems ?? []).map((row) => row.id);
     const { items } = await this.get(ids.slice(0, limit));
     return { items, total: items.length, truncated: ids.length > limit };
