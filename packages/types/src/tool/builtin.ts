@@ -357,6 +357,18 @@ export interface BuiltinToolResolveContext {
    * to the operation/message scope unions.
    */
   scope?: string;
+  /**
+   * The TFS facts of this run, read once from the deployment's collection URL
+   * and the caller's own binding. Both are user/deployment state rather than a
+   * global feature flag, so `lobe-tfs` gates its whole manifest on them: a run
+   * with no collection configured or no bound account gets no TFS tool at all.
+   */
+  tfs?: {
+    /** `TFS_COLLECTION_URL` resolved a collection. */
+    configured: boolean;
+    /** The caller has a TFS identity bound for that collection. */
+    hasBinding: boolean;
+  };
 }
 
 /**

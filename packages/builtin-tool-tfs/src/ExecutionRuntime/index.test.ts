@@ -1,0 +1,169 @@
+import { describe, expect, it, vi } from 'vitest';
+
+import type { TfsToolService } from '../types';
+import { tfsErrorCode, TfsExecutionRuntime } from './index';
+
+const list = (items: any[] = [], truncated = false) => ({
+  items,
+  total: items.length,
+  truncated,
+});
+
+const service = (overrides: Partial<TfsToolService> = {}): TfsToolService => ({
+  createWorkItem: vi.fn().mockResolvedValue({ created }),
+  getWorkItem: vi.fn().mockResolvedValue(list()),
+  listMyOpenItems: vi.fn().mockResolvedValue(list()),
+  listProjects: vi.fn().mockResolvedValue([]),
+  listWorkItemTypes: vi.fn().mockResolvedValue([]),
+  queryWorkItems: vi.fn().mockResolvedValue(list()),
+  ...overrides,
+});
+
+const created = {
+  id: 9001,
+  inherited: ['System.AreaPath'],
+  submitted: [{ field: 'System.Title', value: 't' }],
+  url: 'https://tfs.example.com/Collection/RSMP/_workitems/edit/9001',
+};
+
+const item = {
+  changedDate: '2026-01-02T03:04:05.000Z',
+  id: 42,
+  state: 'Active',
+  title: 'Fix the pump',
+  workItemType: 'Bug',
+};
+
+describe('tfsErrorCode', () => {
+  it.each([
+    [new Error('TFS_NOT_CONNECTED'), 'TFS_NOT_CONNECTED'],
+    [new Error('TFS_NOT_CONFIGURED'), 'TFS_NOT_CONFIGURED'],
+    [new Error('WIQL_REJECTED'), 'WIQL_REJECTED'],
+    [new Error('TFS_INVALID_QUERY'), 'WIQL_REJECTED'],
+    [new Error('connect ECONNREFUSED 10.0.0.1:8080'), 'TFS_REQUEST_FAILED'],
+    ['boom', 'TFS_REQUEST_FAILED'],
+  ])('maps %s to %s', (error, code) => {
+    expect(tfsErrorCode(error)).toBe(code);
+  });
+});
+
+describe('TfsExecutionRuntime', () => {
+  it('lists projects with their ids', async () => {
+    const runtime = new TfsExecutionRuntime(
+      service({ listProjects: vi.fn().mockResolvedValue([{ id: 'p-1', name: 'RSMP' }]) }),
+    );
+
+    const result = await runtime.listProjects();
+
+    expect(result.success).toBe(true);
+    expect(result.content).toContain('RSMP (p-1)');
+    expect(result.state).toEqual({ projects: [{ id: 'p-1', name: 'RSMP' }] });
+  });
+
+  it('requires `project` for listWorkItemTypes', async () => {
+    const listWorkItemTypes = vi.fn();
+    const runtime = new TfsExecutionRuntime(service({ listWorkItemTypes }));
+
+    const result = await runtime.listWorkItemTypes({ project: '  ' } as any);
+
+    expect(result.success).toBe(false);
+    expect(result.error.code).toBe('INVALID_ARGUMENTS');
+    expect(listWorkItemTypes).not.toHaveBeenCalled();
+  });
+
+  it('formats open work items and reports truncation', async () => {
+    const runtime = new TfsExecutionRuntime(
+      service({ listMyOpenItems: vi.fn().mockResolvedValue(list([item], true)) }),
+    );
+
+    const result = await runtime.listMyOpenItems({ project: 'RSMP', top: 50 });
+
+    expect(result.success).toBe(true);
+    expect(result.content).toContain('#42 · Fix the pump · Bug · Active · 2026-01-02');
+    expect(result.content).toContain('truncated');
+    expect(result.state).toEqual({ truncated: true, workItems: [item] });
+  });
+
+  it('rejects an out-of-range `top` without calling the service', async () => {
+    const queryWorkItems = vi.fn();
+    const runtime = new TfsExecutionRuntime(service({ queryWorkItems }));
+
+    for (const top of [0, 1001, 2.5]) {
+      const result = await runtime.queryWorkItems({ top } as any);
+      expect(result.success).toBe(false);
+      expect(result.error.code).toBe('INVALID_ARGUMENTS');
+    }
+    expect(queryWorkItems).not.toHaveBeenCalled();
+  });
+
+  it('requires at least one positive id for getWorkItem', async () => {
+    const getWorkItem = vi.fn();
+    const runtime = new TfsExecutionRuntime(service({ getWorkItem }));
+
+    const empty = await runtime.getWorkItem({ ids: [] });
+    const invalid = await runtime.getWorkItem({ ids: [-1, 0] as any });
+
+    expect(empty.error.code).toBe('INVALID_ARGUMENTS');
+    expect(invalid.error.code).toBe('INVALID_ARGUMENTS');
+    expect(getWorkItem).not.toHaveBeenCalled();
+  });
+
+  it('keeps a TFS failure stable and actionable', async () => {
+    const runtime = new TfsExecutionRuntime(
+      service({ listMyOpenItems: vi.fn().mockRejectedValue(new Error('TFS_NOT_CONNECTED')) }),
+    );
+
+    const result = await runtime.listMyOpenItems({});
+
+    expect(result.success).toBe(false);
+    expect(result.error.code).toBe('TFS_NOT_CONNECTED');
+    // The hint says what to do; the code alone is not actionable.
+    expect(result.content).toContain('Settings → Integrations → TFS');
+    expect(result.content).not.toContain('password');
+  });
+
+  it('requires project, type and title before any creation call', async () => {
+    const createWorkItem = vi.fn();
+    const runtime = new TfsExecutionRuntime(service({ createWorkItem }));
+
+    for (const args of [{}, { project: 'RSMP' }, { project: 'RSMP', type: '任务' }]) {
+      const result = await runtime.createWorkItem(args as any);
+      expect(result.success).toBe(false);
+      expect(result.error.code).toBe('INVALID_ARGUMENTS');
+    }
+    expect(createWorkItem).not.toHaveBeenCalled();
+  });
+
+  // REQUIRED_FIELDS_MISSING must carry the whole gap list, not just the first gap.
+  it('reports every missing field as REQUIRED_FIELDS_MISSING without creating anything', async () => {
+    const missing = [
+      { field: 'System.AreaPath', hint: '父项的区域路径，或用户指定', label: '区域路径' },
+      { field: 'Microsoft.VSTS.Common.Activity', hint: '须经用户确认', label: '活动' },
+    ];
+    const runtime = new TfsExecutionRuntime(
+      service({ createWorkItem: vi.fn().mockResolvedValue({ missing }) }),
+    );
+
+    const result = await runtime.createWorkItem({ project: 'RSMP', title: 't', type: '任务' });
+
+    expect(result.success).toBe(false);
+    expect(result.error.code).toBe('REQUIRED_FIELDS_MISSING');
+    expect(result.state).toEqual({ missingFields: missing });
+    expect(result.content).toContain('区域路径（System.AreaPath）');
+    expect(result.content).toContain('活动（Microsoft.VSTS.Common.Activity）');
+    expect(result.content).toContain('不要自行填默认值');
+  });
+
+  it('reports the new id, browser link and the exact submitted fields', async () => {
+    const runtime = new TfsExecutionRuntime(service());
+
+    const result = await runtime.createWorkItem({ project: 'RSMP', title: 't', type: '任务' });
+
+    expect(result.success).toBe(true);
+    expect(result.content).toContain('Work item created: #9001');
+    expect(result.content).toContain('_workitems/edit/9001');
+    expect(result.content).toContain('Inherited from the parent: System.AreaPath');
+    expect(result.content).toContain('System.Title: "t"');
+    expect(result.state).toEqual({ createdWorkItem: created });
+  });
+});

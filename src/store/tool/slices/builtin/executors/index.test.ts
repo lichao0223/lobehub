@@ -4,6 +4,7 @@ import {
   LegacyDashboardIdentifier,
 } from '@lobechat/builtin-tool-dashboard';
 import { LobeAgentApiName, LobeAgentIdentifier } from '@lobechat/builtin-tool-lobe-agent';
+import { TfsIdentifier } from '@lobechat/builtin-tool-tfs';
 import { describe, expect, it, vi } from 'vitest';
 
 import {
@@ -73,6 +74,16 @@ describe('builtin executor registry', () => {
     },
     30_000,
   );
+
+  it('registers the server-only TFS executor without exposing invokable APIs', async () => {
+    await registerBuiltinToolExecutors();
+
+    expect(getRegisteredIdentifiers()).toContain(TfsIdentifier);
+    // TFS runs on the server (credentials never reach the browser), so the
+    // client dispatcher must never route a `lobe-tfs` call into this executor.
+    await expect(hasExecutor(TfsIdentifier, 'listProjects')).resolves.toBe(false);
+    expect(getApiNamesForIdentifier(TfsIdentifier)).toEqual([]);
+  }, 30_000);
 
   it('rejects nested sub-agent execution', async () => {
     const subAgentRun = vi.fn();

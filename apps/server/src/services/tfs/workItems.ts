@@ -1,0 +1,239 @@
+import { z } from 'zod';
+
+import type { TfsClient } from './client';
+import { assertWiql, hasControlCharacter, tfsSegment } from './workItemGuard';
+
+/** Workflow states that mean "closed" across the common TFS process templates. */
+export const DEFAULT_EXCLUDED_STATES = [
+  '已关闭',
+  '关闭',
+  '已完成',
+  '已取消',
+  '已移除',
+  '已拒绝',
+  'Closed',
+  'Done',
+  'Removed',
+  'Cancelled',
+  'Rejected',
+  'Abandoned',
+];
+
+const WORK_ITEM_FIELDS = [
+  'System.Id',
+  'System.Title',
+  'System.WorkItemType',
+  'System.State',
+  'System.AssignedTo',
+  'System.CreatedBy',
+  'System.ChangedBy',
+  'System.CreatedDate',
+  'System.ChangedDate',
+  'System.AreaPath',
+  'System.IterationPath',
+] as const;
+
+const IDENTITY_FIELDS = new Set([
+  'System.AssignedTo',
+  'System.AuthorizedAs',
+  'System.ChangedBy',
+  'System.CreatedBy',
+]);
+
+const DEFAULT_TOP = 200;
+const MAX_TOP = 1000;
+const DETAIL_BATCH = 200;
+const MAX_IDS = 1000;
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+const ORDER_BY = {
+  changed: '[System.ChangedDate] DESC',
+  created: '[System.CreatedDate] DESC',
+  priority: '[Microsoft.VSTS.Common.Priority] ASC',
+} as const;
+
+export interface TfsIdentity {
+  displayName: string;
+  uniqueName?: string;
+}
+
+export interface TfsWorkItem {
+  /** 6.0-only adaptation (S0): identity fields become `{ displayName, uniqueName }`, dates ISO strings. */
+  fields: Record<string, unknown>;
+  id: number;
+}
+
+export interface TfsList<T> {
+  items: T[];
+  /** Rows carried by this answer; TFS WIQL does not report a separate match count. */
+  total: number;
+  /** True when more rows matched than the page (or id list) allowed; narrow the query instead. */
+  truncated: boolean;
+}
+
+export interface TfsWorkItemQuery {
+  areaPath?: string;
+  assignedTo?: string;
+  changedSince?: string;
+  iteration?: string;
+  orderBy?: keyof typeof ORDER_BY;
+  project?: string;
+  states?: string[];
+  top?: number;
+  types?: string[];
+}
+
+const wiqlResponse = z.object({ workItems: z.array(z.object({ id: z.number() })).optional() });
+const workItemsResponse = z.object({
+  value: z.array(
+    z.object({ fields: z.record(z.string(), z.unknown()).optional(), id: z.number() }),
+  ),
+});
+const typesResponse = z.object({
+  value: z.array(z.object({ description: z.string().optional(), name: z.string() })),
+});
+
+/** Quote a WIQL literal: escapes quotes and refuses control characters or oversized values. */
+const text = (value: string) => {
+  if (value.length > 512 || hasControlCharacter(value)) throw new Error('TFS_INVALID_QUERY');
+  return `'${value.replaceAll("'", "''")}'`;
+};
+const list = (values: string[]) => `(${values.map(text).join(', ')})`;
+const limitOf = (top?: number) =>
+  Math.min(Math.max(Number.isFinite(top) ? Math.trunc(top as number) : DEFAULT_TOP, 1), MAX_TOP);
+
+const normalizeIdentity = (value: unknown): TfsIdentity | null => {
+  if (typeof value === 'string') return value ? { displayName: value, uniqueName: value } : null;
+  if (!value || typeof value !== 'object') return null;
+  const { displayName, uniqueName } = value as Record<string, unknown>;
+  const name = typeof displayName === 'string' ? displayName : uniqueName;
+  if (typeof name !== 'string') return null;
+  return { displayName: name, ...(typeof uniqueName === 'string' && { uniqueName }) };
+};
+
+const isDate = (key: string, value: unknown): value is string =>
+  key.endsWith('Date') && typeof value === 'string' && !Number.isNaN(Date.parse(value));
+
+const normalizeFields = (fields: Record<string, unknown>) =>
+  Object.fromEntries(
+    Object.entries(fields).map(([key, value]) => [
+      key,
+      IDENTITY_FIELDS.has(key)
+        ? normalizeIdentity(value)
+        : isDate(key, value)
+          ? new Date(value).toISOString()
+          : value,
+    ]),
+  );
+
+const wiqlOf = (conditions: string[], orderBy?: keyof typeof ORDER_BY) =>
+  [
+    'SELECT [System.Id] FROM WorkItems',
+    conditions.length > 0 && `WHERE ${conditions.join(' AND ')}`,
+    orderBy && `ORDER BY ${ORDER_BY[orderBy]}`,
+  ]
+    .filter(Boolean)
+    .join(' ');
+
+/** Builds WIQL server-side from structured options; a raw WIQL string never crosses this boundary. */
+const conditionsOf = (query: TfsWorkItemQuery) => {
+  const out: string[] = [];
+  if (query.project) out.push(`[System.TeamProject] = ${text(tfsSegment.parse(query.project))}`);
+  if (query.assignedTo)
+    out.push(
+      `[System.AssignedTo] = ${query.assignedTo === '@Me' ? '@Me' : text(query.assignedTo)}`,
+    );
+  if (query.states?.length) out.push(`[System.State] IN ${list(query.states)}`);
+  if (query.types?.length) out.push(`[System.WorkItemType] IN ${list(query.types)}`);
+  if (query.iteration) out.push(`[System.IterationPath] UNDER ${text(query.iteration)}`);
+  if (query.areaPath) out.push(`[System.AreaPath] UNDER ${text(query.areaPath)}`);
+  if (query.changedSince) {
+    if (!DAY.test(query.changedSince)) throw new Error('TFS_INVALID_QUERY');
+    out.push(`[System.ChangedDate] >= ${text(query.changedSince)}`);
+  }
+  return out;
+};
+
+/**
+ * Read-only work item queries over the existing `requestTfs` channel (via TfsClient.read).
+ * Never logs or returns credentials, URLs or raw transport errors.
+ */
+export class TfsWorkItemsService {
+  constructor(private client: TfsClient) {}
+
+  async myOpenItems(opts: {
+    changedSince?: string;
+    excludeStates?: string[];
+    iteration?: string;
+    project?: string;
+    top?: number;
+    types?: string[];
+  }): Promise<TfsList<TfsWorkItem>> {
+    return this.run(
+      wiqlOf(
+        [
+          opts.project && `[System.TeamProject] = ${text(tfsSegment.parse(opts.project))}`,
+          '[System.AssignedTo] = @Me',
+          `[System.State] NOT IN ${list(opts.excludeStates?.length ? opts.excludeStates : DEFAULT_EXCLUDED_STATES)}`,
+          ...conditionsOf({
+            changedSince: opts.changedSince,
+            iteration: opts.iteration,
+            types: opts.types,
+          }),
+        ].filter((condition): condition is string => Boolean(condition)),
+        'changed',
+      ),
+      opts.top,
+    );
+  }
+
+  async query(opts: TfsWorkItemQuery = {}): Promise<TfsList<TfsWorkItem>> {
+    return this.run(wiqlOf(conditionsOf(opts), opts.orderBy), opts.top);
+  }
+
+  /** Reads details in batches; TFS rejects ids lists beyond 200. */
+  async get(ids: number[], fields?: string[]): Promise<TfsList<TfsWorkItem>> {
+    const valid = [...new Set(ids)].filter((id) => Number.isInteger(id) && id > 0);
+    const unique = valid.slice(0, MAX_IDS);
+    const fieldList = fields?.length ? fields.join(',') : WORK_ITEM_FIELDS.join(',');
+    const items: TfsWorkItem[] = [];
+    for (let index = 0; index < unique.length; index += DETAIL_BATCH) {
+      const idsParam = unique.slice(index, index + DETAIL_BATCH).join(',');
+      const { data } = await this.client.read('/_apis/wit/workitems', workItemsResponse, {
+        fields: fieldList,
+        ids: idsParam,
+      });
+      items.push(
+        ...data.value
+          .filter((row) => row.fields)
+          .map((row) => ({ fields: normalizeFields(row.fields!), id: row.id })),
+      );
+    }
+    return { items, total: items.length, truncated: valid.length > unique.length };
+  }
+
+  async types(project: string): Promise<TfsList<{ description: string; name: string }>> {
+    const { data } = await this.client.read(
+      `/${encodeURIComponent(tfsSegment.parse(project))}/_apis/wit/workitemtypes`,
+      typesResponse,
+    );
+    const items = data.value.map((row) => ({
+      description: row.description ?? '',
+      name: row.name,
+    }));
+    return { items, total: items.length, truncated: false };
+  }
+
+  private async run(wiql: string, top?: number): Promise<TfsList<TfsWorkItem>> {
+    assertWiql(wiql);
+    const limit = limitOf(top);
+    // One row past the page size tells us whether the result was cut, without a second query.
+    const { data } = await this.client.read('/_apis/wit/wiql', wiqlResponse, {
+      $top: String(limit + 1),
+      wiql,
+    });
+    const ids = (data.workItems ?? []).map((row) => row.id);
+    const { items } = await this.get(ids.slice(0, limit));
+    return { items, total: items.length, truncated: ids.length > limit };
+  }
+}

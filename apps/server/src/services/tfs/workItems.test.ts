@@ -1,0 +1,213 @@
+// @vitest-environment node
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { TfsClient } from './client';
+import { requestTfs } from './transport';
+import { TfsWorkItemsService } from './workItems';
+
+vi.mock('./transport', () => ({ requestTfs: vi.fn() }));
+
+const service = new TfsWorkItemsService(
+  new TfsClient('https://tfs.example.com/Collection', {
+    authType: 'pat',
+    secret: 'test-only-token',
+    username: '',
+  }),
+);
+const json = (data: unknown) => ({ body: Buffer.from(JSON.stringify(data)) });
+const wiqlCalls: Record<string, string | undefined>[] = [];
+const detailCalls: string[] = [];
+
+/** One stub routes the WIQL query to `ids` and every details read to `details`. */
+const mockTfs = (ids: number[], details: Record<number, Record<string, unknown>> = {}) => {
+  vi.mocked(requestTfs).mockImplementation(async (_base, _credentials, path, query) => {
+    if (path === '/_apis/wit/wiql') {
+      wiqlCalls.push(query!);
+      return json({ workItems: ids.map((id) => ({ id })) });
+    }
+    const requested = (query!.ids as string).split(',');
+    detailCalls.push(query!.ids as string);
+    return json({
+      value: requested.map((id) => ({ fields: details[Number(id)] ?? {}, id: Number(id) })),
+    });
+  });
+};
+
+beforeEach(() => {
+  wiqlCalls.length = 0;
+  detailCalls.length = 0;
+});
+afterEach(() => vi.resetAllMocks());
+
+describe('TfsWorkItemsService.myOpenItems', () => {
+  it('queries @Me with the default excluded states and asks for one row past the page', async () => {
+    mockTfs([7], { 7: { 'System.State': 'Active', 'System.Title': '修复登录' } });
+    const result = await service.myOpenItems({ project: 'Demand' });
+
+    const query = wiqlCalls[0];
+    expect(query!.wiql).toContain("[System.TeamProject] = 'Demand'");
+    expect(query!.wiql).toContain('[System.AssignedTo] = @Me');
+    expect(query!.wiql).toContain('[System.State] NOT IN');
+    for (const state of [
+      '已关闭',
+      '关闭',
+      '已完成',
+      '已取消',
+      '已移除',
+      '已拒绝',
+      'Closed',
+      'Done',
+    ])
+      expect(query!.wiql).toContain(`'${state}'`);
+    expect(query!.wiql).toContain('ORDER BY [System.ChangedDate] DESC');
+    expect(query!.wiql).toMatch(/^SELECT /);
+    expect(query!.$top).toBe('201');
+    expect(result).toEqual({
+      items: [{ fields: { 'System.State': 'Active', 'System.Title': '修复登录' }, id: 7 }],
+      total: 1,
+      truncated: false,
+    });
+  });
+
+  it('marks the result truncated when more rows match than the page size', async () => {
+    mockTfs(Array.from({ length: 201 }, (_, index) => index + 1));
+    const result = await service.myOpenItems({ project: 'Demand', top: 200 });
+
+    expect(result.items).toHaveLength(200);
+    expect(result.total).toBe(200);
+    expect(result.truncated).toBe(true);
+    expect(detailCalls[0].split(',')).toHaveLength(200);
+  });
+
+  it('caps `top` at 1000 and defaults to 200', async () => {
+    mockTfs([]);
+    await service.myOpenItems({ project: 'Demand', top: 5000 });
+    expect(wiqlCalls[0].$top).toBe('1001');
+    await service.myOpenItems({ project: 'Demand' });
+    expect(wiqlCalls[1].$top).toBe('201');
+  });
+
+  it('rejects a project name that is a path traversal', async () => {
+    mockTfs([]);
+    await expect(service.myOpenItems({ project: '..' })).rejects.toThrow();
+    expect(requestTfs).not.toHaveBeenCalled();
+  });
+});
+
+describe('TfsWorkItemsService.query', () => {
+  it('maps structured filters to WIQL with escaped literals and a whitelisted ORDER BY', async () => {
+    mockTfs([]);
+    await service.query({
+      assignedTo: "O'Brien",
+      changedSince: '2026-11-01',
+      iteration: 'Demand\\Sprint 1',
+      orderBy: 'priority',
+      project: 'Demand',
+      states: ['Active', 'New'],
+      types: ['Task'],
+      top: 50,
+    });
+
+    const { wiql, $top } = wiqlCalls[0];
+    expect(wiql).toContain("[System.AssignedTo] = 'O''Brien'");
+    expect(wiql).toContain("[System.State] IN ('Active', 'New')");
+    expect(wiql).toContain("[System.WorkItemType] IN ('Task')");
+    expect(wiql).toContain("[System.ChangedDate] >= '2026-11-01'");
+    expect(wiql).toContain("[System.IterationPath] UNDER 'Demand\\Sprint 1'");
+    expect(wiql).toContain('ORDER BY [Microsoft.VSTS.Common.Priority] ASC');
+    expect($top).toBe('51');
+  });
+
+  it('keeps @Me as a keyword instead of quoting it', async () => {
+    mockTfs([]);
+    await service.query({ assignedTo: '@Me' });
+    expect(wiqlCalls[0].wiql).toContain('[System.AssignedTo] = @Me');
+  });
+
+  it('rejects an unparsable changedSince date without calling TFS', async () => {
+    mockTfs([]);
+    await expect(service.query({ changedSince: 'last week' })).rejects.toThrow('TFS_INVALID_QUERY');
+    expect(requestTfs).not.toHaveBeenCalled();
+  });
+});
+
+describe('TfsWorkItemsService.get', () => {
+  it('normalizes identity objects, identity strings and dates to ISO strings', async () => {
+    mockTfs([1, 2], {
+      1: {
+        'System.AssignedTo': { displayName: '张三', id: 'guid', uniqueName: 'DOMAIN\\zhangsan' },
+        'System.ChangedDate': '2026-12-01T02:03:04.567+08:00',
+        'System.State': 'Active',
+      },
+      2: {
+        'System.AssignedTo': 'DOMAIN\\lisi',
+        'System.ChangedDate': 'not-a-date',
+      },
+    });
+    const { items } = await service.get([1, 2]);
+
+    expect(items[0].fields).toEqual({
+      'System.AssignedTo': { displayName: '张三', uniqueName: 'DOMAIN\\zhangsan' },
+      'System.ChangedDate': '2026-11-30T18:03:04.567Z',
+      'System.State': 'Active',
+    });
+    expect(items[1].fields).toEqual({
+      'System.AssignedTo': { displayName: 'DOMAIN\\lisi', uniqueName: 'DOMAIN\\lisi' },
+      'System.ChangedDate': 'not-a-date',
+    });
+  });
+
+  it('reads details in batches of at most 200 unique ids', async () => {
+    mockTfs([]);
+    const ids = [...Array.from({ length: 250 }, (_, index) => index + 1), 1, 0, -3];
+    const result = await service.get(ids);
+
+    expect(detailCalls).toHaveLength(2);
+    expect(detailCalls[0].split(',')).toHaveLength(200);
+    expect(detailCalls[0].split(',')[0]).toBe('1');
+    expect(detailCalls[1].split(',')).toHaveLength(50);
+    expect(result.total).toBe(250);
+  });
+
+  it('drops rows that carry no fields', async () => {
+    vi.mocked(requestTfs).mockResolvedValue(
+      json({ value: [{ fields: { 'System.State': 'New' }, id: 1 }, { id: 2 }] }),
+    );
+    const result = await service.get([1, 2]);
+    expect(result.items.map((item) => item.id)).toEqual([1]);
+  });
+
+  it('caps a huge id list at 1000 and reports it as truncated', async () => {
+    mockTfs([]);
+    const result = await service.get(Array.from({ length: 1200 }, (_, index) => index + 1));
+
+    expect(detailCalls).toHaveLength(5);
+    expect(detailCalls.reduce((sum, call) => sum + call.split(',').length, 0)).toBe(1000);
+    expect(result.truncated).toBe(true);
+  });
+
+  it('refuses WIQL literals with control characters', async () => {
+    mockTfs([]);
+    await expect(service.query({ states: ['Active\nFROM WorkItems'] })).rejects.toThrow(
+      'TFS_INVALID_QUERY',
+    );
+    expect(requestTfs).not.toHaveBeenCalled();
+  });
+});
+
+describe('TfsWorkItemsService.types', () => {
+  it('lists work item type names with descriptions', async () => {
+    vi.mocked(requestTfs).mockResolvedValue(
+      json({ value: [{ description: '普通任务', name: '任务' }, { name: 'Bug' }] }),
+    );
+    await expect(service.types('Demand')).resolves.toEqual({
+      items: [
+        { description: '普通任务', name: '任务' },
+        { description: '', name: 'Bug' },
+      ],
+      total: 2,
+      truncated: false,
+    });
+    expect(vi.mocked(requestTfs).mock.calls[0][2]).toBe('/Demand/_apis/wit/workitemtypes');
+  });
+});

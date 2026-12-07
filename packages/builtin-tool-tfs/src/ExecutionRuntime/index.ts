@@ -1,0 +1,233 @@
+import type { BuiltinServerRuntimeOutput } from '@lobechat/types';
+
+import type {
+  CreateWorkItemParams,
+  GetWorkItemParams,
+  ListMyOpenItemsParams,
+  ListWorkItemTypesParams,
+  QueryWorkItemsParams,
+  TfsProjectView,
+  TfsToolErrorCode,
+  TfsToolService,
+  TfsWorkItemList,
+  TfsWorkItemTypeView,
+  TfsWorkItemView,
+} from '../types';
+
+/**
+ * Collapse whatever the TFS layer threw into the four codes the model branches
+ * on. Raw transport errors, the collection URL and the credentials never reach
+ * the model.
+ */
+export const tfsErrorCode = (error: unknown): TfsToolErrorCode => {
+  const message = error instanceof Error ? error.message : String(error);
+  if (message.includes('TFS_NOT_CONNECTED')) return 'TFS_NOT_CONNECTED';
+  if (message.includes('TFS_NOT_CONFIGURED')) return 'TFS_NOT_CONFIGURED';
+  if (message.includes('TFS_INVALID_INPUT')) return 'INVALID_ARGUMENTS';
+  if (message.includes('WIQL_REJECTED') || message.includes('TFS_INVALID_QUERY'))
+    return 'WIQL_REJECTED';
+  return 'TFS_REQUEST_FAILED';
+};
+
+/** What the user (through the model) has to do about a code; the code alone is not actionable. */
+const HINT: Record<TfsToolErrorCode, string> = {
+  TFS_NOT_CONFIGURED:
+    'The server has no TFS collection configured (TFS_COLLECTION_URL). Nothing can be read.',
+  TFS_NOT_CONNECTED:
+    'This account has no TFS binding for the configured collection. Ask the user to bind it in Settings → Integrations → TFS.',
+  TFS_REQUEST_FAILED:
+    'TFS rejected or failed the request. Do not retry the same call; tell the user what failed.',
+  WIQL_REJECTED: 'The query conditions were rejected. Narrow or rewrite them instead of retrying.',
+  INVALID_ARGUMENTS:
+    'The arguments were rejected before anything was sent. Fix them, do not retry as-is.',
+};
+
+const failure = (error: unknown, code = tfsErrorCode(error)): BuiltinServerRuntimeOutput => {
+  const detail = error instanceof Error ? error.message : String(error);
+  const message = `${code}: ${HINT[code]}${detail && detail !== code ? ` (${detail})` : ''}`;
+  return { content: message, error: { code, message, type: code }, success: false };
+};
+
+const invalid = (message: string): BuiltinServerRuntimeOutput => ({
+  content: `INVALID_ARGUMENTS: ${message}`,
+  error: { code: 'INVALID_ARGUMENTS', message, type: 'INVALID_ARGUMENTS' },
+  success: false,
+});
+
+const oneLine = (item: TfsWorkItemView) =>
+  [
+    `#${item.id}`,
+    item.title ?? '(no title)',
+    item.workItemType ?? '(no type)',
+    item.state ?? '(no state)',
+    item.assignedTo,
+    item.changedDate?.slice(0, 10),
+  ]
+    .filter(Boolean)
+    .join(' · ');
+
+const formatWorkItems = (label: string, list: TfsWorkItemList) =>
+  [
+    `${label}: ${list.items.length}${list.truncated ? ' (truncated — more matched than the page; narrow the query)' : ''}`,
+    ...(list.items.length === 0 ? ['No work items matched.'] : list.items.map(oneLine)),
+  ].join('\n');
+
+const stateOf = (list: TfsWorkItemList) => ({
+  truncated: list.truncated,
+  workItems: list.items,
+});
+
+/**
+ * Tool-facing half of the TFS read path: validates arguments the manifest only
+ * hints at, calls the injected service, and turns the result into
+ * `content` / `state` / `error`. It never touches credentials.
+ */
+export class TfsExecutionRuntime {
+  constructor(private service: TfsToolService) {}
+
+  async listProjects(): Promise<BuiltinServerRuntimeOutput> {
+    try {
+      const projects: TfsProjectView[] = await this.service.listProjects();
+      return {
+        content:
+          projects.length === 0
+            ? 'The bound account can reach no TFS team project.'
+            : [
+                `TFS projects: ${projects.length}`,
+                ...projects.map((project) => `${project.name} (${project.id})`),
+              ].join('\n'),
+        state: { projects },
+        success: true,
+      };
+    } catch (error) {
+      return failure(error);
+    }
+  }
+
+  async listWorkItemTypes(params: ListWorkItemTypesParams): Promise<BuiltinServerRuntimeOutput> {
+    const project = typeof params?.project === 'string' ? params.project.trim() : '';
+    if (!project) return invalid('`project` is required — call listProjects first.');
+
+    try {
+      const types: TfsWorkItemTypeView[] = await this.service.listWorkItemTypes({ project });
+      return {
+        content:
+          types.length === 0
+            ? `Project ${project} defines no work item type.`
+            : [
+                `Work item types in ${project}: ${types.length}`,
+                ...types.map(
+                  (type) => `${type.name}${type.description ? ` — ${type.description}` : ''}`,
+                ),
+              ].join('\n'),
+        state: { workItemTypes: types },
+        success: true,
+      };
+    } catch (error) {
+      return failure(error);
+    }
+  }
+
+  async listMyOpenItems(params: ListMyOpenItemsParams = {}): Promise<BuiltinServerRuntimeOutput> {
+    const top = params.top;
+    if (top !== undefined && !(Number.isInteger(top) && top >= 1 && top <= 1000))
+      return invalid('`top` must be an integer between 1 and 1000.');
+
+    try {
+      const list = await this.service.listMyOpenItems({ ...params, ...(top && { top }) });
+      return {
+        content: formatWorkItems('Open work items assigned to the bound account', list),
+        state: stateOf(list),
+        success: true,
+      };
+    } catch (error) {
+      return failure(error);
+    }
+  }
+
+  async queryWorkItems(params: QueryWorkItemsParams = {}): Promise<BuiltinServerRuntimeOutput> {
+    const top = params.top;
+    if (top !== undefined && !(Number.isInteger(top) && top >= 1 && top <= 1000))
+      return invalid('`top` must be an integer between 1 and 1000.');
+
+    try {
+      const list = await this.service.queryWorkItems({ ...params, ...(top && { top }) });
+      return {
+        content: formatWorkItems('Work items matching the filters', list),
+        state: stateOf(list),
+        success: true,
+      };
+    } catch (error) {
+      return failure(error);
+    }
+  }
+
+  async getWorkItem(params: GetWorkItemParams): Promise<BuiltinServerRuntimeOutput> {
+    const ids = Array.isArray(params?.ids)
+      ? params.ids.filter((id) => Number.isInteger(id) && id > 0)
+      : [];
+    if (ids.length === 0)
+      return invalid('`ids` must be a non-empty list of work item ids from a previous call.');
+    if (ids.length > 1000) return invalid('`ids` carries at most 1000 work item ids per call.');
+
+    try {
+      const list = await this.service.getWorkItem({ ids });
+      return {
+        content: formatWorkItems('Work items', list),
+        state: stateOf(list),
+        success: true,
+      };
+    } catch (error) {
+      return failure(error);
+    }
+  }
+
+  async createWorkItem(params: CreateWorkItemParams): Promise<BuiltinServerRuntimeOutput> {
+    const project = typeof params?.project === 'string' ? params.project.trim() : '';
+    const type = typeof params?.type === 'string' ? params.type.trim() : '';
+    const title = typeof params?.title === 'string' ? params.title.trim() : '';
+    if (!project) return invalid('`project` is required — call listProjects first.');
+    if (!type) return invalid('`type` is required — call listWorkItemTypes to see the names.');
+    if (!title) return invalid('`title` is required.');
+
+    try {
+      const result = await this.service.createWorkItem({ ...params, project, title, type });
+      if (result.missing) {
+        const message = [
+          `REQUIRED_FIELDS_MISSING: ${project} 的「${type}」还需要 ${result.missing.length} 个字段，本次没有提交任何内容。`,
+          ...result.missing.map((field) => `- ${field.label}（${field.field}）: ${field.hint}`),
+          '请向用户确认这些值；不要自行填默认值。',
+        ].join('\n');
+        return {
+          content: message,
+          error: {
+            code: 'REQUIRED_FIELDS_MISSING',
+            message,
+            missingFields: result.missing,
+            type: 'REQUIRED_FIELDS_MISSING',
+          },
+          state: { missingFields: result.missing },
+          success: false,
+        };
+      }
+
+      const { created } = result;
+      return {
+        content: [
+          `Work item created: #${created.id}`,
+          `URL: ${created.url}`,
+          created.inherited.length > 0 &&
+            `Inherited from the parent: ${created.inherited.join(', ')}`,
+          'Submitted fields:',
+          ...created.submitted.map(({ field, value }) => `- ${field}: ${JSON.stringify(value)}`),
+        ]
+          .filter(Boolean)
+          .join('\n'),
+        state: { createdWorkItem: created },
+        success: true,
+      };
+    } catch (error) {
+      return failure(error);
+    }
+  }
+}

@@ -1,0 +1,58 @@
+import { describe, expect, it } from 'vitest';
+
+import { builtinSkills } from '../index';
+import { builtinSkillManifests } from '../manifests';
+import { TfsSkill } from './index';
+
+const referencedPaths = (text: string) =>
+  [...new Set(text.match(/references\/[\w/.-]+/g) ?? [])].map((path) => path.replace(/\/$/, ''));
+
+describe('TfsSkill', () => {
+  it('is registered for both activation and the settings list', () => {
+    expect(builtinSkills.map((s) => s.identifier)).toContain('tfs');
+    expect(builtinSkillManifests.map((s) => s.identifier)).toContain('tfs');
+    expect(builtinSkills.find((s) => s.identifier === 'tfs')?.resources).toBeDefined();
+  });
+  it('registers every reference the guide points to', () => {
+    const resources = Object.keys(TfsSkill.resources ?? {});
+    const contents = [
+      TfsSkill.content,
+      ...Object.values(TfsSkill.resources ?? {}).map((r) => r.content),
+    ];
+
+    for (const path of contents.flatMap((text) => referencedPaths(text ?? ''))) {
+      expect(resources, `${path} is referenced but not registered`).toContain(path);
+    }
+  });
+
+  it('only takes data through the lobe-tfs tool and refuses to hold credentials', () => {
+    expect(TfsSkill.content).toContain('`lobe-tfs`');
+    // The retired way of reading data must not come back through the migration.
+    expect(TfsSkill.content).not.toMatch(/tfs_client\.py|TFS_USERNAME|TFS_PASSWORD/);
+    expect(TfsSkill.resources?.['references/work-items.md']?.content).not.toMatch(
+      /TFS_USERNAME|TFS_PASSWORD/,
+    );
+  });
+
+  it('answers the open-items question with grouping, overdue and truncation rules', () => {
+    expect(TfsSkill.content).toContain('listMyOpenItems');
+    expect(TfsSkill.content).toContain('项目 → 状态');
+    expect(TfsSkill.content).toContain('逾期');
+    expect(TfsSkill.content).toContain('truncated');
+  });
+
+  it('sends an unbound user to settings instead of asking for credentials', () => {
+    expect(TfsSkill.content).toContain('TFS_NOT_CONNECTED');
+    expect(TfsSkill.content).toContain('设置 → TFS / Azure DevOps');
+  });
+
+  it('keeps the RSMP rules that used to live in the Python skill', () => {
+    const rsmp = TfsSkill.resources?.['references/rsmp.md']?.content ?? '';
+
+    expect(rsmp).toContain('TF401320');
+    expect(rsmp).toContain('Microsoft.VSTS.Common.Activity');
+    expect(rsmp).toContain('Microsoft.VSTS.Scheduling.TargetDate');
+    expect(rsmp).toContain('System.LinkTypes.Hierarchy-Reverse');
+    expect(rsmp).toContain('System.IterationPath');
+  });
+});

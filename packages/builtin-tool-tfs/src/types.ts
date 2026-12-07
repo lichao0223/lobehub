@@ -1,0 +1,139 @@
+export const TfsIdentifier = 'lobe-tfs';
+
+export const TfsApiName = {
+  listProjects: 'listProjects',
+  listWorkItemTypes: 'listWorkItemTypes',
+  listMyOpenItems: 'listMyOpenItems',
+  queryWorkItems: 'queryWorkItems',
+  getWorkItem: 'getWorkItem',
+  createWorkItem: 'createWorkItem',
+} as const;
+
+export type TfsApiNameType = (typeof TfsApiName)[keyof typeof TfsApiName];
+
+/** Stable error codes the model and the UI branch on; never a raw transport error. */
+export type TfsToolErrorCode =
+  | 'TFS_NOT_CONNECTED'
+  | 'TFS_NOT_CONFIGURED'
+  | 'WIQL_REJECTED'
+  | 'TFS_REQUEST_FAILED'
+  | 'INVALID_ARGUMENTS';
+
+export interface TfsProjectView {
+  id: string;
+  name: string;
+}
+
+export interface TfsWorkItemTypeView {
+  description: string;
+  name: string;
+}
+
+/** One work item as the tool reports it: identity and dates already normalised. */
+export interface TfsWorkItemView {
+  assignedTo?: string;
+  changedDate?: string;
+  id: number;
+  state?: string;
+  title?: string;
+  workItemType?: string;
+}
+
+export interface TfsWorkItemList {
+  items: TfsWorkItemView[];
+  total: number;
+  /** More rows matched than the page allowed; narrow the query. */
+  truncated: boolean;
+}
+
+export interface ListWorkItemTypesParams {
+  project: string;
+}
+
+export interface ListMyOpenItemsParams {
+  /** Restricted to items changed on/after this day (`YYYY-MM-DD`). */
+  changedSince?: string;
+  /** States to leave out; defaults to the closed states of the common templates. */
+  excludeStates?: string[];
+  iteration?: string;
+  project?: string;
+  top?: number;
+  types?: string[];
+}
+
+export interface QueryWorkItemsParams {
+  areaPath?: string;
+  assignedTo?: string;
+  changedSince?: string;
+  iteration?: string;
+  orderBy?: 'changed' | 'created' | 'priority';
+  project?: string;
+  states?: string[];
+  top?: number;
+  types?: string[];
+}
+
+export interface GetWorkItemParams {
+  ids: number[];
+}
+
+/** One field a creation cannot proceed without, with where a real value may come from. */
+export interface TfsRequiredFieldView {
+  field: string;
+  hint: string;
+  label: string;
+}
+
+export interface CreateWorkItemParams {
+  activity?: string;
+  areaPath?: string;
+  assignedTo?: string;
+  description?: string;
+  iterationPath?: string;
+  originalEstimate?: number;
+  /** Parent work item id; its area/iteration/assignee/target date fill unset fields. */
+  parentId?: number;
+  project: string;
+  remainingWork?: number;
+  /** ISO date/time; ignored when the field is left to the parent. */
+  targetDate?: string;
+  title: string;
+  type: string;
+}
+
+export interface CreatedWorkItemView {
+  id: number;
+  /** Fields the service filled from the parent item instead of the caller. */
+  inherited: string[];
+  /** What was actually sent, in patch order. */
+  submitted: { field: string; value: unknown }[];
+  url: string;
+}
+
+/**
+ * Creation either produced an item or reported the fields TFS requires first.
+ * It never silently fills a gap, so the two cases are distinct in `state`.
+ */
+export type CreateWorkItemResult =
+  | { created: CreatedWorkItemView; missing?: undefined }
+  | { created?: undefined; missing: TfsRequiredFieldView[] };
+
+/** Data access the runtime needs; the server implements it over TfsConnectionService. */
+export interface TfsToolService {
+  createWorkItem: (params: CreateWorkItemParams) => Promise<CreateWorkItemResult>;
+  getWorkItem: (params: GetWorkItemParams) => Promise<TfsWorkItemList>;
+  listMyOpenItems: (params: ListMyOpenItemsParams) => Promise<TfsWorkItemList>;
+  listProjects: () => Promise<TfsProjectView[]>;
+  listWorkItemTypes: (params: ListWorkItemTypesParams) => Promise<TfsWorkItemTypeView[]>;
+  queryWorkItems: (params: QueryWorkItemsParams) => Promise<TfsWorkItemList>;
+}
+
+/** Result domain only: what the tool read, nothing about the connection. */
+export interface TfsToolState {
+  createdWorkItem?: CreatedWorkItemView;
+  missingFields?: TfsRequiredFieldView[];
+  projects?: TfsProjectView[];
+  truncated?: boolean;
+  workItems?: TfsWorkItemView[];
+  workItemTypes?: TfsWorkItemTypeView[];
+}

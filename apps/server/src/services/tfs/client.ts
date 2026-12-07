@@ -57,6 +57,24 @@ export class TfsClient {
     };
   }
 
+  /** One JSON Patch POST (TFS 6.0's only write shape this build uses). */
+  async write<T>(
+    path: string,
+    schema: z.ZodType<T>,
+    body: { op: 'add'; path: string; value: unknown }[],
+    contentType: string,
+  ) {
+    const result = await requestTfs(
+      this.collection,
+      this.credentials,
+      path,
+      { 'api-version': process.env.TFS_API_VERSION || '6.0' },
+      'application/json',
+      { body: JSON.stringify(body), contentType },
+    );
+    return schema.parse(JSON.parse(result.body.toString('utf8')) as unknown);
+  }
+
   async identity() {
     const schema = z.object({
       authorizedUser: z.object({

@@ -7,22 +7,13 @@ import { serverDatabase } from '@/libs/trpc/lambda/middleware';
 import { buildTfsAgentContext } from '@/server/services/tfs/agentContext';
 import { TfsConnectionService } from '@/server/services/tfs/connection';
 import { TfsRequestError } from '@/server/services/tfs/transport';
+import { hasControlCharacter, tfsSegment } from '@/server/services/tfs/workItemGuard';
 
 import { assertCanViewTopicTargets } from './_helpers/conversationResourceGuard';
 import { assertCreatorTopicTargets } from './_helpers/shareVisitorTargetGuard';
 import { tfsGitRouter } from './tfsGit';
 
-const hasControlCharacter = (value: string) => [...value].some((char) => char.codePointAt(0)! < 32);
-
-const segment = z
-  .string()
-  .trim()
-  .min(1)
-  .max(255)
-  .refine(
-    (s) =>
-      !s.includes('\\') && !s.includes('/') && !hasControlCharacter(s) && !['.', '..'].includes(s),
-  );
+const segment = tfsSegment;
 const projectInput = z.object({ project: segment });
 const id = z.number().int().positive();
 const cursor = z.string().max(1024).optional();

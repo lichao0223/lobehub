@@ -38,6 +38,7 @@ import { ProjectManifest } from '@lobechat/builtin-tool-project';
 import { selfFeedbackIntentManifest } from '@lobechat/builtin-tool-self-iteration';
 import { SkillStoreManifest } from '@lobechat/builtin-tool-skill-store';
 import { SkillsManifest } from '@lobechat/builtin-tool-skills';
+import { TfsManifest } from '@lobechat/builtin-tool-tfs';
 import { UserInteractionManifest } from '@lobechat/builtin-tool-user-interaction';
 import { VerifyToolManifest } from '@lobechat/builtin-tool-verify';
 import { VideoGenerationManifest } from '@lobechat/builtin-tool-video-generation';
@@ -88,6 +89,7 @@ export const builtinToolIdentifiers: string[] = [
   SkillStoreManifest.identifier,
   LobeActivatorManifest.identifier,
   WebBrowsingManifest.identifier,
+  TfsManifest.identifier,
   UserInteractionManifest.identifier,
   LobeAgentManifest.identifier,
   VerifyToolManifest.identifier,
