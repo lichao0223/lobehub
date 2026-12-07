@@ -3,7 +3,7 @@
 import { isDesktop } from '@lobechat/const';
 import { HETEROGENEOUS_TYPE_LABELS } from '@lobechat/heterogeneous-agents';
 import type { DeviceExecutionTarget, DeviceListItem } from '@lobechat/types';
-import { isManagedCloudDevice } from '@lobechat/types';
+import { agentDisplayName, isManagedCloudDevice } from '@lobechat/types';
 import { Button, Flexbox, Icon, Popover, toast, Tooltip } from '@lobehub/ui';
 import { cssVar } from '@lobehub/ui/stylex/cssVar.stylex';
 import * as stylex from '@stylexjs/stylex';
@@ -18,11 +18,13 @@ import {
 import { memo, type ReactNode, useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import ManagedDeviceCreateEntry from '@/business/client/features/ManagedDeviceCreateEntry';
 import InstantSwitch from '@/components/InstantSwitch';
 import { DOWNLOAD_URL } from '@/const/url';
 import { useChatInputResourceAccess } from '@/features/ChatInput/hooks/useChatInputResourceAccess';
 import { useLocalSandboxCapability } from '@/features/ChatInput/hooks/useLocalSandboxCapability';
 import { useSelectExecutionTarget } from '@/features/ChatInput/hooks/useSelectExecutionTarget';
+import { resolveAgentManagedDeviceVisibility } from '@/features/DeviceManager/BindAgent';
 import DeviceLoadMeter, { useDeviceLoad } from '@/features/DeviceManager/DeviceLoadMeter';
 import {
   devicePoolForAgent,
@@ -47,6 +49,7 @@ import { localFileService } from '@/services/electron/localFileService';
 import { useAgentStore } from '@/store/agent';
 import { useAllWorkspacesDeviceList, useDeviceList } from '@/store/device';
 import { useElectronStore } from '@/store/electron';
+import { serverConfigSelectors, useServerConfigStore } from '@/store/serverConfig';
 import { densityTokens } from '@/styles/density.stylex';
 
 import { useTopicId } from '../hooks/useTopicId';
@@ -204,12 +207,20 @@ const HeteroDeviceSwitcher = memo<HeteroDeviceSwitcherProps>(({ agentId, placeme
   const agentWorkspaceId = useAgentStore((s) => s.agentMap[agentId]?.workspaceId);
   const isWorkspaceAgent = Boolean(agentWorkspaceId);
   const agentVisibility = useAgentStore((s) => s.agentMap[agentId]?.visibility);
+  const agentDefaultDeviceName = useAgentStore((s) =>
+    s.agentMap[agentId] ? agentDisplayName(s.agentMap[agentId], '') || undefined : undefined,
+  );
   // The stored (shared) policy, not the effective one: the effective config
   // drops the policy for a private Agent's owner, for whom it is dormant.
   const sharedSelectionPolicy = useAgentStore(
     (s) => s.agentMap[agentId]?.agencyConfig?.executionTargetSelectionPolicy,
   );
   const { canManageAgent } = useAgentManagementAccess(agentId);
+  const createManagedVisibility = resolveAgentManagedDeviceVisibility({
+    agentVisibility,
+    canManageAgent,
+    isWorkspaceAgent,
+  });
 
   // Shared config merged with the caller's per-agent override —
   // the hook eagerly fetches the `workspaceUserSettings` bucket on mount so
@@ -520,6 +531,15 @@ const HeteroDeviceSwitcher = memo<HeteroDeviceSwitcherProps>(({ agentId, placeme
     rowCount: deviceRows.length,
   });
   const isPoolEmpty = poolStatus === 'empty';
+  // Fork (CUST-020): the cloud-machine entry is gated on `enableManagedCloudDevice`
+  // — this deployment runs self-hosted only, so it never shows. Everything else
+  // in the picker stays upstream's.
+  const managedCloudEnabled = useServerConfigStore(
+    serverConfigSelectors.enableManagedCloudDevice,
+  );
+  const hasCloudMachine = deviceRows.some(isManagedCloudDevice);
+  const showCloudMachineCard =
+    managedCloudEnabled && !hasCloudMachine && poolStatus !== 'loading' && poolStatus !== 'error';
   // On web with no device, the prominent download card below replaces the small
   // header link — avoid showing the same CTA twice. Workspace agents get the
   // enroll hint instead: downloading the desktop app wouldn't help until the
@@ -918,6 +938,21 @@ const HeteroDeviceSwitcher = memo<HeteroDeviceSwitcherProps>(({ agentId, placeme
             cmd: `lh connect --workspace ${agentWorkspaceId}`,
           })}
         </div>
+      ) : null}
+      {/* Highlight Cloud Machine whenever the user has none yet — positioned
+          above desktop download on web so cloud conversion leads the flow. */}
+      {showCloudMachineCard ? (
+        <ManagedDeviceCreateEntry
+          defaultName={agentDefaultDeviceName}
+          placement={'menu'}
+          scope={isWorkspaceAgent ? 'workspace' : 'personal'}
+          surface={'chat_switcher'}
+          visibility={createManagedVisibility}
+          onBeforeOpen={() => setOpen(false)}
+          onCreated={(created) => {
+            void handleSelect('device', created.deviceId);
+          }}
+        />
       ) : null}
       {/* On web with no remote device, guide the user to the desktop app (which
           unlocks local execution + `lh connect`) rather than a muted dead-end. */}

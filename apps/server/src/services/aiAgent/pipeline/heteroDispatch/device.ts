@@ -37,6 +37,7 @@ import { loadProjectDirectoryCandidates } from '../../projectDirectoryCandidates
 import { resolveDeviceWorkingDirectoryConfig } from '../../resolveDeviceWorkingDirectory';
 import type { ExecRunContext } from '../../types';
 import { selectCodexDeviceDispatch } from '../codexDeviceRuntime';
+import { registerDeviceRunWorkingDirectory } from '../deviceRunWorkingDirectory';
 import { traceHeteroStage } from '../sendTracing';
 import {
   describePoolScheduleFailure,
@@ -420,6 +421,14 @@ export const dispatchToCliDevice = async (
   if (!authorizationError && (await isStopped?.())) {
     log('execAgent: op=%s stopped while its dispatch prepared, not dispatching', operationId);
     return undefined;
+  }
+
+  // Only a run that is authorized and actually going out may widen the
+  // device's file-route allowlist.
+  if (!authorizationError) {
+    await traceHeteroStage('device register_working_directory', () =>
+      registerDeviceRunWorkingDirectory(deviceModelForCwd, boundDevice, deviceCwdConfig),
+    );
   }
 
   // A credential the deployment supplies for this run travels with the

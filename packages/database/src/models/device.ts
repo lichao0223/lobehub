@@ -1,5 +1,6 @@
 import type { WorkingDirEntry } from '@lobechat/types';
 import { MANAGED_CLOUD_DEVICE_IDENTITY_SOURCE } from '@lobechat/types';
+import type { SQL } from 'drizzle-orm';
 import {
   and,
   desc,
@@ -633,9 +634,36 @@ export class DeviceModel {
     mutate: (current: WorkingDirEntry[]) => WorkingDirEntry[],
   ): Promise<WorkingDirEntry[] | undefined> => {
     if (!this.workspaceId) return undefined;
-    const where = and(eq(devices.workspaceId, this.workspaceId), eq(devices.deviceId, deviceId));
+    return this.mutateWorkingDirsWhere(
+      and(eq(devices.workspaceId, this.workspaceId), eq(devices.deviceId, deviceId)),
+      mutate,
+    );
+  };
 
-    return this.db.transaction(async (tx) => {
+  /**
+   * Read-modify-write the caller's PERSONAL device `workingDirs` under a row
+   * lock, so a picker save landing meanwhile is not overwritten by a stale
+   * snapshot. Returns the stored list, or `undefined` when the caller has no
+   * personal row for the deviceId.
+   */
+  mutatePersonalDeviceWorkingDirs = async (
+    deviceId: string,
+    mutate: (current: WorkingDirEntry[]) => WorkingDirEntry[],
+  ): Promise<WorkingDirEntry[] | undefined> =>
+    this.mutateWorkingDirsWhere(
+      and(
+        eq(devices.userId, this.userId),
+        eq(devices.deviceId, deviceId),
+        isNull(devices.workspaceId),
+      ),
+      mutate,
+    );
+
+  private mutateWorkingDirsWhere = async (
+    where: SQL | undefined,
+    mutate: (current: WorkingDirEntry[]) => WorkingDirEntry[],
+  ): Promise<WorkingDirEntry[] | undefined> =>
+    this.db.transaction(async (tx) => {
       const [row] = await tx
         .select({ workingDirs: devices.workingDirs })
         .from(devices)
@@ -647,7 +675,6 @@ export class DeviceModel {
       await tx.update(devices).set({ updatedAt: new Date(), workingDirs: next }).where(where);
       return next;
     });
-  };
 
   /**
    * Remove a WORKSPACE device, scoped by `workspace_id`. Permission
