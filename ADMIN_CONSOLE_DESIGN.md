@@ -1,6 +1,8 @@
 # 管理员控制台（CUST-008）设计方案
 
 > 状态：P1（用户管理）已实现并通过本地验收（2026-11-23，分支 `feat/admin-console-p1`，实施偏差见 §15）；P2（模型服务）在 `feat/admin-console-p2` 上分步落地，P2-1 / P2-2 已完成，其余见 §15.6。审计日志不做。原型见 `prototypes/admin-console/`。
+>
+> P2-8（生成类模型参数模板，2026-12-07）见 §19；本文件 §4.1 / §5.4 / §5.4.1 / §5.6 / §7 / §11 已按该次交付更新。
 
 ## 1. 范围
 
@@ -84,8 +86,12 @@ type CompanyModel = {
   id: string; // 请求体里的 model
   name: string; // 用户侧显示名
   type: AiModelType; // 9 种类型之一
-  contextWindowTokens?: number;
-  capabilities?: Array<'vision' | 'functionCall' | 'reasoning'>;
+  contextWindowTokens?: number; // 仅 chat
+  capabilities?: Array<'vision' | 'functionCall' | 'reasoning'>; // 仅 chat
+  parameters?:
+    | ModelParamsSchema // image
+    | VideoModelParamsSchema // video
+    | MusicModelParamsSchema; // text2music
   open: boolean; // 是否出现在用户侧
   source: 'sync' | 'manual';
   pending?: boolean; // 待确认
@@ -94,6 +100,8 @@ type CompanyModel = {
 ```
 
 约束：单行 `config` jsonb；密钥只存密文，接口返回时替换为 `last4`；模型 `type` 必须属于 `AiModelType`，保存时校验。
+
+**字段归属按类型分叉**（CUST-008 生成参数）：`chat` 行读 `capabilities` / `contextWindowTokens` / `settings`；`image` / `video` / `text2music` 行读 `parameters`。保存时丢弃另一侧的字段 —— 理由见 §5.4，这是让「类型改过的手工行」和「旧版本存下的行」都不会把无效字段带进用户侧。`parameters` 存的是 schema 本身而不是模板 id：模板只是 UI 的快捷填充，服务端不维护 id → schema 的映射，生成页也不需要第二次解析。
 
 ### 4.2 迁移
 
@@ -165,14 +173,32 @@ type CompanyModel = {
 | 其余（含 `vl / vision / multimodal`）      | 对话（视觉能力待确认） |
 
 3. 命中仓库已有模型目录时带出显示名、上下文与能力；未命中的标「待确认」，由管理员补；
-4. 弹窗里每个模型都可改类型后再导入。
+4. 弹窗里每个模型都可改类型后再导入。类型是 `image` / `video` / `text2music` 时，弹窗换成「参数模板」下拉（§5.4.1），chat 字段同时隐藏。
 
 同步策略：
 
 - 新增默认 `open: false`、`pending: true`；
+- **新增的生成类行直接写入 prompt-only schema**（`{ prompt: { default: '' } }`），不是留空。留空的行管理台能存、能在列表里看见，但用户一选中图像页就抛 `ZodError`（§19）。同步只填「没有 schema」的行，管理员换过的模板不被覆盖；
 - 已存在的只更新元数据，不改 `open`；
 - 上游消失的不自动删除，标「上游已移除」；确认无人使用后手动移除；
 - 手工添加字段与同步模型一致。
+
+### 5.4.1 生成参数模板
+
+图像 / 视频 / 音乐页的控件**全部**由 `parameters` schema 驱动（`isSupportedParam` = `paramName in schema`，参考图看 `parameters.imageUrl(s)`），所以这三类模型的配置核心就是选一份 schema。管理员不手写 schema，控制台给模板：
+
+| 类型        | 模板         | 效果                                                                     |
+| ----------- | ------------ | ------------------------------------------------------------------------ |
+| `image`     | OpenAI 图像  | 上游 `gpt-image-1` 的 schema：尺寸、质量、参考图（`imageUrl` / `imageUrls`） |
+| `image`     | Nano Banana  | Gemini 图像 schema：宽高比、参考图                                       |
+| `image`     | 仅 prompt    | 只有 prompt，与本 fork 的兜底一致                                        |
+| `video`     | 仅 prompt    | 尚无可信模板；凭空给控件会让网关拒收                                     |
+| `text2music` | 仅 prompt    | 同上                                                                     |
+
+- 模板 id 只给下拉用，**不入库**：存的是 schema，读取时按值反查是哪个模板（`matchTemplate`），查不到就显示「自定义参数」；
+- 列表列的「能力」位对生成类显示模板名；没有 schema 的行显示橙色「待配置参数」，这是唯一的可运营告警；
+- 切换类型时丢弃另一侧字段（chat 的能力 / 上下文 / 推理强度 ↔ 生成类的 `parameters`），新类型若没有 schema 就填该类型的默认模板。
+
 
 ### 5.5 默认值（CUST-011：管理员默认值 = 全站默认值）
 
@@ -200,6 +226,7 @@ P2 原文「只影响新用户创建时的初始值，不写存量用户」是�
 | 未配置地址或密钥 | `PROVIDER_NOT_CONFIGURED`，用户侧不出现 Tellhow |
 | 关闭 `enabled`   | 用户侧立即不可见；下一次请求提示切换模型        |
 | 并发保存         | `updated_at` 乐观锁，后提交者 `CONFLICT`        |
+| 参数模板不合法   | `INVALID_MODEL_PARAMETERS`，整批配置不写入      |
 | 回滚             | 代码回滚即可，用户设置不受影响                  |
 
 ## 6. 管理端界面
@@ -294,6 +321,8 @@ P2 原文「只影响新用户创建时的初始值，不写存量用户」是�
 | `refreshModelCatalog`        | `{ apply: boolean }`                                                     | 拉取并返回 diff；`apply` 时写入新增模型                                    |
 
 全部使用 `adminProcedure`；`whoami` 用 `authedProcedure`。
+
+`updateModelServiceConfig` 的模型校验按类型分叉（§19）：`image` / `video` / `text2music` 的 `parameters` 用对应 MetaSchema 校验，不匹配返回 `INVALID_MODEL_PARAMETERS`，整批配置不写入；非生成类型带的 `parameters` 静默丢弃。
 
 ### 7.1 默认值解析（CUST-011）
 
@@ -544,6 +573,15 @@ src/services/adminConsole.ts
 - [ ] 目录同步新增默认不开放并标「待确认」；上游移除不自动删除；
 - [ ] 关闭 `enabled` 后用户侧不可见，下一次请求给出可读错误；
 - [ ] 保存配置前后 `user_settings` 三列无变化；
+
+**P2 追加：生成类模型参数模板（§19）**
+
+- [ ] `/admin/model-service` 把 `type: image` 的模型配成某个模板并保存，刷新后配置仍在（`parameters` 已落库）；
+- [ ] `/image` 选中该模型不报 `ZodError`，出现模板对应的控件（OpenAI 图像含尺寸 / 质量 / 参考图）；
+- [ ] 真实生成一次，请求体带 `size`，图片正常返回；
+- [ ] 未配置参数的历史 image 行仍可选中，走 prompt-only 兜底（只显示 prompt）；
+- [ ] chat 模型的选择与对话不受影响；
+- [ ] 400 非法模板（MetaSchema 不匹配）返回 `INVALID_MODEL_PARAMETERS`，配置未被写入；
 
 **工程**
 
@@ -1119,3 +1157,52 @@ group_key = 'u:' || user_id || ':' || COALESCE(owner_personal_device_id, device_
 - `owner_personal_device_id` **只**在服务端参与分组：不进 `devices.metadata`、不进列表 / 详情 / 个人端任何响应，不用于鉴权；列表仍只投影 `appVersion` / `cliVersion`（17.5）。
 - 不新增跨账号关联能力：组键含 `user_id`，同一台机器被两个账号注册必然两组；该列是 owner 自己的个人 `deviceId`，无法据此推断「这台机器属于哪个别的账号」。
 - 组内成员的可见范围与管理员的既有可见范围一致（含他人 `private` 工作区行，见 17.5），合并既没有缩小也没有扩大它。
+
+## 19. CUST-008 追加：生成类模型的参数模板（2026-12-07）
+
+企业内置服务商里配 `type: image` 的模型（如 `Qwen-Image-2.1`）在图像页选中时抛 `ZodError`。根因不在类型，而在参数链路：`CompanyModel` 没有 `parameters` 字段，`toCompanyModelCard()` 也就不产出它，客户端 `resolveModelParameters` 只能拿到 `undefined`，图像页 `ModelParamsMetaSchema.parse(undefined)` 抛错。本节记录修法与偏差。
+
+### 19.1 结论：按类型分叉，而不是禁用模型
+
+`capabilities`（视觉 / 工具调用 / 推理）对 `image` / `video` / `text2music` **没有任何功能作用** —— 生成页的控件全部由 `parameters` schema 驱动（`isSupportedParam` = `paramName in schema`，参考图看 `parameters.imageUrl(s)`），能力只影响模型详情面板的标签。所以修法是补齐生成参数数据链，而不是把这类模型挡在图像页之外。
+
+### 19.2 数据链
+
+```text
+管理台编辑弹窗选模板 → 写入 CompanyModel.parameters（schema 本身）
+  → updateModelServiceConfig 按类型用 MetaSchema 校验
+  → toCompanyModelCard 透传到 serverModelLists
+  → 客户端 resolveModelParameters 拿到 schema
+  → 图像 / 视频 / 音乐页渲染对应控件
+```
+
+三处关键取舍：
+
+1. **存 schema，不存模板 id**。模板只是 UI 的快捷填充；存 id 会让服务端多一份 id → schema 映射，生成页还要再解析一次。反查模板用值比较（`matchTemplate`），查不到就显示「自定义参数」。
+2. **保存时按类型丢弃另一侧字段**，而不是拒绝。拒绝会让一条历史脏行（image 类型存了 chat 能力）挡住整批配置保存；丢弃同时把该行在下次写入时清理干净。
+3. **同步 / 兜底都写入 prompt-only**。没有 schema 的生成类行管理台能存、能看见，但用户一选中就报错 —— 它是最坏的一种配置：保存成功、用户侧直接崩。
+
+### 19.3 客户端兜底
+
+- `src/store/image/slices/generationConfig/action.ts`、`src/store/video/slices/generationConfig/action.ts`：`activeModel.parameters ?? { prompt: { default: '' } }`。旧版本存下的、以及任何没有 schema 的 image / video 行只显示 prompt，不再抛 `ZodError`。
+- `src/features/ModelSwitchPanel/hooks/useModelDetailPanel.ts`：生成类面板（带 `pricingMode`）不显示 chat 能力标签。
+- `src/routes/(main)/(create)/music/features/PromptInput/index.tsx`：音乐页同样按 prompt-only 兜底。
+
+这是本任务唯一碰上游共享代码的地方（4 个文件、各 5～6 行），理由：`ZodError` 是客户端解析崩的，不可能只在 fork 文件里修。每处都只加一个 `??` 默认值或一个 `!pricingMode` 条件，不改上游分支语义。
+
+### 19.4 新错误码
+
+`INVALID_MODEL_PARAMETERS`：`parameters` 与该类型的 MetaSchema 不匹配。校验在 `packages/business-server/src/adminConsole/modelService.ts` 的 `parseGenerationParameters`，用的就是生成页会用的那份 `ModelParamsMetaSchema` / `VideoModelParamsMetaSchema` / `MusicModelParamsMetaSchema`，所以「管理台存得下」与「用户侧渲染得出」是同一个判据。
+
+非生成类型带 `parameters` 不报错，静默丢弃；`parameters` 缺失也不报错（走 prompt-only 兜底）。
+
+### 19.5 兼容与回滚
+
+- **旧配置兼容**：没有 `parameters` 的历史行照常工作，走 prompt-only 兜底，只显示 prompt。不需要数据迁移，也不需要管理员回头补配置。
+- **回滚**：revert 整个分支即可。`parameters` 存在 `admin_console_settings.config` 的 jsonb 里，没有迁移、没有新表、没有列变更；回滚后多出来的字段只是被忽略。
+
+### 19.6 上游合并检查点
+
+1. `toCompanyModelCard()` 的 `parameters` 透传不能丢 —— 丢了整条链断在服务端，用户侧表现为「控件全没了」而不是报错。
+2. `packages/types/src/adminConsole.ts` 的 `CompanyModel.parameters` 与 `model-bank` 的三个 MetaSchema 保持同源导入，上游改 schema 形状时这里不用手抄。
+3. 客户端三处兜底（image / video store、详情面板 `pricingMode`）在上游重写 `generationConfig/action.ts` 时重新套用；这是唯一会影响上游行为的接点。
