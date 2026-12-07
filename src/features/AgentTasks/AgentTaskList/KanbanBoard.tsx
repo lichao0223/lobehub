@@ -37,6 +37,7 @@ import {
   buildKanbanColumns,
   buildKanbanGroupQuery,
   canDropTaskIntoKanbanColumn,
+  collapseBoardSubTasks,
   findKanbanTask,
   getKanbanAssigneeUpdate,
   getKanbanColumnCreateDefaults,
@@ -154,6 +155,15 @@ const KanbanBoard = memo<KanbanBoardProps>((props) => {
           };
     });
   }, [filter, storedTaskGroups]);
+  // Sub-tasks are folded against the whole board, not per column: a board files
+  // each task by its own status/priority/assignee, so a sub-task regularly
+  // lands in a column its parent is not in.
+  const visibleTaskGroups = useMemo(() => {
+    // The paginated "My tasks" board is server-sliced: it never offers the
+    // switch, and folding here would only shrink the current page.
+    if (myTaskScope || options.showSubTasks) return currentTaskGroups;
+    return collapseBoardSubTasks(currentTaskGroups);
+  }, [currentTaskGroups, myTaskScope, options.showSubTasks]);
   const updateTask = useTaskStore((s) => s.updateTask);
   const setTaskLabels = useTaskStore((s) => s.setTaskLabels);
   const runTask = useTaskStore((s) => s.runTask);
@@ -168,9 +178,9 @@ const KanbanBoard = memo<KanbanBoardProps>((props) => {
   const [activeTask, setActiveTask] = useState<TaskListItem | null>(null);
   const taskLabels = useTaskStore(taskLabelSelectors.labels);
   const columns = useMemo(
-    () => buildKanbanColumns(currentTaskGroups, groupBy),
+    () => buildKanbanColumns(visibleTaskGroups, groupBy),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- registry changes rename label and project columns
-    [currentTaskGroups, groupBy, projects, taskLabels],
+    [visibleTaskGroups, groupBy, projects, taskLabels],
   );
 
   const sensors = useSensors(
@@ -251,7 +261,7 @@ const KanbanBoard = memo<KanbanBoardProps>((props) => {
       // "Unavailable project", and letting it go back must not clear its project.
       if (
         isProjectBoard &&
-        currentTaskGroups
+        visibleTaskGroups
           .find((group) => group.key === targetColumnKey)
           ?.tasks.some((item) => item.id === task.id)
       )
@@ -303,7 +313,6 @@ const KanbanBoard = memo<KanbanBoardProps>((props) => {
       canEditTask,
       changeTaskStatus,
       columns,
-      currentTaskGroups,
       groupBy,
       isProjectBoard,
       queryKey,
@@ -311,6 +320,7 @@ const KanbanBoard = memo<KanbanBoardProps>((props) => {
       setTaskLabels,
       startTask,
       updateTask,
+      visibleTaskGroups,
     ],
   );
 
@@ -357,12 +367,12 @@ const KanbanBoard = memo<KanbanBoardProps>((props) => {
           columnKey: col.key,
           label: t(COLUMN_I18N_KEYS[col.key] as any),
           statusIcon: COLUMN_STATUS_ICON[col.key],
-          total: currentTaskGroups.find((group) => group.key === col.key)?.total ?? 0,
+          total: visibleTaskGroups.find((group) => group.key === col.key)?.total ?? 0,
         })),
-    [columns, currentTaskGroups, hiddenColumnSet, t],
+    [columns, visibleTaskGroups, hiddenColumnSet, t],
   );
 
-  const totalTasks = currentTaskGroups.reduce((sum, group) => sum + group.total, 0);
+  const totalTasks = visibleTaskGroups.reduce((sum, group) => sum + group.total, 0);
   const skeletonColumns =
     visibleColumns.length > 0
       ? visibleColumns
@@ -406,7 +416,7 @@ const KanbanBoard = memo<KanbanBoardProps>((props) => {
     >
       <Flexbox horizontal className={styles.board}>
         {visibleColumns.map((col) => {
-          const group = currentTaskGroups.find((item) => item.key === col.key);
+          const group = visibleTaskGroups.find((item) => item.key === col.key);
           // "My tasks" offers no create entry (its list view has none either):
           // a task created there carries neither the member assignment nor —
           // under `created` — any guarantee it lands in the column it was
