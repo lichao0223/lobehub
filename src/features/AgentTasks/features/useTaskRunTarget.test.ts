@@ -12,8 +12,26 @@ const WORKSPACE_DEVICE = {
   scope: 'workspace',
   visibility: 'public',
 } as const;
+/** A machine shared to one of the caller's workspaces, seen from a personal project. */
+const SHARED_DEVICE = {
+  deviceId: 'device-shared',
+  friendlyName: 'tellhowsoft',
+  platform: 'linux',
+  scope: 'workspace',
+  visibility: 'public',
+} as const;
 
 const mocks = vi.hoisted(() => ({
+  activeWorkspaceId: null as null | string,
+  /** The personal-scope aggregate (cross-workspace) rows, `device.listAllDevices`. */
+  aggregateDevices: [] as {
+    deviceId: string;
+    friendlyName?: string;
+    platform?: string;
+    scope?: string;
+    visibility?: string;
+  }[],
+  aggregateEnabled: undefined as boolean | undefined,
   agency: {
     agencyConfig: {} as Record<string, unknown>,
     canSelectExecutionTarget: true,
@@ -60,7 +78,21 @@ vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string) => key }),
 }));
 
+// `useScopedDeviceList` (the scope-aware source the project page already reads)
+// imports the same two hooks from the barrel, so both entry points answer with
+// the same data — only the SELECTION is under test.
 vi.mock('@/store/device/useDeviceList', () => ({
+  useAllWorkspacesDeviceList: (config?: { enabled?: boolean }) => {
+    mocks.aggregateEnabled = config?.enabled;
+    return {
+      data: mocks.aggregateDevices,
+      error: undefined,
+      isConfirmed: true,
+      isLoading: false,
+      isValidating: false,
+      mutate: mocks.mutateDevices,
+    };
+  },
   useDeviceList: () => ({
     data: mocks.devices,
     error: mocks.devicesError,
@@ -69,6 +101,12 @@ vi.mock('@/store/device/useDeviceList', () => ({
     isValidating: false,
     mutate: mocks.mutateDevices,
   }),
+}));
+
+// The ambient scope the task page sits in. A personal project is viewed outside
+// any workspace URL, which is the case the shared-device bug was reported in.
+vi.mock('@/business/client/hooks/useActiveWorkspaceId', () => ({
+  useActiveWorkspaceId: () => mocks.activeWorkspaceId,
 }));
 
 vi.mock('@/hooks/useEffectiveAgencyConfig', () => ({
@@ -105,6 +143,9 @@ const deviceBoundAgent = {
 
 beforeEach(() => {
   mocks.activeTopicAgency = undefined;
+  mocks.activeWorkspaceId = null;
+  mocks.aggregateDevices = [];
+  mocks.aggregateEnabled = undefined;
   mocks.devicesConfirmed = true;
   mocks.devicesError = undefined;
   mocks.mutateDevices.mockReset();
@@ -324,14 +365,82 @@ describe('useTaskRunTarget', () => {
     ]);
   });
 
-  it('offers an agent outside a workspace only its own machines', () => {
-    mocks.devices = [PERSONAL_DEVICE, WORKSPACE_DEVICE];
+  // A personal agent's runs may reach a machine its workspace shared with it —
+  // the server resolves the device's own workspace — so the pool is its own
+  // machines first, then the workspace rows (`devicePoolForAgent`). Those rows
+  // only exist in the personal-scope aggregate.
+  it('offers an agent outside a workspace its own machines, then the workspace pool', () => {
+    mocks.aggregateDevices = [PERSONAL_DEVICE, WORKSPACE_DEVICE];
 
     const { result } = renderHook(() => useTaskRunTarget('agent-1', undefined, AS_CREATOR));
 
     expect(result.current.devices?.map((device) => device.deviceId)).toEqual([
       PERSONAL_DEVICE.deviceId,
+      WORKSPACE_DEVICE.deviceId,
     ]);
+  });
+
+  // T-238: in a PERSONAL project the task chip showed "未知设备 / Agent 默认" and
+  // never listed the machine a workspace had shared with the caller — the hook
+  // read `useDeviceList()`, whose personal scope returns only the caller's own
+  // personal rows. The run itself works (the server resolves the device's own
+  // workspace), so the picker must read the same aggregate the project page does.
+  it('lists and labels a machine shared to a workspace from a personal project', () => {
+    mocks.agency.agencyConfig = {
+      boundDeviceId: SHARED_DEVICE.deviceId,
+      executionTarget: 'device',
+      heterogeneousProvider: { type: 'claude-code' },
+    };
+    // The personal scope's own list has none of it...
+    mocks.devices = [];
+    // ...the cross-workspace aggregate does.
+    mocks.aggregateDevices = [SHARED_DEVICE];
+
+    const { result } = renderHook(() => useTaskRunTarget('agent-1', undefined, AS_CREATOR));
+
+    expect(result.current.devices?.map((device) => device.deviceId)).toEqual([
+      SHARED_DEVICE.deviceId,
+    ]);
+    // The chip's fallback text, not the device's name, on the pre-fix code.
+    expect(result.current.inheritedLabel).toBe(SHARED_DEVICE.friendlyName);
+    expect(mocks.aggregateEnabled).toBe(true);
+  });
+
+  // A task pin on that shared machine is the other half of the report: the chip
+  // must render the pinned machine, not "未知设备".
+  it('labels a task pinned to a workspace-shared machine from a personal project', () => {
+    mocks.agency.agencyConfig = {
+      executionTarget: 'sandbox',
+      heterogeneousProvider: { type: 'claude-code' },
+    };
+    mocks.devices = [];
+    mocks.aggregateDevices = [SHARED_DEVICE];
+
+    const { result } = renderHook(() =>
+      useTaskRunTarget('agent-1', SHARED_DEVICE.deviceId, AS_CREATOR),
+    );
+
+    expect(result.current.pinnedDeviceId).toBe(SHARED_DEVICE.deviceId);
+    expect(
+      result.current.devices?.find((device) => device.deviceId === SHARED_DEVICE.deviceId)
+        ?.friendlyName,
+    ).toBe(SHARED_DEVICE.friendlyName);
+  });
+
+  // A workspace task page stays on the workspace list: another workspace's rows
+  // are unreachable for that agent's runs.
+  it('keeps a workspace task on the active workspace device list', () => {
+    mocks.activeWorkspaceId = 'ws-active';
+    mocks.agentState.agentMap = { 'agent-1': { workspaceId: 'ws-active' } };
+    mocks.devices = [WORKSPACE_DEVICE];
+    mocks.aggregateDevices = [SHARED_DEVICE];
+
+    const { result } = renderHook(() => useTaskRunTarget('agent-1', undefined, AS_CREATOR));
+
+    expect(result.current.devices?.map((device) => device.deviceId)).toEqual([
+      WORKSPACE_DEVICE.deviceId,
+    ]);
+    expect(mocks.aggregateEnabled).toBe(false);
   });
 });
 
