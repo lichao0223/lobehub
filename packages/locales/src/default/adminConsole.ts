@@ -341,6 +341,7 @@ export default {
   'modelService.catalog.clear': 'Clear filters',
   'modelService.catalog.pending': 'Needs review',
   'modelService.catalog.removed': 'Removed upstream',
+  'modelService.catalog.needsParameters': 'Parameters not configured',
   'modelService.catalog.edit': 'Edit',
   'modelService.catalog.hint':
     '"Open" only controls whether the model appears in the user model list; it writes no user data.',
@@ -420,6 +421,13 @@ export default {
   'modelService.edit.context': 'Context (tokens)',
   'modelService.edit.contextPlaceholder': 'e.g. 128000',
   'modelService.edit.capabilities': 'Capabilities',
+  'modelService.edit.template': 'Parameter template',
+  'modelService.edit.templateDesc':
+    'The template decides which controls the generation page shows. The schema is saved with the model; chat fields do not apply.',
+  'modelService.template.openaiImage': 'OpenAI image',
+  'modelService.template.nanoBanana': 'Nano Banana',
+  'modelService.template.promptOnly': 'Prompt only',
+  'modelService.template.custom': 'Custom parameters',
   'modelService.edit.reasoningEffort': 'Reasoning effort',
   'modelService.edit.reasoningEffortDesc':
     'Declare the effort levels this model accepts; users pick one in chat. Leave every level unchecked to hide the control.',

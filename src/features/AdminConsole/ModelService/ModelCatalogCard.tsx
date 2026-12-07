@@ -8,6 +8,7 @@ import { useTranslation } from 'react-i18next';
 
 import { sx } from '@/styles/sx';
 
+import { CUSTOM_TEMPLATE_LABEL_KEY, isGenerationType, matchTemplate } from './parameterTemplates';
 import { MODEL_LIST_COLUMNS, styles } from './style';
 import { capabilityLabelKey, formatContext, MODEL_TYPES, modelTypeLabelKey } from './utils';
 
@@ -22,6 +23,29 @@ interface ModelCatalogCardProps {
 }
 
 type TypeFilter = 'all' | AiModelType;
+
+/**
+ * A generation model's ability cell names the parameter template behind it.
+ * "Parameters not configured" is a distinct warning: such a row opens fine in
+ * the console but leaves the image page with no controls at all.
+ */
+const GenerationTemplateTag = ({ model }: { model: CompanyModel }) => {
+  const { t } = useTranslation('adminConsole');
+
+  // A row with no schema at all opens fine in the console but leaves the
+  // image page with no controls, so it gets a warning rather than a name.
+  if (!model.parameters) {
+    return (
+      <Tag color={'warning'} size={'small'}>
+        {t('modelService.catalog.needsParameters')}
+      </Tag>
+    );
+  }
+
+  const template = matchTemplate(model.type, model.parameters);
+
+  return <Tag size={'small'}>{t(template?.labelKey ?? CUSTOM_TEMPLATE_LABEL_KEY)}</Tag>;
+};
 
 const ModelCatalogCard = ({
   models,
@@ -161,11 +185,15 @@ const ModelCatalogCard = ({
 
               <div {...sx(styles.chips)}>
                 <Tag size={'small'}>{t(modelTypeLabelKey(model.type))}</Tag>
-                {(model.capabilities ?? []).map((capability) => (
-                  <Tag key={capability} size={'small'}>
-                    {t(capabilityLabelKey(capability))}
-                  </Tag>
-                ))}
+                {isGenerationType(model.type) ? (
+                  <GenerationTemplateTag model={model} />
+                ) : (
+                  (model.capabilities ?? []).map((capability) => (
+                    <Tag key={capability} size={'small'}>
+                      {t(capabilityLabelKey(capability))}
+                    </Tag>
+                  ))
+                )}
               </div>
 
               <span {...sx(styles.monospace)}>{formatContext(model.contextWindowTokens)}</span>

@@ -1,6 +1,14 @@
 import type { CompanyModel } from '@lobechat/types';
+import { gptImage1Schema, nanoBananaParameters } from 'model-bank/imageParameters';
 import { describe, expect, it } from 'vitest';
 
+import {
+  defaultTemplate,
+  matchTemplate,
+  pickTemplates,
+  resolveTemplate,
+  stripTypeSpecificFields,
+} from './parameterTemplates';
 import {
   acceptsDefaultModel,
   defaultModelIssue,
@@ -150,5 +158,113 @@ describe('toDefaults', () => {
       title: 't',
       verify: 'legacy-text',
     });
+  });
+});
+
+describe('parameter templates', () => {
+  // T-244: a generation model's controls come from the schema, and the admin
+  // cannot hand-write one. Only image has curated templates; video and music
+  // are prompt-only until a real model needs more, and inventing one would
+  // offer controls their gateway may reject.
+  it('offers image templates with the OpenAI one as the default, and prompt-only elsewhere', () => {
+    const image = pickTemplates('image');
+    expect(image.map((item) => item.id)).toEqual(['openai-image', 'nano-banana', 'prompt-only']);
+    expect(image[0].parameters).toEqual(gptImage1Schema);
+    expect(defaultTemplate('image')?.id).toBe('openai-image');
+
+    expect(pickTemplates('video').map((item) => item.id)).toEqual(['prompt-only']);
+    expect(pickTemplates('text2music').map((item) => item.id)).toEqual(['prompt-only']);
+    expect(pickTemplates('chat')).toEqual([]);
+  });
+
+  it('resolves a picker id, falling back to the type default for an unknown one', () => {
+    expect(resolveTemplate('image', 'nano-banana')?.parameters).toEqual(nanoBananaParameters);
+    expect(resolveTemplate('image', 'gone')?.id).toBe('openai-image');
+    expect(resolveTemplate('image', undefined)?.id).toBe('openai-image');
+    expect(resolveTemplate('chat', 'openai-image')).toBeUndefined();
+  });
+
+  it('matches a stored schema back to the template it came from', () => {
+    expect(matchTemplate('image', gptImage1Schema)?.id).toBe('openai-image');
+    expect(matchTemplate('image', nanoBananaParameters)?.id).toBe('nano-banana');
+    expect(matchTemplate('image', { prompt: { default: '' } })?.id).toBe('prompt-only');
+    expect(matchTemplate('image', { seed: { default: 1 } })).toBeUndefined();
+    expect(matchTemplate('image', undefined)).toBeUndefined();
+  });
+});
+
+describe('stripTypeSpecificFields', () => {
+  const chatModel: CompanyModel = {
+    capabilities: ['vision', 'functionCall'],
+    contextWindowTokens: 128_000,
+    id: 'tellhow-chat',
+    name: 'Tellhow Chat',
+    open: true,
+    settings: { reasoningEffort: { levels: ['low', 'high'] } },
+    source: 'sync',
+    type: 'chat',
+  };
+
+  // The bug this fixes: a chat row turned image row kept its abilities and
+  // context, saved fine, and then gave the image page a model with no controls.
+  it('drops chat fields when switching to a generation type and fills a default template', () => {
+    const image = stripTypeSpecificFields(chatModel, 'image');
+
+    expect(image.type).toBe('image');
+    expect(image.capabilities).toBeUndefined();
+    expect(image.contextWindowTokens).toBeUndefined();
+    expect(image.settings).toBeUndefined();
+    expect(image.parameters).toEqual(gptImage1Schema);
+  });
+
+  it('drops a generation schema when switching back to chat', () => {
+    const image: CompanyModel = {
+      id: 'qwen-image',
+      name: 'Qwen Image',
+      open: true,
+      parameters: nanoBananaParameters,
+      source: 'sync',
+      type: 'image',
+    };
+
+    const chat = stripTypeSpecificFields(image, 'chat');
+    expect(chat.parameters).toBeUndefined();
+    expect(chat.type).toBe('chat');
+  });
+
+  it('keeps chat fields when the type does not change, and never carries a schema', () => {
+    const same = stripTypeSpecificFields(chatModel, 'chat');
+
+    expect(same.capabilities).toEqual(['vision', 'functionCall']);
+    expect(same.contextWindowTokens).toBe(128_000);
+    expect(same.settings).toEqual({ reasoningEffort: { levels: ['low', 'high'] } });
+    expect(same.parameters).toBeUndefined();
+  });
+
+  it('swaps to the new type default when the stored template does not apply', () => {
+    const image: CompanyModel = {
+      id: 'nano',
+      name: 'Nano',
+      open: true,
+      parameters: nanoBananaParameters,
+      source: 'sync',
+      type: 'image',
+    };
+
+    // Nano Banana is an image template; video only knows prompt-only.
+    expect(stripTypeSpecificFields(image, 'video').parameters).toEqual({ prompt: { default: '' } });
+  });
+
+  it('keeps a schema the admin already configured when the type stays the same', () => {
+    const custom: CompanyModel = {
+      id: 'qwen-image',
+      name: 'Qwen Image',
+      open: true,
+      parameters: { prompt: { default: '' }, seed: { default: 7 } },
+      source: 'manual',
+      type: 'image',
+    };
+
+    expect(stripTypeSpecificFields(custom, 'image').parameters).toEqual(custom.parameters);
   });
 });
