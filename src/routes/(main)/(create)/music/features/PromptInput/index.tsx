@@ -167,6 +167,7 @@ const PromptInput = memo<PromptInputProps>(({ showTitle = false }) => {
               model={currentModel ?? undefined}
               openOnHover={false}
               placement="topLeft"
+              pricingMode="audio"
               provider={currentProvider ?? undefined}
               onModelChange={async ({ model, provider }) => {
                 if (!canCreate) return;

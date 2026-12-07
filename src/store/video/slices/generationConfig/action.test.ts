@@ -79,6 +79,12 @@ const mockProviders = [
     name: 'Provider B',
     children: [testVideoModels[1], testVideoModels[3]],
   },
+  {
+    id: 'no-schema-provider',
+    name: 'No Schema Provider',
+    // Custom providers may register a video model without a parameter schema
+    children: [{ displayName: 'No Schema Model', id: 'no-schema-model', type: 'video' }],
+  },
 ];
 
 vi.mock('@/store/aiInfra', () => ({
@@ -135,6 +141,19 @@ describe('video generationConfig actions', () => {
     });
     expect(result.current.parameters?.duration).toBe(modelBDefaultValues.duration);
     expect(result.current.editingGenerationId).toBeUndefined();
+  });
+
+  it('should fall back to a prompt-only schema when the model declares none', () => {
+    const { result } = renderHook(() => useVideoStore());
+
+    act(() => {
+      result.current.setParamOnInput('prompt', 'keep me');
+      result.current.setModelAndProviderOnSelect('no-schema-model', 'no-schema-provider');
+    });
+
+    expect(result.current.model).toBe('no-schema-model');
+    expect(result.current.parametersSchema).toEqual({ prompt: { default: '' } });
+    expect(result.current.parameters).toEqual({ prompt: 'keep me' });
   });
 
   it('should clamp preserved reference images to the next model limit', () => {

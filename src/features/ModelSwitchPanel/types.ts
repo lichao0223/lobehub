@@ -4,7 +4,7 @@ import { type ComponentType } from 'react';
 
 import { type EnabledProviderWithModels } from '@/types/aiProvider';
 
-export type PricingMode = 'image' | 'video';
+export type PricingMode = 'audio' | 'image' | 'video';
 
 /**
  * A model listed in its own section above the provider list. Declared here rather than imported
