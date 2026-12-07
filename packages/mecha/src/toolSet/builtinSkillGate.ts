@@ -2,6 +2,7 @@ import {
   AgentBrowserIdentifier,
   ArtifactsIdentifier,
   LobeHubIdentifier,
+  TfsIdentifier,
 } from '@lobechat/builtin-skills/manifests';
 import { type LobeAgentChatConfig, resolveToolMode } from '@lobechat/types';
 
@@ -13,6 +14,15 @@ export const legacyBuiltinSkillIds: readonly string[] = [
   ArtifactsIdentifier,
   LobeHubIdentifier,
 ];
+
+/**
+ * Builtin skills every agent gets without opting in, regardless of when it was
+ * created. `tfs` is domain knowledge for the `lobe-tfs` tool, which is itself
+ * gated on the user's TFS binding — an unbound user sees no tool, so the skill
+ * adds nothing to their pool but costs nothing either.
+ * ponytail: an explicit uninstall still wins, see `installedImplicitBuiltinSkillIds`.
+ */
+const alwaysOnBuiltinSkillIds: readonly string[] = [TfsIdentifier];
 
 /** Only the bundled skills that used to have a library uninstall action need this fallback. */
 export const getLegacyDisabledBuiltinSkillIds = (
@@ -31,13 +41,17 @@ export type SkillDiscoveryChatConfig = Pick<
 export const getImplicitBuiltinSkillIds = (
   createdAt: Date | string | undefined,
   chatConfig: SkillDiscoveryChatConfig | null | undefined,
-): readonly string[] =>
-  createdAt &&
-  new Date(createdAt).getTime() < SKILL_OPT_IN_SINCE &&
-  chatConfig?.skillActivateMode !== 'manual' &&
-  resolveToolMode(chatConfig) === 'agent'
-    ? legacyBuiltinSkillIds
-    : noImplicitSkills;
+): readonly string[] => {
+  // Manual mode promises "only what the user picked", and a chat-mode run has no
+  // skill panel to fill, so neither gets anything implicit.
+  if (chatConfig?.skillActivateMode === 'manual') return noImplicitSkills;
+  if (resolveToolMode(chatConfig) !== 'agent') return noImplicitSkills;
+  const legacy =
+    createdAt && new Date(createdAt).getTime() < SKILL_OPT_IN_SINCE
+      ? legacyBuiltinSkillIds
+      : noImplicitSkills;
+  return [...alwaysOnBuiltinSkillIds, ...legacy];
+};
 
 /** Builtin skills that only work where the run can execute commands on a device. */
 const DEVICE_ONLY_BUILTIN_SKILLS = new Set<string>([AgentBrowserIdentifier]);

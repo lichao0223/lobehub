@@ -110,7 +110,7 @@ describe('uninstalled builtin tools replica', () => {
     await useToolStore.getState().getUninstalledBuiltinToolsForRun();
     expect(skills(oldAgent)).toContain('lobe-artifacts');
     expect(skills(oldAgent)).not.toContain('lobe-agent-browser');
-    expect(skills('2026-11-18T15:53:51Z')).toEqual([]);
+    expect(skills('2026-11-18T15:53:51Z')).toEqual(['tfs']);
     useScope(`other-${randomUUID()}:personal`);
     expect(skills(oldAgent)).toEqual([]);
   });
