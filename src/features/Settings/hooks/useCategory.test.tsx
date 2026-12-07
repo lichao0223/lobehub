@@ -3,6 +3,10 @@ import { type ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { mapFeatureFlagsEnvToState } from '@/config/featureFlags';
+import {
+  MARKETPLACE_INSTALLED_MCP_PATH,
+  MARKETPLACE_INSTALLED_SKILLS_PATH,
+} from '@/features/Marketplace/paths';
 import { SettingsTabs } from '@/store/global/initialState';
 import { initServerConfigStore, Provider } from '@/store/serverConfig/store';
 import { useUserStore } from '@/store/user';
@@ -104,29 +108,34 @@ describe('settings useCategory', () => {
       SettingsTabs.Usage,
       SettingsTabs.Billing,
     ]);
-    // Upstream drops the Connection group once every entry hides behind the
-    // webhook flag; the fork's TFS tab is unconditional, so it stays — asserted
-    // below, where the group's contents are checked.
+    // Connection keeps the MCP shortcut even when webhook-gated entries are hidden;
+    // the fork's TFS tab is unconditional, so it closes the group.
+    expect(groupKeys(SettingsGroupKey.Connection)).toEqual([SettingsTabs.Mcp, SettingsTabs.Tfs]);
     expect(groupKeys(SettingsGroupKey.Data)).toEqual([
       SettingsTabs.Stats,
       SettingsTabs.Storage,
       SettingsTabs.Trash,
     ]);
 
-    // Upstream hides the group when no connection entry applies; the fork's TFS
-    // tab is unconditional, so the group always holds exactly that entry here.
-    expect(groupKeys(SettingsGroupKey.Connection)).toEqual([SettingsTabs.Tfs]);
-
     // Every tab has exactly one home.
-    const allKeys = result.current.flatMap((group) => group.items.map((item) => item.key));
+    const allItems = result.current.flatMap((group) => group.items);
+    const allKeys = allItems.map((item) => item.key);
     expect(new Set(allKeys).size).toBe(allKeys.length);
 
-    // Entries that moved out of settings must not come back: skills and
-    // connectors live in Plugins, Messenger left settings, and credentials
-    // share the Environments page.
+    // Skills and MCP act as outbound shortcuts into Plugins.
+    expect(allItems.find((item) => item.key === SettingsTabs.Skill)).toMatchObject({
+      external: true,
+      href: MARKETPLACE_INSTALLED_SKILLS_PATH,
+    });
+    expect(allItems.find((item) => item.key === SettingsTabs.Mcp)).toMatchObject({
+      external: true,
+      href: MARKETPLACE_INSTALLED_MCP_PATH,
+    });
+
+    // Entries that moved out of settings must not come back as settings tabs:
+    // Messenger left settings, and credentials share the Environments page.
     for (const removed of ['messenger', 'integrations', SettingsTabs.Creds])
       expect(allKeys).not.toContain(removed);
-    expect(getItemKeys()).not.toContain(SettingsTabs.Skill);
     expect(getItemKeys()).not.toContain(SettingsTabs.Connector);
 
     // The sandbox drives moved to Docs → Sandbox Storage; settings keep only the
@@ -304,7 +313,8 @@ describe('settings useCategory automations', () => {
   });
 
   it('keeps the fork TFS tab even while MCP Events is off', () => {
-    expect(connectionKeys(false)).toEqual([SettingsTabs.Tfs]);
+    // Upstream's MCP shortcut is not webhook-gated, so it stays next to TFS.
+    expect(connectionKeys(false)).toEqual([SettingsTabs.Mcp, SettingsTabs.Tfs]);
   });
 
   it('keeps Automations and Webhooks now that connectors live in the Marketplace', () => {

@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   canOfferDeviceShare,
+  getDeviceCardViewState,
   hasPrivateShare,
   removeConfirmDescKey,
   SHARE_DEVICE_DEFAULT_VISIBILITY,
@@ -78,5 +79,101 @@ describe('hasPrivateShare', () => {
   it('treats a device with no shares as having nothing private', () => {
     expect(hasPrivateShare(undefined)).toBe(false);
     expect(hasPrivateShare([])).toBe(false);
+  });
+});
+
+describe('getDeviceCardViewState', () => {
+  it('omits a duplicate hostname column when friendlyName is unset or equals hostname', () => {
+    const view = getDeviceCardViewState({
+      device: {
+        deviceId: 'dev-1',
+        friendlyName: null,
+        hostname: 'studio-mac-mini',
+      },
+      managedStatus: null,
+      online: true,
+      usageLoading: false,
+    });
+
+    expect(view).toEqual({
+      displayName: 'studio-mac-mini',
+      hasDistinctHostname: false,
+      healthVariant: 'meters',
+      runningTopicsReachable: true,
+    });
+  });
+
+  it('keeps the separate hostname column when friendlyName differs from hostname', () => {
+    const view = getDeviceCardViewState({
+      device: {
+        deviceId: 'dev-1',
+        friendlyName: 'Studio Mac mini',
+        hostname: 'studio-mac-mini',
+      },
+      managedStatus: null,
+      online: true,
+      usageLoading: false,
+    });
+
+    expect(view.displayName).toBe('Studio Mac mini');
+    expect(view.hasDistinctHostname).toBe(true);
+  });
+
+  it('switches to offline notice and unreachable topics when an own device is offline', () => {
+    const view = getDeviceCardViewState({
+      device: {
+        deviceId: 'dev-2',
+        friendlyName: null,
+        hostname: 'office-macbook-air',
+      },
+      managedStatus: null,
+      online: false,
+      usageLoading: false,
+    });
+
+    expect(view.healthVariant).toBe('offline');
+    expect(view.runningTopicsReachable).toBe(false);
+  });
+
+  it('shows sleeping notice for suspended or phase-unknown managed cloud devices and loading while presence is unconfirmed', () => {
+    const sleeping = getDeviceCardViewState({
+      device: {
+        deviceId: 'cloud-1',
+        friendlyName: 'Cloud Host',
+        hostname: 'cloud-1',
+        identitySource: MANAGED_CLOUD_DEVICE_IDENTITY_SOURCE,
+      },
+      managedStatus: 'sleeping',
+      online: false,
+      usageLoading: false,
+    });
+    expect(sleeping.healthVariant).toBe('sleeping');
+
+    const unknownPhaseManaged = getDeviceCardViewState({
+      device: {
+        deviceId: 'cloud-2',
+        friendlyName: 'Cloud Host 2',
+        hostname: 'cloud-2',
+        identitySource: MANAGED_CLOUD_DEVICE_IDENTITY_SOURCE,
+      },
+      managedStatus: null,
+      online: false,
+      usageLoading: false,
+    });
+    expect(unknownPhaseManaged.healthVariant).toBe('sleeping');
+
+    const confirming = getDeviceCardViewState({
+      device: {
+        deviceId: 'dev-3',
+        friendlyName: null,
+        hostname: 'office-laptop',
+        onlineUnknown: true,
+      },
+      managedStatus: null,
+      online: false,
+      usageLoading: false,
+    });
+    expect(confirming.healthVariant).toBe('loading');
+    expect(confirming.runningTopicsReachable).toBe(true);
   });
 });
