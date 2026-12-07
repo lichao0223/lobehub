@@ -131,6 +131,39 @@ describe('toCompanyModelCard reasoning effort', () => {
   });
 });
 
+describe('toCompanyModelCard parameters', () => {
+  const parameters = {
+    imageUrls: { default: [], maxCount: 4 },
+    prompt: { default: '' },
+    size: { default: '1024x1024', enum: ['1024x1024', '1536x1024'] },
+  };
+
+  it('carries the declared generation schema onto the card', () => {
+    expect(
+      toCompanyModelCard({
+        id: 'Qwen-Image-2.1',
+        name: 'Qwen Image',
+        open: true,
+        parameters,
+        source: 'manual',
+        type: 'image',
+      }),
+    ).toMatchObject({ parameters, type: 'image' });
+  });
+
+  it('leaves parameters off when the catalog declares none', () => {
+    expect(
+      toCompanyModelCard({
+        id: 'Qwen-Image-2.1',
+        name: 'Qwen Image',
+        open: true,
+        source: 'manual',
+        type: 'image',
+      }),
+    ).not.toHaveProperty('parameters');
+  });
+});
+
 describe('loadServerModelsWithCompanyCatalog', () => {
   it('merges the open catalog rows into the bundled bank', async () => {
     const models = await loadWith([visionModel]);

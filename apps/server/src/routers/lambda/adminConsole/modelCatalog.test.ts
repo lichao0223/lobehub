@@ -216,6 +216,61 @@ describe('diffModelCatalog', () => {
     expect(diff.removed).toEqual([]);
   });
 
+  it('starts a synced generation row with a prompt-only schema', () => {
+    // Without a schema the image page's extractDefaultValues throws, so a
+    // freshly synced image model has to arrive selectable.
+    const imageLookup: CatalogModelLookup = (id) =>
+      id === 'qwen-image-2.1' ? { name: 'Qwen Image', type: 'image' } : undefined;
+
+    const { diff } = diffModelCatalog([], ['qwen-image-2.1'], { lookup: imageLookup, now });
+
+    expect(diff.added[0]).toMatchObject({
+      parameters: { prompt: { default: '' } },
+      type: 'image',
+    });
+  });
+
+  it('gives a legacy generation row the prompt-only floor', () => {
+    const legacy: CompanyModel = {
+      capabilities: ['vision'],
+      id: 'Qwen-Image-2.1',
+      name: 'Qwen Image',
+      open: true,
+      source: 'manual',
+      type: 'image',
+    };
+
+    const { diff } = diffModelCatalog([legacy], ['Qwen-Image-2.1'], {
+      lookup: () => ({ name: 'Qwen Image', type: 'image' }),
+      now,
+    });
+
+    expect(diff.updated[0]).toMatchObject({ parameters: { prompt: { default: '' } } });
+  });
+
+  it("never replaces a generation row's own schema", () => {
+    const parameters = {
+      prompt: { default: '' },
+      size: { default: '1024x1024', enum: ['1024x1024'] },
+    };
+    const configured: CompanyModel = {
+      id: 'qwen-image-2.1',
+      name: 'Qwen Image',
+      open: true,
+      parameters,
+      source: 'manual',
+      type: 'image',
+    };
+
+    const { diff, models } = diffModelCatalog([configured], ['qwen-image-2.1'], {
+      lookup: () => ({ name: 'Qwen Image', type: 'image' }),
+      now,
+    });
+
+    expect(models[0].parameters).toEqual(parameters);
+    expect(diff.updated).toEqual([]);
+  });
+
   it('fills metadata a row does not have, but never the name', () => {
     const bare: CompanyModel = {
       id: 'qwen-max',

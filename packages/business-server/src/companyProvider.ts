@@ -310,6 +310,9 @@ export const toCompanyModelCard = (model: CompanyModel): LobeDefaultAiModelListI
     enabled: true,
     id: model.id,
     providerId: COMPANY_PROVIDER_ID,
+    // The image / video / music pages build their controls from this schema;
+    // without it every generation control is missing (T-242).
+    ...(model.parameters ? { parameters: model.parameters } : {}),
     // Reasoning effort is a chat control; other card types have no `settings`
     // to render, so declaring it there would be dead configuration.
     ...(model.type === 'chat' && reasoningEffort ? { settings: { reasoningEffort } } : {}),

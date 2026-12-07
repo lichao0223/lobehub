@@ -86,6 +86,10 @@ const ModelService = memo(() => {
           toast.error(t('modelService.error.invalidModel'));
           break;
         }
+        case ADMIN_CONSOLE_ERROR.invalidModelParameters: {
+          toast.error(t('modelService.error.invalidModelParameters'));
+          break;
+        }
         default: {
           toast.error(
             code ? t('modelService.error.withCode', { code }) : t('modelService.error.generic'),

@@ -28,6 +28,9 @@ const companyModelSchema = z.object({
   source: z.enum(['sync', 'manual']),
   pending: z.boolean().optional(),
   type: AiModelTypeSchema,
+  // Shape is checked per type in `validateCompanyModels`, which owns the
+  // MetaSchema for each generation type; here it only has to survive the wire.
+  parameters: z.record(z.string(), z.unknown()).optional(),
 });
 
 const defaultsSchema = z.object({

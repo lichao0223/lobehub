@@ -284,6 +284,7 @@
   "modelService.error.invalidBaseUrl": "服务地址需要是 http(s) 链接，且不能包含账号密码。",
   "modelService.error.invalidDefaultModel": "默认模型必须来自当前模型目录。",
   "modelService.error.invalidModel": "模型信息不完整或格式不正确。",
+  "modelService.error.invalidModelParameters": "生成参数与该模型类型不匹配。",
   "modelService.error.loadFailed": "模型服务配置加载失败",
   "modelService.error.notConfigured": "请先填写并保存服务地址与访问密钥，再启用模型服务。",
   "modelService.error.withCode": "操作失败（{{code}}），请重试。",

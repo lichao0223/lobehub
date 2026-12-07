@@ -284,6 +284,7 @@
   "modelService.error.invalidBaseUrl": "The endpoint must be an http(s) URL and cannot contain credentials.",
   "modelService.error.invalidDefaultModel": "A default must point at a model in the current catalog.",
   "modelService.error.invalidModel": "The model metadata is incomplete or malformed.",
+  "modelService.error.invalidModelParameters": "The generation parameters do not match what this model type accepts.",
   "modelService.error.loadFailed": "Could not load the model service configuration",
   "modelService.error.notConfigured": "Save the service endpoint and access key before enabling the model service.",
   "modelService.error.withCode": "The operation failed ({{code}}). Try again.",

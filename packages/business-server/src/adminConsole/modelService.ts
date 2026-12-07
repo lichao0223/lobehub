@@ -13,7 +13,13 @@ import type {
 } from '@lobechat/types';
 import { ADMIN_CONSOLE_ERROR, COMPANY_MODEL_CAPABILITIES } from '@lobechat/types';
 import { TRPCError } from '@trpc/server';
-import { AiModelReasoningEffortSettingsSchema, AiModelTypeSchema } from 'model-bank';
+import {
+  AiModelReasoningEffortSettingsSchema,
+  AiModelTypeSchema,
+  ModelParamsMetaSchema,
+  MusicModelParamsMetaSchema,
+  VideoModelParamsMetaSchema,
+} from 'model-bank';
 
 import { KeyVaultsGateKeeper } from '@/server/modules/KeyVaultsEncrypt';
 
@@ -84,6 +90,40 @@ export const validateBaseURL = (value: string): string => {
 const isCapability = (value: unknown): value is CompanyModelCapability =>
   typeof value === 'string' && (COMPANY_MODEL_CAPABILITIES as readonly string[]).includes(value);
 
+/**
+ * Generation types take their controls from a parameter schema, not from the
+ * chat abilities. Their `parameters` is validated against the MetaSchema for
+ * the type, which is exactly what the image / video / music pages parse.
+ */
+const GENERATION_PARAMETER_SCHEMAS = {
+  image: ModelParamsMetaSchema,
+  text2music: MusicModelParamsMetaSchema,
+  video: VideoModelParamsMetaSchema,
+} as const;
+
+const isGenerationType = (type: string): type is keyof typeof GENERATION_PARAMETER_SCHEMAS =>
+  type in GENERATION_PARAMETER_SCHEMAS;
+
+/**
+ * Validate the schema the generation page will parse, with the MetaSchema for
+ * this type. A non-generation type has no schema, so whatever it carries is
+ * dropped; a malformed generation schema is rejected. `undefined` means "not
+ * declared".
+ */
+const parseGenerationParameters = (
+  type: CompanyModel['type'],
+  parameters: unknown,
+): CompanyModel['parameters'] => {
+  if (parameters === undefined || !isGenerationType(type)) return undefined;
+
+  const parsed = GENERATION_PARAMETER_SCHEMAS[type].safeParse(parameters);
+  if (!parsed.success) {
+    throw invalidConfig(ADMIN_CONSOLE_ERROR.invalidModelParameters);
+  }
+
+  return parsed.data;
+};
+
 const normalizeModel = (model: CompanyModel): CompanyModel => {
   const id = typeof model.id === 'string' ? model.id.trim() : '';
   const name = typeof model.name === 'string' ? model.name.trim() : '';
@@ -95,6 +135,15 @@ const normalizeModel = (model: CompanyModel): CompanyModel => {
   if (!AiModelTypeSchema.safeParse(model.type).success) {
     throw invalidConfig(ADMIN_CONSOLE_ERROR.invalidModelType);
   }
+
+  // A row's controls are decided by its type, so fields belonging to the other
+  // shape are dropped rather than stored or rejected. Rejecting would let one
+  // legacy row (an image model saved with chat abilities) block every config
+  // save; dropping also cleans such a row on its next write.
+  const isGeneration = isGenerationType(model.type);
+  // Chat-only shapes: meaningless on a generation model, whose page reads
+  // `parameters` and never asks for abilities.
+  const readChatControls = !isGeneration;
 
   if (typeof model.open !== 'boolean' || (model.source !== 'sync' && model.source !== 'manual')) {
     throw invalidConfig(ADMIN_CONSOLE_ERROR.invalidModel);
@@ -112,7 +161,7 @@ const normalizeModel = (model: CompanyModel): CompanyModel => {
   }
 
   let capabilities: CompanyModelCapability[] | undefined;
-  if (model.capabilities !== undefined) {
+  if (readChatControls && model.capabilities !== undefined) {
     if (
       !Array.isArray(model.capabilities) ||
       model.capabilities.some((item) => !isCapability(item))
@@ -126,7 +175,7 @@ const normalizeModel = (model: CompanyModel): CompanyModel => {
   }
 
   let settings: CompanyModel['settings'];
-  if (model.settings?.reasoningEffort !== undefined) {
+  if (readChatControls && model.settings?.reasoningEffort !== undefined) {
     const parsed = AiModelReasoningEffortSettingsSchema.safeParse(model.settings.reasoningEffort);
     if (!parsed.success) {
       throw invalidConfig(ADMIN_CONSOLE_ERROR.invalidModel);
@@ -136,14 +185,17 @@ const normalizeModel = (model: CompanyModel): CompanyModel => {
     settings = { reasoningEffort: parsed.data };
   }
 
+  const parameters = parseGenerationParameters(model.type, model.parameters);
+
   return {
     ...(capabilities ? { capabilities } : {}),
-    ...(model.contextWindowTokens !== undefined
+    ...(readChatControls && model.contextWindowTokens !== undefined
       ? { contextWindowTokens: model.contextWindowTokens }
       : {}),
     id,
     name,
     open: model.open,
+    ...(parameters ? { parameters } : {}),
     ...(model.pending === true ? { pending: true } : {}),
     ...(model.removedAt ? { removedAt: new Date(model.removedAt).toISOString() } : {}),
     ...(settings ? { settings } : {}),

@@ -229,6 +229,68 @@ describe('config validation', () => {
   });
 });
 
+describe('generation parameters', () => {
+  const imageModel: CompanyModel = {
+    id: 'Qwen-Image-2.1',
+    name: 'Qwen Image',
+    open: true,
+    // The image page's controls come from this schema: prompt-only unless the
+    // admin picks a richer template.
+    parameters: { prompt: { default: '' } },
+    source: 'manual',
+    type: 'image',
+  };
+
+  it('stores the parameter schema an image model declares and reads it back', async () => {
+    const parameters = {
+      imageUrls: { default: [], maxCount: 4 },
+      prompt: { default: '' },
+      size: { default: '1024x1024', enum: ['1024x1024', '1536x1024'] },
+    };
+
+    const saved = await serviceFor().updateConfig({
+      enabled: false,
+      models: [{ ...imageModel, parameters }],
+    });
+
+    expect(saved.config.models[0].parameters).toEqual(parameters);
+
+    const read = await serviceFor().getConfig();
+    expect(read.config.models[0].parameters).toEqual(parameters);
+  });
+
+  it('rejects a parameter schema that the image page could not parse', async () => {
+    await expect(
+      serviceFor().updateConfig({
+        enabled: false,
+        models: [{ ...imageModel, parameters: { size: { default: 42 } } as never }],
+      }),
+    ).rejects.toMatchObject({ code: 'BAD_REQUEST', message: 'INVALID_MODEL_PARAMETERS' });
+  });
+
+  it('drops chat controls a generation row carries instead of failing the save', async () => {
+    // Legacy rows look like this: an image model saved through the old form
+    // with chat abilities. Rejecting would block every save of the catalog.
+    const saved = await serviceFor().updateConfig({
+      enabled: false,
+      models: [{ ...imageModel, capabilities: ['vision'], contextWindowTokens: 4096 }],
+    });
+
+    expect(saved.config.models[0]).not.toHaveProperty('capabilities');
+    expect(saved.config.models[0]).not.toHaveProperty('contextWindowTokens');
+    expect(saved.config.models[0].parameters).toEqual({ prompt: { default: '' } });
+  });
+
+  it('drops parameters on a chat model', async () => {
+    const saved = await serviceFor().updateConfig({
+      enabled: false,
+      models: [{ ...chatModel, parameters: { prompt: { default: '' } } } as never],
+    });
+
+    expect(saved.config.models[0]).not.toHaveProperty('parameters');
+  });
+});
+
 describe('optimistic locking', () => {
   it('accepts the current updatedAt and rejects a stale one with CONFLICT', async () => {
     const first = await serviceFor().updateConfig({

@@ -1,4 +1,10 @@
-import type { AiModelReasoningEffortSettings, AiModelType } from 'model-bank';
+import type {
+  AiModelReasoningEffortSettings,
+  AiModelType,
+  ModelParamsSchema,
+  MusicModelParamsSchema,
+  VideoModelParamsSchema,
+} from 'model-bank';
 
 import type { WorkingDirEntry } from './device';
 import type { ManagedDevicePhase } from './managedDevice';
@@ -48,6 +54,17 @@ export interface CompanyModel {
   name: string;
   /** Whether the model is offered to every user. */
   open: boolean;
+  /**
+   * Generation parameter schema for `image` / `video` / `text2music` models.
+   *
+   * A chat model's controls come from `capabilities` and `contextWindowTokens`;
+   * a generation model's controls come from this schema, which is what the
+   * image / video / music pages read. The console guarantees a value for those
+   * three types — models without one fall back to a prompt-only control set.
+   * Stored as the schema itself, not a template id: the template only fills
+   * this in.
+   */
+  parameters?: ModelParamsSchema | VideoModelParamsSchema | MusicModelParamsSchema;
   /** Metadata still needs an admin decision (catalog sync default). */
   pending?: boolean;
   /** Set when the upstream catalog no longer lists the model. */
@@ -346,6 +363,8 @@ export const ADMIN_CONSOLE_ERROR = {
   invalidDefaultModel: 'INVALID_DEFAULT_MODEL',
   invalidLabsConfig: 'INVALID_LABS_CONFIG',
   invalidModel: 'INVALID_MODEL',
+  /** `parameters` is missing, malformed, or on a type that has no parameter schema. */
+  invalidModelParameters: 'INVALID_MODEL_PARAMETERS',
   invalidModelType: 'INVALID_MODEL_TYPE',
   lastAdmin: 'LAST_ADMIN',
   /** The target account does not exist (member picker resolution). */

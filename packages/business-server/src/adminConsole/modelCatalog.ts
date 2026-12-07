@@ -163,6 +163,15 @@ export const inferCompanyModelType = (
 };
 
 /**
+ * Types whose page builds its controls from `parameters`. A synced row of one
+ * of these arrives prompt-only rather than with no schema at all.
+ */
+const GENERATION_TYPES = new Set<AiModelType>(['image', 'video', 'text2music']);
+
+/** A synced generation row starts with the one control every model has. */
+const DEFAULT_GENERATION_PARAMETERS = { prompt: { default: '' } } as const;
+
+/**
  * Rule inference first; a known built-in card supplies the type when the name
  * is not conclusive. Anything still unknown stays `chat` and needs review.
  */
@@ -182,6 +191,15 @@ export const resolveCompanyModelType = (
 
 /** Fill only what the row does not have: never overwrite an administrator's edit. */
 const enrichModelMetadata = (model: CompanyModel, lookup?: CatalogModelLookup): CompanyModel => {
+  // A generation row is controlled by `parameters`, not by chat metadata.
+  // Filling capabilities there would be re-done every sync (the write path
+  // drops them), so a row without a schema only gets the prompt-only floor.
+  if (GENERATION_TYPES.has(model.type)) {
+    return model.parameters === undefined
+      ? { ...model, parameters: DEFAULT_GENERATION_PARAMETERS }
+      : model;
+  }
+
   const known = lookup?.(model.id);
   if (!known) return model;
 
@@ -275,6 +293,10 @@ export const diffModelCatalog = (
       id,
       name: known?.name?.trim() || id,
       open: false,
+      // A generation model without a parameter schema makes its page throw, so
+      // a synced row starts prompt-only. The admin can promote it to a richer
+      // template later; a bare row cannot be selected at all.
+      ...(GENERATION_TYPES.has(resolved.type) ? { parameters: DEFAULT_GENERATION_PARAMETERS } : {}),
       pending: true,
       source: 'sync',
       type: resolved.type,

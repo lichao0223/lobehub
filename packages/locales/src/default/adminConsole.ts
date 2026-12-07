@@ -453,6 +453,8 @@ export default {
     'A default must point at a model in the current catalog.',
   'modelService.error.duplicateModelId': 'Duplicate model ID.',
   'modelService.error.invalidModel': 'The model metadata is incomplete or malformed.',
+  'modelService.error.invalidModelParameters':
+    'The generation parameters do not match what this model type accepts.',
   // CUST-009 unified Labs switch
   'labs.title': 'Labs',
   'nav.labs': 'Labs',
