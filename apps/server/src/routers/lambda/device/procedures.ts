@@ -8,6 +8,7 @@ import {
 } from '@/business/server/trpc-middlewares/workspaceAuth';
 import { DeviceModel } from '@/database/models/device';
 import { WorkspaceModel } from '@/database/models/workspace';
+import { pickPersonalScopeEnrollment } from '@/database/utils/deviceScope';
 import { serverDatabase } from '@/libs/trpc/lambda/middleware';
 import { afterUnscoped } from '@/server/utils/scheduleAfterResponse';
 
@@ -58,19 +59,7 @@ export const resolveWorkspaceDeviceScope = async (
   // personal-scope procedures keep operating it exactly as before.
   if (rows.some((row) => !row.workspaceId && row.userId === ctx.userId)) return undefined;
 
-  const accessible = rows
-    .filter(
-      (row) =>
-        row.workspaceId &&
-        row.workspaceRole &&
-        (row.visibility === 'public' || row.userId === ctx.userId),
-    )
-    .sort(
-      (a, b) =>
-        Number(b.userId === ctx.userId) - Number(a.userId === ctx.userId) ||
-        b.lastSeenAt.getTime() - a.lastSeenAt.getTime() ||
-        (a.workspaceId ?? '').localeCompare(b.workspaceId ?? ''),
-    )[0];
+  const accessible = pickPersonalScopeEnrollment(rows, ctx.userId);
 
   if (accessible) {
     if (!WORKSPACE_ROLES.has(accessible.workspaceRole!)) throw notAWorkspaceMember();

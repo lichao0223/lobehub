@@ -275,31 +275,23 @@ const resolveWorkspaceInit = async (
 
   try {
     // The active device may be personal (userId-scoped) or workspace-owned
-    // (workspace-scoped) — look up both pools so the bound cwd, project
+    // (workspace-scoped) — resolve both pools so the bound cwd, project
     // skills, and AGENTS/CLAUDE instructions still resolve for a workspace
-    // device. The device's own workspace wins over the run's content scope:
-    // a personal run routed to a workspace device still owns its memory in
-    // that workspace's pool.
+    // device. A personal run may also have been routed to a machine one of the
+    // caller's workspaces shared, which `findResolvableByDeviceId` covers. The
+    // device's own workspace wins over the run's content scope: a personal run
+    // routed to a workspace device still owns its memory in that workspace's
+    // pool.
     const deviceScopeWorkspaceId = params.deviceWorkspaceId ?? deps.workspaceId;
     const lookupModel = new DeviceModel(deps.db, deps.userId, deviceScopeWorkspaceId);
-    // `findByDeviceId` is (userId, deviceId)-scoped, so it returns the caller's
-    // personal row OR their own workspace enrollment — classified by
-    // `workspaceId` instead of assuming a personal row.
-    const ownRow = await lookupModel.findByDeviceId(activeDeviceId);
-    const personalDevice = ownRow?.workspaceId ? undefined : ownRow;
-    const workspaceDevice = ownRow?.workspaceId
-      ? ownRow
-      : ownRow
-        ? undefined
-        : await lookupModel.findWorkspaceDeviceById(activeDeviceId);
-    const device = personalDevice ?? workspaceDevice;
+    const device = await lookupModel.findResolvableByDeviceId(activeDeviceId);
     if (!device) return { workspace: empty };
 
     // For a workspace-owned device, route the gateway RPC to the
     // `workspace:<id>` principal and persist the scan via the workspace
     // update path — otherwise the scan goes through the personal pool
     // (empty result) and the writeback misses the row.
-    const deviceWorkspaceId = workspaceDevice?.workspaceId ?? undefined;
+    const deviceWorkspaceId = device.workspaceId ?? undefined;
     const deviceModel = new DeviceModel(deps.db, deps.userId, deviceWorkspaceId);
 
     // The bound project root we scan — resolved via the shared precedence

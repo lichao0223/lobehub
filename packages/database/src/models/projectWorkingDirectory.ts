@@ -15,6 +15,7 @@ import {
   topics,
 } from '../schemas';
 import type { LobeChatDatabase } from '../type';
+import { deviceScopeWhere } from '../utils/deviceScope';
 import { buildWorkspaceWhere } from '../utils/workspace';
 
 export const normalizeProjectDirectory = (value: string, platform: string | null) => {
@@ -151,7 +152,12 @@ export class ProjectWorkingDirectoryModel {
         and(
           buildWorkspaceWhere(this.scope(), projects),
           isNull(projects.deletedAt),
-          buildWorkspaceWhere(this.scope(), devices),
+          // The directory belongs to the project's scope, but its DEVICE may be
+          // a machine shared to one of the caller's workspaces (bind resolves
+          // it that way). Filtering by the content scope here hid exactly those
+          // rows from a personal project, taking `resolve`, `listTopics` and the
+          // run's cwd fallback down with them.
+          deviceScopeWhere(this.scope()),
           projectId ? eq(projects.id, projectId) : undefined,
         ),
       )

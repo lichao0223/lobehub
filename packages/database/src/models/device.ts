@@ -18,6 +18,7 @@ import { alias } from 'drizzle-orm/pg-core';
 import type { DeviceItem } from '../schemas';
 import { agents, devices, workspaceMembers, workspaces } from '../schemas';
 import type { LobeChatDatabase } from '../type';
+import { pickPersonalScopeEnrollment } from '../utils/deviceScope';
 import { buildWorkspaceWhere } from '../utils/workspace';
 
 export type DeviceVisibility = 'private' | 'public';
@@ -526,6 +527,27 @@ export class DeviceModel {
     return this.db.query.devices.findFirst({
       where: and(eq(devices.userId, this.userId), eq(devices.deviceId, deviceId)),
     });
+  };
+
+  /**
+   * The device row a caller may address, whatever the current scope: the
+   * caller's own personal row, their own workspace enrollment, or — in a
+   * PERSONAL context — a machine one of their workspaces shared, which a run is
+   * routed to through that workspace's principal.
+   *
+   * Unlike {@link findWorkspaceDeviceById} this answers outside a workspace
+   * context too, which is where a personal project's runs live. Selection is
+   * `pickPersonalScopeEnrollment`, the rule `deviceScopeWhere` admits rows with.
+   */
+  findResolvableByDeviceId = async (deviceId: string): Promise<DeviceItem | undefined> => {
+    const personal = await this.findByDeviceId(deviceId);
+    if (personal) return personal;
+
+    if (this.workspaceId) return this.findWorkspaceDeviceById(deviceId);
+
+    const rows = await this.findEnrollmentsWithCallerRole(deviceId);
+    const enrollment = pickPersonalScopeEnrollment(rows, this.userId);
+    return enrollment as DeviceItem | undefined;
   };
 
   /**

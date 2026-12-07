@@ -29,6 +29,12 @@ vi.mock('@/server/services/deviceGateway', () => ({
   deviceGateway: { statPath: mocks.statPath },
 }));
 
+// A personal caller resolves the device's principal per deviceId; these cases
+// exercise the bind flow, not that lookup, so it stays on the personal path.
+vi.mock('@/server/services/deviceGateway/devicePrincipal', () => ({
+  resolveDevicePrincipalWorkspaceId: vi.fn().mockResolvedValue(undefined),
+}));
+
 vi.mock('../_helpers/conversationResourceGuard', () => ({
   assertCanUseConversationTargets: vi.fn(),
   assertCanUseTopicTargets: mocks.assertCanUseTopicTargets,

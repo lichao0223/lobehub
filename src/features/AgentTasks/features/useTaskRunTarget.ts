@@ -6,6 +6,7 @@ import { useCallback, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { resolveWorkspaceSurface } from '@/features/ChatInput/ControlBar/useWorkspaceSurface';
+import { useScopedDeviceList } from '@/features/DeviceManager/useScopedDeviceList';
 import { devicePoolForAgent, devicePoolForTask } from '@/features/ExecutionTargetPicker';
 import { resolveAgentWorkingDirectoryConfig } from '@/helpers/agentWorkingDirectory';
 import { resolveExecutionTarget } from '@/helpers/executionTarget';
@@ -14,7 +15,6 @@ import { getWorkingDirectoryPathString } from '@/helpers/workingDirectoryPath';
 import { useEffectiveAgencyConfig } from '@/hooks/useEffectiveAgencyConfig';
 import { useAgentStore } from '@/store/agent';
 import { agentByIdSelectors } from '@/store/agent/selectors';
-import { useDeviceList } from '@/store/device';
 import { useElectronStore } from '@/store/electron';
 import { useProjectDirectories, useProjectDirectoryStore } from '@/store/projectWorkingDirectory';
 
@@ -156,6 +156,18 @@ export const useTaskRunTarget = (
   },
 ): TaskRunTarget => {
   const { t } = useTranslation('chat');
+  const isHetero = useAgentStore(agentByIdSelectors.isAgentHeterogeneousById(agentId));
+  // Agent-level, not the active chat topic's: a task run carries no topic
+  // binding, so the conversation that happens to be open must not move it.
+  const { agencyConfig, canSelectExecutionTarget, isPreferenceLoading, workspaceScoped } =
+    useEffectiveAgencyConfig(agentId, { topicId: null });
+  const agentWorkspaceId = useAgentStore((s) => s.agentMap[agentId]?.workspaceId);
+  // The same scope-aware source a project's own surfaces read, keyed by the
+  // AGENT's own scope like the pool below: a personal agent's runs can reach a
+  // machine its workspaces shared with it (the server routes by the device's
+  // own workspace), so reading the plain workspace list here showed it as
+  // "unknown device" and made it unpinnable. A workspace agent stays on the
+  // workspace list, whose identity cannot reach another workspace's rows.
   const {
     data: devices,
     error: devicesError,
@@ -163,17 +175,11 @@ export const useTaskRunTarget = (
     isLoading: isDevicesLoading,
     isValidating: isDevicesValidating,
     mutate: refreshDevices,
-  } = useDeviceList();
-  const isHetero = useAgentStore(agentByIdSelectors.isAgentHeterogeneousById(agentId));
-  // Agent-level, not the active chat topic's: a task run carries no topic
-  // binding, so the conversation that happens to be open must not move it.
-  const { agencyConfig, canSelectExecutionTarget, isPreferenceLoading, workspaceScoped } =
-    useEffectiveAgencyConfig(agentId, { topicId: null });
+  } = useScopedDeviceList(agentWorkspaceId ? 'workspace' : 'personal');
   const deviceRoutingAvailable = useIsGatewayModeEnabled(agentId);
   const legacyAgentWorkingDirectory = useAgentStore(
     (s) => s.localAgentWorkingDirectoryMap[agentId],
   );
-  const agentWorkspaceId = useAgentStore((s) => s.agentMap[agentId]?.workspaceId);
   // This desktop's own device id — the machine a `local` target means here.
   const currentDeviceId = useElectronStore((s) => s.gatewayDeviceInfo?.deviceId);
 

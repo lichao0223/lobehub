@@ -191,8 +191,9 @@ export const dispatchToCliDevice = async (
   // them are reads: a rejected Codex runtime below still leaves nothing written.
   // The device row lives in the DB (the gateway only knows live connections),
   // so read it directly rather than via deviceGateway. The bound device may be
-  // personal (userId-scoped) or a workspace device (workspace-scoped) — look
-  // up both so its defaultCwd resolves.
+  // personal (userId-scoped), a member's own workspace enrollment, or — from a
+  // personal run — a machine one of the caller's workspaces shared; all three
+  // must resolve so its defaultCwd and row id are available.
   const deviceModelForCwd = new DeviceModel(deps.db, deps.userId, deps.workspaceId);
   const [codexRuntime, boundDevice, accountRouting] = await settleInOrder([
     traceHeteroStage('device codex_runtime', () =>
@@ -217,11 +218,8 @@ export const dispatchToCliDevice = async (
         userId: deps.userId,
       }),
     ),
-    traceHeteroStage(
-      'device bound_device',
-      async () =>
-        (await deviceModelForCwd.findByDeviceId(dispatchDeviceId)) ??
-        (await deviceModelForCwd.findWorkspaceDeviceById(dispatchDeviceId)),
+    traceHeteroStage('device bound_device', async () =>
+      deviceModelForCwd.findResolvableByDeviceId(dispatchDeviceId),
     ),
     traceHeteroStage('device account_routing', async () =>
       poolAssignment

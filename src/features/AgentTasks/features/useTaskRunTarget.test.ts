@@ -80,14 +80,17 @@ vi.mock('react-i18next', () => ({
 
 // `useScopedDeviceList` (the scope-aware source the project page already reads)
 // imports the same two hooks from the barrel, so both entry points answer with
-// the same data — only the SELECTION is under test.
+// the same data — only the SELECTION is under test. The real personal-scope
+// aggregate also carries the caller's own machines (`queryVisibleDevicesAcross
+// Workspaces` ORs the personal rows in), so the fixture defaults to `devices`
+// and a case that needs a workspace row adds it explicitly.
 vi.mock('@/store/device/useDeviceList', () => ({
   useAllWorkspacesDeviceList: (config?: { enabled?: boolean }) => {
     mocks.aggregateEnabled = config?.enabled;
     return {
-      data: mocks.aggregateDevices,
-      error: undefined,
-      isConfirmed: true,
+      data: mocks.aggregateDevices.length > 0 ? mocks.aggregateDevices : mocks.devices,
+      error: mocks.devicesError,
+      isConfirmed: mocks.devicesConfirmed,
       isLoading: false,
       isValidating: false,
       mutate: mocks.mutateDevices,

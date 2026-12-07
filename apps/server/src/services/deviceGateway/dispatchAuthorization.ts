@@ -23,6 +23,10 @@ export const resolveDeviceDispatchAuthorizationFailure = async (
   deviceId: string,
   workspaceId?: string,
 ): Promise<DeviceUnavailableErrorData | undefined> => {
+  // No workspace principal means a personal-context call, which is authorized by
+  // the personal path — including a machine shared to one of the caller's
+  // workspaces, which resolves through `findResolvableByDeviceId`'s rule when it
+  // is actually dispatched.
   if (!workspaceId) return undefined;
 
   const device = serverDB

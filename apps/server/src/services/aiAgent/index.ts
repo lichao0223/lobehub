@@ -64,6 +64,7 @@ import type {
   GroupActionMemberBridgeParams,
 } from '@/server/services/agentRuntime/types';
 import { ComposioService } from '@/server/services/composio';
+import { resolveDevicePrincipalWorkspaceId } from '@/server/services/deviceGateway/devicePrincipal';
 import { DocumentService } from '@/server/services/document';
 import { MarketService } from '@/server/services/market';
 import type { SteerQueueScope } from '@/server/services/redis/steerQueue';
@@ -339,11 +340,22 @@ export class AiAgentService {
    * return that workspaceId so device-gateway calls route to the
    * `workspace:<id>` principal. Returns undefined for a personal device (or no
    * workspace context), keeping the personal path byte-identical.
+   *
+   * A PERSONAL run reaches a machine shared to one of the caller's workspaces
+   * too, and that machine only has a `workspace:<id>` connection: it is resolved
+   * by the same rule the device rows are read with, so the run addresses the
+   * principal that actually holds the connection instead of failing offline.
    */
   private async resolveDeviceWorkspaceId(
     deviceId: string | undefined,
   ): Promise<string | undefined> {
-    if (!deviceId || !this.workspaceId) return undefined;
+    if (!deviceId) return undefined;
+    if (!this.workspaceId)
+      return resolveDevicePrincipalWorkspaceId({
+        db: this.db,
+        deviceId,
+        userId: this.userId,
+      });
     const row = await new DeviceModel(
       this.db,
       this.userId,

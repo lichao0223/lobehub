@@ -2,6 +2,7 @@ import { eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { getTestDB } from '../../../core/getTestDB';
+import { ProjectWorkingDirectoryModel } from '../../../models/projectWorkingDirectory';
 import {
   agents,
   devices,
@@ -154,5 +155,56 @@ describe('ProjectDirectoryRepository.bind from a personal project', () => {
         projectId: 'shared-scope-outsider-project',
       }),
     ).rejects.toThrow('Device not found or access denied');
+  });
+});
+
+/**
+ * T-240: the read side has to agree with the write side. `bind` resolves a
+ * shared machine, but `list()` joined `devices` through the CONTENT scope,
+ * which a personal project can never satisfy for a workspace row — so the
+ * directory was created and then vanished from the list, taking `resolve`,
+ * `listTopics` and the run's cwd fallback with it.
+ */
+describe('ProjectWorkingDirectoryModel.list from a personal project', () => {
+  const bind = () =>
+    new ProjectDirectoryRepository(db, memberId).bind({
+      deviceId: sharedDeviceId,
+      name: 'Root',
+      path: '/root',
+      projectId: personalProjectId,
+    });
+
+  beforeEach(async () => {
+    await db.insert(devices).values({
+      deviceId: sharedDeviceId,
+      identitySource: 'machine-id',
+      platform: 'linux',
+      userId: workspaceOwnerId,
+      visibility: 'public',
+      workspaceId,
+    });
+  });
+
+  it('lists and resolves a directory bound to a workspace-shared device', async () => {
+    const directory = await bind();
+    const model = new ProjectWorkingDirectoryModel(db, memberId);
+
+    const [row] = await model.list(personalProjectId);
+    expect(row).toMatchObject({ deviceId: sharedDeviceId, id: directory.id, path: '/root' });
+
+    // `resolve` reads through the same list, so it must accept the id too.
+    await expect(model.resolve(directory.id, personalProjectId)).resolves.toMatchObject({
+      deviceId: sharedDeviceId,
+      permission: 'readWrite',
+    });
+  });
+
+  it('keeps a workspace context unchanged: another workspace row stays invisible', async () => {
+    await bind();
+    // A caller acting INSIDE a workspace must not see a personal project's
+    // directory, nor reach another workspace's machine through it.
+    const scoped = new ProjectWorkingDirectoryModel(db, memberId, 'shared-scope-ws');
+
+    await expect(scoped.list()).resolves.toEqual([]);
   });
 });
