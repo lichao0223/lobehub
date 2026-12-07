@@ -6,14 +6,16 @@ RSMP 是 Tellhow TFS 上的主项目。它的流程规则比默认模板严格�
 
 除 `System.Title` 外，实测以下字段缺失会返回 `TF401320`：
 
-| 字段 | referenceName | 说明 |
-| --- | --- | --- |
-| 活动 | `Microsoft.VSTS.Common.Activity` | 见下方「完成代码开发」惯例 |
-| 初始估计 | `Microsoft.VSTS.Scheduling.OriginalEstimate` | 人天，数字 |
-| 剩余工作 | `Microsoft.VSTS.Scheduling.RemainingWork` | 人天，新建时通常等于初始估计 |
-| 目标日期 | `Microsoft.VSTS.Scheduling.TargetDate` | ISO 时间，如 `2026-03-31T16:00:00Z` |
+| 字段     | referenceName                                | 说明                                |
+| -------- | -------------------------------------------- | ----------------------------------- |
+| 指派给   | `System.AssignedTo`                          | TFS 账号；可继承父项的指派对象      |
+| 说明     | `System.Description`                         | 需求 / 完成说明，空字符串同样算缺失 |
+| 活动     | `Microsoft.VSTS.Common.Activity`             | 见下方「完成代码开发」惯例          |
+| 初始估计 | `Microsoft.VSTS.Scheduling.OriginalEstimate` | 人天，数字                          |
+| 剩余工作 | `Microsoft.VSTS.Scheduling.RemainingWork`    | 人天，新建时通常等于初始估计        |
+| 目标日期 | `Microsoft.VSTS.Scheduling.TargetDate`       | ISO 时间，如 `2026-03-31T16:00:00Z` |
 
-已验证案例：以用户情景 `1475545` 创建开发任务时，缺上述字段会依次触发校验错误。
+已验证案例：以用户情景 `1475545` 创建开发任务时，缺上述字段会依次触发校验错误。2026-12-07 对 `RSMP` 任务做真实创建时，补齐前四项仍被拒，错误消息点名 `System.AssignedTo`（RuleValidationErrors: required, invalidEmpty）与 `System.Description`（required, invalidEmpty）；两者补齐后创建成功（id 1767579）。**所有 RuleValidationErrors 会一次性返回，按点名补字段即可，不要盲加全部。**
 
 ## 父项继承规则
 
@@ -40,14 +42,22 @@ RSMP 是 Tellhow TFS 上的主项目。它的流程规则比默认模板严格�
 ```json
 [
   { "op": "add", "path": "/fields/System.Title", "value": "OS245流程合并加锁问题代码开发" },
-  { "op": "add", "path": "/fields/System.Description", "value": "完成情景「【OS245平台】流程合并加锁问题完善」（1475545）的代码开发工作。" },
+  {
+    "op": "add",
+    "path": "/fields/System.Description",
+    "value": "完成情景「【OS245平台】流程合并加锁问题完善」（1475545）的代码开发工作。"
+  },
   { "op": "add", "path": "/fields/System.AssignedTo", "value": "李超 <TELLHOW\\lichao>" },
   { "op": "add", "path": "/fields/System.AreaPath", "value": "RSMP" },
   { "op": "add", "path": "/fields/System.IterationPath", "value": "RSMP\\迭代5-2026" },
   { "op": "add", "path": "/fields/Microsoft.VSTS.Common.Activity", "value": "开发" },
   { "op": "add", "path": "/fields/Microsoft.VSTS.Scheduling.OriginalEstimate", "value": 8 },
   { "op": "add", "path": "/fields/Microsoft.VSTS.Scheduling.RemainingWork", "value": 8 },
-  { "op": "add", "path": "/fields/Microsoft.VSTS.Scheduling.TargetDate", "value": "2026-03-31T16:00:00Z" },
+  {
+    "op": "add",
+    "path": "/fields/Microsoft.VSTS.Scheduling.TargetDate",
+    "value": "2026-03-31T16:00:00Z"
+  },
   {
     "op": "add",
     "path": "/relations/-",

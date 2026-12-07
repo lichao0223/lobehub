@@ -64,6 +64,16 @@ const RSMP_TASK_REQUIRED: TfsRequiredField[] = [
     label: '迭代路径',
   },
   {
+    field: 'System.AssignedTo',
+    hint: '父项的 System.AssignedTo（传 parentId 自动继承，@Me 指绑定的 TFS 账号），或用户指定的 TFS 账号',
+    label: '指派给',
+  },
+  {
+    field: 'System.Description',
+    hint: '用户确认的需求 / 完成说明；不要用标题复述充数',
+    label: '说明',
+  },
+  {
     field: 'Microsoft.VSTS.Common.Activity',
     hint: '父项同类任务的惯例取值（完成代码开发时通常为「开发」），须经用户确认',
     label: '活动',
