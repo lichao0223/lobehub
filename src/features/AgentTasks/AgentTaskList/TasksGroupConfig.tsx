@@ -208,6 +208,22 @@ const TasksGroupConfig = memo<TasksHeaderProps>(
       label: t('taskList.form.showArchived'),
     } satisfies FormFieldProps;
 
+    // Shared by the list and the board panel; the collection pins it where the
+    // server query already fixes it (My tasks).
+    const showSubTasksFormItem = {
+      children: (
+        <Switch
+          checked={options.showSubTasks}
+          size={'small'}
+          onChange={(checked) => {
+            setOptions((prev) => ({ ...prev, showSubTasks: checked }));
+          }}
+        />
+      ),
+      minWidth: undefined,
+      label: t('taskList.form.showSubTasks'),
+    } satisfies FormFieldProps;
+
     const formItems: FormFieldProps[] = [
       groupingFormItem,
       ...(isSubGroupingEnabled
@@ -275,23 +291,7 @@ const TasksGroupConfig = memo<TasksHeaderProps>(
       },
       completedTasksFormItem,
       showArchivedFormItem,
-      ...(isPinned('showSubTasks')
-        ? []
-        : [
-            {
-              children: (
-                <Switch
-                  checked={options.showSubTasks}
-                  size={'small'}
-                  onChange={(checked) => {
-                    setOptions((prev) => ({ ...prev, showSubTasks: checked }));
-                  }}
-                />
-              ),
-              minWidth: undefined,
-              label: t('taskList.form.showSubTasks'),
-            } satisfies FormFieldProps,
-          ]),
+      ...(isPinned('showSubTasks') ? [] : [showSubTasksFormItem]),
       // Only meaningful once sub-tasks are on the list — otherwise the toggle
       // would sit there controlling nothing.
       ...(options.showSubTasks || isPinned('showSubTasks')
@@ -312,7 +312,12 @@ const TasksGroupConfig = memo<TasksHeaderProps>(
           ]
         : []),
     ];
-    const boardFormItems = [groupingFormItem, completedTasksFormItem, showArchivedFormItem];
+    const boardFormItems = [
+      groupingFormItem,
+      completedTasksFormItem,
+      showArchivedFormItem,
+      ...(isPinned('showSubTasks') ? [] : [showSubTasksFormItem]),
+    ];
 
     const viewModeTabs = {
       calendar: {
