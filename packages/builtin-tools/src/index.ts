@@ -53,6 +53,7 @@ import {
   SkillsManifest,
 } from '@lobechat/builtin-tool-skills';
 import { TaskManifest } from '@lobechat/builtin-tool-task';
+import { resolveTfsManifestFromContext, TfsManifest } from '@lobechat/builtin-tool-tfs';
 import { UserInteractionManifest } from '@lobechat/builtin-tool-user-interaction';
 import { VerifyToolManifest } from '@lobechat/builtin-tool-verify';
 import { VideoGenerationManifest } from '@lobechat/builtin-tool-video-generation';
@@ -650,6 +651,19 @@ const builtinToolRegistry: LobeBuiltinTool[] = [
     hidden: true,
     identifier: BriefManifest.identifier,
     manifest: BriefManifest,
+    type: 'builtin',
+  },
+  {
+    // Hidden from the Tools popover: a pin would be a dead toggle for an
+    // unbound user, and the account lives in Settings → Integrations → TFS.
+    // Discoverable so the activator can enable it once the user asks about
+    // their work items; the resolver then drops the whole manifest unless the
+    // deployment is configured AND this user bound an account (both are runtime
+    // state, so `resolveManifest`, not a feature flag).
+    hidden: true,
+    identifier: TfsManifest.identifier,
+    manifest: TfsManifest,
+    resolveManifest: resolveTfsManifestFromContext,
     type: 'builtin',
   },
   {

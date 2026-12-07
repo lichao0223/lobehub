@@ -17,13 +17,18 @@ export class TfsRequestError extends Error {
   }
 }
 
-/** Fixed collection, no redirects, bounded output, and credentials over stdin (never argv). */
+/**
+ * Fixed collection, no redirects, bounded output, and credentials over stdin (never argv).
+ * `write` turns the same call into a POST; the body travels in the curl config, next
+ * to the credential, so a title with quotes, backslashes or newlines cannot reach argv.
+ */
 export const requestTfs = async (
   collection: string,
   credentials: TfsCredentials,
   path: string,
   query: Record<string, string | undefined> = {},
   accept = 'application/json',
+  write?: { body: string; contentType: string },
 ): Promise<{ body: Buffer; continuation?: string }> => {
   const base = normalizeTfsCollection(collection);
   if (!path.startsWith('/') || path.startsWith('//') || path.includes('?') || path.includes('#'))
@@ -60,6 +65,7 @@ export const requestTfs = async (
         '=http,https',
         '--header',
         `Accept: ${accept}`,
+        ...(write ? ['--request', 'POST', '--header', `Content-Type: ${write.contentType}`] : []),
         '--include',
         url.href,
       ],
@@ -117,6 +123,11 @@ export const requestTfs = async (
         reject(error);
       }
     });
-    child.stdin.end(`user = ${JSON.stringify(auth)}\n`);
+    // Body stays off argv: a title can carry quotes, backslashes or newlines, which
+    // curl's double-quoted config syntax round-trips exactly (JSON escaping == curl's).
+    child.stdin.end(
+      `user = ${JSON.stringify(auth)}\n` +
+        (write ? `data-binary = ${JSON.stringify(write.body)}\n` : ''),
+    );
   });
 };

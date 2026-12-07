@@ -48,6 +48,7 @@ import { userInteractionExecutor } from './lobe-user-interaction';
 import { webBrowsing } from './lobe-web-browsing';
 import { localSystemExecutorWithGitEffects } from './localSystem';
 import { pageAgentHookExecutor, withPageEditHooks } from './pageEdits';
+import { tfsExecutor } from './tfs';
 
 export const builtinToolExecutors = [
   // Hook-only executors for heterogeneous CLI agents —
@@ -92,6 +93,7 @@ export const builtinToolExecutors = [
   skillStoreExecutor,
   withPageEditHooks(skillsExecutor),
   taskExecutor,
+  tfsExecutor,
   dashboardExecutor,
   videoGenerationExecutor,
   activatorExecutor,

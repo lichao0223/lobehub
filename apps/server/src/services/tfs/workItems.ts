@@ -161,14 +161,26 @@ const conditionsOf = (query: TfsWorkItemQuery) => {
 export class TfsWorkItemsService {
   constructor(private client: TfsClient) {}
 
-  async myOpenItems(opts: { project: string; top?: number }): Promise<TfsList<TfsWorkItem>> {
+  async myOpenItems(opts: {
+    changedSince?: string;
+    excludeStates?: string[];
+    iteration?: string;
+    project?: string;
+    top?: number;
+    types?: string[];
+  }): Promise<TfsList<TfsWorkItem>> {
     return this.run(
       wiqlOf(
         [
-          `[System.TeamProject] = ${text(tfsSegment.parse(opts.project))}`,
+          opts.project && `[System.TeamProject] = ${text(tfsSegment.parse(opts.project))}`,
           '[System.AssignedTo] = @Me',
-          `[System.State] NOT IN ${list(DEFAULT_EXCLUDED_STATES)}`,
-        ],
+          `[System.State] NOT IN ${list(opts.excludeStates?.length ? opts.excludeStates : DEFAULT_EXCLUDED_STATES)}`,
+          ...conditionsOf({
+            changedSince: opts.changedSince,
+            iteration: opts.iteration,
+            types: opts.types,
+          }),
+        ].filter((condition): condition is string => Boolean(condition)),
         'changed',
       ),
       opts.top,
