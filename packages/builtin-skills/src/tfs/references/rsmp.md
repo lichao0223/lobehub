@@ -72,3 +72,4 @@ RSMP 是 Tellhow TFS 上的主项目。它的流程规则比默认模板严格�
 2. 若字段都给了还报，检查 `System.WorkItemType` 与项目实际类型名是否一致（`listWorkItemTypes` 可查）
 3. 字段给了但值为空字符串同样会被判缺失；`TargetDate` 必须是可解析的 ISO 时间
 4. 创建前把拟提交的关键字段回显给用户确认，尤其是估计工天和指派对象
+5. 把任务置为「已关闭」时若报 `TF401320` 点名 `Microsoft.VSTS.Scheduling.CompletedWork`（已完成工作），须把它与 `System.State` 一起提交；只改状态必被拒（实测 2026-12-07）
