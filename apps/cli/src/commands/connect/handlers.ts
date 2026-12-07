@@ -311,7 +311,12 @@ export function bindGatewayClientHandlers(
             systemPrompt: request.systemPrompt,
             tfsGitConfig: request.tfsGitConfig,
             topicId: request.topicId,
-            workspaceId: request.ingestWorkspaceId ?? request.workspaceId ?? connectionWorkspaceId,
+            // `null` is an answer — a personal run — not a missing value, so
+            // `??` must not fall through to the routing workspace here.
+            workspaceId:
+              request.ingestWorkspaceId !== undefined
+                ? (request.ingestWorkspaceId ?? undefined)
+                : (request.workspaceId ?? connectionWorkspaceId),
           },
           { error, info },
         ),

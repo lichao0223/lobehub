@@ -210,8 +210,8 @@ export async function dispatchAgentRun(
     topicId: string;
     userId: string;
     workspaceId?: string;
-    /** Topic/run workspace forwarded to the device for hetero ingest. */
-    ingestWorkspaceId?: string;
+    /** Topic/run workspace forwarded to the device for hetero ingest. `null` = personal run. */
+    ingestWorkspaceId?: string | null;
   },
 ): Promise<{ error?: string; errorData?: DeviceUnavailableErrorData; success: boolean }> {
   const client = getClient();

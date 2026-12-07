@@ -184,7 +184,13 @@ export const executeGatewayAgentRun = async (
       systemContext: request.systemContext,
       systemPrompt: request.systemPrompt,
       topicId: request.topicId,
-      workspaceId: request.ingestWorkspaceId ?? request.workspaceId,
+      // An explicit `null` ingest field means the run is personal even when it
+      // was routed through a workspace's device; falling back to the routing
+      // workspace there writes back under the wrong scope.
+      workspaceId:
+        request.ingestWorkspaceId !== undefined
+          ? (request.ingestWorkspaceId ?? undefined)
+          : request.workspaceId,
       // Register the spawned CLI process so `cancelHeteroTask` (sent by the
       // server's `interruptTask` when the user clicks Stop) can find and kill
       // it by operationId. The entry is cleaned up on child exit below.
@@ -197,7 +203,13 @@ export const executeGatewayAgentRun = async (
           operationId: request.operationId,
           pid,
           topicId: request.topicId,
-          workspaceId: request.ingestWorkspaceId ?? request.workspaceId,
+          // An explicit `null` ingest field means the run is personal even when it
+          // was routed through a workspace's device; falling back to the routing
+          // workspace there writes back under the wrong scope.
+          workspaceId:
+            request.ingestWorkspaceId !== undefined
+              ? (request.ingestWorkspaceId ?? undefined)
+              : request.workspaceId,
         });
         child.once('exit', () => {
           // Only clear if this exit belongs to the current entry — a

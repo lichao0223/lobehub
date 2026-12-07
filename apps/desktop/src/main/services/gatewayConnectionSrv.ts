@@ -1209,7 +1209,14 @@ export default class GatewayConnectionService extends ServiceModule {
     // field, then a forwarded routing workspaceId, then the connection this
     // request arrived on (workspace enrollments). Older gateways omit both
     // payload fields; the workspace socket is still a reliable fallback.
-    const workspaceId = request.ingestWorkspaceId ?? request.workspaceId ?? connectionWorkspaceId;
+    //
+    // An explicit `null` ingest field is an answer — a personal run dispatched
+    // through a workspace's device — and must not fall back to the routing
+    // workspace, or the ingest is refused as outside the caller's scope.
+    const workspaceId =
+      request.ingestWorkspaceId !== undefined
+        ? (request.ingestWorkspaceId ?? undefined)
+        : (request.workspaceId ?? connectionWorkspaceId);
     const result = await this.agentRunHandler(
       workspaceId && workspaceId !== request.workspaceId ? { ...request, workspaceId } : request,
     );

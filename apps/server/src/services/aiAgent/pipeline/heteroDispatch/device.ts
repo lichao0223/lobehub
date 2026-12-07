@@ -490,7 +490,12 @@ export const dispatchToCliDevice = async (
           // Topic scope for device-side heteroIngest/heteroFinish. Distinct
           // from the routing workspace above: a workspace topic on a personal
           // device still has to write back under `deps.workspaceId`.
-          ingestWorkspaceId: deps.workspaceId,
+          //
+          // `null` when the run is personal: it may still be routed through a
+          // workspace the device is shared to (the routing id above), but the
+          // topic belongs to no workspace, so a device falling back to that id
+          // writes back outside the caller's scope and the ingest is refused.
+          ingestWorkspaceId: deps.workspaceId ?? null,
         }),
       );
   if (!result.success) {

@@ -378,8 +378,12 @@ export class GatewayHttpClient {
      * {@link workspaceId}, which routes the request to a device pool. A
      * workspace topic dispatched to a personal device still needs this so
      * `lh hetero exec` can write back under the topic's scope.
+     *
+     * `null` is authoritative: the run is personal, whatever workspace the
+     * request was routed through. Omitted lets the device fall back to the
+     * routing workspace.
      */
-    ingestWorkspaceId?: string;
+    ingestWorkspaceId?: string | null;
   }): Promise<{ success: boolean; error?: string; errorData?: DeviceUnavailableErrorData }> {
     const res = await this.post('/api/device/agent/run', params);
     if (!res.ok) {

@@ -423,8 +423,15 @@ export interface AgentRunRequestMessage {
    * Same meaning as {@link workspaceId}. The HTTP dispatch payload uses this
    * name so it is not confused with the device-pool routing `workspaceId`.
    * Naive gateways forward the POST body as-is; devices accept either field.
+   *
+   * Explicit `null` means "this run is personal" and is NOT a missing value:
+   * a run dispatched from a personal project reaches a device shared to one of
+   * the caller's workspaces, so the routing {@link workspaceId} is that
+   * workspace while the run itself belongs to no workspace. A device that
+   * falls back to the routing id there writes back under the wrong scope and
+   * its ingest is refused. Omitted stays "not specified" for older servers.
    */
-  ingestWorkspaceId?: string;
+  ingestWorkspaceId?: string | null;
   jwt: string;
   operationId: string;
   /**

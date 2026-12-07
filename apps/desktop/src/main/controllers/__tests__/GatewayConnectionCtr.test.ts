@@ -1726,6 +1726,23 @@ describe('GatewayConnectionCtr', () => {
       );
     });
 
+    // A personal run reaches a device shared to one of the caller's workspaces,
+    // so the routing workspaceId names that workspace while the run belongs to
+    // none. Falling back to it writes the ingest outside the run's scope, which
+    // the server refuses — the run then hangs instead of finishing.
+    it('does not fall back to the routing workspaceId for a personal ingest scope', async () => {
+      const client = await connectAndOpen();
+      client.simulateAgentRunRequest('claude-code', 'op-ws-null', 'hi', 'mock-jwt', {
+        ingestWorkspaceId: null,
+        workspaceId: 'ws-routing',
+      });
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(mockHeterogeneousAgentCtr.spawnLhHeteroExec).toHaveBeenCalledWith(
+        expect.objectContaining({ workspaceId: undefined }),
+      );
+    });
+
     it('sends accepted ack and spawns lh hetero exec', async () => {
       const client = await connectAndOpen();
       client.simulateAgentRunRequest('openclaw', 'op-xyz');
