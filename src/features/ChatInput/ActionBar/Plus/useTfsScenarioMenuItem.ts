@@ -1,6 +1,7 @@
 'use client';
 
 import { type MenuItemType } from '@lobehub/ui';
+import { SquareKanban } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
 import { createTfsScenarioModal } from '@/features/Tfs/TfsScenarioModal';
@@ -22,7 +23,7 @@ export const useTfsScenarioMenuItem = (close: () => void) => {
   const tfsScenario = useUserStore((s) => s.preference.tfsScenario);
 
   return {
-    icon: 'lucide:square-kanban',
+    icon: SquareKanban,
     key: 'tfs-scenario',
     label: t('tfsScenario.menu'),
     onClick: () => {

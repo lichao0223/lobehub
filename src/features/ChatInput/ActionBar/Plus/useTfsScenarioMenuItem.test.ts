@@ -1,4 +1,5 @@
 import { act, renderHook } from '@testing-library/react';
+import { SquareKanban } from 'lucide-react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { useFileStore } from '@/store/file';
@@ -56,6 +57,18 @@ describe('useTfsScenarioMenuItem', () => {
     const { result } = renderHook(() => useTfsScenarioMenuItem(vi.fn()));
 
     expect(result.current).toMatchObject({ key: 'tfs-scenario', label: 'tfsScenario.menu' });
+  });
+
+  /**
+   * @example Every composer menu showed 「引入 TFS 情景」 with a blank icon slot.
+   * `@lobehub/ui` renders `item.icon` itself (`renderIcon` → `<Icon icon={…} />`),
+   * which only understands a component, not an icon-name string.
+   */
+  it('ships a renderable icon component, not an icon-name string', () => {
+    const { result } = renderHook(() => useTfsScenarioMenuItem(vi.fn()));
+
+    expect(typeof result.current.icon).not.toBe('string');
+    expect(result.current.icon).toBe(SquareKanban);
   });
 
   it('closes the menu and opens the picker with the remembered choice', () => {
