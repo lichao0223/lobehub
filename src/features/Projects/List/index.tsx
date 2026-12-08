@@ -41,6 +41,7 @@ import { useActiveWorkspaceId } from '@/business/client/hooks/useActiveWorkspace
 import AgentAvatar from '@/components/AgentAvatar';
 import AsyncError from '@/components/AsyncError';
 import { PROJECT_STATUS_VISUALS, resolveProjectStatus } from '@/components/ExecutionStatus';
+import { ICON_SIZE } from '@/const/iconSize';
 import AssigneeAvatar from '@/features/AgentTasks/features/AssigneeAvatar';
 import { useAgentDisplayMeta } from '@/features/AgentTasks/shared/useAgentDisplayMeta';
 import { useFavoriteToggle } from '@/features/Favorites';
@@ -395,7 +396,7 @@ const ProjectRow = memo<ProjectRowProps>(({ draggable, project, showMember, time
       {draggable && (
         <Tooltip title={t('list.dragToReorder')}>
           <span aria-hidden className={cx(styles.grip, 'project-row-grip')}>
-            <Icon icon={GripVerticalIcon} size={14} />
+            <Icon icon={GripVerticalIcon} size={ICON_SIZE.sm} />
           </span>
         </Tooltip>
       )}
@@ -408,7 +409,7 @@ const ProjectRow = memo<ProjectRowProps>(({ draggable, project, showMember, time
           {/* Backlog is where every project starts; only a status that moved is worth a mark. */}
           {status !== 'backlog' && (
             <Tooltip title={t(`acceptance.status.${status}`)}>
-              <Icon color={statusVisual.color} icon={statusVisual.icon} size={14} />
+              <Icon color={statusVisual.color} icon={statusVisual.icon} size={ICON_SIZE.sm} />
             </Tooltip>
           )}
           <ProjectFavoriteStar project={project} />
@@ -506,7 +507,7 @@ const ProjectListPage = memo(() => {
       {
         // A filled brand mark: as a component, the menu's Icon wrapper would paint it with
         // `fill: transparent` (stroke-icon styling) and leave the slot empty.
-        icon: <Github aria-hidden size={16} />,
+        icon: <Github aria-hidden size="1em" />,
         key: 'github',
         label: t('create.fromGithub'),
         onClick: () => openCreateProjectFromGithubModal(),
@@ -650,7 +651,10 @@ const ProjectListPage = memo(() => {
                     <Text ellipsis fontSize={13} style={{ color: 'inherit' }}>
                       {t(`list.column.${sortBy}`)}
                     </Text>
-                    <Icon icon={sortBy === 'manual' ? ChevronDownIcon : ArrowDownIcon} size={13} />
+                    <Icon
+                      icon={sortBy === 'manual' ? ChevronDownIcon : ArrowDownIcon}
+                      size={ICON_SIZE.xs}
+                    />
                   </button>
                 </DropdownMenu>
               </span>

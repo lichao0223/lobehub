@@ -1,13 +1,14 @@
 import { Avatar } from '@lobehub/ui';
 import { cssVar } from '@lobehub/ui/stylex/cssVar.stylex';
 
+import { ICON_SIZE } from '@/const/iconSize';
 import { TfsIcon } from '@/features/Integrations/Tfs/definition';
 import { PlatformBrandIcon } from '@/features/Messenger/constants';
 import { useIsDark } from '@/hooks/useIsDark';
 
 import { type MarketplaceApp, TFS_APP_ID } from './catalog';
 
-export const AppIcon = ({ app, size = 24 }: { app: MarketplaceApp; size?: number }) => {
+export const AppIcon = ({ app, size = ICON_SIZE.xxl }: { app: MarketplaceApp; size?: number }) => {
   const isDark = useIsDark();
   if (app.channel) return <PlatformBrandIcon platform={app.channel.id} size={size} />;
   // Fork-only: TFS has no connector entry to take an icon from.
