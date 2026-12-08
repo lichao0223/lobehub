@@ -1,0 +1,196 @@
+'use client';
+
+import type { ChatContextContent, TfsUserStory } from '@lobechat/types';
+import { Button, createModal, Flexbox, Select, Text, useModalContext } from '@lobehub/ui';
+import { t as translate } from 'i18next';
+import { useEffect, useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+
+import { useWorkspaceAwareNavigate } from '@/features/Workspace/useWorkspaceAwareNavigate';
+import { useTfsData } from '@/store/tfs/action';
+import { useUserStore } from '@/store/user';
+
+import { useTfsConnection } from './useTfsConnection';
+import { useTfsPickerPages } from './useTfsPickerPages';
+
+/** Typing pause before the User Story search reaches TFS. */
+const SEARCH_DEBOUNCE_MS = 300;
+
+/** TFS descriptions are HTML; the model reads plain text. */
+const plainText = (html?: string) =>
+  html
+    ?.replaceAll(/<[^>]*>/g, ' ')
+    .replaceAll(/\s+/g, ' ')
+    .trim();
+
+/** The User Story as one composer context selection the model reads this turn. */
+export const toScenarioSelection = (project: string, story: TfsUserStory): ChatContextContent => {
+  const description = plainText(story.description);
+  const lines = [
+    `项目：${project}`,
+    `工作项 ID：${story.id}`,
+    `标题：${story.title ?? ''}`,
+    story.state && `状态：${story.state}`,
+    story.assignedTo && `指派给：${story.assignedTo}`,
+    story.areaPath && `区域路径：${story.areaPath}`,
+    story.iterationPath && `迭代路径：${story.iterationPath}`,
+    description && `描述：${description}`,
+  ].filter(Boolean);
+
+  return {
+    content: lines.join('\n'),
+    id: `tfs-story-${story.id}`,
+    preview: `#${story.id} ${story.title ?? ''}`.trim(),
+    source: 'text',
+    title: `TFS 用户情景 #${story.id}`,
+    type: 'text',
+  };
+};
+
+interface ScenarioContentProps {
+  /** Remembered project/User Story, filled in on open. */
+  initial?: { project?: string; workItemId?: number };
+  onPicked: (selection: ChatContextContent) => void;
+}
+
+const ScenarioContent = ({ initial, onPicked }: ScenarioContentProps) => {
+  const { t } = useTranslation('chat');
+  const { close } = useModalContext();
+  const navigate = useWorkspaceAwareNavigate();
+  const updatePreference = useUserStore((s) => s.updatePreference);
+
+  const status = useTfsConnection();
+  const binding = status.connection?.identity?.updatedAt ?? '';
+  const connected = Boolean(binding);
+
+  const [project, setProject] = useState(initial?.project ?? '');
+  const [searchInput, setSearchInput] = useState('');
+  const [search, setSearch] = useState('');
+  const [workItem, setWorkItem] = useState(
+    initial?.workItemId === undefined ? '' : String(initial.workItemId),
+  );
+
+  const projects = useTfsPickerPages({ binding, kind: 'projects' }, connected);
+  const stories = useTfsData(
+    { binding, kind: 'userStories', project, search },
+    connected && Boolean(project),
+  );
+
+  // A search per keystroke would spend a WIQL round trip each; settle first.
+  useEffect(() => {
+    const timer = setTimeout(() => setSearch(searchInput.trim()), SEARCH_DEBOUNCE_MS);
+    return () => clearTimeout(timer);
+  }, [searchInput]);
+
+  const items = useMemo(() => stories.data?.userStories?.items ?? [], [stories.data]);
+  const selected = items.find((item) => String(item.id) === workItem);
+  const options = items.map((item) => ({
+    label: `#${item.id} ${item.title ?? ''}`.trim(),
+    value: String(item.id),
+  }));
+
+  if (status.connection?.configured === false) {
+    return <Text type="secondary">{t('tfsScenario.notConfigured')}</Text>;
+  }
+
+  if (!status.connection && !status.error) return <Text>{t('tfsScenario.loading')}</Text>;
+
+  if (!connected) {
+    return (
+      <Flexbox gap={12}>
+        <Text type="secondary">{t('tfsScenario.notConnected')}</Text>
+        <Button
+          onClick={() => {
+            close();
+            navigate('/settings/tfs');
+          }}
+        >
+          {t('tfsScenario.connect')}
+        </Button>
+      </Flexbox>
+    );
+  }
+
+  return (
+    <Flexbox gap={12}>
+      <Text fontSize={12} type="secondary">
+        {t('tfsScenario.hint')}
+      </Text>
+      <Select
+        showSearch
+        aria-label={t('tfsScenario.project')}
+        loading={projects.isValidating}
+        options={projects.items.map((item) => ({ label: item.name, value: item.name }))}
+        placeholder={t('tfsScenario.project')}
+        value={project || undefined}
+        onChange={(next) => {
+          setProject(String(next ?? ''));
+          setWorkItem('');
+        }}
+      />
+      {project && (
+        <Select
+          showSearch
+          aria-label={t('tfsScenario.workItem')}
+          filterOption={false}
+          loading={stories.isValidating}
+          options={options}
+          placeholder={t('tfsScenario.workItem')}
+          value={workItem || undefined}
+          onChange={(next) => setWorkItem(String(next ?? ''))}
+          onSearch={setSearchInput}
+        />
+      )}
+      {project && !stories.isValidating && options.length === 0 && (
+        <Text type="secondary">{t('tfsScenario.empty')}</Text>
+      )}
+      {stories.data?.userStories?.truncated && (
+        <Text fontSize={12} type="secondary">
+          {t('tfsScenario.truncated')}
+        </Text>
+      )}
+      {selected && (
+        <Flexbox gap={4}>
+          <Text weight={500}>{`#${selected.id} ${selected.title ?? ''}`.trim()}</Text>
+          <Text fontSize={12} type="secondary">
+            {[selected.state, selected.assignedTo, selected.iterationPath]
+              .filter(Boolean)
+              .join(' · ')}
+          </Text>
+        </Flexbox>
+      )}
+      <Flexbox horizontal gap={8} justify={'flex-end'}>
+        <Button onClick={() => close()}>{t('tfsScenario.cancel')}</Button>
+        <Button
+          disabled={!selected}
+          type={'primary'}
+          onClick={() => {
+            if (!selected) return;
+            void updatePreference({ tfsScenario: { project, workItemId: selected.id } });
+            onPicked(toScenarioSelection(project, selected));
+            close();
+          }}
+        >
+          {t('tfsScenario.confirm')}
+        </Button>
+      </Flexbox>
+    </Flexbox>
+  );
+};
+
+/**
+ * Pick a TFS project and one of its User Stories, then attach it to this
+ * composer as a context selection. The last choice is remembered per user.
+ */
+export const createTfsScenarioModal = (options: {
+  initial?: { project?: string; workItemId?: number };
+  onPicked: (selection: ChatContextContent) => void;
+}) =>
+  createModal({
+    content: <ScenarioContent {...options} />,
+    footer: null,
+    maskClosable: true,
+    styles: { content: { overflow: 'visible' } },
+    title: translate('tfsScenario.title', { ns: 'chat' }),
+    width: 'min(90vw, 480px)',
+  });

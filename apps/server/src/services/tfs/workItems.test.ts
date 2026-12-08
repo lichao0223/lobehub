@@ -17,6 +17,7 @@ const service = new TfsWorkItemsService(
 const json = (data: unknown) => ({ body: Buffer.from(JSON.stringify(data)) });
 const wiqlCalls: Record<string, string | undefined>[] = [];
 const detailCalls: string[] = [];
+const fieldCalls: string[] = [];
 
 /** One stub routes the WIQL query to `ids` and every details read to `details`. */
 const mockTfs = (ids: number[], details: Record<number, Record<string, unknown>> = {}) => {
@@ -29,6 +30,7 @@ const mockTfs = (ids: number[], details: Record<number, Record<string, unknown>>
       }
       const requested = (query!.ids as string).split(',');
       detailCalls.push(query!.ids as string);
+      fieldCalls.push(query!.fields as string);
       return json({
         value: requested.map((id) => ({ fields: details[Number(id)] ?? {}, id: Number(id) })),
       });
@@ -39,6 +41,7 @@ const mockTfs = (ids: number[], details: Record<number, Record<string, unknown>>
 beforeEach(() => {
   wiqlCalls.length = 0;
   detailCalls.length = 0;
+  fieldCalls.length = 0;
 });
 afterEach(() => vi.resetAllMocks());
 
@@ -212,5 +215,42 @@ describe('TfsWorkItemsService.types', () => {
       truncated: false,
     });
     expect(vi.mocked(requestTfs).mock.calls[0][2]).toBe('/Demand/_apis/wit/workitemtypes');
+  });
+});
+
+describe('TfsWorkItemsService.userStories', () => {
+  it('filters the project on the User Story type and asks for the description', async () => {
+    mockTfs([11], { 11: { 'System.Title': '登录', 'System.Description': '<p>正文</p>' } });
+    const result = await service.userStories({ project: 'RSMP', top: 20 });
+
+    const { wiql, $top } = wiqlCalls[0];
+    expect(wiql).toContain("[System.TeamProject] = 'RSMP'");
+    expect(wiql).toContain("[System.WorkItemType] IN ('用户情景', 'User Story')");
+    expect(wiql).toContain('ORDER BY [System.ChangedDate] DESC');
+    expect($top).toBe('21');
+    expect(detailCalls[0]).toBe('11');
+    expect(fieldCalls[0]).toContain('System.Description');
+    expect(result.items[0].fields['System.Description']).toBe('<p>正文</p>');
+  });
+
+  it('narrows by title or ID when searching', async () => {
+    mockTfs([]);
+    await service.userStories({ project: 'RSMP', search: '登录' });
+    expect(wiqlCalls[0].wiql).toContain("([System.Title] CONTAINS '登录' OR [System.Id] = 0)");
+
+    await service.userStories({ project: 'RSMP', search: '1767579' });
+    expect(wiqlCalls[1].wiql).toContain('[System.Id] = 1767579');
+  });
+
+  it('pages below the $top this collection answers 404 above', async () => {
+    mockTfs([]);
+    await service.userStories({ project: 'RSMP' });
+    expect(Number(wiqlCalls[0].$top)).toBeLessThanOrEqual(180);
+  });
+
+  it('rejects a project that is a path traversal without calling TFS', async () => {
+    mockTfs([]);
+    await expect(service.userStories({ project: '..' })).rejects.toThrow();
+    expect(requestTfs).not.toHaveBeenCalled();
   });
 });

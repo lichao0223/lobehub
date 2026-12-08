@@ -41,6 +41,7 @@ import SubmenuChevron from '../components/SubmenuChevron';
 import { useControls as useKnowledgeControls } from '../Knowledge/useControls';
 import { usePopupToolsMenuItem } from './usePopupToolsMenuItem';
 import { useSkillsMenuItem } from './useSkillsMenuItem';
+import { useTfsScenarioMenuItem } from './useTfsScenarioMenuItem';
 import { useToolsMenuItem } from './useToolsMenuItem';
 
 const styles = stylex.create({
@@ -257,6 +258,7 @@ const useConversationPlusMenuItems = ({
   } = useKnowledgeControls({ openAttachKnowledgeModal: handleOpenKnowledge });
   const closeDropdown = useCallback(() => close(), [close]);
   const skillsMenuItem = useSkillsMenuItem(closeDropdown);
+  const tfsScenarioMenuItem = useTfsScenarioMenuItem(closeDropdown);
 
   const handleToggleParams = useCallback(() => {
     close();
@@ -279,6 +281,7 @@ const useConversationPlusMenuItems = ({
     const coreItems: ActionDropdownMenuItems = [
       ...(canConfigureResource ? toolsItems : []),
       skillsMenuItem,
+      tfsScenarioMenuItem,
     ];
 
     // Formatting toolbar is always available; advanced params only when the
@@ -346,6 +349,7 @@ const useConversationPlusMenuItems = ({
     knowledgeItems,
     skillsMenuItem,
     t,
+    tfsScenarioMenuItem,
     toolsMenuItem,
     tSetting,
     typoItem,

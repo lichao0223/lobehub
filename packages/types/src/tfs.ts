@@ -42,3 +42,20 @@ export interface TfsReadResult {
   items: TfsReadItem[];
   next?: string;
 }
+
+/** One User Story row of the composer's scenario picker. */
+export interface TfsUserStory {
+  areaPath?: string;
+  assignedTo?: string;
+  description?: string;
+  id: number;
+  iterationPath?: string;
+  state?: string;
+  title?: string;
+}
+
+export interface TfsUserStoryPage {
+  items: TfsUserStory[];
+  /** More User Stories matched than the page allowed; narrow the search. */
+  truncated: boolean;
+}
