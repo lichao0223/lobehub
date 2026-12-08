@@ -1682,30 +1682,37 @@
       "breakpoints": true
     },
     {
+      "idx": 240,
+      "version": "7",
+      "when": 1796704503542,
+      "tag": "0240_trash_purge_fk_lookup_indexes",
+      "breakpoints": true
+    },
+    {
       "idx": 9000,
       "version": "7",
-      "when": 1796466050709,
+      "when": 1796704503543,
       "tag": "9000_nosy_tag",
       "breakpoints": true
     },
     {
       "idx": 9001,
       "version": "7",
-      "when": 1796466050710,
+      "when": 1796704503544,
       "tag": "9001_admin_console_settings",
       "breakpoints": true
     },
     {
       "idx": 9002,
       "version": "7",
-      "when": 1796466050711,
+      "when": 1796704503545,
       "tag": "9002_device_admin_share",
       "breakpoints": true
     },
     {
       "idx": 9004,
       "version": "7",
-      "when": 1796466050712,
+      "when": 1796704503546,
       "tag": "9004_device_owner_personal_device_id",
       "breakpoints": true
     }

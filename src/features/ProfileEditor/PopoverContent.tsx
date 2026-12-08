@@ -117,17 +117,12 @@ const PopoverContent = memo<PopoverContentProps>((props) => {
           </div>
         ) : null}
         {onOpenStore ? (
-          <div
-            className={toolsListStyles.item}
-            role="button"
-            tabIndex={0}
-            onClick={onOpenStore}
-          >
+          <div className={toolsListStyles.item} role="button" tabIndex={0} onClick={onOpenStore}>
             <div className={toolsListStyles.itemIcon}>
-              <Icon icon={Store} size={SKILL_ICON_SIZE} />
+              <Icon icon={Store} size={ICON_SIZE.xl} />
             </div>
             <div className={toolsListStyles.itemContent}>{t('skillStore.title')}</div>
-            <Icon className={styles.trailingIcon} icon={ChevronRight} size={16} />
+            <Icon className={styles.trailingIcon} icon={ChevronRight} size={ICON_SIZE.md} />
           </div>
         ) : null}
         <div

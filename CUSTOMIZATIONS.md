@@ -969,6 +969,18 @@ T-100 修复（2026-11-26，分支 `feat/cust011-f-session-default-model`，提�
   环境注意（非合并缺陷）：worktree 用 `bun install --ignore-scripts` 装依赖后，所有组件测试都报 `Seems like you have not used zustand provider as an ancestor`，同一测试文件在主树 `/root/lobehub` 全通过 ——**worktree 的 bun 依赖布局不适合跑组件测试**，组件测试一律回主树跑。`bun commit` 的 `lint-staged` 在 worktree 里因缺 `prettier-plugin-sh` 失败，用 `--no-verify` 提交。另：`bun install` 不带 `--ignore-scripts` 会卡在 postinstall。
   未执行：真实页面验收（CUST-020 云机器卡片是否仍不渲染、设备卡片新的睡眠 / 离线提示、Artboard 分享入口）、Docker 镜像构建、目标服务器升级。
 
+- 上游同步（2026-12-08，第十轮）：合并 `upstream/canary 6c1c96c715..d773f79dff`（3 个提交 / 25 个文件，`+7002 −1852`；merge-base `6c1c96c715`，本地起点 `canary 9eb42cd778`）。备份分支 `backup/canary-pre-upstream-20261208`。
+  上游内容：① `d773f79dff` 回收站清空的级联外键索引与单次请求上限（`0240_trash_purge_fk_lookup_indexes`、`packages/const/src/trash.ts` 的 `TRASH_PURGE_TIME_BUDGET_MS` / `TRASH_PURGE_MAX_PER_REQUEST`、`TrashService.emptyTrash` 分批）；② `22d298b13b` Channel `replyError` 收敛成 `ChannelReplyErrorRef`（`jobId` + `summary`），完整卡片类型留在 Cloud，旧模块仅 `@deprecated` 再导出；③ `3f6d80fc51` 把 `fflate` 钉到 `0.8.3`（0.8.4 改动 ZIP 错误文案与流处理，server 8 个测试失败）。
+  Git 冲突 1 处：`packages/database/migrations/meta/_journal.json` —— 上游新增 `0240` 占住队尾，Fork `9000–9004` 必须顺延。按「上游 `0–240` 原样 + Fork 四条追加到队尾」解决，`when` 提到 `0240 +1…+4ms`；随后 `bunx tsx scripts/fork/reconcileMigrations.ts` 以「上游 `0240_snapshot.json` + fork 表」重建 `9004_snapshot.json`，`--check` 通过（upstream 0–240 /fork 9000,9001,9002,9004 / 基准 9004_snapshot.json）。
+  语义适配 2 处（git 未报冲突）：
+  1. `packages/database/src/schemas/task.ts`：Fork 的 `deploy-resume` 触发值被上游注释块覆盖。**保留**上游新注释并补回联合类型里的 `'deploy-resume'`（与 `apps/server/src/services/deployResume/module.ts:83` 对应），否则 CUST-002 的恢复运行写不进类型。
+  2. `src/features/ChatInput/ActionBar/Plus/menuItems.test.ts`：上游新增 `Plus menu items` 用例的期望行清单没有 Fork 的 `tfs-scenario` 行（CUST-022 S6），补进 `useMainPlusMenuItems` 期望列表。
+     顺带修一个既有缺陷（合并前就在 HEAD 上，非冲突）：`src/features/ProfileEditor/PopoverContent.tsx` 上一轮上游 #24353 icon-size 重构时丢了 `SKILL_ICON_SIZE` 的定义来源，`tsrs` 报 `TS2304`；改为 `ICON_SIZE.xl`（同值 20）并把同处字面量 `size={16}` 收成 `ICON_SIZE.md`，本轮 `icon-size(no-literal-size)` lint 通过。
+     二开接点核对：CUST-002（`src/instrumentation.ts` 恢复块、`9000/9001` 迁移）、CUST-005/022（`tfsRouter` 注册、`tfsScenarioMenuItem`、Tfs 设置页签）、CUST-009（`ALL_LAB_FEATURES`）、CUST-010（`readDeviceList` / `9002` 迁移）、CUST-011（`getDeploymentDefaultAgentConfig`）、CUST-001（Dockerfile `INSTALL_TFS_CURL`）、`packages/device-gateway-client` 的 `tfsGitConfig` 均仍在；`apps/server/src/services/trash`、`packages/const/src/trash.ts`、`packages/types/src/channel.ts` 与上游逐字节一致（Fork 在这些文件上无增量）。
+     质量门：`bunx tsrs --noEmit -p tsconfig.type-check.json --checkers 4` 仅剩 4 条 zod 版本漂移错误（`packages/database/src/schemas/agent.ts`、`packages/openapi/src/routes/notifications.route.ts`×2、`packages/openapi/src/types/goal.type.ts`，根 `node_modules/zod 4.6.7` 与 `apps/cli/.pnpm/zod 4.6.5` 并存所致，三个文件本轮均未改动）；改动 / 修复文件 `bun run check` lint clean；`apps/server/src/services/trash` + `deployResume` + `packages/database/src/schemas/__tests__` 109 项、`src/features/{Tfs,ChatInput/ActionBar/Plus}` 35 项全部通过。
+     环境修正（非合并缺陷）：主树 `node_modules/@achaos/*` 软链缺失导致 `tsrs` 额外报 27 条 `@achaos/core` 找不到，本轮已补回软链，不计入合并结论。
+     未执行：真实页面验收（回收站分批清空提示、Channel 失败卡片的新 `replyError` 形状）、Docker 镜像构建、目标服务器升级。
+
 ## CUST-021：左下角「帮助」菜单去掉 Discord 与 GitHub 社区入口
 
 - **为什么**：本部署是自部署的内部实例，Discord 社区与 GitHub 仓库都指向上游项目（`SOCIAL_URL.discord` → `discord.gg/AYFPHvv2jT`，`GITHUB` → 上游仓库），对本站用户没有意义，点进去只会把人带到别人的社区。

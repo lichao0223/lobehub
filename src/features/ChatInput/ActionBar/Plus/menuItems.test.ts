@@ -70,6 +70,7 @@ describe('Plus menu items', () => {
       'attachments',
       'tools',
       'skills',
+      'tfs-scenario',
       'set-topic-goal',
       'typo',
       'params',
