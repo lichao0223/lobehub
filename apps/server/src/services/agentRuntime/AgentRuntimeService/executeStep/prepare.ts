@@ -270,6 +270,7 @@ export async function prepareStepInput(
         actor: {
           ...currentState.principal?.actor,
           deviceScope: deviceContext.activeDeviceScope,
+          deviceWorkspaceId: deviceContext.activeDeviceWorkspaceId,
         },
       };
       log(

@@ -72,6 +72,29 @@ describe('RemoteDeviceExecutionRuntime', () => {
       });
     });
 
+    it('preserves the workspace pool when a shared device is activated', async () => {
+      const runtime = makeRuntime([
+        {
+          deviceId: 'shared-a',
+          hostname: 'host',
+          online: true,
+          platform: 'linux',
+          scope: 'workspace',
+          workspaceId: 'workspace-a',
+        },
+      ]);
+
+      const result = await runtime.activateDevice({ deviceId: 'shared-a' });
+
+      expect(result.state).toMatchObject({
+        metadata: {
+          activeDeviceId: 'shared-a',
+          activeDeviceScope: 'workspace',
+          activeDeviceWorkspaceId: 'workspace-a',
+        },
+      });
+    });
+
     it('returns a refresh-list recovery hint when the device is not online (stale list)', async () => {
       const runtime = makeRuntime([
         // The device the model saw as "online" moments ago is now gone — the

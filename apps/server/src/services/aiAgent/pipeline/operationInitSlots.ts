@@ -59,6 +59,7 @@ export const resolveOperationInitSlots = async ({
       discovery.activeDeviceId ??
       (executionPlan?.kind === 'device-wakeable' ? executionPlan.deviceId : undefined),
     activeDeviceScope: discovery.activeDeviceScope,
+    activeDeviceWorkspaceId: discovery.activeDeviceWorkspaceId,
     agentGroup: discovery.operationAgentGroup,
     // Run context the context engine injects into the system message —
     // carried on the operation like `expertise`, not on the agent config.

@@ -442,12 +442,14 @@ export async function computeDeviceContext(
         const activeDeviceId = msg.pluginState?.metadata?.activeDeviceId;
         if (activeDeviceId) {
           const scope = msg.pluginState?.metadata?.activeDeviceScope;
+          const workspaceId = msg.pluginState?.metadata?.activeDeviceWorkspaceId;
           return {
             activeDeviceId,
             activeDeviceScope:
               scope === 'personal' || scope === 'workspace'
                 ? (scope as 'personal' | 'workspace')
                 : undefined,
+            activeDeviceWorkspaceId: typeof workspaceId === 'string' ? workspaceId : undefined,
             devicePlatform: msg.pluginState?.metadata?.devicePlatform as string | undefined,
             deviceSystemInfo: msg.pluginState?.metadata?.deviceSystemInfo as
               Record<string, string> | undefined,
