@@ -2030,10 +2030,10 @@ export default {
   'tfsScenario.menu': 'Add TFS scenario',
   'tfsScenario.title': 'TFS User Story',
   'tfsScenario.hint':
-    'Attach a TFS User Story to this turn. The model reads its project, ID, title, state, assignee, area and iteration path, and description.',
+    'Attach a TFS User Story assigned to you and still New or Active. The model reads its project, ID, title, state, assignee, area and iteration path, description, acceptance criteria and any attached documents.',
   'tfsScenario.project': 'TFS project',
   'tfsScenario.workItem': 'User Story',
-  'tfsScenario.empty': 'No User Story matches this project and search.',
+  'tfsScenario.empty': 'No User Story assigned to you is New or Active in this project.',
   'tfsScenario.truncated':
     'Showing the most recently changed User Stories. Search to narrow it down.',
   'tfsScenario.loading': 'Loading…',

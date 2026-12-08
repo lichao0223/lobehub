@@ -1,12 +1,13 @@
 'use client';
 
-import type { ChatContextContent, TfsUserStory } from '@lobechat/types';
+import type { ChatContextContent, TfsUserStory, TfsUserStoryAttachment } from '@lobechat/types';
 import { Button, createModal, Flexbox, Select, Text, useModalContext } from '@lobehub/ui';
 import { t as translate } from 'i18next';
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { useWorkspaceAwareNavigate } from '@/features/Workspace/useWorkspaceAwareNavigate';
+import { tfsService } from '@/services/tfs';
 import { useTfsData } from '@/store/tfs/action';
 import { useUserStore } from '@/store/user';
 
@@ -24,8 +25,13 @@ const plainText = (html?: string) =>
     .trim();
 
 /** The User Story as one composer context selection the model reads this turn. */
-export const toScenarioSelection = (project: string, story: TfsUserStory): ChatContextContent => {
+export const toScenarioSelection = (
+  project: string,
+  story: TfsUserStory,
+  attachments: TfsUserStoryAttachment[] = [],
+): ChatContextContent => {
   const description = plainText(story.description);
+  const acceptance = plainText(story.acceptanceCriteria);
   const lines = [
     `项目：${project}`,
     `工作项 ID：${story.id}`,
@@ -35,6 +41,10 @@ export const toScenarioSelection = (project: string, story: TfsUserStory): ChatC
     story.areaPath && `区域路径：${story.areaPath}`,
     story.iterationPath && `迭代路径：${story.iterationPath}`,
     description && `描述：${description}`,
+    acceptance && `验收标准：${acceptance}`,
+    ...attachments
+      .filter((attachment) => attachment.content.trim())
+      .map((attachment) => `附件「${attachment.name}」：\n${attachment.content}`),
   ].filter(Boolean);
 
   return {
@@ -66,6 +76,7 @@ const ScenarioContent = ({ initial, onPicked }: ScenarioContentProps) => {
   const [project, setProject] = useState(initial?.project ?? '');
   const [searchInput, setSearchInput] = useState('');
   const [search, setSearch] = useState('');
+  const [attaching, setAttaching] = useState(false);
   const [workItem, setWorkItem] = useState(
     initial?.workItemId === undefined ? '' : String(initial.workItemId),
   );
@@ -163,11 +174,18 @@ const ScenarioContent = ({ initial, onPicked }: ScenarioContentProps) => {
         <Button onClick={() => close()}>{t('tfsScenario.cancel')}</Button>
         <Button
           disabled={!selected}
+          loading={attaching}
           type={'primary'}
-          onClick={() => {
+          onClick={async () => {
             if (!selected) return;
+            setAttaching(true);
+            // Attachments are read once, on attach: the picker stays a list of titles.
+            const attachments = await tfsService
+              .query({ id: selected.id, kind: 'userStoryAttachments' })
+              .then((data) => data.userStoryAttachments?.items ?? [])
+              .catch(() => []);
             void updatePreference({ tfsScenario: { project, workItemId: selected.id } });
-            onPicked(toScenarioSelection(project, selected));
+            onPicked(toScenarioSelection(project, selected, attachments));
             close();
           }}
         >
