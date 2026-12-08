@@ -9,7 +9,19 @@ vi.mock('../fileParse', () => ({
   parseFileInWorker: vi.fn(async () => ({ content: '  需求正文  ' })),
 }));
 
+vi.mock('../aiAgent/ingestAttachment', () => ({
+  ingestAttachment: vi.fn(async () => ({
+    fileId: 'file-image-1',
+    isAudio: false,
+    isImage: true,
+    isVideo: false,
+    key: 'files/u/1/shot.png',
+    resolvedUrl: 'https://cdn.example.com/files/u/1/shot.png',
+  })),
+}));
+
 const { parseFileInWorker } = await import('../fileParse');
+const { ingestAttachment } = await import('../aiAgent/ingestAttachment');
 
 const workItems = (relations: { name?: string; url: string }[]) =>
   ({
@@ -29,6 +41,12 @@ const client = (bytes = Buffer.from('docx-bytes')) =>
     download: vi.fn(async () => bytes),
   }) as unknown as TfsClient;
 
+const store = () =>
+  ({
+    fileService: { getFileAccessUrl: vi.fn(async () => 'https://cdn.example.com/f/file-image-1') },
+    userId: 'user-1',
+  }) as never;
+
 const attachmentUrl = (name: string) =>
   `https://tfs.example.com/Collection/90b855b0-4b51-4539-8b61-50a923f6152c/_apis/wit/attachments/guid-1?fileName=${encodeURIComponent(name)}`;
 
@@ -40,6 +58,7 @@ describe('TfsAttachmentsService', () => {
     const service = new TfsAttachmentsService(
       tfs,
       workItems([{ url: attachmentUrl('需求说明.docx') }]),
+      store(),
     );
 
     await expect(service.read(1632756)).resolves.toEqual([
@@ -52,8 +71,8 @@ describe('TfsAttachmentsService', () => {
     expect(vi.mocked(parseFileInWorker).mock.calls[0][0]).toMatch(/需求说明\.docx$/);
   });
 
-  it('writes the file under the relation name, not the opaque URL segment', async () => {
-    const tfs = client();
+  it('stores an image instead of parsing it, so the turn can attach it as an image', async () => {
+    const tfs = client(Buffer.from('png-bytes'));
     const service = new TfsAttachmentsService(
       tfs,
       // Real relations carry no `fileName` query parameter; the name is on attributes.
@@ -63,10 +82,25 @@ describe('TfsAttachmentsService', () => {
           url: 'https://tfs.example.com/Collection/90b855b0/_apis/wit/attachments/2fa11d12',
         },
       ]),
+      store(),
     );
 
-    await service.read(1);
-    expect(vi.mocked(parseFileInWorker).mock.calls[0][0]).toMatch(/codex-clipboard-f5248700\.png$/);
+    const [attachment] = await service.read(1);
+
+    // The regression: a png used to reach the worker, fail, and come back as ''.
+    expect(parseFileInWorker).not.toHaveBeenCalled();
+    expect(attachment).toEqual({
+      content: '',
+      fileId: 'file-image-1',
+      mimeType: 'image/png',
+      name: 'codex-clipboard-f5248700.png',
+      url: 'https://cdn.example.com/files/u/1/shot.png',
+    });
+    // Storage keeps the relation name: the URL path is an opaque GUID.
+    expect(vi.mocked(ingestAttachment).mock.calls[0][0]).toMatchObject({
+      mimeType: 'image/png',
+      name: 'codex-clipboard-f5248700.png',
+    });
   });
 
   it('keeps the other attachments when one cannot be read', async () => {
@@ -77,6 +111,7 @@ describe('TfsAttachmentsService', () => {
     const service = new TfsAttachmentsService(
       tfs,
       workItems([{ url: attachmentUrl('a.docx') }, { url: attachmentUrl('b.txt') }]),
+      store(),
     );
 
     const result = await service.read(1);
@@ -85,11 +120,26 @@ describe('TfsAttachmentsService', () => {
     expect(result[1].content).toBe('需求正文');
   });
 
+  it('keeps an image the upload rejected as a visible, unparsed attachment', async () => {
+    vi.mocked(ingestAttachment).mockRejectedValueOnce(new Error('QUOTA_EXCEEDED'));
+    const service = new TfsAttachmentsService(
+      client(),
+      workItems([{ name: 'shot.png', url: attachmentUrl('shot.png') }]),
+      store(),
+    );
+
+    // Still a picture, just one that never reached storage — the text says so.
+    await expect(service.read(1)).resolves.toEqual([
+      { content: '', mimeType: 'image/png', name: 'shot.png' },
+    ]);
+  });
+
   it('cuts a document longer than the prompt budget instead of dropping it', async () => {
     vi.mocked(parseFileInWorker).mockResolvedValueOnce({ content: 'x'.repeat(25_000) } as never);
     const service = new TfsAttachmentsService(
       client(),
       workItems([{ url: attachmentUrl('a.txt') }]),
+      store(),
     );
 
     const [attachment] = await service.read(1);
@@ -102,6 +152,7 @@ describe('TfsAttachmentsService', () => {
     const service = new TfsAttachmentsService(
       tfs,
       workItems(Array.from({ length: 12 }, (_, index) => ({ url: attachmentUrl(`${index}.txt`) }))),
+      store(),
     );
 
     await service.read(1);

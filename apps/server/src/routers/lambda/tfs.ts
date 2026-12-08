@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { wsCompatProcedure } from '@/business/server/trpc-middlewares/workspaceAuth';
 import { authedProcedure, mergeRouters, router } from '@/libs/trpc/lambda';
 import { serverDatabase } from '@/libs/trpc/lambda/middleware';
+import { FileService } from '@/server/services/file';
 import { buildTfsAgentContext } from '@/server/services/tfs/agentContext';
 import { TfsAttachmentsService } from '@/server/services/tfs/attachments';
 import { TfsConnectionService } from '@/server/services/tfs/connection';
@@ -169,11 +170,17 @@ const tfsReadRouter = router({
         truncated,
       };
     }),
-  /** The documents attached to one User Story, as plain text for this turn's context. */
+  /** The files attached to one User Story: documents as text, images as stored files. */
   userStoryAttachments: tfsProcedure.input(z.object({ id })).query(async ({ ctx, input }) => {
     const client = await ctx.tfs.client();
     const workItems = new TfsWorkItemsService(client);
-    return { items: await new TfsAttachmentsService(client, workItems).read(input.id) };
+    return {
+      items: await new TfsAttachmentsService(client, workItems, {
+        fileService: new FileService(ctx.serverDB, ctx.userId, ctx.workspaceId ?? undefined),
+        userId: ctx.userId,
+        workspaceId: ctx.workspaceId ?? undefined,
+      }).read(input.id),
+    };
   }),
   tfvcFile: tfsProcedure
     .input(projectInput.extend({ path: z.string().min(3).max(2000), version: id }))

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { scenarioLabel, toScenarioSelection } from './TfsScenarioModal';
+import { scenarioLabel, toScenarioImages, toScenarioSelection } from './TfsScenarioModal';
 
 const story = {
   acceptanceCriteria: '<p>可以登录</p>',
@@ -46,6 +46,25 @@ describe('toScenarioSelection', () => {
     expect(selection.content).toContain('附件「empty.txt」：无法解析为文本');
   });
 
+  it('points at the turn image instead of calling a stored image unparseable', () => {
+    const selection = toScenarioSelection('RSMP', story, [
+      { content: '', fileId: 'file-1', mimeType: 'image/png', name: 'shot.png' },
+    ]);
+
+    // The image itself travels as a real attachment; the text must not claim it is lost.
+    expect(selection.content).toContain('附件「shot.png」：图片，见本轮附图');
+    expect(selection.content).not.toContain('无法解析为文本');
+  });
+
+  it('names an image whose upload failed instead of calling it a document', () => {
+    const selection = toScenarioSelection('RSMP', story, [
+      { content: '', mimeType: 'image/png', name: 'quota.png' },
+    ]);
+
+    expect(selection.content).toContain('附件「quota.png」：图片，未能载入');
+    expect(selection.content).not.toContain('无法解析为文本');
+  });
+
   it('omits the fields the story does not carry', () => {
     const selection = toScenarioSelection('RSMP', { id: 1, title: '只有标题' });
 
@@ -59,5 +78,27 @@ describe('scenarioLabel', () => {
       '#343748 数据模型对象关系图显示',
     );
     expect(scenarioLabel({ id: 343748 })).toBe('#343748');
+  });
+});
+
+describe('toScenarioImages', () => {
+  it('turns the stored images into already-uploaded composer drafts', () => {
+    const images = toScenarioImages([
+      { content: '', fileId: 'file-1', mimeType: 'image/png', name: 'shot.png', url: '/f/file-1' },
+      { content: '需求正文', name: '需求说明.docx' },
+      { content: '', name: 'broken.png' },
+    ]);
+
+    // Only a stored image reaches `fileIds`; a document and a failed image are text.
+    expect(images).toEqual([
+      {
+        file: expect.objectContaining({ name: 'shot.png', type: 'image/png' }),
+        fileType: 'image/png',
+        fileUrl: '/f/file-1',
+        id: 'file-1',
+        previewUrl: '/f/file-1',
+        status: 'success',
+      },
+    ]);
   });
 });
