@@ -2027,6 +2027,22 @@ export default {
   'plus.addAttachments': 'Attachments',
   'plus.title': 'Add',
   'plus.contextTooltip': 'Add files, tools, and more context…',
+  'tfsScenario.menu': 'Add TFS scenario',
+  'tfsScenario.title': 'TFS User Story',
+  'tfsScenario.hint':
+    'Attach a TFS User Story to this turn. The model reads its project, ID, title, state, assignee, area and iteration path, and description.',
+  'tfsScenario.project': 'TFS project',
+  'tfsScenario.workItem': 'User Story',
+  'tfsScenario.empty': 'No User Story matches this project and search.',
+  'tfsScenario.truncated':
+    'Showing the most recently changed User Stories. Search to narrow it down.',
+  'tfsScenario.loading': 'Loading…',
+  'tfsScenario.notConnected':
+    'Connect your personal TFS account to attach a User Story. Settings → TFS.',
+  'tfsScenario.notConfigured': 'This deployment has not configured TFS.',
+  'tfsScenario.connect': 'Connect personal account',
+  'tfsScenario.cancel': 'Cancel',
+  'tfsScenario.confirm': 'Attach',
   'chatMode.agentCap.env': 'Runtime env',
   'chatMode.agentCap.files': 'File access',
   'chatMode.agentCap.memory': 'Memory',

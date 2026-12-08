@@ -14,6 +14,7 @@ export const tfsQueryKey = (p: TfsQuery) =>
     p.version,
     p.logId,
     p.startLine,
+    p.search,
   ]);
 
 /** Personal TFS data is memory-only, partitioned by the replica's verified user scope. */

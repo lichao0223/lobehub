@@ -8,6 +8,7 @@ import { buildTfsAgentContext } from '@/server/services/tfs/agentContext';
 import { TfsConnectionService } from '@/server/services/tfs/connection';
 import { TfsRequestError } from '@/server/services/tfs/transport';
 import { hasControlCharacter, tfsSegment } from '@/server/services/tfs/workItemGuard';
+import { TfsWorkItemsService } from '@/server/services/tfs/workItems';
 
 import { assertCanViewTopicTargets } from './_helpers/conversationResourceGuard';
 import { assertCreatorTopicTargets } from './_helpers/shareVisitorTargetGuard';
@@ -17,6 +18,19 @@ const segment = tfsSegment;
 const projectInput = z.object({ project: segment });
 const id = z.number().int().positive();
 const cursor = z.string().max(1024).optional();
+
+/** Identity fields arrive as `{ displayName, uniqueName }` after normalisation. */
+const displayName = (value: unknown) => {
+  if (typeof value === 'string') return value;
+  if (value && typeof value === 'object') {
+    const { displayName: name, uniqueName } = value as Record<string, unknown>;
+    if (typeof name === 'string') return name;
+    if (typeof uniqueName === 'string') return uniqueName;
+  }
+  return undefined;
+};
+const text = (value: unknown) => (typeof value === 'string' ? value : undefined);
+
 const tfsProcedure = authedProcedure.use(serverDatabase).use(async ({ ctx, next }) => {
   const result = await next({ ctx: { tfs: new TfsConnectionService(ctx.serverDB, ctx.userId) } });
   if (result.ok || result.error.code !== 'INTERNAL_SERVER_ERROR') return result;
@@ -129,6 +143,30 @@ const tfsReadRouter = router({
     .input(z.object({ url: z.string().url().max(2000) }))
     .query(async ({ ctx, input }) => (await ctx.tfs.client()).resolveRepository(input.url)),
   status: tfsProcedure.query(({ ctx }) => ctx.tfs.status()),
+  userStories: tfsProcedure
+    .input(
+      z.object({
+        project: segment,
+        search: z.string().trim().max(255).optional(),
+        top: z.number().int().min(1).max(100).optional(),
+      }),
+    )
+    .query(async ({ ctx, input }) => {
+      const client = await ctx.tfs.client();
+      const { items, truncated } = await new TfsWorkItemsService(client).userStories(input);
+      return {
+        items: items.map((item) => ({
+          areaPath: text(item.fields['System.AreaPath']),
+          assignedTo: displayName(item.fields['System.AssignedTo']),
+          description: text(item.fields['System.Description']),
+          id: item.id,
+          iterationPath: text(item.fields['System.IterationPath']),
+          state: text(item.fields['System.State']),
+          title: text(item.fields['System.Title']),
+        })),
+        truncated,
+      };
+    }),
   tfvcFile: tfsProcedure
     .input(projectInput.extend({ path: z.string().min(3).max(2000), version: id }))
     .query(async ({ ctx, input }) =>

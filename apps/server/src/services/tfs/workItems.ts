@@ -33,6 +33,21 @@ const WORK_ITEM_FIELDS = [
   'System.IterationPath',
 ] as const;
 
+/**
+ * The User Story work item type, in the two spellings the collection's process
+ * templates use. The composer's scenario picker filters on it.
+ */
+export const USER_STORY_TYPES = ['用户情景', 'User Story'];
+
+/** The scenario picker shows the description too; the tool surface leaves it out to stay small. */
+export const USER_STORY_FIELDS = [...WORK_ITEM_FIELDS, 'System.Description'];
+
+/**
+ * The picker's page size. This collection answers `404` to a WIQL `$top` past
+ * ~180, so the page stays well below it; the search is what narrows a big project.
+ */
+export const USER_STORY_TOP = 50;
+
 const IDENTITY_FIELDS = new Set([
   'System.AssignedTo',
   'System.AuthorizedAs',
@@ -191,6 +206,30 @@ export class TfsWorkItemsService {
     return this.run(wiqlOf(conditionsOf(opts), opts.orderBy), opts.top);
   }
 
+  /**
+   * User Stories of one project, most recently changed first — the composer's
+   * scenario picker. A title/ID `search` narrows it server-side, so a large
+   * project never ships its whole backlog to the browser.
+   */
+  async userStories(opts: {
+    project: string;
+    search?: string;
+    top?: number;
+  }): Promise<TfsList<TfsWorkItem>> {
+    const conditions = conditionsOf({
+      project: opts.project,
+      types: USER_STORY_TYPES,
+    });
+    const search = opts.search?.trim();
+    if (search) {
+      // WIQL `CONTAINS` is already a substring match; `%` here would be literal.
+      conditions.push(
+        `([System.Title] CONTAINS ${text(search)} OR [System.Id] = ${Number(search) || 0})`,
+      );
+    }
+    return this.run(wiqlOf(conditions, 'changed'), opts.top ?? USER_STORY_TOP, USER_STORY_FIELDS);
+  }
+
   /** Reads details in batches; TFS rejects ids lists beyond 200. */
   async get(ids: number[], fields?: string[]): Promise<TfsList<TfsWorkItem>> {
     const valid = [...new Set(ids)].filter((id) => Number.isInteger(id) && id > 0);
@@ -224,13 +263,17 @@ export class TfsWorkItemsService {
     return { items, total: items.length, truncated: false };
   }
 
-  private async run(wiql: string, top?: number): Promise<TfsList<TfsWorkItem>> {
+  private async run(
+    wiql: string,
+    top?: number,
+    fields?: readonly string[],
+  ): Promise<TfsList<TfsWorkItem>> {
     assertWiql(wiql);
     const limit = limitOf(top);
     // One row past the page size tells us whether the result was cut, without a second query.
     const data = await this.client.wiql(wiqlResponse, wiql, { $top: String(limit + 1) });
     const ids = (data.workItems ?? []).map((row) => row.id);
-    const { items } = await this.get(ids.slice(0, limit));
+    const { items } = await this.get(ids.slice(0, limit), fields ? [...fields] : undefined);
     return { items, total: items.length, truncated: ids.length > limit };
   }
 }

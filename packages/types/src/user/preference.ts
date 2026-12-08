@@ -434,6 +434,11 @@ export interface UserPreference {
    * Empty or whitespace-only values fall back to the application code font.
    */
   terminalFontFamily?: string;
+  /**
+   * Last TFS project and User Story picked in the composer's scenario dialog,
+   * filled back in the next time it opens.
+   */
+  tfsScenario?: { project?: string; workItemId?: number };
   topicGroupMode?: TopicGroupMode;
   /**
    * whether to include completed topics in the topic list
@@ -535,6 +540,10 @@ export const UserPreferenceSchema = z
     sidebarHiddenGroupIds: z.array(z.string()).optional(),
     terminalFontFamily: z.string().optional(),
     telemetry: z.boolean().nullable(),
+    /** Last TFS project and User Story picked in the composer's scenario dialog. */
+    tfsScenario: z
+      .object({ project: z.string().optional(), workItemId: z.number().optional() })
+      .optional(),
     topicGroupMode: z
       .enum(['byTime', 'byProject', 'flat', 'byStatus', 'byAgent', 'byDevice'])
       .optional(),
