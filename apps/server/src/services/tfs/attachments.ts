@@ -17,14 +17,18 @@ export interface TfsAttachmentText {
   name: string;
 }
 
-/** `http://tfs/Collection/_apis/wit/attachments/<guid>?fileName=x.docx` → path + name. */
-const splitAttachmentUrl = (url: string) => {
+/**
+ * A relation URL is absolute and already carries the collection path
+ * (`/DefaultCollection/<projectGuid>/_apis/wit/attachments/<guid>`), while the
+ * transport prepends the collection itself — so only the part after it is a path.
+ */
+const attachmentPath = (collection: string, url: string) => {
   const parsed = new URL(url);
   if (!['http:', 'https:'].includes(parsed.protocol)) throw new Error('TFS_INVALID_ATTACHMENT');
-  return {
-    fileName: parsed.searchParams.get('fileName') ?? 'attachment',
-    pathname: parsed.pathname,
-  };
+  const base = new URL(collection).pathname.replace(/\/$/, '');
+  return base && parsed.pathname.startsWith(`${base}/`)
+    ? parsed.pathname.slice(base.length)
+    : parsed.pathname;
 };
 
 /**
@@ -46,26 +50,27 @@ export class TfsAttachmentsService {
     const { items } = await this.workItems.attachments(workItemId);
     const out: TfsAttachmentText[] = [];
     for (const attachment of items.slice(0, MAX_ATTACHMENTS)) {
-      const name = splitAttachmentUrl(attachment.url).fileName;
       try {
-        out.push({ content: await this.download(attachment.url), name });
+        out.push({
+          content: await this.download(attachment.url, attachment.name),
+          name: attachment.name,
+        });
       } catch {
         // One unreadable attachment must not hide the rest of the story.
-        out.push({ content: '', name });
+        out.push({ content: '', name: attachment.name });
       }
     }
     return out;
   }
 
-  private async download(url: string) {
-    const { fileName, pathname } = splitAttachmentUrl(url);
-    const bytes = await this.client.download(pathname);
+  private async download(url: string, name: string) {
+    const bytes = await this.client.download(attachmentPath(this.client.collection, url));
 
     const dir = await mkdtemp(path.join(tmpdir(), 'lobe-tfs-attachment-'));
     try {
-      // The relation URL carries the original name as a query parameter; the path
-      // itself is an opaque GUID, so the extension has to come from there.
-      const filePath = path.join(dir, path.basename(fileName) || 'attachment');
+      // The relation's name carries the extension; the URL path is an opaque GUID,
+      // and the parser picks its loader from the extension.
+      const filePath = path.join(dir, path.basename(name) || 'attachment');
       await writeFile(filePath, bytes);
       const { content } = await parseFileInWorker(filePath, { mode: 'document' });
       const text = content.trim();
