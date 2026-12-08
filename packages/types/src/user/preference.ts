@@ -435,10 +435,10 @@ export interface UserPreference {
    */
   terminalFontFamily?: string;
   /**
-   * Last TFS project and User Story picked in the composer's scenario dialog,
-   * filled back in the next time it opens.
+   * Last TFS project picked in the composer's scenario dialog, filled back in
+   * the next time it opens. The User Story always starts empty.
    */
-  tfsScenario?: { project?: string; workItemId?: number };
+  tfsScenario?: { project?: string };
   topicGroupMode?: TopicGroupMode;
   /**
    * whether to include completed topics in the topic list
@@ -540,10 +540,8 @@ export const UserPreferenceSchema = z
     sidebarHiddenGroupIds: z.array(z.string()).optional(),
     terminalFontFamily: z.string().optional(),
     telemetry: z.boolean().nullable(),
-    /** Last TFS project and User Story picked in the composer's scenario dialog. */
-    tfsScenario: z
-      .object({ project: z.string().optional(), workItemId: z.number().optional() })
-      .optional(),
+    /** Last TFS project picked in the composer's scenario dialog. */
+    tfsScenario: z.object({ project: z.string().optional() }).optional(),
     topicGroupMode: z
       .enum(['byTime', 'byProject', 'flat', 'byStatus', 'byAgent', 'byDevice'])
       .optional(),

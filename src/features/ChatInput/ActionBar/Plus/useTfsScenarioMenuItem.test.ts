@@ -71,17 +71,18 @@ describe('useTfsScenarioMenuItem', () => {
     expect(result.current.icon).toBe(SquareKanban);
   });
 
-  it('closes the menu and opens the picker with the remembered choice', () => {
-    useUserStore.setState({ preference: { tfsScenario: { project: 'RSMP', workItemId: 42 } } });
+  it('closes the menu and opens the picker with only the remembered project', () => {
+    useUserStore.setState({ preference: { tfsScenario: { project: 'RSMP' } } });
     const close = vi.fn();
     const { result } = renderHook(() => useTfsScenarioMenuItem(close));
 
     act(() => result.current.onClick());
 
     expect(close).toHaveBeenCalled();
-    expect(mocks.createTfsScenarioModal).toHaveBeenCalledWith(
-      expect.objectContaining({ initial: { project: 'RSMP', workItemId: 42 } }),
-    );
+    // The User Story is never restored: a remembered id would arrive as a bare
+    // number before the project's story list has loaded.
+    const { initial } = mocks.createTfsScenarioModal.mock.calls[0][0] as { initial: object };
+    expect(initial).toEqual({ project: 'RSMP' });
   });
 
   it('attaches the picked User Story to the composer that opened it', () => {

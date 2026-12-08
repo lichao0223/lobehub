@@ -99,8 +99,8 @@ export const toScenarioImages = (attachments: TfsUserStoryAttachment[]): UploadF
     });
 
 interface ScenarioContentProps {
-  /** Remembered project/User Story, filled in on open. */
-  initial?: { project?: string; workItemId?: number };
+  /** Remembered project, filled in on open. The User Story always starts empty. */
+  initial?: { project?: string };
   /** The story as composer context, plus its images as already-uploaded drafts. */
   onPicked: (selection: ChatContextContent, images: UploadFileItem[]) => void;
 }
@@ -119,9 +119,7 @@ const ScenarioContent = ({ initial, onPicked }: ScenarioContentProps) => {
   const [searchInput, setSearchInput] = useState('');
   const [search, setSearch] = useState('');
   const [attaching, setAttaching] = useState(false);
-  const [workItem, setWorkItem] = useState(
-    initial?.workItemId === undefined ? '' : String(initial.workItemId),
-  );
+  const [workItem, setWorkItem] = useState('');
 
   const projects = useTfsPickerPages({ binding, kind: 'projects' }, connected);
   const stories = useTfsData(
@@ -225,7 +223,7 @@ const ScenarioContent = ({ initial, onPicked }: ScenarioContentProps) => {
               .query({ id: selected.id, kind: 'userStoryAttachments' })
               .then((data) => data.userStoryAttachments?.items ?? [])
               .catch(() => []);
-            void updatePreference({ tfsScenario: { project, workItemId: selected.id } });
+            void updatePreference({ tfsScenario: { project } });
             onPicked(
               toScenarioSelection(project, selected, attachments),
               toScenarioImages(attachments),
@@ -242,10 +240,11 @@ const ScenarioContent = ({ initial, onPicked }: ScenarioContentProps) => {
 
 /**
  * Pick a TFS project and one of its User Stories, then attach it to this
- * composer as a context selection. The last choice is remembered per user.
+ * composer as a context selection. The project is remembered per user; the
+ * User Story is not, so every open starts with an empty picker.
  */
 export const createTfsScenarioModal = (options: {
-  initial?: { project?: string; workItemId?: number };
+  initial?: { project?: string };
   onPicked: (selection: ChatContextContent, images: UploadFileItem[]) => void;
 }) =>
   createModal({
