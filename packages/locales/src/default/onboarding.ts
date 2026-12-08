@@ -158,6 +158,16 @@ export default {
   'responseLanguage.title': 'Which language should we use to communicate?',
   'responseLanguage.title2': 'Start with language, build true understanding.',
   'responseLanguage.title3': 'Let me speak clearly and understand you better~',
+  'tfs.bound': 'Currently bound to {{login}}. Connecting again only refreshes its password.',
+  'tfs.failed': 'Could not verify the account. Check the username and password.',
+  'tfs.next': 'Bind and continue',
+  'tfs.notConfigured':
+    'This deployment has not configured TFS, so there is nothing to bind yet. You can skip this step.',
+  'tfs.skip': 'Skip for now',
+  'tfs.subtitle':
+    'Sign in once so the assistant can read your work items, code and builds. It is stored encrypted on the server and only ever used as you.',
+  'tfs.title': 'Bind your TFS account',
+  'tfs.title2': 'One account, one person — yours',
   'telemetry.agreement':
     'All data collected is anonymous and used solely to improve the product experience. By continuing, you confirm that you understand and agree to the <terms>Terms and Conditions</terms> and <privacy>Privacy Policy</privacy>.',
   'telemetry.desc':

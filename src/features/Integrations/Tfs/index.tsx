@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import AsyncError from '@/components/AsyncError';
+import { ICON_DISPLAY_SIZE } from '@/const/iconSize';
 import { useTfsConnection } from '@/features/Tfs/useTfsConnection';
 import { tfsService } from '@/services/tfs';
 import { tfsActions } from '@/store/tfs/action';
@@ -20,7 +21,9 @@ export const TfsIntegration = ({ onBack }: { onBack?: () => void }) => {
   const connection = status.connection;
   const connect = () =>
     createModal({
-      content: <TfsConnect collection={connection!.collectionUrl!} />,
+      content: (
+        <TfsConnect collection={connection!.collectionUrl!} login={connection?.identity?.login} />
+      ),
       footer: null,
       title: t(connection?.identity ? 'tfs.updateCredentials' : 'tfs.connect'),
       width: 480,
@@ -58,7 +61,7 @@ export const TfsIntegration = ({ onBack }: { onBack?: () => void }) => {
         </Button>
       </Flexbox>
       <Flexbox horizontal align="center" gap={16}>
-        <TfsIcon size={40} />
+        <TfsIcon size={ICON_DISPLAY_SIZE.md} />
         <Flexbox gap={4}>
           <Text strong fontSize={24}>
             TFS / Azure DevOps

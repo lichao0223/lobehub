@@ -45,25 +45,6 @@ export const ADMIN_ONLY_SIGNIN = true;
 export const DEFAULT_ONLY_COMPANY_PROVIDER_ENABLED = true;
 
 /**
- * CUST-019 — 关闭账号 onboarding 向导（fork 策略）。
- *
- * 御风Hub 不提供账号引导：新账号（邮箱注册 / SSO ticket 首登）与未完成
- * onboarding 的老账号都应直接落到 callbackUrl 或首页，不再进入 `/onboarding`。
- *
- * 生效位置只有两处，上游合并时看这两个接点即可：
- * - `src/utils/onboardingRedirect.ts` `buildOnboardingRedirectUrl()`：不再拼
- *   `/onboarding?callbackUrl=…`，直接返回安全化后的目标（仍走
- *   `isSafeRedirectPath` 防开放重定向）。
- * - `src/layout/GlobalProvider/useUserStateRedirect.ts`
- *   `getOnboardingRedirectUrl()`：直接返回 `undefined`（不跳转）。
- *
- * 另外 `/onboarding` 路由保留注册但直接 `<Navigate replace to="/" />`。
- * `onboardingSelectors.needsOnboarding` 与 `src/features/Onboarding/**` 原样保留，
- * 便于后续跟上游合并。
- */
-export const SKIP_ACCOUNT_ONBOARDING = true;
-
-/**
  * Whether Settings → Tools (per-user search provider / crawler ordering) is
  * exposed. The server still honors preferences already saved; this only
  * controls the entry. Distributions can turn it off while the feature is not

@@ -250,6 +250,7 @@
   "tfs.tagline": "绑定个人 TFS 账号，在项目和环境中使用 Git 仓库",
   "tfs.tfvc": "TFVC（只读）",
   "tfs.updateCredentials": "更新凭据",
+  "tfs.updateHint": "这里只会更新 {{login}} 的密码。要换用其他账号，请先解绑当前账号。",
   "tfs.url": "或手填 TFS Git 仓库地址",
   "tfs.username": "域名\\用户名或用户名",
   "tfs.verify": "验证并选择",

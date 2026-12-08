@@ -4,7 +4,7 @@ import type { TfsCredentials } from '@lobechat/types';
 import { normalizeTfsCollection } from '@lobechat/utils/tfs';
 import { TRPCError } from '@trpc/server';
 
-import { ScmIdentityModel } from '@/database/models/scm';
+import { ScmIdentityModel, ScmIdentityTakenError } from '@/database/models/scm';
 import type { LobeChatDatabase } from '@/database/type';
 import { KeyVaultsGateKeeper } from '@/server/modules/KeyVaultsEncrypt';
 
@@ -57,6 +57,14 @@ export class TfsConnectionService {
         gateKeeper,
       );
     } catch (error) {
+      // The unique indexes are what actually enforce one-to-one: a lost race
+      // (the other request's row landed between the lookup above and this
+      // upsert) arrives with no owner to find. Report both shapes as the same
+      // conflict — the raw message would surface as a generic "request failed"
+      // with nothing for the person in front of the form to act on.
+      if (error instanceof ScmIdentityTakenError)
+        throw new TRPCError({ code: 'CONFLICT', message: 'TFS_IDENTITY_TAKEN' });
+
       const owner = await ScmIdentityModel.findByExternalUser(this.db, 'tfs', externalUserId);
       if (owner && owner.userId !== this.userId)
         throw new TRPCError({ code: 'CONFLICT', message: 'TFS_IDENTITY_TAKEN' });

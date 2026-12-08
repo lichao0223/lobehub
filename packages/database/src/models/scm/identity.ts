@@ -16,6 +16,13 @@ interface GateKeeper {
 }
 
 /**
+ * A provider account is already bound to a different LobeHub user. Distinct
+ * type so callers can report it without matching on the message text; the
+ * message is unchanged because the GitHub install flow logs it verbatim.
+ */
+export class ScmIdentityTakenError extends Error {}
+
+/**
  * CRUD for `scm_identities`: which provider account a LobeHub user is. The
  * identity is written by the install callback and read when a provider actor
  * (merger, reviewer) needs to resolve to a LobeHub user.
@@ -104,7 +111,7 @@ export class ScmIdentityModel {
       .returning();
 
     if (!row) {
-      throw new Error(
+      throw new ScmIdentityTakenError(
         `scm identity ${params.provider}:${params.externalUserId} belongs to another user`,
       );
     }
