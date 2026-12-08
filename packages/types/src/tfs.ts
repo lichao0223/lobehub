@@ -61,8 +61,19 @@ export interface TfsUserStoryPage {
   truncated: boolean;
 }
 
-/** One document attached to a User Story, already parsed to plain text. */
+/**
+ * One file attached to a User Story. A document arrives as plain text; an image
+ * arrives as a stored file (`fileId`) the turn sends as a real image so the
+ * model can see it.
+ */
 export interface TfsUserStoryAttachment {
+  /** Document text; empty for an image. */
   content: string;
+  /** Set for an image stored in file storage — the id this turn attaches. */
+  fileId?: string;
+  /** `image/*` for a stored image. */
+  mimeType?: string;
   name: string;
+  /** Renderable url of a stored image. */
+  url?: string;
 }
