@@ -16,6 +16,7 @@ import {
   DesktopChatInput,
   type SendButtonHandler,
 } from '@/features/ChatInput';
+import { useTfsScenarioMenuItem } from '@/features/ChatInput/ActionBar/Plus/useTfsScenarioMenuItem';
 import FileUpload from '@/features/ChatInput/ActionBar/Upload';
 import ProjectDeviceSwitcher from '@/features/ChatInput/ControlBar/ProjectDeviceSwitcher';
 import InputDragUpload from '@/features/Home/InputArea/InputDragUpload';
@@ -322,8 +323,14 @@ const ProjectComposer = memo<ProjectComposerProps>(({ detail, request }) => {
               actionBarStyle={actionBarStyle}
               dropdownPlacement="bottomLeft"
               inputContainerProps={inputContainerProps}
-              leftContent={<FileUpload icon={PlusIcon} includeKnowledge={false} />}
               showControlBar={false}
+              leftContent={
+                <FileUpload
+                  icon={PlusIcon}
+                  includeKnowledge={false}
+                  useExtraItems={useTfsScenarioMenuItem}
+                />
+              }
               placeholder={t(
                 mode === 'task' ? 'overview.taskPlaceholder' : 'overview.composerPlaceholder',
               )}
