@@ -20,7 +20,7 @@ describe('toScenarioSelection', () => {
     expect(selection.type).toBe('text');
     expect(selection.source).toBe('text');
     expect(selection.id).toBe('tfs-story-1632756');
-    expect(selection.preview).toBe('#1632756 登录优化');
+    expect(selection.preview).toBe('[活动] #1632756 登录优化');
     for (const line of [
       '项目：RSMP',
       '工作项 ID：1632756',
@@ -70,6 +70,15 @@ describe('toScenarioSelection', () => {
 
     expect(selection.content).toBe('项目：RSMP\n工作项 ID：1\n标题：只有标题');
   });
+
+  it('reports in-body images the cap left out instead of saying nothing', () => {
+    const selection = toScenarioSelection('RSMP', story, [
+      { content: '正文共 12 张图片，本轮只载入了前 10 张，其余未读取。', name: '更多正文图片' },
+    ]);
+
+    // A plain-text line: the model learns the description had more pictures.
+    expect(selection.content).toContain('附件「更多正文图片」：\n正文共 12 张图片');
+  });
 });
 
 describe('scenarioLabel', () => {
@@ -78,6 +87,22 @@ describe('scenarioLabel', () => {
       '#343748 数据模型对象关系图显示',
     );
     expect(scenarioLabel({ id: 343748 })).toBe('#343748');
+  });
+
+  it('leads with the state, so new and active stories are told apart', () => {
+    expect(scenarioLabel({ id: 1632756, state: '活动', title: '登录优化' })).toBe(
+      '[活动] #1632756 登录优化',
+    );
+    expect(scenarioLabel({ id: 1632756, state: '新建', title: '登录优化' })).toBe(
+      '[新建] #1632756 登录优化',
+    );
+  });
+
+  it('shows no empty bracket when the story carries no state', () => {
+    expect(scenarioLabel({ id: 343748, state: '', title: '数据模型对象关系图显示' })).toBe(
+      '#343748 数据模型对象关系图显示',
+    );
+    expect(scenarioLabel({ id: 343748, state: '' })).toBe('#343748');
   });
 });
 

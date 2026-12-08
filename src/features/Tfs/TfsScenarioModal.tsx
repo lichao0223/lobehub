@@ -25,9 +25,13 @@ const plainText = (html?: string) =>
     .replaceAll(/\s+/g, ' ')
     .trim();
 
-/** One User Story as the picker shows it: always `#id title`, never a bare id. */
-export const scenarioLabel = (story: { id: number; title?: string }) =>
-  `#${story.id} ${story.title ?? ''}`.trim();
+/**
+ * One User Story as the picker shows it: `[状态] #id 标题`. New and active
+ * stories look alike otherwise, so the state leads. A story TFS returned
+ * without one drops the bracket instead of showing an empty `[]`.
+ */
+export const scenarioLabel = (story: { id: number; state?: string; title?: string }) =>
+  `${story.state ? `[${story.state}] ` : ''}#${story.id} ${story.title ?? ''}`.trim();
 
 /** The User Story as one composer context selection the model reads this turn. */
 export const toScenarioSelection = (
@@ -201,10 +205,9 @@ const ScenarioContent = ({ initial, onPicked }: ScenarioContentProps) => {
       {selected && (
         <Flexbox gap={4}>
           <Text weight={500}>{scenarioLabel(selected)}</Text>
+          {/* The state is already in the label above; repeating it here is noise. */}
           <Text fontSize={12} type="secondary">
-            {[selected.state, selected.assignedTo, selected.iterationPath]
-              .filter(Boolean)
-              .join(' · ')}
+            {[selected.assignedTo, selected.iterationPath].filter(Boolean).join(' · ')}
           </Text>
         </Flexbox>
       )}

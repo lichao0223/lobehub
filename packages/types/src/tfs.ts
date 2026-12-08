@@ -62,7 +62,8 @@ export interface TfsUserStoryPage {
 }
 
 /**
- * One file attached to a User Story. A document arrives as plain text; an image
+ * One file attached to a User Story — either an `AttachedFile` relation or an
+ * image pasted into the description. A document arrives as plain text; an image
  * arrives as a stored file (`fileId`) the turn sends as a real image so the
  * model can see it.
  */
