@@ -3339,6 +3339,7 @@
   "tfsScenario.menu": "引入 TFS 情景",
   "tfsScenario.notConfigured": "当前部署未配置 TFS。",
   "tfsScenario.notConnected": "请先连接个人 TFS 账号再引入用户情景：设置 → TFS。",
+  "tfsScenario.open": "在 TFS 中打开",
   "tfsScenario.project": "TFS 项目",
   "tfsScenario.title": "TFS 用户情景",
   "tfsScenario.truncated": "仅显示最近更新的用户情景，可搜索缩小范围。",

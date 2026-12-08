@@ -2041,6 +2041,7 @@ export default {
     'Connect your personal TFS account to attach a User Story. Settings → TFS.',
   'tfsScenario.notConfigured': 'This deployment has not configured TFS.',
   'tfsScenario.connect': 'Connect personal account',
+  'tfsScenario.open': 'Open in TFS',
   'tfsScenario.cancel': 'Cancel',
   'tfsScenario.confirm': 'Attach',
   'chatMode.agentCap.env': 'Runtime env',

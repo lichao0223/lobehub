@@ -58,6 +58,74 @@ export const parseTfsRepository = (value: string, collection?: string) => {
   }
 };
 
+/**
+ * One TFS path segment — a project, team or iteration level — escaped for a URL.
+ * `undefined` for anything that is not one segment, so a caller never builds a
+ * link that addresses a different project or escapes the collection.
+ */
+const tfsPathSegment = (value: string): string | undefined => {
+  const name = value.trim();
+  if (
+    !name ||
+    name.includes('\\') ||
+    name.includes('/') ||
+    hasControlCharacter(name) ||
+    ['.', '..'].includes(name)
+  )
+    return undefined;
+  return encodeURIComponent(name);
+};
+
+/**
+ * Browser link to one work item — the page a person opens to read a User Story.
+ * The collection URL carries no credentials, so the link is safe to hand out.
+ * Returns `undefined` for an id or project this build cannot address, so the
+ * caller simply renders no link instead of a broken one.
+ */
+export const tfsWorkItemUrl = (
+  collection: string,
+  project: string,
+  id: number,
+): string | undefined => {
+  if (!Number.isSafeInteger(id) || id <= 0) return undefined;
+  const name = tfsPathSegment(project);
+  if (!name) return undefined;
+  try {
+    return `${normalizeTfsCollection(collection)}/${name}/_workitems/edit/${id}`;
+  } catch {
+    return undefined;
+  }
+};
+
+/**
+ * Browser link to one work item on its sprint taskboard, with that card opened:
+ * the page a person reads a User Story on, in the sprint it is planned for.
+ *
+ * TFS addresses the board by project, team, iteration path and then the work
+ * item. The team is the one this collection names after the project (the board
+ * the sprint view links to); the iteration arrives as a `\` path and is escaped
+ * one segment per level. Anything that cannot address a board — no iteration,
+ * an iteration carrying a `.` level, a project that is not one segment — yields
+ * `undefined`, and the caller opens the work item page instead.
+ */
+export const tfsTaskboardUrl = (
+  collection: string,
+  project: string,
+  iterationPath: string,
+  id: number,
+): string | undefined => {
+  if (!Number.isSafeInteger(id) || id <= 0) return undefined;
+  const name = tfsPathSegment(project);
+  if (!name) return undefined;
+  const levels = iterationPath.split('\\').map(tfsPathSegment);
+  if (levels.length === 0 || levels.some((level) => !level)) return undefined;
+  try {
+    return `${normalizeTfsCollection(collection)}/${name}/_sprints/taskboard/${name}/${levels.join('/')}?workitem=${id}`;
+  } catch {
+    return undefined;
+  }
+};
+
 export const shortTfsBranch = (ref?: string | null) =>
   ref?.replace(/^refs\/heads\//, '') || undefined;
 

@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
-import { scenarioLabel, toScenarioImages, toScenarioSelection } from './TfsScenarioModal';
+import {
+  scenarioLabel,
+  scenarioOpenUrl,
+  toScenarioImages,
+  toScenarioSelection,
+} from './TfsScenarioModal';
 
 const story = {
   acceptanceCriteria: '<p>可以登录</p>',
@@ -103,6 +108,65 @@ describe('scenarioLabel', () => {
       '#343748 数据模型对象关系图显示',
     );
     expect(scenarioLabel({ id: 343748, state: '' })).toBe('#343748');
+  });
+});
+
+describe('scenarioOpenUrl', () => {
+  const collection = 'http://dev.tellhowsoft.com/DefaultCollection';
+
+  it('opens the picked story as a card on its sprint taskboard', () => {
+    // The shape the sprint view itself links to, with the card opened. The
+    // iteration path carries its root project level, so it lands as two segments.
+    expect(
+      scenarioOpenUrl(collection, 'RSMP', { id: 1688123, iterationPath: 'RSMP\\迭代24-2026' }),
+    ).toBe(
+      `${collection}/RSMP/_sprints/taskboard/RSMP/RSMP/${encodeURIComponent('迭代24-2026')}?workitem=1688123`,
+    );
+  });
+
+  it('escapes every level of a nested iteration path', () => {
+    expect(
+      scenarioOpenUrl(collection, 'RSMP', { id: 5, iterationPath: 'RSMP\\迭代24-2026\\Sprint 1' }),
+    ).toBe(
+      `${collection}/RSMP/_sprints/taskboard/RSMP/RSMP/${encodeURIComponent('迭代24-2026')}/Sprint%201?workitem=5`,
+    );
+  });
+
+  it('falls back to the work item page when the story has no iteration', () => {
+    // A story outside any sprint still has to be readable somewhere.
+    expect(scenarioOpenUrl(collection, 'RSMP', { id: 1762341 })).toBe(
+      `${collection}/RSMP/_workitems/edit/1762341`,
+    );
+  });
+
+  it('builds the link from the connection, not from anything the story carries', () => {
+    // The story only supplies the id and iteration; the project is what the picker chose.
+    expect(scenarioOpenUrl(collection, 'Another', { id: 7, iterationPath: 'Another\\S1' })).toBe(
+      `${collection}/Another/_sprints/taskboard/Another/Another/S1?workitem=7`,
+    );
+  });
+
+  it('gives no link before a story is picked', () => {
+    expect(scenarioOpenUrl(collection, 'RSMP', undefined)).toBeUndefined();
+  });
+
+  it('gives no link when the deployment has no collection URL', () => {
+    // Without it the URL would be relative and lead nowhere useful.
+    expect(scenarioOpenUrl(null, 'RSMP', { id: 1 })).toBeUndefined();
+    expect(scenarioOpenUrl(undefined, 'RSMP', { id: 1 })).toBeUndefined();
+    expect(scenarioOpenUrl('', 'RSMP', { id: 1 })).toBeUndefined();
+  });
+
+  it('gives no link for a project that is not one path segment', () => {
+    expect(scenarioOpenUrl(collection, '', { id: 1 })).toBeUndefined();
+    expect(scenarioOpenUrl(collection, 'RSMP/sub', { id: 1 })).toBeUndefined();
+  });
+
+  it('skips a broken iteration path instead of opening the wrong board', () => {
+    // `..` in an iteration would address another board, so the work item page is used.
+    expect(scenarioOpenUrl(collection, 'RSMP', { id: 9, iterationPath: '..\\迭代24' })).toBe(
+      `${collection}/RSMP/_workitems/edit/9`,
+    );
   });
 });
 

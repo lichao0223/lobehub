@@ -3339,6 +3339,7 @@
   "tfsScenario.menu": "Add TFS scenario",
   "tfsScenario.notConfigured": "This deployment has not configured TFS.",
   "tfsScenario.notConnected": "Connect your personal TFS account to attach a User Story. Settings → TFS.",
+  "tfsScenario.open": "Open in TFS",
   "tfsScenario.project": "TFS project",
   "tfsScenario.title": "TFS User Story",
   "tfsScenario.truncated": "Showing the most recently changed User Stories. Search to narrow it down.",

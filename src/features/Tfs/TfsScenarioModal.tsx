@@ -1,8 +1,10 @@
 'use client';
 
 import type { ChatContextContent, TfsUserStory, TfsUserStoryAttachment } from '@lobechat/types';
+import { tfsTaskboardUrl, tfsWorkItemUrl } from '@lobechat/utils/tfs';
 import { Button, createModal, Flexbox, Select, Text, useModalContext } from '@lobehub/ui';
 import { t as translate } from 'i18next';
+import { ExternalLinkIcon } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -32,6 +34,26 @@ const plainText = (html?: string) =>
  */
 export const scenarioLabel = (story: { id: number; state?: string; title?: string }) =>
   `${story.state ? `[${story.state}] ` : ''}#${story.id} ${story.title ?? ''}`.trim();
+
+/**
+ * The "open in TFS" target of a picked story: its card on the sprint taskboard
+ * when the story carries an iteration, otherwise the work item page. Both live
+ * in TFS, so reading the whole story never costs the pick. `undefined` when
+ * this build cannot address either — no connection URL, or a project that is
+ * not one segment — and the caller then renders no link at all, never a dead one.
+ */
+export const scenarioOpenUrl = (
+  collectionUrl: string | null | undefined,
+  project: string,
+  story?: { id: number; iterationPath?: string },
+) => {
+  if (!collectionUrl || !story) return undefined;
+  return (
+    (story.iterationPath &&
+      tfsTaskboardUrl(collectionUrl, project, story.iterationPath, story.id)) ||
+    tfsWorkItemUrl(collectionUrl, project, story.id)
+  );
+};
 
 /** The User Story as one composer context selection the model reads this turn. */
 export const toScenarioSelection = (
@@ -105,7 +127,7 @@ interface ScenarioContentProps {
   onPicked: (selection: ChatContextContent, images: UploadFileItem[]) => void;
 }
 
-const ScenarioContent = ({ initial, onPicked }: ScenarioContentProps) => {
+export const ScenarioContent = ({ initial, onPicked }: ScenarioContentProps) => {
   const { t } = useTranslation('chat');
   const { close } = useModalContext();
   const navigate = useWorkspaceAwareNavigate();
@@ -139,6 +161,8 @@ const ScenarioContent = ({ initial, onPicked }: ScenarioContentProps) => {
   // Only a story this page actually lists may fill the trigger: a remembered id the
   // filters no longer return would otherwise render as a bare number.
   const shown = selected ? workItem : undefined;
+  // The story itself lives in TFS; reading it opens there, without spending the pick.
+  const storyUrl = scenarioOpenUrl(status.connection?.collectionUrl, project, selected);
 
   if (status.connection?.configured === false) {
     return <Text type="secondary">{t('tfsScenario.notConfigured')}</Text>;
@@ -202,7 +226,22 @@ const ScenarioContent = ({ initial, onPicked }: ScenarioContentProps) => {
       )}
       {selected && (
         <Flexbox gap={4}>
-          <Text weight={500}>{scenarioLabel(selected)}</Text>
+          <Flexbox horizontal align={'center'} gap={8} justify={'space-between'}>
+            <Text weight={500}>{scenarioLabel(selected)}</Text>
+            {/* Reading the whole story happens in TFS: the picker only lists titles. */}
+            {storyUrl && (
+              <Button
+                href={storyUrl}
+                icon={ExternalLinkIcon}
+                rel={'noopener noreferrer'}
+                size={'small'}
+                target={'_blank'}
+                variant={'text'}
+              >
+                {t('tfsScenario.open')}
+              </Button>
+            )}
+          </Flexbox>
           {/* The state is already in the label above; repeating it here is noise. */}
           <Text fontSize={12} type="secondary">
             {[selected.assignedTo, selected.iterationPath].filter(Boolean).join(' · ')}
