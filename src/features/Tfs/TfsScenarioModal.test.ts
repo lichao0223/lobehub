@@ -70,6 +70,15 @@ describe('toScenarioSelection', () => {
 
     expect(selection.content).toBe('项目：RSMP\n工作项 ID：1\n标题：只有标题');
   });
+
+  it('reports in-body images the cap left out instead of saying nothing', () => {
+    const selection = toScenarioSelection('RSMP', story, [
+      { content: '正文共 12 张图片，本轮只载入了前 10 张，其余未读取。', name: '更多正文图片' },
+    ]);
+
+    // A plain-text line: the model learns the description had more pictures.
+    expect(selection.content).toContain('附件「更多正文图片」：\n正文共 12 张图片');
+  });
 });
 
 describe('scenarioLabel', () => {

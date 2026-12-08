@@ -307,15 +307,63 @@ describe('TfsWorkItemsService.attachments', () => {
         url: 'https://tfs.example.com/Collection/_apis/wit/attachments/guid-1?fileName=需求说明.docx',
       },
     ]);
+    expect(result.images).toEqual([]);
     expect(vi.mocked(requestTfs).mock.calls[0][3]).toMatchObject({
       $expand: 'relations',
       ids: '1632756',
     });
   });
 
+  it('collects the images pasted into the description, which no relation mentions', async () => {
+    const shot = '/91b/_apis/wit/attachments/aaa?fileName=image.png';
+    vi.mocked(requestTfs).mockResolvedValue(
+      json({
+        value: [
+          {
+            // The real #1761360 shape: three screenshots, zero AttachedFile relations.
+            fields: {
+              'Microsoft.VSTS.Common.AcceptanceCriteria':
+                '<div><img src="data:image/png;base64,iVBORw0KGgo="></div>',
+              'System.Description': `<article><img src="${shot}" alt="图像"></article>
+                <article><img src="cid:signature-0x42"></article>`,
+            },
+          },
+        ],
+      }),
+    );
+
+    const result = await service.attachments(1761360);
+
+    // Relative path kept as written (the client resolves it against the collection);
+    // `cid:` is not an image this build can fetch.
+    expect(result.images).toEqual([shot, 'data:image/png;base64,iVBORw0KGgo=']);
+    // No `fields`: this collection rejects that combination with `$expand=relations`.
+    expect(vi.mocked(requestTfs).mock.calls[0][3]).not.toHaveProperty('fields');
+  });
+
+  it('lists one picture once when the same src appears twice', async () => {
+    const shot =
+      'https://tfs.example.com/Collection/91b/_apis/wit/attachments/aaa?fileName=image.png';
+    vi.mocked(requestTfs).mockResolvedValue(
+      json({
+        value: [
+          {
+            fields: {
+              'Microsoft.VSTS.Common.AcceptanceCriteria': `<img src="${shot}">`,
+              'System.Description': `<img src="${shot}"><img src="${shot}">`,
+            },
+          },
+        ],
+      }),
+    );
+
+    await expect(service.attachments(1)).resolves.toMatchObject({ images: [shot] });
+  });
+
   it('returns an empty list for a story without attachments', async () => {
     vi.mocked(requestTfs).mockResolvedValue(json({ value: [{}] }));
     await expect(service.attachments(1)).resolves.toEqual({
+      images: [],
       items: [],
       total: 0,
       truncated: false,

@@ -23,9 +23,10 @@ vi.mock('../aiAgent/ingestAttachment', () => ({
 const { parseFileInWorker } = await import('../fileParse');
 const { ingestAttachment } = await import('../aiAgent/ingestAttachment');
 
-const workItems = (relations: { name?: string; url: string }[]) =>
+const workItems = (relations: { name?: string; url: string }[], images: string[] = []) =>
   ({
     attachments: vi.fn(async () => ({
+      images,
       items: relations.map((relation) => ({
         name: relation.name ?? new URL(relation.url).searchParams.get('fileName') ?? 'attachment',
         url: relation.url,
@@ -157,5 +158,107 @@ describe('TfsAttachmentsService', () => {
 
     await service.read(1);
     expect(vi.mocked(tfs.download).mock.calls).toHaveLength(10);
+  });
+
+  it('downloads a picture pasted into the description through the collection base', async () => {
+    const tfs = client(Buffer.from('png-bytes'));
+    const service = new TfsAttachmentsService(
+      tfs,
+      // #1761360's real shape: an absolute attachment URL, no relation at all.
+      workItems(
+        [],
+        [
+          'https://tfs.example.com/Collection/90b855b0/_apis/wit/attachments/aaa?fileName=image.png',
+        ],
+      ),
+      store(),
+    );
+
+    const [attachment] = await service.read(1);
+
+    expect(attachment).toMatchObject({
+      fileId: 'file-image-1',
+      mimeType: 'image/png',
+      name: 'image.png',
+    });
+    // The collection prefix is stripped; the transport prepends it again with credentials.
+    expect(vi.mocked(tfs.download).mock.calls[0][0]).toBe('/90b855b0/_apis/wit/attachments/aaa');
+    expect(vi.mocked(ingestAttachment).mock.calls[0][0]).toMatchObject({ mimeType: 'image/png' });
+  });
+
+  it('resolves a collection-relative img src without a hardcoded host', async () => {
+    const tfs = client(Buffer.from('png-bytes'));
+    const service = new TfsAttachmentsService(
+      tfs,
+      workItems([], ['/Collection/90b855b0/_apis/wit/attachments/bbb?fileName=shot.png']),
+      store(),
+    );
+
+    await service.read(1);
+
+    expect(vi.mocked(tfs.download).mock.calls[0][0]).toBe('/90b855b0/_apis/wit/attachments/bbb');
+  });
+
+  it('stores a base64 data image without asking TFS for it', async () => {
+    const tfs = client();
+    const service = new TfsAttachmentsService(
+      tfs,
+      workItems([], ['data:image/png;base64,iVBORw0KGgo=']),
+      store(),
+    );
+
+    const [attachment] = await service.read(1);
+
+    expect(tfs.download).not.toHaveBeenCalled();
+    expect(attachment).toMatchObject({ fileId: 'file-image-1', mimeType: 'image/png' });
+    // Decoded bytes, not the data URL string.
+    expect(vi.mocked(ingestAttachment).mock.calls[0][0].buffer).toEqual(
+      Buffer.from('iVBORw0KGgo=', 'base64'),
+    );
+  });
+
+  it('uploads a picture once when it is both a relation and a body image', async () => {
+    const service = new TfsAttachmentsService(
+      client(Buffer.from('png-bytes')),
+      workItems(
+        [
+          {
+            name: 'shot.png',
+            url: 'https://tfs.example.com/Collection/90b855b0/_apis/wit/attachments/ccc?fileName=shot.png',
+          },
+        ],
+        // Same GUID, different query spelling.
+        [
+          'https://tfs.example.com/Collection/90b855b0/_apis/wit/attachments/ccc?fileName=other.png',
+        ],
+      ),
+      store(),
+    );
+
+    const result = await service.read(1);
+
+    expect(result).toHaveLength(1);
+    expect(ingestAttachment).toHaveBeenCalledTimes(1);
+  });
+
+  it('says so instead of silently dropping pictures past the cap', async () => {
+    const service = new TfsAttachmentsService(
+      client(Buffer.from('png-bytes')),
+      workItems(
+        [],
+        Array.from(
+          { length: 12 },
+          (_, index) =>
+            `https://tfs.example.com/Collection/90b855b0/_apis/wit/attachments/${index}?fileName=${index}.png`,
+        ),
+      ),
+      store(),
+    );
+
+    const result = await service.read(1);
+
+    expect(result).toHaveLength(11);
+    expect(result.at(-1)).toMatchObject({ content: expect.stringContaining('12 张') });
+    expect(ingestAttachment).toHaveBeenCalledTimes(10);
   });
 });

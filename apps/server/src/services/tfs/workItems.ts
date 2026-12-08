@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import type { TfsClient } from './client';
 import { assertWiql, hasControlCharacter, tfsSegment } from './workItemGuard';
+import { descriptionImages } from './workItemImages';
 
 /** Workflow states that mean "closed" across the common TFS process templates. */
 export const DEFAULT_EXCLUDED_STATES = [
@@ -250,12 +251,20 @@ export class TfsWorkItemsService {
    * Attachment names of one work item. Relations are expanded on the details read
    * so the picker can list them without a second round trip per story.
    */
-  async attachments(id: number): Promise<TfsList<{ name: string; url: string }>> {
+  /**
+   * The files and in-body images of one work item. TFS keeps the two apart: a
+   * file is an `AttachedFile` relation, while a pasted screenshot only exists as
+   * an `<img src>` inside the description — same request, so both come back here.
+   */
+  async attachments(
+    id: number,
+  ): Promise<TfsList<{ name: string; url: string }> & { images: string[] }> {
     const { data } = await this.client.read(
       '/_apis/wit/workitems',
       z.object({
         value: z.array(
           z.object({
+            fields: z.record(z.string(), z.unknown()).optional(),
             relations: z
               .array(
                 z.object({
@@ -268,15 +277,30 @@ export class TfsWorkItemsService {
           }),
         ),
       }),
+      // No `fields` here: this collection answers a non-2xx to `$expand=relations`
+      // combined with a field list, and the default response carries every field.
       { ids: String(id), $expand: 'relations' },
     );
-    const items = (data.value[0]?.relations ?? [])
+    const workItem = data.value[0];
+    const items = (workItem?.relations ?? [])
       .filter((relation) => relation.rel === 'AttachedFile')
       .map((relation) => ({
         name: relation.attributes?.name ?? relation.url.split('/').at(-1) ?? 'attachment',
         url: relation.url,
       }));
-    return { items, total: items.length, truncated: false };
+    const field = (name: string) => {
+      const value = workItem?.fields?.[name];
+      return typeof value === 'string' ? value : undefined;
+    };
+    return {
+      images: descriptionImages(
+        field('System.Description'),
+        field('Microsoft.VSTS.Common.AcceptanceCriteria'),
+      ),
+      items,
+      total: items.length,
+      truncated: false,
+    };
   }
 
   /** Reads details in batches; TFS rejects ids lists beyond 200. */
