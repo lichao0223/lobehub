@@ -5,6 +5,7 @@ import type {
   TfsProject,
   TfsReadResult,
   TfsRepository,
+  TfsUserStoryAttachment,
   TfsUserStoryPage,
 } from '@lobechat/types';
 import { t } from 'i18next';
@@ -24,7 +25,8 @@ export interface TfsQuery {
     | 'detail'
     | 'file'
     | 'log'
-    | 'userStories';
+    | 'userStories'
+    | 'userStoryAttachments';
   logId?: number;
   path?: string;
   project?: string;
@@ -44,6 +46,7 @@ export interface TfsData {
   read?: TfsReadResult;
   repositories?: TfsPage<TfsRepository>;
   userStories?: TfsUserStoryPage;
+  userStoryAttachments?: { items: TfsUserStoryAttachment[] };
 }
 
 class TfsService {
@@ -121,6 +124,13 @@ class TfsService {
             userStories: await lambdaClient.tfs.userStories.query({
               project: p.project!,
               search: p.search,
+            }),
+          };
+        }
+        case 'userStoryAttachments': {
+          return {
+            userStoryAttachments: await lambdaClient.tfs.userStoryAttachments.query({
+              id: p.id!,
             }),
           };
         }

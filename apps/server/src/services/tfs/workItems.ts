@@ -39,8 +39,21 @@ const WORK_ITEM_FIELDS = [
  */
 export const USER_STORY_TYPES = ['用户情景', 'User Story'];
 
-/** The scenario picker shows the description too; the tool surface leaves it out to stay small. */
-export const USER_STORY_FIELDS = [...WORK_ITEM_FIELDS, 'System.Description'];
+/**
+ * The scenario picker lists work in progress only: a User Story that is already
+ * resolved or closed is not something to start a turn from.
+ */
+export const USER_STORY_OPEN_STATES = ['新建', '活动', 'New', 'Active'];
+
+/**
+ * The scenario picker shows the description and acceptance criteria too; the tool
+ * surface leaves them out to stay small.
+ */
+export const USER_STORY_FIELDS = [
+  ...WORK_ITEM_FIELDS,
+  'System.Description',
+  'Microsoft.VSTS.Common.AcceptanceCriteria',
+];
 
 /**
  * The picker's page size. This collection answers `404` to a WIQL `$top` past
@@ -207,9 +220,10 @@ export class TfsWorkItemsService {
   }
 
   /**
-   * User Stories of one project, most recently changed first — the composer's
-   * scenario picker. A title/ID `search` narrows it server-side, so a large
-   * project never ships its whole backlog to the browser.
+   * User Stories of one project assigned to the bound account and still open,
+   * most recently changed first — the composer's scenario picker. A title/ID
+   * `search` narrows it server-side, so a large project never ships its whole
+   * backlog to the browser.
    */
   async userStories(opts: {
     project: string;
@@ -217,7 +231,9 @@ export class TfsWorkItemsService {
     top?: number;
   }): Promise<TfsList<TfsWorkItem>> {
     const conditions = conditionsOf({
+      assignedTo: '@Me',
       project: opts.project,
+      states: USER_STORY_OPEN_STATES,
       types: USER_STORY_TYPES,
     });
     const search = opts.search?.trim();
@@ -228,6 +244,39 @@ export class TfsWorkItemsService {
       );
     }
     return this.run(wiqlOf(conditions, 'changed'), opts.top ?? USER_STORY_TOP, USER_STORY_FIELDS);
+  }
+
+  /**
+   * Attachment names of one work item. Relations are expanded on the details read
+   * so the picker can list them without a second round trip per story.
+   */
+  async attachments(id: number): Promise<TfsList<{ name: string; url: string }>> {
+    const { data } = await this.client.read(
+      '/_apis/wit/workitems',
+      z.object({
+        value: z.array(
+          z.object({
+            relations: z
+              .array(
+                z.object({
+                  attributes: z.object({ name: z.string().optional() }).optional(),
+                  rel: z.string().optional(),
+                  url: z.string(),
+                }),
+              )
+              .optional(),
+          }),
+        ),
+      }),
+      { ids: String(id), $expand: 'relations' },
+    );
+    const items = (data.value[0]?.relations ?? [])
+      .filter((relation) => relation.rel === 'AttachedFile')
+      .map((relation) => ({
+        name: relation.attributes?.name ?? relation.url.split('/').at(-1) ?? 'attachment',
+        url: relation.url,
+      }));
+    return { items, total: items.length, truncated: false };
   }
 
   /** Reads details in batches; TFS rejects ids lists beyond 200. */

@@ -233,6 +233,28 @@ describe('TfsWorkItemsService.userStories', () => {
     expect(result.items[0].fields['System.Description']).toBe('<p>正文</p>');
   });
 
+  it('lists only the stories assigned to me and still open', async () => {
+    mockTfs([]);
+    await service.userStories({ project: 'RSMP' });
+
+    const { wiql } = wiqlCalls[0];
+    expect(wiql).toContain('[System.AssignedTo] = @Me');
+    expect(wiql).toContain("[System.State] IN ('新建', '活动', 'New', 'Active')");
+    // A resolved story must not come back: the picker is for work in progress.
+    expect(wiql).not.toContain('已关闭');
+    expect(wiql).not.toContain('Closed');
+  });
+
+  it('asks for the acceptance criteria next to the description', async () => {
+    mockTfs([12], { 12: { 'Microsoft.VSTS.Common.AcceptanceCriteria': '<p>可登录</p>' } });
+    const result = await service.userStories({ project: 'RSMP' });
+
+    expect(fieldCalls[0]).toContain('Microsoft.VSTS.Common.AcceptanceCriteria');
+    expect(result.items[0].fields['Microsoft.VSTS.Common.AcceptanceCriteria']).toBe(
+      '<p>可登录</p>',
+    );
+  });
+
   it('narrows by title or ID when searching', async () => {
     mockTfs([]);
     await service.userStories({ project: 'RSMP', search: '登录' });
@@ -252,5 +274,51 @@ describe('TfsWorkItemsService.userStories', () => {
     mockTfs([]);
     await expect(service.userStories({ project: '..' })).rejects.toThrow();
     expect(requestTfs).not.toHaveBeenCalled();
+  });
+});
+
+describe('TfsWorkItemsService.attachments', () => {
+  it('returns the AttachedFile relations with their original names', async () => {
+    vi.mocked(requestTfs).mockResolvedValue(
+      json({
+        value: [
+          {
+            relations: [
+              {
+                attributes: { name: '需求说明.docx' },
+                rel: 'AttachedFile',
+                url: 'https://tfs.example.com/Collection/_apis/wit/attachments/guid-1?fileName=需求说明.docx',
+              },
+              {
+                rel: 'System.LinkTypes.Hierarchy-Reverse',
+                url: 'https://tfs.example.com/Collection/_apis/wit/workItems/1',
+              },
+            ],
+          },
+        ],
+      }),
+    );
+
+    const result = await service.attachments(1632756);
+
+    expect(result.items).toEqual([
+      {
+        name: '需求说明.docx',
+        url: 'https://tfs.example.com/Collection/_apis/wit/attachments/guid-1?fileName=需求说明.docx',
+      },
+    ]);
+    expect(vi.mocked(requestTfs).mock.calls[0][3]).toMatchObject({
+      $expand: 'relations',
+      ids: '1632756',
+    });
+  });
+
+  it('returns an empty list for a story without attachments', async () => {
+    vi.mocked(requestTfs).mockResolvedValue(json({ value: [{}] }));
+    await expect(service.attachments(1)).resolves.toEqual({
+      items: [],
+      total: 0,
+      truncated: false,
+    });
   });
 });

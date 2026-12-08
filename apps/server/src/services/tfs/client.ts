@@ -96,6 +96,18 @@ export class TfsClient {
     return schema.parse(JSON.parse(result.body.toString('utf8')) as unknown);
   }
 
+  /** Raw bytes, e.g. a work item attachment. Same transport and credential handling as `read`. */
+  async download(path: string, query: Record<string, string | undefined> = {}) {
+    const result = await requestTfs(
+      this.collection,
+      this.credentials,
+      path,
+      { 'api-version': process.env.TFS_API_VERSION || '6.0', ...query },
+      'application/octet-stream',
+    );
+    return result.body;
+  }
+
   async identity() {
     const schema = z.object({
       authorizedUser: z.object({

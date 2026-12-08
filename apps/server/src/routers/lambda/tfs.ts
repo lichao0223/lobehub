@@ -5,6 +5,7 @@ import { wsCompatProcedure } from '@/business/server/trpc-middlewares/workspaceA
 import { authedProcedure, mergeRouters, router } from '@/libs/trpc/lambda';
 import { serverDatabase } from '@/libs/trpc/lambda/middleware';
 import { buildTfsAgentContext } from '@/server/services/tfs/agentContext';
+import { TfsAttachmentsService } from '@/server/services/tfs/attachments';
 import { TfsConnectionService } from '@/server/services/tfs/connection';
 import { TfsRequestError } from '@/server/services/tfs/transport';
 import { hasControlCharacter, tfsSegment } from '@/server/services/tfs/workItemGuard';
@@ -156,6 +157,7 @@ const tfsReadRouter = router({
       const { items, truncated } = await new TfsWorkItemsService(client).userStories(input);
       return {
         items: items.map((item) => ({
+          acceptanceCriteria: text(item.fields['Microsoft.VSTS.Common.AcceptanceCriteria']),
           areaPath: text(item.fields['System.AreaPath']),
           assignedTo: displayName(item.fields['System.AssignedTo']),
           description: text(item.fields['System.Description']),
@@ -167,6 +169,12 @@ const tfsReadRouter = router({
         truncated,
       };
     }),
+  /** The documents attached to one User Story, as plain text for this turn's context. */
+  userStoryAttachments: tfsProcedure.input(z.object({ id })).query(async ({ ctx, input }) => {
+    const client = await ctx.tfs.client();
+    const workItems = new TfsWorkItemsService(client);
+    return { items: await new TfsAttachmentsService(client, workItems).read(input.id) };
+  }),
   tfvcFile: tfsProcedure
     .input(projectInput.extend({ path: z.string().min(3).max(2000), version: id }))
     .query(async ({ ctx, input }) =>
