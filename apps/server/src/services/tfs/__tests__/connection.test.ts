@@ -3,7 +3,7 @@ import { getTestDB } from '@lobechat/database/test-utils';
 import { eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { ScmIdentityModel } from '@/database/models/scm';
+import { ScmIdentityModel, ScmIdentityTakenError } from '@/database/models/scm';
 import { scmIdentities, users } from '@/database/schemas';
 
 import { TfsClient } from '../client';
@@ -72,6 +72,21 @@ describe('personal TFS connections', () => {
     await expect(service.connect(credentials)).resolves.toMatchObject({
       identity: { login: 'second' },
     });
+  });
+
+  it('reports a lost insert race as the same conflict, not a raw database error', async () => {
+    // Concurrent first-time binds: both callers pass the "do I already have a
+    // binding" check, then one insert wins. The loser sees the unique index
+    // error rather than another user's row, and must still read as taken.
+    const upsert = vi
+      .spyOn(ScmIdentityModel, 'upsert')
+      .mockRejectedValueOnce(new ScmIdentityTakenError('belongs to another user'));
+
+    await expect(other.connect(credentials)).rejects.toThrow('TFS_IDENTITY_TAKEN');
+
+    upsert.mockRestore();
+    await service.connect(credentials);
+    await expect(other.connect(credentials)).rejects.toThrow('TFS_IDENTITY_TAKEN');
   });
 
   it('keeps old bindings removable after the administrator changes or removes the collection', async () => {

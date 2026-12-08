@@ -1715,6 +1715,13 @@
       "when": 1796704503546,
       "tag": "9004_device_owner_personal_device_id",
       "breakpoints": true
+    },
+    {
+      "breakpoints": true,
+      "idx": 9005,
+      "tag": "9005_onboarding_completed_for_existing_users",
+      "version": "7",
+      "when": 1796704503547
     }
   ],
   "version": "6"

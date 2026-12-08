@@ -49,14 +49,14 @@ describe('useUserStateRedirect on Web', () => {
     Object.defineProperty(window, 'location', { configurable: true, value: originalLocation });
   });
 
-  it('keeps an un-onboarded user on the IM binding page instead of onboarding', () => {
+  it('sends an un-onboarded user who opens an IM binding link to onboarding and back', () => {
     const bindingLink = '/verify-im?random_id=abcdefgh&im_type=telegram';
     openPage(bindingLink);
 
     const { result } = renderHook(() => useUserStateRedirect());
     result.current(notOnboarded);
 
-    expect(window.location.href).toBe(bindingLink);
+    expect(window.location.href).toBe(`/onboarding?callbackUrl=${encodeURIComponent(bindingLink)}`);
   });
 
   it('lets an onboarded user stay on the IM binding page', () => {
@@ -83,42 +83,9 @@ describe('getOnboardingRedirectUrl', () => {
   const unfinished = { onboarding: { currentStep: 2, version: 1 } };
   const finished = { onboarding: { currentStep: 5, finishedAt: '2026-10-01', version: 1 } };
 
-  it('never redirects an unfinished account to /onboarding', () => {
-    // CUST-019 regression: the account onboarding wizard is switched off, so an
-    // unfinished account keeps whatever page it opened (home page included).
-    for (const runtime of [true, false]) {
-      expect(
-        getOnboardingRedirectUrl({
-          isDesktopRuntime: runtime,
-          pathname: '/',
-          search: '',
-          state: unfinished,
-        }),
-      ).toBeUndefined();
-
-      expect(
-        getOnboardingRedirectUrl({
-          isDesktopRuntime: runtime,
-          pathname: '/agent/inbox',
-          search: '?topic=1',
-          state: unfinished,
-        }),
-      ).toBeUndefined();
-
-      expect(
-        getOnboardingRedirectUrl({
-          isDesktopRuntime: runtime,
-          pathname: '/verify-im',
-          search: '?im_type=telegram',
-          state: unfinished,
-        }),
-      ).toBeUndefined();
-    }
-  });
-
-  it('opens the Desktop main window even when account onboarding is unfinished', () => {
+  it('sends a Desktop user whose account onboarding is unfinished to /onboarding', () => {
     // Started onboarding on Web, closed the tab, then signed in through Desktop:
-    // the main window opens directly instead of detouring through /onboarding.
+    // the main window must not open until account onboarding finishes.
     expect(
       getOnboardingRedirectUrl({
         isDesktopRuntime: true,
@@ -126,7 +93,18 @@ describe('getOnboardingRedirectUrl', () => {
         search: '',
         state: unfinished,
       }),
-    ).toBeUndefined();
+    ).toBe('/onboarding');
+  });
+
+  it('keeps the Desktop page the user was opening as the post-onboarding target', () => {
+    expect(
+      getOnboardingRedirectUrl({
+        isDesktopRuntime: true,
+        pathname: '/agent/inbox',
+        search: '?topic=1',
+        state: unfinished,
+      }),
+    ).toBe(`/onboarding?callbackUrl=${encodeURIComponent('/agent/inbox?topic=1')}`);
   });
 
   it('lets Desktop local first-run setup finish before account onboarding', () => {
@@ -151,10 +129,10 @@ describe('getOnboardingRedirectUrl', () => {
     ).toBeUndefined();
   });
 
-  it('keeps the existing Web behaviour for finished and onboarding pages', () => {
+  it('keeps the existing Web redirect', () => {
     expect(
       getOnboardingRedirectUrl({ isDesktopRuntime: false, pathname: '/', search: '', state: {} }),
-    ).toBeUndefined();
+    ).toBe('/onboarding');
     expect(
       getOnboardingRedirectUrl({
         isDesktopRuntime: false,

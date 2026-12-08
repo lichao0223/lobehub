@@ -250,6 +250,7 @@
   "tfs.tagline": "Connect your personal TFS account and use Git repositories in projects and environments",
   "tfs.tfvc": "TFVC (read only)",
   "tfs.updateCredentials": "Update credentials",
+  "tfs.updateHint": "This updates the password for {{login}}. To use a different account, disconnect this one first.",
   "tfs.url": "Or enter a TFS Git repository URL",
   "tfs.username": "Domain\\username or username",
   "tfs.verify": "Verify and select",

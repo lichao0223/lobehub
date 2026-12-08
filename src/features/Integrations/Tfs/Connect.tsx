@@ -8,7 +8,14 @@ import AsyncError from '@/components/AsyncError';
 import { tfsService } from '@/services/tfs';
 import { tfsActions } from '@/store/tfs/action';
 
-export const TfsConnect = ({ collection }: { collection: string }) => {
+export const TfsConnect = ({
+  collection,
+  login,
+}: {
+  collection: string;
+  /** Existing binding being updated. Omitted when connecting for the first time. */
+  login?: string;
+}) => {
   const { t } = useTranslation('integration');
   const { close, setCanDismissByClickOutside } = useModalContext();
   const [authType, setAuthType] = useState<'ntlm' | 'pat'>('ntlm');
@@ -36,6 +43,9 @@ export const TfsConnect = ({ collection }: { collection: string }) => {
   return (
     <Flexbox gap={16} padding={16}>
       <Text>{collection}</Text>
+      {/* Binding is one-to-one: an existing binding can only refresh its own
+          password, and saying so up front beats a conflict after typing. */}
+      {login && <Text type="secondary">{t('tfs.updateHint', { login })}</Text>}
       <Text type="secondary">{t('tfs.personalHint')}</Text>
       <Select
         aria-label={t('tfs.authType')}
