@@ -40,6 +40,7 @@ import { useSearchParams } from 'react-router';
 import ManagedDeviceConnectTab, {
   hasManagedDeviceConnectTab,
 } from '@/business/client/features/ManagedDeviceConnectTab';
+import ManagedDeviceResizeAction from '@/business/client/features/ManagedDeviceResizeAction';
 import { ICON_SIZE } from '@/const/iconSize';
 import DirIcon from '@/features/ChatInput/ControlBar/DirIcon';
 import { openAddWorkingDirModal } from '@/features/WorkingDirectory';
@@ -386,6 +387,7 @@ const DeviceDetail = memo<DeviceDetailProps>((props) => {
             )}
           </Flexbox>
         </Flexbox>
+        {isManagedCloudDevice(device) && canEdit && <ManagedDeviceResizeAction device={device} />}
       </Flexbox>
 
       <Tabs

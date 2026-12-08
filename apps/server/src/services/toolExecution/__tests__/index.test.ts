@@ -428,7 +428,7 @@ describe('ToolExecutionService', () => {
         apiName: 'runCommand',
         arguments: '{}',
         id: 'tool-call-1',
-        identifier: 'lobe-skills',
+        identifier: 'builtin-skills',
         type: 'builtin',
       },
       { skipResultTruncation: true, toolManifestMap: {} },

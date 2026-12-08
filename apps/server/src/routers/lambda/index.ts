@@ -44,6 +44,7 @@ import { agentQuotaRouter } from './agentQuota';
 import { agentRunBoardRouter } from './agentRunBoard';
 import { agentShareRouter } from './agentShare';
 import { agentSignalRouter } from './agentSignal';
+import { agentSkillRegistryRouter } from './agentSkillRegistry';
 import { agentSkillsRouter } from './agentSkills';
 import { agentSteerQueueRouter } from './agentSteerQueue';
 import { agentTraceRouter } from './agentTrace';
@@ -156,6 +157,7 @@ export const lambdaRouter = router({
   agentEval: agentEvalRouter,
   agentEvalExternal: agentEvalExternalRouter,
   agentLabel: agentLabelRouter,
+  agentSkillRegistry: agentSkillRegistryRouter,
   agentSkills: agentSkillsRouter,
   environment: environmentRouter,
   favorite: favoriteRouter,
