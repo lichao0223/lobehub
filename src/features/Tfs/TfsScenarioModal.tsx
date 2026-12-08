@@ -24,6 +24,10 @@ const plainText = (html?: string) =>
     .replaceAll(/\s+/g, ' ')
     .trim();
 
+/** One User Story as the picker shows it: always `#id title`, never a bare id. */
+export const scenarioLabel = (story: { id: number; title?: string }) =>
+  `#${story.id} ${story.title ?? ''}`.trim();
+
 /** The User Story as one composer context selection the model reads this turn. */
 export const toScenarioSelection = (
   project: string,
@@ -42,15 +46,18 @@ export const toScenarioSelection = (
     story.iterationPath && `迭代路径：${story.iterationPath}`,
     description && `描述：${description}`,
     acceptance && `验收标准：${acceptance}`,
-    ...attachments
-      .filter((attachment) => attachment.content.trim())
-      .map((attachment) => `附件「${attachment.name}」：\n${attachment.content}`),
+    ...attachments.map((attachment) =>
+      attachment.content.trim()
+        ? `附件「${attachment.name}」：\n${attachment.content}`
+        : // Images and videos have no text; the model still has to know they exist.
+          `附件「${attachment.name}」：无法解析为文本`,
+    ),
   ].filter(Boolean);
 
   return {
     content: lines.join('\n'),
     id: `tfs-story-${story.id}`,
-    preview: `#${story.id} ${story.title ?? ''}`.trim(),
+    preview: scenarioLabel(story),
     source: 'text',
     title: `TFS 用户情景 #${story.id}`,
     type: 'text',
@@ -95,10 +102,10 @@ const ScenarioContent = ({ initial, onPicked }: ScenarioContentProps) => {
 
   const items = useMemo(() => stories.data?.userStories?.items ?? [], [stories.data]);
   const selected = items.find((item) => String(item.id) === workItem);
-  const options = items.map((item) => ({
-    label: `#${item.id} ${item.title ?? ''}`.trim(),
-    value: String(item.id),
-  }));
+  const options = items.map((item) => ({ label: scenarioLabel(item), value: String(item.id) }));
+  // Only a story this page actually lists may fill the trigger: a remembered id the
+  // filters no longer return would otherwise render as a bare number.
+  const shown = selected ? workItem : undefined;
 
   if (status.connection?.configured === false) {
     return <Text type="secondary">{t('tfsScenario.notConfigured')}</Text>;
@@ -147,7 +154,7 @@ const ScenarioContent = ({ initial, onPicked }: ScenarioContentProps) => {
           loading={stories.isValidating}
           options={options}
           placeholder={t('tfsScenario.workItem')}
-          value={workItem || undefined}
+          value={shown}
           onChange={(next) => setWorkItem(String(next ?? ''))}
           onSearch={setSearchInput}
         />
@@ -162,7 +169,7 @@ const ScenarioContent = ({ initial, onPicked }: ScenarioContentProps) => {
       )}
       {selected && (
         <Flexbox gap={4}>
-          <Text weight={500}>{`#${selected.id} ${selected.title ?? ''}`.trim()}</Text>
+          <Text weight={500}>{scenarioLabel(selected)}</Text>
           <Text fontSize={12} type="secondary">
             {[selected.state, selected.assignedTo, selected.iterationPath]
               .filter(Boolean)

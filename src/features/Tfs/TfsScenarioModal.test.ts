@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { toScenarioSelection } from './TfsScenarioModal';
+import { scenarioLabel, toScenarioSelection } from './TfsScenarioModal';
 
 const story = {
   acceptanceCriteria: '<p>可以登录</p>',
@@ -42,12 +42,22 @@ describe('toScenarioSelection', () => {
     ]);
 
     expect(selection.content).toContain('附件「需求说明.docx」：\n需求文档正文');
-    expect(selection.content).not.toContain('empty.txt');
+    // An unreadable attachment is still named: the model must know it exists.
+    expect(selection.content).toContain('附件「empty.txt」：无法解析为文本');
   });
 
   it('omits the fields the story does not carry', () => {
     const selection = toScenarioSelection('RSMP', { id: 1, title: '只有标题' });
 
     expect(selection.content).toBe('项目：RSMP\n工作项 ID：1\n标题：只有标题');
+  });
+});
+
+describe('scenarioLabel', () => {
+  it('always pairs the id with the title, never a bare id', () => {
+    expect(scenarioLabel({ id: 343748, title: '数据模型对象关系图显示' })).toBe(
+      '#343748 数据模型对象关系图显示',
+    );
+    expect(scenarioLabel({ id: 343748 })).toBe('#343748');
   });
 });
