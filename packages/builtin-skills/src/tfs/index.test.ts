@@ -46,6 +46,29 @@ describe('TfsSkill', () => {
     expect(TfsSkill.content).toContain('设置 → TFS / Azure DevOps');
   });
 
+  it('routes network Git by execution location instead of one command for both', () => {
+    // A device run rejects `lh tfs git` outright; a cloud run has no credentials
+    // for a plain fetch. The guide has to name both, or the model picks wrong.
+    expect(TfsSkill.content).toContain('lh tfs git fetch');
+    expect(TfsSkill.content).toContain('PRECONDITION_FAILED');
+    expect(TfsSkill.content).toMatch(/设备文件夹会话[\s\S]*?git push/);
+  });
+
+  it('describes the write it actually has, and the writes it does not', () => {
+    // `createWorkItem` shipped after this guide said "read only"; the stale claim
+    // made agents refuse a request the tool can serve.
+    expect(TfsSkill.content).toContain('createWorkItem');
+    expect(TfsSkill.content).not.toContain('本期工具只读');
+    expect(TfsSkill.content).toContain('修改、流转状态、加评论都还没上线');
+  });
+
+  it('opens the PR creation page by link, since no create command exists', () => {
+    expect(TfsSkill.content).toContain('pullrequestcreate?sourceRef=refs/heads/');
+    expect(TfsSkill.content).toContain('targetRef=refs/heads/');
+    // Creating a PR through the REST API from the agent is the thing we tell it not to do.
+    expect(TfsSkill.content).toContain('不要自己 curl');
+  });
+
   it('keeps the RSMP rules that used to live in the Python skill', () => {
     const rsmp = TfsSkill.resources?.['references/rsmp.md']?.content ?? '';
 
