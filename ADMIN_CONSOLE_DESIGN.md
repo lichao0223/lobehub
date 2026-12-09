@@ -187,18 +187,17 @@ type CompanyModel = {
 
 图像 / 视频 / 音乐页的控件**全部**由 `parameters` schema 驱动（`isSupportedParam` = `paramName in schema`，参考图看 `parameters.imageUrl(s)`），所以这三类模型的配置核心就是选一份 schema。管理员不手写 schema，控制台给模板：
 
-| 类型        | 模板         | 效果                                                                     |
-| ----------- | ------------ | ------------------------------------------------------------------------ |
-| `image`     | OpenAI 图像  | 上游 `gpt-image-1` 的 schema：尺寸、质量、参考图（`imageUrl` / `imageUrls`） |
-| `image`     | Nano Banana  | Gemini 图像 schema：宽高比、参考图                                       |
-| `image`     | 仅 prompt    | 只有 prompt，与本 fork 的兜底一致                                        |
-| `video`     | 仅 prompt    | 尚无可信模板；凭空给控件会让网关拒收                                     |
-| `text2music` | 仅 prompt    | 同上                                                                     |
+| 类型         | 模板        | 效果                                                                         |
+| ------------ | ----------- | ---------------------------------------------------------------------------- |
+| `image`      | OpenAI 图像 | 上游 `gpt-image-1` 的 schema：尺寸、质量、参考图（`imageUrl` / `imageUrls`） |
+| `image`      | Nano Banana | Gemini 图像 schema：宽高比、参考图                                           |
+| `image`      | 仅 prompt   | 只有 prompt，与本 fork 的兜底一致                                            |
+| `video`      | 仅 prompt   | 尚无可信模板；凭空给控件会让网关拒收                                         |
+| `text2music` | 仅 prompt   | 同上                                                                         |
 
 - 模板 id 只给下拉用，**不入库**：存的是 schema，读取时按值反查是哪个模板（`matchTemplate`），查不到就显示「自定义参数」；
 - 列表列的「能力」位对生成类显示模板名；没有 schema 的行显示橙色「待配置参数」，这是唯一的可运营告警；
 - 切换类型时丢弃另一侧字段（chat 的能力 / 上下文 / 推理强度 ↔ 生成类的 `parameters`），新类型若没有 schema 就填该类型的默认模板。
-
 
 ### 5.5 默认值（CUST-011：管理员默认值 = 全站默认值）
 
@@ -1184,7 +1183,7 @@ group_key = 'u:' || user_id || ':' || COALESCE(owner_personal_device_id, device_
 
 ### 19.3 客户端兜底
 
-- `src/store/image/slices/generationConfig/action.ts`、`src/store/video/slices/generationConfig/action.ts`：`activeModel.parameters ?? { prompt: { default: '' } }`。旧版本存下的、以及任何没有 schema 的 image / video 行只显示 prompt，不再抛 `ZodError`。
+- `src/store/image/slices/generationConfig/action.ts`、`src/store/video/slices/generationConfig/action.ts`：`activeModel.parameters ?? { prompt: { default: '' } }`。旧版本存下的、以及任何没有 schema 的 image /video 行只显示 prompt，不再抛 `ZodError`。
 - `src/features/ModelSwitchPanel/hooks/useModelDetailPanel.ts`：生成类面板（带 `pricingMode`）不显示 chat 能力标签。
 - `src/routes/(main)/(create)/music/features/PromptInput/index.tsx`：音乐页同样按 prompt-only 兜底。
 
@@ -1205,4 +1204,69 @@ group_key = 'u:' || user_id || ':' || COALESCE(owner_personal_device_id, device_
 
 1. `toCompanyModelCard()` 的 `parameters` 透传不能丢 —— 丢了整条链断在服务端，用户侧表现为「控件全没了」而不是报错。
 2. `packages/types/src/adminConsole.ts` 的 `CompanyModel.parameters` 与 `model-bank` 的三个 MetaSchema 保持同源导入，上游改 schema 形状时这里不用手抄。
-3. 客户端三处兜底（image / video store、详情面板 `pricingMode`）在上游重写 `generationConfig/action.ts` 时重新套用；这是唯一会影响上游行为的接点。
+3. 客户端三处兜底（image /video store、详情面板 `pricingMode`）在上游重写 `generationConfig/action.ts` 时重新套用；这是唯一会影响上游行为的接点。
+
+---
+
+## 20. 管理台可配置定时任务推荐模板（2026-12-09）
+
+首页「推荐」区块的三张卡默认来自 Market（`POST {MARKET_BASE_URL}/api/v1/task-templates/recommendations`）。Market 服务端未开源，自托管者无法换源。本节记录旁路：管理员在控制台自建模板集合，配了就用自己的，不配就保持原行为。
+
+### 20.1 存储：复用单例行的 jsonb 切片
+
+`admin_console_settings.config.taskTemplates`，**不建表、不写迁移**：
+
+```ts
+{ enabled: boolean, items: TaskTemplate[] }   // TaskTemplate 原样复用，不改类型
+```
+
+跨包约束：`@lobechat/const` 依赖 `@lobechat/types`，反向导入会成环，且 `@lobechat/const` 的运行时值在隔离桌面工作区不可达。所以 `packages/types/src/adminConsole.ts` 里的 `AdminTaskTemplate` 只声明**字段名**（枚举退化为 `string`），严格校验放在 `packages/business-server/src/adminConsole/taskTemplates.ts`，用 const 的枚举解析后产出真正的 `TaskTemplate[]`。写进去的是 `TaskTemplate`，读出来也校验成 `TaskTemplate`，下游推荐管线无需感知来源。
+
+### 20.2 读取路径：管理员优先，读失败回落 Market
+
+```text
+listDailyRecommend(interestKeys, { count, excludeIds, ... })
+  → 无 db（纯离线调用）        → Market
+  → config.taskTemplates 未写 / enabled=false / items 为空 → Market（参数逐字段不变）
+  → enabled 且 items>0        → 过滤 excludeIds → 按配置顺序取前 clamp(count) 条，直接返回
+  → 读配置抛错（脏行 / DB 抖动） → 打日志后 Market
+```
+
+三条关键语义：
+
+1. **不打乱、不抽样**。管理员配什么顺序，用户就看什么顺序；这是与 Market 路径最大的差别，也是本能力存在的理由。
+2. **全部被 dismiss 时返回 `[]`，不回 Market**。用户已经看过并关掉了管理员设的卡，这时拿 Market 顶上会推翻管理员的配置。
+3. **读失败必须回落**。`listDailyRecommend` 抛错会让首页整块推荐消失（`mode === 'hidden'`），这是比「多显示三张 Market 卡」严重得多的回归。
+
+### 20.3 校验规则与错误码
+
+`validateTaskTemplates` 一次性校验整个集合（管理台是整集合保存）：
+
+| 规则                                                    | 错误码                               |
+| ------------------------------------------------------- | ------------------------------------ |
+| id 全局唯一；新增行缺省或为 `0` 时服务端分配 `max+1`    | `DUPLICATE_TASK_TEMPLATE_ID`         |
+| `identifier` 唯一                                       | `DUPLICATE_TASK_TEMPLATE_IDENTIFIER` |
+| `cronPattern` 属于调度器支持的子集                      | `INVALID_TASK_TEMPLATE_CRON`         |
+| 其余形状 / 枚举 / 长度 / 上限 200 条                    | `INVALID_TASK_TEMPLATE`              |
+| connector 的 `identifier` 不是已知 lobehub /composio id | `INVALID_TASK_TEMPLATE_CONNECTOR`    |
+| 已存的集合读回来无法校验                                | `INVALID_STORED_TASK_TEMPLATES`      |
+
+`isSupportedTaskTemplateCronPattern` 从 `apps/server/src/services/taskTemplate/index.ts` 的私有函数**移到** `business-server`，server 侧改为反向导入。这是单一事实源：Market 响应解析与管理台保存用同一条判据，所以「存得下」等于「调度器能触发」。
+
+单条上限：`title` 200 / `description` 500 / `instruction` 4000 字符（trim 后非空）。
+
+### 20.4 保存不需要清缓存
+
+推荐读取每次直接查单例行，没有进程内缓存。保存成功后下一次首页加载即生效，**不引入任何缓存失效逻辑**（对比 `config.ai` 需要 `invalidateCompanyProviderCache()`）。
+
+### 20.5 兼容与回滚
+
+- **未配置**：`config.taskTemplates` 不存在时走原 Market 分支，调用参数与返回值逐字段一致 —— 默认关闭的部署行为零变化。
+- **回滚**：revert 分支即可。多出来的 jsonb 字段被忽略，无迁移、无新表、无列变更。
+- **脏行**：管理员之外的写入（旧版本、手改）导致集合无法校验时，管理台读取报 `INVALID_STORED_TASK_TEMPLATES`（提示重新保存），首页静默回落 Market。
+
+### 20.6 上游合并检查点
+
+1. `apps/server/src/services/taskTemplate/index.ts` 的 `listDailyRecommend` 是唯一被改的存量业务函数：上游重写时把「管理员集合优先」这一段放回 Market 调用**之前**，并保留读失败回落。
+2. `packages/const/src/taskTemplate.ts` 的 `TaskTemplate` 是唯一形状来源；上游增删字段时，`AdminTaskTemplate` 的字段名要跟着同步（严格校验会用新枚举拒绝旧值）。
+3. Market 调用、`@lobehub/market-sdk`、`MARKET_BASE_URL`、`src/features/RecommendTaskTemplates/*` 一行未改，上游单独演进这些文件不需要合并冲突处理。

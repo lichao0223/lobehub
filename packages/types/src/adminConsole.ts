@@ -245,12 +245,64 @@ export interface AdminConsoleAiConfigUpdate {
   models?: CompanyModel[];
 }
 
+/**
+ * The deployment's own home-page recommendation set (`config.taskTemplates`).
+ *
+ * Field names match `TaskTemplate` from `@lobechat/const` so a stored row flows
+ * into the recommendation pipeline unchanged. The enums stay loose here on
+ * purpose: `@lobechat/const` depends on this package, so importing it back
+ * would close a cycle, and a runtime value from it is unreachable inside the
+ * isolated desktop workspace. Strict validation lives in
+ * `business-server/src/adminConsole/taskTemplates.ts`, which parses the stored
+ * row against those const enums before anyone renders it.
+ */
+export interface AdminTaskTemplate {
+  category: string;
+  connectors: AdminTaskTemplateConnector[];
+  cronPattern: string;
+  description: string;
+  icon?: string;
+  id: number;
+  identifier: string;
+  instruction: string;
+  interests: string[];
+  title: string;
+}
+
+export interface AdminTaskTemplateConnector {
+  identifier: string;
+  required: boolean;
+  source: string;
+}
+
+export interface AdminTaskTemplateConfig {
+  enabled: boolean;
+  /** Admin-authored templates, in the order users should see them. */
+  items: AdminTaskTemplate[];
+}
+
+/** `config.taskTemplates` as the admin page reads it, with the row version. */
+export interface AdminConsoleTaskTemplateConfigView extends AdminTaskTemplateConfig {
+  updatedAt: string | null;
+  updatedBy: string | null;
+}
+
+/** Write shape; replaces the whole set, `enabled` decides whether it is used. */
+export interface AdminConsoleTaskTemplateConfigUpdate {
+  enabled: boolean;
+  expectedUpdatedAt?: string;
+  /** `id` is omitted (or `0`) on a new row; the server assigns the next one. */
+  items: (Omit<AdminTaskTemplate, 'id'> & { id?: number })[];
+}
+
 export interface AdminConsoleSettingsConfig {
   ai?: AdminConsoleAiConfig;
   /** Set once `ADMIN_CONSOLE_BOOTSTRAP_*` promoted an account. */
   bootstrap?: AdminConsoleBootstrapRecord;
   /** CUST-009: deployment-wide Labs switch. */
   labs?: AdminConsoleLabsConfig;
+  /** Home-page recommendation set; unset means "use Market". */
+  taskTemplates?: AdminTaskTemplateConfig;
 }
 
 export type AdminConsoleUserStatus = 'active' | 'banned';
@@ -363,6 +415,18 @@ export const ADMIN_CONSOLE_ERROR = {
   invalidDefaultModel: 'INVALID_DEFAULT_MODEL',
   invalidLabsConfig: 'INVALID_LABS_CONFIG',
   invalidModel: 'INVALID_MODEL',
+  /** A stored template set that no longer validates; the page must be re-saved. */
+  invalidStoredTaskTemplates: 'INVALID_STORED_TASK_TEMPLATES',
+  /** A template row failed validation (shape, enum, length, connector). */
+  invalidTaskTemplate: 'INVALID_TASK_TEMPLATE',
+  /** `cronPattern` outside what the task scheduler can fire. */
+  invalidTaskTemplateCron: 'INVALID_TASK_TEMPLATE_CRON',
+  /** A connector whose `identifier` is not a known lobehub / composio id. */
+  invalidTaskTemplateConnector: 'INVALID_TASK_TEMPLATE_CONNECTOR',
+  /** Two rows share one id. */
+  duplicateTaskTemplateId: 'DUPLICATE_TASK_TEMPLATE_ID',
+  /** Two rows share one `identifier`. */
+  duplicateTaskTemplateIdentifier: 'DUPLICATE_TASK_TEMPLATE_IDENTIFIER',
   /** `parameters` is missing, malformed, or on a type that has no parameter schema. */
   invalidModelParameters: 'INVALID_MODEL_PARAMETERS',
   invalidModelType: 'INVALID_MODEL_TYPE',

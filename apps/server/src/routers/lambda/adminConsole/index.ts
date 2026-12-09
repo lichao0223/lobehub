@@ -7,6 +7,7 @@ import { adminDeviceProcedures } from './devices';
 import { adminDeviceShareProcedures } from './deviceShare';
 import { adminLabsProcedures } from './labs';
 import { adminModelServiceProcedures } from './modelService';
+import { adminTaskTemplateProcedures } from './taskTemplates';
 import { adminUserProcedures } from './users';
 import { adminWorkspaceProcedures } from './workspaces';
 
@@ -21,6 +22,7 @@ export const adminConsoleRouter = router({
   ...adminUserProcedures,
   ...adminModelServiceProcedures,
   ...adminLabsProcedures,
+  ...adminTaskTemplateProcedures,
   ...adminDeviceProcedures,
   // Detail reads run as the device OWNER, so they live beside the inventory
   // procedures but keep their own file (see `deviceDetail.ts`).
