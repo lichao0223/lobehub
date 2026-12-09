@@ -1,28 +1,17 @@
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import path from 'node:path';
-
 import type { TfsUserStoryAttachment } from '@lobechat/types';
 import mime from 'mime';
 
 import { ingestAttachment } from '../aiAgent/ingestAttachment';
 import type { FileService } from '../file';
-import { parseFileInWorker } from '../fileParse';
 import type { TfsClient } from './client';
 import { decodeDataImage } from './workItemImages';
 import type { TfsWorkItemsService } from './workItems';
 
-/** Attachments are read for one User Story at a time; a story with more is not a scenario. */
-const MAX_ATTACHMENTS = 10;
-
-/** Keeps one scenario selection inside a prompt budget; a longer document is cut, not dropped. */
-const MAX_ATTACHMENT_CHARS = 20_000;
-
 /**
- * Raster formats the vision pipeline renders. Anything else that claims to be
- * an image (svg, tiff) stays on the text path, so it cannot break the turn.
+ * Attachments are read for one User Story at a time; a story with more is not a
+ * scenario. Everything counted here is uploaded and named, so nothing is dropped.
  */
-const IMAGE_TYPES = new Set(['image/gif', 'image/jpeg', 'image/png', 'image/webp']);
+const MAX_ATTACHMENTS = 10;
 
 /** The storage side of a User Story attachment: the same upload path bot media uses. */
 export interface TfsAttachmentStore {
@@ -75,19 +64,20 @@ const sameImage = (collection: string, a: string, b: string) => {
  * Reads the files attached to one work item, so the model sees a requirement
  * document the same way it sees the story's own description.
  *
- * An image cannot be parsed into text — handing it to the file-parse worker made
- * it come back empty and the turn never learned it existed. Images are uploaded
- * to file storage instead and returned by `fileId`, which is what the send path
- * turns into `imageList`. Everything else still becomes plain text.
+ * Every attachment — document or image — is uploaded to file storage and
+ * returned by `fileId`. That id is what the send path turns into this turn's
+ * `fileIds`: an image reaches the model as an image, a document is parsed into
+ * text at send time and, when it outgrows the inline budget, degrades to a
+ * preview the model continues with `readAttachment`. Parsing here would cap the
+ * document at whatever the prompt allowed and leave no handle to read past it.
  *
  * Screenshots pasted into the description are not relations at all: they only
  * exist as `<img src>`, so they are collected from the HTML and travel the same
  * way, deduplicated by URL — a picture pasted in both fields is one upload.
  *
- * Parsing runs on the shared file-parse worker (the same one knowledge-base
- * uploads use): heavy loaders never reach the request thread, and an attachment
- * that cannot be read is reported by name instead of failing the whole turn.
- * The transport already caps a download at 16 MB, so no size check is repeated here.
+ * An attachment that cannot be stored is still named, so the turn never has to
+ * guess whether one was there. The transport already caps a download at 16 MB,
+ * so no size check is repeated here.
  */
 export class TfsAttachmentsService {
   constructor(
@@ -100,7 +90,7 @@ export class TfsAttachmentsService {
     const { images, items } = await this.workItems.attachments(workItemId);
     const files = items.slice(0, MAX_ATTACHMENTS);
     // One budget for everything that reaches the turn, relations first: a story
-    // with ten documents shows no screenshots, and the cap is stated, not silent.
+    // with ten documents shows no screenshots.
     const unique = images.filter(
       (url) => !files.some((file) => sameImage(this.client.collection, file.url, url)),
     );
@@ -116,26 +106,19 @@ export class TfsAttachmentsService {
       ...inline.map((image) => ({ ...image, picture: true })),
     ]) {
       const mimeType = mime.getType(name) ?? (picture ? 'image/png' : 'application/octet-stream');
-      if (picture || IMAGE_TYPES.has(mimeType)) {
-        try {
-          out.push({ content: '', ...(await this.upload(url, name, mimeType)), mimeType, name });
-        } catch {
-          // Still a picture, just one that never reached storage — the text says so.
-          out.push({ content: '', mimeType, name });
-        }
-      } else {
-        try {
-          out.push({ content: await this.download(url, name), name });
-        } catch {
-          out.push({ content: '', name });
-        }
+      try {
+        out.push({ content: '', ...(await this.upload(url, name, mimeType)), mimeType, name });
+      } catch {
+        // Still an attachment, just one that never reached storage — named, not dropped.
+        out.push({ content: '', mimeType, name });
       }
     }
-    // A cap the turn cannot see would read as "the story had no more pictures".
-    if (unique.length > room)
+    // A cap the turn cannot see would read as "the story had no more files".
+    const dropped = items.length + unique.length - out.length;
+    if (dropped > 0)
       out.push({
-        content: `正文共 ${unique.length} 张图片，本轮只载入了前 ${room} 张，其余未读取。`,
-        name: '更多正文图片',
+        content: `附件共 ${items.length + unique.length} 个，本轮只载入了前 ${MAX_ATTACHMENTS} 个，其余 ${dropped} 个未读取。`,
+        name: '更多附件',
       });
     return out;
   }
@@ -159,24 +142,5 @@ export class TfsAttachmentsService {
       fileId,
       url: resolvedUrl || (await this.store.fileService.getFileAccessUrl({ id: fileId, url: key })),
     };
-  }
-
-  private async download(url: string, name: string) {
-    const bytes = await this.client.download(attachmentPath(this.client.collection, url));
-
-    const dir = await mkdtemp(path.join(tmpdir(), 'lobe-tfs-attachment-'));
-    try {
-      // The relation's name carries the extension; the URL path is an opaque GUID,
-      // and the parser picks its loader from the extension.
-      const filePath = path.join(dir, path.basename(name) || 'attachment');
-      await writeFile(filePath, bytes);
-      const { content } = await parseFileInWorker(filePath, { mode: 'document' });
-      const text = content.trim();
-      return text.length > MAX_ATTACHMENT_CHARS
-        ? `${text.slice(0, MAX_ATTACHMENT_CHARS)}\n…`
-        : text;
-    } finally {
-      await rm(dir, { force: true, recursive: true });
-    }
   }
 }

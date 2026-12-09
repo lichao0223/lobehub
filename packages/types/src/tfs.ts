@@ -63,18 +63,22 @@ export interface TfsUserStoryPage {
 
 /**
  * One file attached to a User Story — either an `AttachedFile` relation or an
- * image pasted into the description. A document arrives as plain text; an image
- * arrives as a stored file (`fileId`) the turn sends as a real image so the
- * model can see it.
+ * image pasted into the description.
+ *
+ * A document and an image both arrive as a stored file (`fileId`) the turn
+ * attaches: the send path reads the document's text and, when it is too long to
+ * inline, previews it and lets the model page through with `readAttachment`.
+ * The text is therefore never carried here — that would cap the document and
+ * leave no handle to read past the cap.
  */
 export interface TfsUserStoryAttachment {
-  /** Document text; empty for an image. */
+  /** Always empty: text arrives through the stored file, not this field. */
   content: string;
-  /** Set for an image stored in file storage — the id this turn attaches. */
+  /** The stored file this turn attaches, for a document as well as an image. */
   fileId?: string;
-  /** `image/*` for a stored image. */
+  /** The stored file's mime type; `image/*` ones also render as images. */
   mimeType?: string;
   name: string;
-  /** Renderable url of a stored image. */
+  /** Renderable url of the stored file. */
   url?: string;
 }

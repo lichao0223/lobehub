@@ -12,9 +12,10 @@ import { useChatInputStore } from '../../store';
 
 /**
  * The composer's route into TFS: pick a project and one of its User Stories,
- * then attach it as a context selection for this turn. Its images land in the
- * composer's own attachment list — that is the channel that reaches the model
- * as images (`fileIds` → `imageList`), which a text selection cannot carry.
+ * then attach it as a context selection for this turn. Its files — documents as
+ * well as images — land in the composer's own attachment list, because that is
+ * the only channel that reaches the model as attachments (`fileIds`): an image
+ * becomes an image part, a document is parsed and previewed by the send path.
  * The last choice is remembered per user.
  */
 export const useTfsScenarioMenuItem = (close: () => void) => {
@@ -31,7 +32,7 @@ export const useTfsScenarioMenuItem = (close: () => void) => {
       if (!contextKey) return;
       createTfsScenarioModal({
         initial: tfsScenario,
-        onPicked: (selection, images) => {
+        onPicked: (selection, files) => {
           const store = useFileStore.getState();
           store.addChatContextSelection({ contextKey, selection });
           // A second pick of the same story must not add a duplicate chip: removing
@@ -39,7 +40,7 @@ export const useTfsScenarioMenuItem = (close: () => void) => {
           const known = new Set(
             (store.chatUploadFileListByContext[contextKey] ?? []).map((file) => file.id),
           );
-          const fresh = images.filter((image) => !known.has(image.id));
+          const fresh = files.filter((file) => !known.has(file.id));
           if (fresh.length > 0)
             store.dispatchChatUploadFileList(contextKey, { files: fresh, type: 'addFiles' });
         },

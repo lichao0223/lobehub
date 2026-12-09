@@ -5,10 +5,6 @@ import { TfsAttachmentsService } from './attachments';
 import type { TfsClient } from './client';
 import type { TfsWorkItemsService } from './workItems';
 
-vi.mock('../fileParse', () => ({
-  parseFileInWorker: vi.fn(async () => ({ content: '  需求正文  ' })),
-}));
-
 vi.mock('../aiAgent/ingestAttachment', () => ({
   ingestAttachment: vi.fn(async () => ({
     fileId: 'file-image-1',
@@ -20,7 +16,6 @@ vi.mock('../aiAgent/ingestAttachment', () => ({
   })),
 }));
 
-const { parseFileInWorker } = await import('../fileParse');
 const { ingestAttachment } = await import('../aiAgent/ingestAttachment');
 
 const workItems = (relations: { name?: string; url: string }[], images: string[] = []) =>
@@ -54,7 +49,7 @@ const attachmentUrl = (name: string) =>
 afterEach(() => vi.clearAllMocks());
 
 describe('TfsAttachmentsService', () => {
-  it('downloads each attached file and returns its parsed text', async () => {
+  it('stores a document and returns its fileId with no inline text', async () => {
     const tfs = client();
     const service = new TfsAttachmentsService(
       tfs,
@@ -62,14 +57,26 @@ describe('TfsAttachmentsService', () => {
       store(),
     );
 
+    // The document is not parsed here: the send path parses it and, when it is
+    // long, previews it and pages through with `readAttachment`. Inlining text
+    // here would cap the document and leave no handle to read past the cap.
     await expect(service.read(1632756)).resolves.toEqual([
-      { content: '需求正文', name: '需求说明.docx' },
+      {
+        content: '',
+        fileId: 'file-image-1',
+        mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        name: '需求说明.docx',
+        url: 'https://cdn.example.com/files/u/1/shot.png',
+      },
     ]);
     // The relation URL already carries the collection; the transport prepends it.
     expect(vi.mocked(tfs.download).mock.calls[0][0]).toBe(
       '/90b855b0-4b51-4539-8b61-50a923f6152c/_apis/wit/attachments/guid-1',
     );
-    expect(vi.mocked(parseFileInWorker).mock.calls[0][0]).toMatch(/需求说明\.docx$/);
+    expect(vi.mocked(ingestAttachment).mock.calls[0][0]).toMatchObject({
+      name: '需求说明.docx',
+      mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    });
   });
 
   it('stores an image instead of parsing it, so the turn can attach it as an image', async () => {
@@ -88,8 +95,7 @@ describe('TfsAttachmentsService', () => {
 
     const [attachment] = await service.read(1);
 
-    // The regression: a png used to reach the worker, fail, and come back as ''.
-    expect(parseFileInWorker).not.toHaveBeenCalled();
+    // The regression: a png used to be parsed, fail, and come back as ''.
     expect(attachment).toEqual({
       content: '',
       fileId: 'file-image-1',
@@ -117,8 +123,10 @@ describe('TfsAttachmentsService', () => {
 
     const result = await service.read(1);
     expect(result.map((item) => item.name)).toEqual(['a.docx', 'b.txt']);
-    expect(result[0].content).toBe('');
-    expect(result[1].content).toBe('需求正文');
+    // The failed one is still named, without a fileId the turn could attach.
+    expect(result[0]).toMatchObject({ content: '', name: 'a.docx' });
+    expect(result[0].fileId).toBeUndefined();
+    expect(result[1].fileId).toBe('file-image-1');
   });
 
   it('keeps an image the upload rejected as a visible, unparsed attachment', async () => {
@@ -135,20 +143,7 @@ describe('TfsAttachmentsService', () => {
     ]);
   });
 
-  it('cuts a document longer than the prompt budget instead of dropping it', async () => {
-    vi.mocked(parseFileInWorker).mockResolvedValueOnce({ content: 'x'.repeat(25_000) } as never);
-    const service = new TfsAttachmentsService(
-      client(),
-      workItems([{ url: attachmentUrl('a.txt') }]),
-      store(),
-    );
-
-    const [attachment] = await service.read(1);
-    expect(attachment.content).toHaveLength(20_002);
-    expect(attachment.content.endsWith('\n…')).toBe(true);
-  });
-
-  it('reads at most ten attachments per story', async () => {
+  it('reads at most ten attachments per story and says what it left out', async () => {
     const tfs = client();
     const service = new TfsAttachmentsService(
       tfs,
@@ -156,8 +151,15 @@ describe('TfsAttachmentsService', () => {
       store(),
     );
 
-    await service.read(1);
+    const result = await service.read(1);
+
     expect(vi.mocked(tfs.download).mock.calls).toHaveLength(10);
+    // A cap the turn cannot see would read as "the story had only ten files".
+    expect(result).toHaveLength(11);
+    expect(result.at(-1)).toMatchObject({
+      content: expect.stringContaining('附件共 12 个'),
+      name: '更多附件',
+    });
   });
 
   it('downloads a picture pasted into the description through the collection base', async () => {
@@ -258,7 +260,7 @@ describe('TfsAttachmentsService', () => {
     const result = await service.read(1);
 
     expect(result).toHaveLength(11);
-    expect(result.at(-1)).toMatchObject({ content: expect.stringContaining('12 张') });
+    expect(result.at(-1)).toMatchObject({ content: expect.stringContaining('附件共 12 个') });
     expect(ingestAttachment).toHaveBeenCalledTimes(10);
   });
 });

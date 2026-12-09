@@ -73,18 +73,24 @@ export const toScenarioSelection = (
     story.iterationPath && `迭代路径：${story.iterationPath}`,
     description && `描述：${description}`,
     acceptance && `验收标准：${acceptance}`,
+    // A document's text is not inlined here: it travels as a stored file and the
+    // send path reads it, so a long one degrades to a preview the model can page
+    // through instead of being cut at whatever the prompt allowed.
     ...attachments.map((attachment) =>
       attachment.content.trim()
-        ? `附件「${attachment.name}」：\n${attachment.content}`
-        : // An image travels as a real attachment; a document that failed to parse,
-          // and an image that failed to upload, are still named so the model never
-          // has to guess whether one was there.
+        ? // Only the "more attachments than this turn read" note carries text.
+          `附件「${attachment.name}」：\n${attachment.content}`
+        : // Every attachment that reached storage is named so the model knows to
+          // look for it in this turn's attachments; one that did not is named too,
+          // so the turn never has to guess whether it existed.
           `附件「${attachment.name}」：${
             attachment.fileId
-              ? '图片，见本轮附图'
+              ? attachment.mimeType?.startsWith('image/')
+                ? '图片，见本轮附图'
+                : '文档，见本轮附件'
               : attachment.mimeType?.startsWith('image/')
                 ? '图片，未能载入'
-                : '无法解析为文本'
+                : '未能载入'
           }`,
     ),
   ].filter(Boolean);
@@ -100,22 +106,26 @@ export const toScenarioSelection = (
 };
 
 /**
- * The stored images of a picked story as composer drafts. They are already
- * uploaded, so only the id (the send reads `f.id`) and a preview url matter.
- * Unlike a draft restored from an old message, this file belongs to this
- * pick, so removing the chip may delete it as any other fresh upload would.
+ * The stored files of a picked story — documents as well as images — as composer
+ * drafts. They are already uploaded, so only the id (the send reads `f.id` into
+ * `fileIds`) and a preview url matter. A document chip renders as a file icon;
+ * only an image gets a thumbnail.
+ *
+ * Unlike a draft restored from an old message, this file belongs to this pick,
+ * so removing the chip may delete it as any other fresh upload would.
  */
-export const toScenarioImages = (attachments: TfsUserStoryAttachment[]): UploadFileItem[] =>
+export const toScenarioFiles = (attachments: TfsUserStoryAttachment[]): UploadFileItem[] =>
   attachments
     .filter((attachment) => !!attachment.fileId)
     .map((attachment) => {
-      const fileType = attachment.mimeType || 'image/png';
+      const fileType = attachment.mimeType || 'application/octet-stream';
+      const isImage = fileType.startsWith('image/');
       return {
         file: { name: attachment.name, size: 0, type: fileType } as File,
         fileType,
         fileUrl: attachment.url,
         id: attachment.fileId!,
-        previewUrl: attachment.url,
+        previewUrl: isImage ? attachment.url : undefined,
         status: 'success' as const,
       };
     });
@@ -123,8 +133,8 @@ export const toScenarioImages = (attachments: TfsUserStoryAttachment[]): UploadF
 interface ScenarioContentProps {
   /** Remembered project, filled in on open. The User Story always starts empty. */
   initial?: { project?: string };
-  /** The story as composer context, plus its images as already-uploaded drafts. */
-  onPicked: (selection: ChatContextContent, images: UploadFileItem[]) => void;
+  /** The story as composer context, plus its files as already-uploaded drafts. */
+  onPicked: (selection: ChatContextContent, files: UploadFileItem[]) => void;
 }
 
 export const ScenarioContent = ({ initial, onPicked }: ScenarioContentProps) => {
@@ -265,7 +275,7 @@ export const ScenarioContent = ({ initial, onPicked }: ScenarioContentProps) => 
             void updatePreference({ tfsScenario: { project } });
             onPicked(
               toScenarioSelection(project, selected, attachments),
-              toScenarioImages(attachments),
+              toScenarioFiles(attachments),
             );
             close();
           }}
@@ -284,7 +294,7 @@ export const ScenarioContent = ({ initial, onPicked }: ScenarioContentProps) => 
  */
 export const createTfsScenarioModal = (options: {
   initial?: { project?: string };
-  onPicked: (selection: ChatContextContent, images: UploadFileItem[]) => void;
+  onPicked: (selection: ChatContextContent, files: UploadFileItem[]) => void;
 }) =>
   createModal({
     content: <ScenarioContent {...options} />,

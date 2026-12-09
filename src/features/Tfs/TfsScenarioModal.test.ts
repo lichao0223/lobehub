@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   scenarioLabel,
   scenarioOpenUrl,
-  toScenarioImages,
+  toScenarioFiles,
   toScenarioSelection,
 } from './TfsScenarioModal';
 
@@ -40,15 +40,32 @@ describe('toScenarioSelection', () => {
       expect(selection.content).toContain(line);
   });
 
-  it('appends each attached document under its own name', () => {
+  it('names each stored document instead of inlining its text', () => {
     const selection = toScenarioSelection('RSMP', story, [
-      { content: '需求文档正文', name: '需求说明.docx' },
-      { content: '   ', name: 'empty.txt' },
+      {
+        content: '',
+        fileId: 'file-doc',
+        mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        name: '需求说明.docx',
+      },
+      // An attachment that never reached storage is still named: the model must
+      // know it existed.
+      { content: '', mimeType: 'text/plain', name: 'empty.txt' },
     ]);
 
-    expect(selection.content).toContain('附件「需求说明.docx」：\n需求文档正文');
-    // An unreadable attachment is still named: the model must know it exists.
-    expect(selection.content).toContain('附件「empty.txt」：无法解析为文本');
+    // The text travels through the file, not the selection: inlining it here
+    // would cap a long document and leave no handle to read past the cap.
+    expect(selection.content).toContain('附件「需求说明.docx」：文档，见本轮附件');
+    expect(selection.content).toContain('附件「empty.txt」：未能载入');
+    expect(selection.content).not.toContain('需求文档正文');
+  });
+
+  it('keeps the note that a cap left attachments out', () => {
+    const selection = toScenarioSelection('RSMP', story, [
+      { content: '附件共 12 个，本轮只载入了前 10 个，其余 2 个未读取。', name: '更多附件' },
+    ]);
+
+    expect(selection.content).toContain('附件「更多附件」：\n附件共 12 个');
   });
 
   it('points at the turn image instead of calling a stored image unparseable', () => {
@@ -74,15 +91,6 @@ describe('toScenarioSelection', () => {
     const selection = toScenarioSelection('RSMP', { id: 1, title: '只有标题' });
 
     expect(selection.content).toBe('项目：RSMP\n工作项 ID：1\n标题：只有标题');
-  });
-
-  it('reports in-body images the cap left out instead of saying nothing', () => {
-    const selection = toScenarioSelection('RSMP', story, [
-      { content: '正文共 12 张图片，本轮只载入了前 10 张，其余未读取。', name: '更多正文图片' },
-    ]);
-
-    // A plain-text line: the model learns the description had more pictures.
-    expect(selection.content).toContain('附件「更多正文图片」：\n正文共 12 张图片');
   });
 });
 
@@ -170,22 +178,39 @@ describe('scenarioOpenUrl', () => {
   });
 });
 
-describe('toScenarioImages', () => {
-  it('turns the stored images into already-uploaded composer drafts', () => {
-    const images = toScenarioImages([
+describe('toScenarioFiles', () => {
+  it('turns stored documents and images into composer drafts alike', () => {
+    const files = toScenarioFiles([
       { content: '', fileId: 'file-1', mimeType: 'image/png', name: 'shot.png', url: '/f/file-1' },
-      { content: '需求正文', name: '需求说明.docx' },
+      {
+        content: '',
+        fileId: 'file-doc',
+        mimeType: 'application/pdf',
+        name: '需求说明.pdf',
+        url: '/f/file-doc',
+      },
+      // An attachment that never reached storage has no id to send.
       { content: '', name: 'broken.png' },
     ]);
 
-    // Only a stored image reaches `fileIds`; a document and a failed image are text.
-    expect(images).toEqual([
+    // Both reach `fileIds`, which is the only channel that carries a document's
+    // text; a failed upload has nothing to send.
+    expect(files).toEqual([
       {
         file: expect.objectContaining({ name: 'shot.png', type: 'image/png' }),
         fileType: 'image/png',
         fileUrl: '/f/file-1',
         id: 'file-1',
         previewUrl: '/f/file-1',
+        status: 'success',
+      },
+      {
+        file: expect.objectContaining({ name: '需求说明.pdf', type: 'application/pdf' }),
+        fileType: 'application/pdf',
+        fileUrl: '/f/file-doc',
+        id: 'file-doc',
+        // A document chip renders a file icon, not a thumbnail.
+        previewUrl: undefined,
         status: 'success',
       },
     ]);

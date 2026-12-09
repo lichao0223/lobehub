@@ -36,6 +36,14 @@ const image = {
   status: 'success' as const,
 };
 
+const documentFile = {
+  file: { name: '需求说明.pdf', size: 0, type: 'application/pdf' } as File,
+  fileType: 'application/pdf',
+  fileUrl: '/f/file-doc',
+  id: 'file-doc',
+  status: 'success' as const,
+};
+
 const pick = (images: unknown[] = []) => {
   const { onPicked } = mocks.createTfsScenarioModal.mock.calls[0][0] as {
     onPicked: (selection: unknown, images: unknown[]) => void;
@@ -103,6 +111,19 @@ describe('useTfsScenarioMenuItem', () => {
     // The image only reaches the model through `fileIds`, which the send reads off
     // this list; the text selection cannot carry it.
     expect(useFileStore.getState().chatUploadFileListByContext[CONTEXT_KEY]).toEqual([image]);
+  });
+
+  it('puts a picked story document into the composer attachments too', () => {
+    const { result } = renderHook(() => useTfsScenarioMenuItem(vi.fn()));
+
+    act(() => result.current.onClick());
+    pick([documentFile]);
+
+    // A document has no other way in: its text is not inlined in the selection,
+    // so `fileIds` (read off this list) is what gets it parsed for the turn.
+    expect(useFileStore.getState().chatUploadFileListByContext[CONTEXT_KEY]).toEqual([
+      documentFile,
+    ]);
   });
 
   // A composer without a context key has nowhere to attach the selection, so it
