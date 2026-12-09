@@ -32,6 +32,11 @@ const labsElement = dynamicElement(
   'Desktop > Admin > Labs',
 );
 
+const taskTemplatesElement = dynamicElement(
+  () => import('@/routes/(main)/admin/task-templates'),
+  'Desktop > Admin > Task templates',
+);
+
 /**
  * `/admin` route definition (personal-only, desktop shell).
  *
@@ -49,6 +54,7 @@ export const adminConsoleRoute: RouteObject = {
     { element: workspacesElement, path: 'workspaces' },
     { element: modelServiceElement, path: 'model-service' },
     { element: labsElement, path: 'labs' },
+    { element: taskTemplatesElement, path: 'task-templates' },
   ],
   element: dynamicLayout(() => import('@/routes/(main)/admin'), 'Desktop > Admin', {
     preloadId: 'adminConsole',

@@ -5,6 +5,8 @@ import type {
   AdminConsoleLabsConfigUpdate,
   AdminConsoleLabsConfigView,
   AdminConsoleModelServiceConfig,
+  AdminConsoleTaskTemplateConfigUpdate,
+  AdminConsoleTaskTemplateConfigView,
   AdminDeviceCliRestartInput,
   AdminDeviceDetail,
   AdminDeviceListParams,
@@ -71,6 +73,20 @@ class AdminConsoleService {
     expectedUpdatedAt?: string;
   }): Promise<AdminConsoleCatalogSyncResult> =>
     lambdaClient.adminConsole.refreshModelCatalog.mutate(input);
+
+  // ── Home-page task template recommendations ───────────────────────────────
+
+  getTaskTemplateConfig = async (): Promise<AdminConsoleTaskTemplateConfigView> =>
+    lambdaClient.adminConsole.getTaskTemplateConfig.query();
+
+  updateTaskTemplateConfig = async (
+    input: AdminConsoleTaskTemplateConfigUpdate,
+  ): Promise<AdminConsoleTaskTemplateConfigView> =>
+    lambdaClient.adminConsole.updateTaskTemplateConfig.mutate(
+      // The router re-validates enums and lengths server-side; the shared type
+      // keeps them loose because `@lobechat/types` cannot import `@lobechat/const`.
+      input as Parameters<typeof lambdaClient.adminConsole.updateTaskTemplateConfig.mutate>[0],
+    );
 
   // ── Unified Labs switch (CUST-009) ────────────────────────────────────────
 

@@ -1,7 +1,14 @@
 'use client';
 
 import { Flexbox } from '@lobehub/ui';
-import { Building2, FlaskConical, MonitorSmartphone, Server, Users } from 'lucide-react';
+import {
+  Building2,
+  CalendarClock,
+  FlaskConical,
+  MonitorSmartphone,
+  Server,
+  Users,
+} from 'lucide-react';
 import { memo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
@@ -15,6 +22,7 @@ const DEVICES_PATH = '/admin/devices';
 const WORKSPACES_PATH = '/admin/workspaces';
 const MODEL_SERVICE_PATH = '/admin/model-service';
 const LABS_PATH = '/admin/labs';
+const TASK_TEMPLATES_PATH = '/admin/task-templates';
 
 const Body = memo(() => {
   const { t } = useTranslation('adminConsole');
@@ -25,6 +33,7 @@ const Body = memo(() => {
   const workspacesActive = pathname.startsWith(WORKSPACES_PATH);
   const modelServiceActive = pathname.startsWith(MODEL_SERVICE_PATH);
   const labsActive = pathname.startsWith(LABS_PATH);
+  const taskTemplatesActive = pathname.startsWith(TASK_TEMPLATES_PATH);
 
   return (
     <Flexbox gap={4} paddingInline={4}>
@@ -41,6 +50,13 @@ const Body = memo(() => {
         </Link>
         <Link to={MODEL_SERVICE_PATH}>
           <NavItem active={modelServiceActive} icon={Server} title={t('nav.modelService')} />
+        </Link>
+        <Link to={TASK_TEMPLATES_PATH}>
+          <NavItem
+            active={taskTemplatesActive}
+            icon={CalendarClock}
+            title={t('nav.taskTemplates')}
+          />
         </Link>
         <Link to={LABS_PATH}>
           <NavItem active={labsActive} icon={FlaskConical} title={t('nav.labs')} />
