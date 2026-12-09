@@ -41,6 +41,7 @@ export default {
   'codes.SIGNUP_IP_BURST':
     'Too many sign-ups from your network recently. Please wait a while and try again.',
   'codes.SOCIAL_ACCOUNT_ALREADY_LINKED': 'This social account is already linked to another user',
+  'codes.SSO_USER_DISABLED': 'This account has been disabled. Please contact your administrator.',
   'codes.TEMPORARY_EMAIL_NOT_ALLOWED':
     'Temporary email addresses are not supported. Please use a regular email address. Repeated attempts may block this network.',
   'codes.UNEXPECTED_ERROR': 'An unexpected error occurred, please try again',

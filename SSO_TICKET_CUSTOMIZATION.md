@@ -1,4 +1,4 @@
-# CUST-007：统一认证平台 SSO\_TICKET 接入
+# CUST-007：统一认证平台 SSO_TICKET 接入
 
 全仓二开总清单与通用合并流程见 [CUSTOMIZATIONS.md](CUSTOMIZATIONS.md)。本文只维护 CUST-007 的实现位置、上游合并接点与联调清单。
 
@@ -92,7 +92,20 @@ pnpm vitest run src/libs/better-auth/plugins/sso-ticket
 
 覆盖：配置分支、换票成功 / HTTP 错误 / 业务码 / 超时 / 非 JSON/clientId 与 loginDomain 不匹配 /
 字段缺失、脱敏、工号邮箱规则、开放重定向防护、首次登录建号、二次登录复用、
-工号变更复用同一用户、禁用用户拒绝、并发首登兜底。
+工号变更复用同一用户、禁用用户拒绝、限时封禁到期放行、并发首登兜底。
+
+## 5.1 封禁账号的落地行为
+
+`resolveSsoUser` 在建会话前判断封禁，命中后抛 `SSO_USER_DISABLED`，回调重定向到
+`/auth-error?error=SSO_USER_DISABLED`（ticket 不进入 URL）。
+
+- **判定**：看 `users.banned`；带 `banExpires` 且已到期视为**已解禁**并就地清除
+  `banned` / `banReason` / `banExpires`，与 better-auth admin 插件建会话时的行为一致。
+  `banExpires` 无法解析时按永久封禁处理。
+- **页面**：`authError` 命名空间的 `codes.SSO_USER_DISABLED` —— 「该账号已被禁用，请联系管理员」。
+- **不给重试入口**：`SSO_USER_DISABLED` / `USER_BANNED` 属 `NON_RETRYABLE_CODES`，
+  `/auth-error` 不渲染「重新登录」按钮，因为 CUST-019 后 `/signin` 只服务管理员。
+- **不覆盖**：到期解禁不会恢复封禁时被关掉的 API key，也不写审计记录（`banReason` 直接清空）。
 
 ## 6. 联调清单（对应设计文档 §13）
 

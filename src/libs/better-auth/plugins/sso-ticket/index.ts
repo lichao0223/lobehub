@@ -37,6 +37,7 @@ const callbackQuerySchema = z.object({
 });
 
 export interface SsoUserRecord {
+  banExpires?: Date | string | null;
   banned?: boolean | null;
   fullName?: string | null;
   id: string;
@@ -145,6 +146,22 @@ async function findExistingSsoUser(
 }
 
 /**
+ * 封禁是否仍然有效。
+ *
+ * 管理台可以设「封禁 N 天」（写入 `banExpires`）。better-auth 的 admin 插件只在它自己
+ * 建会话时检查过期并自动解禁；SSO 插件自己 `createSession`，不复制这段判断的话，
+ * 带期限的封禁到期后会永久拒绝登录。
+ */
+function isBanActive(user: SsoUserRecord, now = Date.now()): boolean {
+  if (!user.banned) return false;
+  if (!user.banExpires) return true;
+
+  const expiresAt = new Date(user.banExpires).getTime();
+  // 解析失败按「永久封禁」处理：宁可拒绝，也不要把一个坏值当成已解禁。
+  return Number.isNaN(expiresAt) || expiresAt > now;
+}
+
+/**
  * 查用户 → 建绑定 → 建会话。
  *
  * 查找顺序：先 providerId + userId（账号绑定），再按邮箱兜底。这样工号变更后
@@ -182,7 +199,13 @@ export async function resolveSsoUser(
     }
   }
 
-  if (user.banned) throw new SsoTicketError('SSO_USER_DISABLED');
+  if (isBanActive(user)) throw new SsoTicketError('SSO_USER_DISABLED');
+
+  // 到期的封禁就地解除，与 better-auth admin 插件建会话时的行为一致。不清的话管理台
+  // 会一直显示「已禁用」，而账号其实已经能登录了。
+  if (user.banned) {
+    user = await internal.updateUser(user.id, { banExpires: null, banReason: null, banned: false });
+  }
 
   const session = await internal.createSession(user.id);
 

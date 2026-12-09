@@ -347,6 +347,66 @@ describe('resolveSsoUser', () => {
     expect(adapter.createSession).not.toHaveBeenCalled();
   });
 
+  // A timed ban written by the admin console must stop rejecting the account once it
+  // expires: better-auth's admin plugin only auto-unbans on its own session creation,
+  // and the SSO plugin creates the session itself.
+  it('lets a timed ban that already expired sign in and clears the ban flags', async () => {
+    const adapter = createAdapter();
+    adapter.findOAuthUser.mockResolvedValue({
+      linkedAccount: {},
+      user: {
+        ...existingUser,
+        banExpires: new Date(Date.now() - 60_000).toISOString(),
+        banned: true,
+      },
+    });
+
+    const { user } = await resolveSsoUser(
+      adapter as unknown as SsoTicketInternalAdapter,
+      profile,
+      config,
+    );
+
+    expect(adapter.createSession).toHaveBeenCalledWith('user-1');
+    expect(adapter.updateUser).toHaveBeenCalledWith('user-1', {
+      banExpires: null,
+      banReason: null,
+      banned: false,
+    });
+    expect(user.banned).toBe(false);
+  });
+
+  it('still rejects a timed ban that has not expired yet', async () => {
+    const adapter = createAdapter();
+    adapter.findOAuthUser.mockResolvedValue({
+      linkedAccount: {},
+      user: {
+        ...existingUser,
+        banExpires: new Date(Date.now() + 60_000).toISOString(),
+        banned: true,
+      },
+    });
+
+    await expect(
+      resolveSsoUser(adapter as unknown as SsoTicketInternalAdapter, profile, config),
+    ).rejects.toMatchObject({ code: 'SSO_USER_DISABLED' });
+
+    expect(adapter.createSession).not.toHaveBeenCalled();
+    expect(adapter.updateUser).not.toHaveBeenCalled();
+  });
+
+  it('treats an unparseable ban expiry as a permanent ban', async () => {
+    const adapter = createAdapter();
+    adapter.findOAuthUser.mockResolvedValue({
+      linkedAccount: {},
+      user: { ...existingUser, banExpires: 'not-a-date', banned: true },
+    });
+
+    await expect(
+      resolveSsoUser(adapter as unknown as SsoTicketInternalAdapter, profile, config),
+    ).rejects.toMatchObject({ code: 'SSO_USER_DISABLED' });
+  });
+
   it('recovers when a concurrent first login already created the account', async () => {
     const adapter = createAdapter();
     adapter.createUser.mockRejectedValueOnce(new Error('unique constraint'));
