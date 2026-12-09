@@ -6,18 +6,26 @@ import type { TfsWorkItemsService } from './workItems';
 
 /** What a caller may ask for. Only project, type and title are unconditional. */
 export interface TfsCreateWorkItemInput {
+  acceptanceCriteria?: string;
   activity?: string;
   areaPath?: string;
   assignedTo?: string;
   description?: string;
   iterationPath?: string;
+  /** Custom.e90d429f… 是否涉及重点模块. */
+  keyModule?: string;
   originalEstimate?: number;
   parentId?: number;
+  /** Custom.33013e1b… 优先级别 — a picklist, not the numeric `Priority` field. */
+  priorityLevel?: string;
   project: string;
+  /** Custom.90c20a2f… 版本. */
+  releaseVersion?: string;
   remainingWork?: number;
   targetDate?: string;
   title: string;
   type: string;
+  valueArea?: string;
 }
 
 /** One field the creation cannot proceed without, with where a real value may come from. */
@@ -95,8 +103,58 @@ const RSMP_TASK_REQUIRED: TfsRequiredField[] = [
   },
 ];
 
-const requiredFields = (project: string, type: string) =>
-  project.toUpperCase() === 'RSMP' && type === '任务' ? RSMP_TASK_REQUIRED : [];
+/**
+ * Fields the RSMP 「用户情景」 workflow rejects with TF401320 when absent. Measured
+ * on the live collection 2026-12-09: a title-only create named exactly these seven
+ * in `RuleValidationErrors`, and the type's own field metadata marks the same seven
+ * `alwaysRequired`. `System.AreaPath` / `System.IterationPath` / `System.AssignedTo`
+ * are deliberately absent — TFS defaulted the paths to `RSMP` and left the item
+ * unassigned, so requiring them here would invent a gap the server does not have.
+ * See `references/rsmp.md`.
+ */
+const RSMP_USER_STORY_REQUIRED: TfsRequiredField[] = [
+  {
+    field: 'System.Description',
+    hint: '用户确认的需求正文；不要用标题复述充数',
+    label: '说明',
+  },
+  {
+    field: 'Microsoft.VSTS.Common.AcceptanceCriteria',
+    hint: '用户确认的验收条件；可沿用父项的验收口径，但须经用户确认',
+    label: '验收条件',
+  },
+  {
+    field: 'Microsoft.VSTS.Common.ValueArea',
+    hint: '只能填 TFS 允许的取值（同项目用户情景常见「业务」），由用户确认',
+    label: '价值分类',
+  },
+  {
+    field: 'Custom.33013e1b-308c-4fff-bc66-986d9c3eb11f',
+    hint: '只能填 TFS 允许的取值（已有用户情景用「1-高」）；可参考父项同类情景后由用户确认',
+    label: '优先级别',
+  },
+  {
+    field: 'Custom.90c20a2f-15c5-4a8b-bc5f-b2fb565171c5',
+    hint: '用户指定的版本号（字符串；同项目用户情景示例为「0」）',
+    label: '版本',
+  },
+  {
+    field: 'Custom.e90d429f-b36d-4fec-b12d-de71fb012c67',
+    hint: '只能填 TFS 允许的取值（实测已有用户情景用「否」），由用户确认',
+    label: '是否涉及重点模块',
+  },
+  {
+    field: 'Microsoft.VSTS.Scheduling.TargetDate',
+    hint: '父项的 Microsoft.VSTS.Scheduling.TargetDate（传 parentId 自动继承），或用户指定的 ISO 时间',
+    label: '目标日期',
+  },
+];
+
+const requiredFields = (project: string, type: string) => {
+  if (project.toUpperCase() !== 'RSMP') return [];
+  if (type === '任务') return RSMP_TASK_REQUIRED;
+  return type === '用户情景' ? RSMP_USER_STORY_REQUIRED : [];
+};
 
 const bad = (message: string) => new Error(`TFS_INVALID_INPUT: ${message}`);
 
@@ -163,7 +221,13 @@ export class TfsWorkItemCreateService {
       throw bad('parentId must be a positive work item id');
 
     const values: Record<string, unknown> = {
+      'Microsoft.VSTS.Common.AcceptanceCriteria': str(
+        'acceptanceCriteria',
+        input.acceptanceCriteria,
+        8000,
+      ),
       'Microsoft.VSTS.Common.Activity': str('activity', input.activity, 64),
+      'Microsoft.VSTS.Common.ValueArea': str('valueArea', input.valueArea, 64),
       'Microsoft.VSTS.Scheduling.OriginalEstimate': num('originalEstimate', input.originalEstimate),
       'Microsoft.VSTS.Scheduling.RemainingWork': num('remainingWork', input.remainingWork),
       'Microsoft.VSTS.Scheduling.TargetDate': when(input.targetDate),
@@ -172,6 +236,14 @@ export class TfsWorkItemCreateService {
       'System.Description': str('description', input.description, 8000),
       'System.IterationPath': str('iterationPath', input.iterationPath, 255),
       'System.Title': title,
+      // RSMP custom fields the 用户情景 workflow requires; the GUIDs are its only names.
+      'Custom.33013e1b-308c-4fff-bc66-986d9c3eb11f': str('priorityLevel', input.priorityLevel, 64),
+      'Custom.90c20a2f-15c5-4a8b-bc5f-b2fb565171c5': str(
+        'releaseVersion',
+        input.releaseVersion,
+        255,
+      ),
+      'Custom.e90d429f-b36d-4fec-b12d-de71fb012c67': str('keyModule', input.keyModule, 64),
     };
 
     const inherited = parentId ? await this.inherit(parentId, values) : [];

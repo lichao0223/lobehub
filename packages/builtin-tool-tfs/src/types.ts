@@ -85,20 +85,28 @@ export interface TfsRequiredFieldView {
 }
 
 export interface CreateWorkItemParams {
+  acceptanceCriteria?: string;
   activity?: string;
   areaPath?: string;
   assignedTo?: string;
   description?: string;
   iterationPath?: string;
+  /** Custom.e90d429f… 是否涉及重点模块. */
+  keyModule?: string;
   originalEstimate?: number;
   /** Parent work item id; its area/iteration/assignee/target date fill unset fields. */
   parentId?: number;
+  /** Custom.33013e1b… 优先级别 — a picklist, not the numeric `Priority` field. */
+  priorityLevel?: string;
   project: string;
+  /** Custom.90c20a2f… 版本. */
+  releaseVersion?: string;
   remainingWork?: number;
   /** ISO date/time; ignored when the field is left to the parent. */
   targetDate?: string;
   title: string;
   type: string;
+  valueArea?: string;
 }
 
 export interface CreatedWorkItemView {

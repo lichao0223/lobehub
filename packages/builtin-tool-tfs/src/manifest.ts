@@ -114,6 +114,11 @@ export const TfsManifest: BuiltinToolManifest = {
       parameters: {
         additionalProperties: false,
         properties: {
+          acceptanceCriteria: {
+            description:
+              'Microsoft.VSTS.Common.AcceptanceCriteria. RSMP 用户情景 requires it; ask the user, never invent criteria.',
+            type: 'string',
+          },
           activity: {
             description:
               'Microsoft.VSTS.Common.Activity. A project may require it (RSMP 任务: usually 开发 for code work).',
@@ -134,6 +139,11 @@ export const TfsManifest: BuiltinToolManifest = {
               'System.IterationPath. Omit to inherit it from parentId; a real value must come from the parent or the user.',
             type: 'string',
           },
+          keyModule: {
+            description:
+              'Custom.e90d429f… 是否涉及重点模块 (picklist). RSMP 用户情景 requires it; only a value TFS accepts, confirmed by the user.',
+            type: 'string',
+          },
           originalEstimate: {
             description:
               'Microsoft.VSTS.Scheduling.OriginalEstimate, in days. Required by some process templates; ask the user instead of guessing.',
@@ -144,8 +154,18 @@ export const TfsManifest: BuiltinToolManifest = {
               'Parent work item id. Its area path, iteration path, assignee and target date fill the fields you left unset.',
             type: 'number',
           },
+          priorityLevel: {
+            description:
+              'Custom.33013e1b… 优先级别 (picklist, e.g. 1-高) — not the numeric Priority field. RSMP 用户情景 requires it.',
+            type: 'string',
+          },
           project: {
             description: 'Team project name, as listProjects reports it.',
+            type: 'string',
+          },
+          releaseVersion: {
+            description:
+              'Custom.90c20a2f… 版本, the release the requirement belongs to. RSMP 用户情景 requires it; ask the user.',
             type: 'string',
           },
           remainingWork: {
@@ -164,6 +184,11 @@ export const TfsManifest: BuiltinToolManifest = {
           },
           type: {
             description: 'Work item type name as the project defines it (任务 / Bug / 需求 …).',
+            type: 'string',
+          },
+          valueArea: {
+            description:
+              'Microsoft.VSTS.Common.ValueArea (picklist, e.g. 业务). RSMP 用户情景 requires it; ask the user.',
             type: 'string',
           },
         },
