@@ -122,6 +122,41 @@ describe('TfsExecutionRuntime', () => {
     expect(result.content).not.toContain('password');
   });
 
+  // The transport now reports `TFS_REQUEST_FAILED (HTTP 500): <TFS body>`; the body names
+  // the field the rule engine rejected, which is the only actionable part.
+  it('keeps the HTTP status and the TFS body detail in the content', async () => {
+    const runtime = new TfsExecutionRuntime(
+      service({
+        listMyOpenItems: vi
+          .fn()
+          .mockRejectedValue(
+            new Error(
+              'TFS_REQUEST_FAILED (HTTP 500): {"message":"TF401320: 规则验证错误\\nRuleValidationErrors: Microsoft.VSTS.Common.Activity 不能为空"}',
+            ),
+          ),
+      }),
+    );
+
+    const result = await runtime.listMyOpenItems({});
+
+    expect(result.success).toBe(false);
+    expect(result.error.code).toBe('TFS_REQUEST_FAILED');
+    expect(result.content).toContain('HTTP 500');
+    expect(result.content).toContain('TF401320');
+    expect(result.content).toContain('Microsoft.VSTS.Common.Activity');
+  });
+
+  // Before, `detail !== code` swallowed the detail whenever the message was exactly the code.
+  it('appends the detail even when it equals the code', async () => {
+    const runtime = new TfsExecutionRuntime(
+      service({ listMyOpenItems: vi.fn().mockRejectedValue(new Error('TFS_REQUEST_FAILED')) }),
+    );
+
+    const result = await runtime.listMyOpenItems({});
+
+    expect(result.content).toContain('(TFS_REQUEST_FAILED)');
+  });
+
   it('requires project, type and title before any creation call', async () => {
     const createWorkItem = vi.fn();
     const runtime = new TfsExecutionRuntime(service({ createWorkItem }));

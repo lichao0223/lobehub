@@ -3,17 +3,37 @@ import { spawn } from 'node:child_process';
 import type { TfsCredentials } from '@lobechat/types';
 import { normalizeTfsCollection } from '@lobechat/utils/tfs';
 
+const MAX_EXCERPT = 800;
+
+const CODE_BY_STATUS: Record<number, string> = {
+  401: 'TFS_AUTH_FAILED',
+  403: 'TFS_FORBIDDEN',
+  404: 'TFS_NOT_FOUND',
+};
+
+/**
+ * The response body is TFS's own JSON error and holds the real reason (`TF401320`,
+ * `RuleValidationErrors`), so it rides along — minus control characters and the
+ * collection URL, which a TFS error may echo back.
+ */
+const excerpt = (body: Buffer, base: string): string => {
+  // eslint-disable-next-line no-control-regex -- control characters must not reach a tool result
+  const cleaned = body.toString('utf8').replaceAll(/[\u0000-\u0009\u000B-\u001F\u007F]/g, '');
+  return cleaned
+    .replaceAll(base, '<collection>')
+    .replaceAll(new URL(base).origin, '<collection>')
+    .trim()
+    .slice(0, MAX_EXCERPT);
+};
+
 export class TfsRequestError extends Error {
-  constructor(readonly status: number) {
-    super(
-      status === 401
-        ? 'TFS_AUTH_FAILED'
-        : status === 403
-          ? 'TFS_FORBIDDEN'
-          : status === 404
-            ? 'TFS_NOT_FOUND'
-            : 'TFS_REQUEST_FAILED',
-    );
+  constructor(
+    readonly status: number,
+    readonly detail = '',
+  ) {
+    // Only a real status code is worth showing; an unparsable one stays plain.
+    const http = Number.isInteger(status) ? ` (HTTP ${status})` : '';
+    super(`${CODE_BY_STATUS[status] ?? 'TFS_REQUEST_FAILED'}${http}${detail && `: ${detail}`}`);
   }
 }
 
@@ -114,7 +134,7 @@ export const requestTfs = async (
           offset = end + 4;
         } while (raw.subarray(offset, offset + 5).toString() === 'HTTP/');
         if (!Number.isInteger(status) || status < 200 || status >= 300)
-          throw new TfsRequestError(status);
+          throw new TfsRequestError(status, excerpt(raw.subarray(offset), base));
         resolve({
           body: raw.subarray(offset),
           continuation: /^x-ms-continuationtoken:\s*(.+)$/im.exec(header)?.[1].trim(),
