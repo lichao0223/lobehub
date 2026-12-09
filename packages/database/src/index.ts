@@ -1,4 +1,6 @@
 export * from './core/db-adaptor';
+export * from './core/poolErrors';
+export * from './core/transactionRetry';
 export * from './models/adminConsole';
 export * from './models/agentCopyJob';
 export * from './models/agentHistoryJob';
