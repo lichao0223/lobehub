@@ -340,6 +340,29 @@ export interface AdminUserDeleteResult {
   removedObjects: number;
 }
 
+/**
+ * Why one row of a bulk action was left untouched. The page renders copy from
+ * the code, never from a server error string. `UNKNOWN` is the honest answer
+ * for a failure that has no stable code yet; it is logged server-side.
+ */
+export type AdminUserBulkSkipCode =
+  | 'ADMIN_PROTECTED'
+  | 'AGENT_TRANSFER_PENDING'
+  | 'LAST_ADMIN'
+  | 'NOT_FOUND'
+  | 'SELF_LOCKOUT'
+  | 'UNKNOWN';
+
+/**
+ * Bulk ban / delete run row by row, never as one transaction, so a partial
+ * success is the expected outcome: `succeeded` holds the ids that went through
+ * and `skipped` holds the rest with their reason.
+ */
+export interface AdminUserBulkResult {
+  skipped: { code: AdminUserBulkSkipCode; userId: string }[];
+  succeeded: string[];
+}
+
 export interface AdminWhoamiResult {
   /** Whether the env allow-list could promote this account at all. */
   bootstrapConfigured: boolean;
