@@ -9,7 +9,9 @@ const mocks = vi.hoisted(() => ({
   settings: vi.fn(),
   resolve: vi.fn(),
   call: vi.fn(),
+  log: vi.fn(),
 }));
+vi.mock('debug', () => ({ default: () => mocks.log }));
 vi.mock('@/database/models/topic', () => ({
   TopicModel: class {
     findById = mocks.topic;
@@ -128,6 +130,28 @@ describe('TFS Git authorization and result boundary', () => {
     await expect(runTfsGit(deps, input)).rejects.toThrow(
       'TFS Git operation failed. Check sandbox connectivity and repository permissions.',
     );
+    // The real cause has to be logged, or the failure is undiagnosable.
+    expect(mocks.log).toHaveBeenCalledWith(
+      'runCommand failed: %s',
+      'Error: request contains [redacted]',
+    );
+    expect(JSON.stringify(mocks.log.mock.calls)).not.toContain('personal-secret');
+  });
+
+  it('keeps the provider cause out of the response and redacts bearer tokens', async () => {
+    mocks.call.mockRejectedValue(
+      new Error('401 for Bearer eyJhbGciOi.eyJzdWIiOiIx.SflKxwRJSMeKKF2QT4 with personal-secret'),
+    );
+    const error = await runTfsGit(deps, input).catch((error: unknown) => error as Error);
+    expect(error.message).toContain(
+      'TFS Git operation failed. Check sandbox connectivity and repository permissions.',
+    );
+    expect(error.message).not.toContain('eyJhbGciOi');
+    expect(error.message).not.toContain('personal-secret');
+    const logged = JSON.stringify(mocks.log.mock.calls);
+    expect(logged).toContain('401 for Bearer [redacted]');
+    expect(logged).not.toContain('personal-secret');
+    expect(logged).not.toContain('eyJhbGciOi');
   });
 
   it('reports a rejected Git process as failure even when the sandbox tool call succeeds', async () => {

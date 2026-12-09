@@ -1,6 +1,7 @@
 import type { LobeChatDatabase } from '@lobechat/database';
 import { parseTfsRepository, shortTfsBranch } from '@lobechat/utils/tfs';
 import { TRPCError } from '@trpc/server';
+import debug from 'debug';
 
 import { TopicModel } from '@/database/models/topic';
 import { UserModel } from '@/database/models/user';
@@ -11,6 +12,8 @@ import { createSandboxService, resolveSandboxSessionConfig } from '@/server/serv
 import { normalizeSandboxCommandResult } from '@/server/services/sandbox/commandResult';
 
 import { buildTfsGitCommand, type TfsGitOperation } from './gitCommand';
+
+const log = debug('lobe-server:tfs-git');
 
 export interface TfsGitInput {
   branch?: string;
@@ -114,8 +117,16 @@ export const runTfsGit = async (
     // This operation requires an existing checkout; never run bootstrap with a network credential.
   });
   const secret = init.cloneCredential.tfs.secret;
+  // A provider error can echo the request (which carries the credential) or a
+  // bearer token, so every logged/surfaced string goes through here.
+  // ponytail: one pattern per known leak shape; add more only when a log shows one.
   const scrub = (value: unknown): string =>
-    typeof value === 'string' ? value.split(secret).join('[redacted]') : '';
+    typeof value === 'string'
+      ? value
+          .split(secret)
+          .join('[redacted]')
+          .replaceAll(/\beyJ[\w-]*\.[\w-]+\.[\w-]+/g, '[redacted]')
+      : '';
   try {
     const result = await service.callTool('runCommand', { command, timeout: 120_000 });
     const commandResult = normalizeSandboxCommandResult(result);
@@ -129,8 +140,15 @@ export const runTfsGit = async (
         ? 'TFS Git operation failed. Check repository permissions and sandbox connectivity.'
         : undefined,
     };
-  } catch {
-    // Provider errors may contain their request; never forward the credential-bearing command.
+  } catch (error) {
+    // Provider errors may contain their request; log the scrubbed cause and keep it
+    // out of the response — the caller only learns that the sandbox call failed.
+    const detail =
+      scrub(error instanceof Error ? `${error.name}: ${error.message}` : String(error)).slice(
+        0,
+        500,
+      ) || 'unknown error';
+    log('runCommand failed: %s', detail);
     throw new TRPCError({
       code: 'BAD_GATEWAY',
       message: 'TFS Git operation failed. Check sandbox connectivity and repository permissions.',
