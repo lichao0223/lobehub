@@ -585,6 +585,14 @@ T-100 修复（2026-11-26，分支 `feat/cust011-f-session-default-model`，提�
 
 ## 本轮检查记录
 
+- **2026-12-09 合并上游 `15aaf96627` → `efbb553cb9`（9 个提交 / 113 个文件，`+2086 −546`）**：worktree `.worktrees/t299-merge-upstream`，合并提交 `d2346b6eb9`，随后并入 `canary` 推送。
+  上游本次主题：Lobot 登录 / 注册页整套（`ed8bf02b4e` #24648，`apps/auth` 新增 `lobotSignin` / `lobotSignup` 路由、`src/app/(backend)/oidc/lobot-sign-in/[uid]` 与 `…/switch-account` 路由、`src/libs/oidc-provider/lobotSignIn.ts`、`src/utils/lobotAuth.ts`、`src/features/Auth/Lobot/*`，同时**删掉 AuthShell 的 embedded 面板**）、部署可回答设备的 Claude Code 配额（`83cf5a05be` #24700，`device.listAgents` 侧新增 `claudeCodeQuota`）、Nano Banana 3 模型卡（`efbb553cb9` #24691）、订阅赠送活动文案（`198f21bc4c` #24652）、Channel 人员卡邀请 / 下载文案（`e984c31878` #24698）、Agent 运行费说明与定价 FAQ（`573c661664` #24692）、删无用订阅模型服务文案（`afccd4ae0a` #24693）、skill authoring 测试修复（`de67a3f26e` #24695、`eabb43b203` #24688）。
+  Git 冲突 3 处、同一处语义：`packages/locales/src/default/auth.ts`、`locales/en-US/auth.json`、`locales/zh-CN/auth.json` 的 auth 命名空间。上游删 `signin.embeddedTitle`（随 AuthShell/embedded.* 一起删），fork 侧 CUST-019 把 `signin.subtitle` 改为纯登录文案。**解**：`signin.embeddedTitle` 跟随上游删除（全仓 0 引用，`src` / `apps` 均无匹配）；`signin.subtitle` 保留 fork 文案（CUST-019 检查点⑤），三文件同步。
+  二开接点核对：CUST-019 的 `ADMIN_ONLY_SIGNIN` 五处均在 —— `src/libs/better-auth/define-config.ts:150` 仍为 `authEnv.AUTH_DISABLE_EMAIL_PASSWORD || ADMIN_ONLY_SIGNIN`、`SignUp` / `ResetPassword` 的 `Navigate`、`SignInEmailStep` / `SignInPasswordStep` 的 `!ADMIN_ONLY_SIGNIN` 入口隐藏；`src/features/AuthShell` 已无 `embedded` 引用。CUST-005/011/012/014/022 接点抽查（`skillHub: skillHubRouter`、`wsCompatProcedure`、`getDeploymentDefaultAgentConfig`、`TfsIdentifier`）均在。
+  迁移车道：上游 0 迁移 / 0 schema 变更。
+  质量门：`bun run type-check` 通过（0 错误）；提交前 lint-staged（prettier / oxlint / remark）已跑并应用。
+  未执行：真实页面验收（本次无 fork 行为变化）、Docker 镜像构建、目标服务器升级。
+
 - **2026-12-09 合并上游 `6a9e6bc77b` → `15aaf96627`（4 个提交 / 13 个文件，`+1501 −55`）**：worktree `.worktrees/t299-merge-upstream`，合并提交 `c527224569`，再并入 canary 的 `098774e9ac` 后推送 `canary`。
   上游本次主题：context-engine 裁剪超大历史工具调用参数并保护指令类工具（`d3419dd829` #24678，`StaleToolResultTrim` +249 / 测试 +245）、连接池失败连接释放与未真正开始的传输重试（`ba56b57074` #24685，新增 `packages/database/src/core/poolErrors.ts` / `core/transactionRetry.ts` 并从包入口导出）、Agent 分享统计计入工作区成员的 Channel Works（`013c5ee8ef` #24608）、artboard 内部链接改在侧边面板打开（`15aaf96627` #24687）。
   Git 冲突 1 处：`packages/database/src/index.ts` —— 上游 #24685 在首行 `./core/db-adaptor` 后插入 `./core/poolErrors` / `./core/transactionRetry`，fork 同一位置是 CUST-010 的 `./models/adminConsole` 与 `./models/deployResumeQueue`、`./utils/deviceScope`。**双留**：上游两条按字母序插在 `./core/db-adaptor` 之后，fork 三条原样保留（对应文件是 fork 自有，上游树中不存在，删导出即断链）。
