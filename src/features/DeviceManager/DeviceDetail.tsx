@@ -441,7 +441,11 @@ const DeviceDetail = memo<DeviceDetailProps>((props) => {
             <Text fontSize={12} type={'secondary'}>
               {device.sharedByAdmin
                 ? t('devices.share.adminReadonlyHint')
-                : t('workspaceSetting.devices.readonlyHint')}
+                : t(
+                    isManagedCloudDevice(device)
+                      ? 'workspaceSetting.devices.readonlyHintManaged'
+                      : 'workspaceSetting.devices.readonlyHint',
+                  )}
             </Text>
           </Flexbox>
         )}

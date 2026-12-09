@@ -1697,6 +1697,10 @@ export default {
   'settingAgent.instruction.title': 'Instruction',
   'settingAgent.instruction.description':
     'Define the agent’s identity, responsibilities, working methods, and response style. These instructions apply in every conversation.',
+  'settingAgent.instruction.platform.title': 'Maintained by the platform',
+  'settingAgent.instruction.platform.description':
+    'This agent’s instruction and tools are kept up to date by the platform and cannot be edited here. Duplicate it to customize your own copy, which will no longer receive platform updates.',
+  'settingAgent.instruction.platform.duplicate': 'Duplicate to customize',
   'settingAgent.knowledgePage.title': 'Knowledge base',
   'settingAgent.knowledgePage.desc': 'The knowledge bases and files it can search when it answers.',
   'settingAgent.knowledgePage.libraries.title': 'Knowledge bases',
@@ -3408,6 +3412,8 @@ When I am ___, I need ___
   'workspace.auditLog.actions.budget.pool_created': 'Dedicated budget created',
   'workspace.auditLog.actions.budget.pool_deleted': 'Dedicated budget deleted',
   'workspace.auditLog.actions.budget.pool_updated': 'Dedicated budget updated',
+  'workspace.auditLog.actions.device.removed': 'Device removed',
+  'workspace.auditLog.actions.device.renamed': 'Device renamed',
   'workspace.auditLog.actions.api_key.created': 'API key created',
   'workspace.auditLog.actions.api_key.renamed': 'API key renamed',
   'workspace.auditLog.actions.api_key.revoked': 'API key revoked',
@@ -3597,6 +3603,7 @@ When I am ___, I need ___
   'workspace.auditLog.resourceTypes.api_key': 'API key',
   'workspace.auditLog.resourceTypes.agent': 'Agent',
   'workspace.auditLog.resourceTypes.auto_top_up': 'Auto top-up',
+  'workspace.auditLog.resourceTypes.device': 'Device',
   'workspace.auditLog.resourceTypes.budget': 'Budget',
   'workspace.auditLog.resourceTypes.credential': 'Credential',
   'workspace.auditLog.resourceTypes.document': 'Document',
@@ -4677,6 +4684,8 @@ When I am ___, I need ___
   'workspaceSetting.devices.online': 'Online',
   'workspaceSetting.devices.readonlyHint':
     'Only the member who enrolled this device or a workspace owner can rename or remove it.',
+  'workspaceSetting.devices.readonlyHintManaged':
+    'Only the member who enrolled this device, a workspace owner or an admin can rename or remove it.',
   'workspaceSetting.devices.unknownEnroller': 'an unknown member',
   'workspaceSetting.group.admin': 'Admin',
   'workspaceSetting.group.agent': 'Agent',

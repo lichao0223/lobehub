@@ -26,6 +26,7 @@ function expected(): Array<
 > {
   return [
     ['acquireAgentLock', 'mutation', 14],
+    ['addPlatformAgent', 'mutation', 14],
     ['checkByMarketIdentifier', 'query', 13],
     ['countAgents', 'query', 13],
     ['createAgent', 'mutation', 14],
@@ -46,6 +47,7 @@ function expected(): Array<
     ['getKnowledgeBasesAndFiles', 'query', 13],
     ['getPluginAgentModes', 'query', 13],
     ['getTransferJobStatus', 'query', 13],
+    ['listPlatformAgents', 'query', 12],
     ['prioritizeTransferTopic', 'mutation', 13],
     ['publishAgentToWorkspace', 'mutation', 14],
     ['queryAgents', 'query', 13],
