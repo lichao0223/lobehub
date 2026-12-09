@@ -585,6 +585,14 @@ T-100 修复（2026-11-26，分支 `feat/cust011-f-session-default-model`，提�
 
 ## 本轮检查记录
 
+- **2026-12-09 合并上游 `6a9e6bc77b` → `15aaf96627`（4 个提交 / 13 个文件，`+1501 −55`）**：worktree `.worktrees/t299-merge-upstream`，合并提交 `c527224569`，再并入 canary 的 `098774e9ac` 后推送 `canary`。
+  上游本次主题：context-engine 裁剪超大历史工具调用参数并保护指令类工具（`d3419dd829` #24678，`StaleToolResultTrim` +249 / 测试 +245）、连接池失败连接释放与未真正开始的传输重试（`ba56b57074` #24685，新增 `packages/database/src/core/poolErrors.ts` / `core/transactionRetry.ts` 并从包入口导出）、Agent 分享统计计入工作区成员的 Channel Works（`013c5ee8ef` #24608）、artboard 内部链接改在侧边面板打开（`15aaf96627` #24687）。
+  Git 冲突 1 处：`packages/database/src/index.ts` —— 上游 #24685 在首行 `./core/db-adaptor` 后插入 `./core/poolErrors` / `./core/transactionRetry`，fork 同一位置是 CUST-010 的 `./models/adminConsole` 与 `./models/deployResumeQueue`、`./utils/deviceScope`。**双留**：上游两条按字母序插在 `./core/db-adaptor` 之后，fork 三条原样保留（对应文件是 fork 自有，上游树中不存在，删导出即断链）。
+  二开接点：本轮上游只动 context-engine 裁剪、database 连接池、`agentShareProfile` 统计口径与 `EntityLink`，未触碰 CUST-001/005/010–012/014/016/019/022/023 的实现文件；`agentShareProfile` 的改动对 fork 无自有实现需要迁移。
+  迁移车道：上游 0 迁移 / 0 schema 变更，`packages/database/migrations/**` 0 文件改动。
+  质量门：`bun run type-check` 通过（0 错误）；冲突文件导出顺序按字母序复核。
+  未执行：真实页面验收（本次无 fork 行为变化）、Docker 镜像构建、目标服务器升级。
+
 - **2026-12-09 合并上游 `e86594b256` → `6a9e6bc77b`（12 个提交 / 179 个文件，`+6900 −6122`）**：备份分支 `backup/canary-pre-upstream-20261209`。
   上游本次主题：工作区管理员可管理 public 托管云设备并记审计（`6a9e6bc77b` #24663，`canEditWorkspaceDevice` 增加 `row` 参数、`renameWorkspaceDevice` / `removeWorkspaceDevice` 走 `recordDeviceOperation`）、托管 Agent 可注册 webhook 被唤醒（`ba7186cf07` #24675，新增 `packages/openapi/src/routes/agent-inbox.route.ts` 与 `agent-inbox` 类型）、平台 Agent 槽位与异步业务技能（`151fe21cd4` #24595，新增 `agent.addPlatformAgent` / `agent.listPlatformAgents` 与 `packages/business-server/src/platformAgents.ts`）、chunk 错误去重并延迟重载（`3b237e3a99` #24679）、Artboard 首页复用默认页（`7c7a0359dd` #24677）、服务端不再用请求 origin 拼公共 URL（`541192c90a` #24676，新增 `apps/server/src/utils/redirectToPath.ts`）、新 Agent 默认 `executionTarget: 'auto'`（`0637caa2ba` #24642，`defaultToSandbox` 改为 `@deprecated` 接受但忽略）、`@` 菜单提供 Agent 自有技能并后台刷新（`646ae20385` #24674）、Agent Signal 新技能写入技能注册表（`e5ece5f282` #24666，新增 `SkillManagementService` / `SkillRegistryService`）、压缩评估移到 context engine 之后（`9fd394e83e` #24574）、Agent 分享 API 移到 business slot（`5b4c0a6f60` #24550，`agentShare` / `shareChat` 路由与客户端实现整体移出开源构建）、CLI `lh agent run --jsonl`（`ec98b489a1` #24664）。
   Git 冲突 5 处：
