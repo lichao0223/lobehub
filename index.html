@@ -53,6 +53,63 @@
       html[data-theme='dark'] #loading-brand {
         color: #f0f0f0;
       }
+
+      /*
+       * Home and chat pages render the main-app chrome (nav panel + rounded
+       * container), so the boot-shell script below marks them and the loading
+       * screen draws that chrome from the first frame. Without it they show the
+       * logo, then BootShell's skeleton once the bundle runs, then the page.
+       * Colors and geometry mirror `src/spa/BootShell/AppShellSkeleton.tsx`
+       * with the default theme tokens.
+       */
+      #loading-nav {
+        display: none;
+      }
+      #loading-card {
+        display: contents;
+      }
+      html[data-boot-shell] #loading-screen {
+        flex-direction: row;
+        align-items: stretch;
+        justify-content: flex-start;
+        gap: 0;
+      }
+      html[data-boot-shell='expanded'] #loading-nav {
+        display: block;
+        flex: none;
+        width: var(--boot-nav-width, 280px);
+      }
+      html[data-boot-shell] #loading-card {
+        display: flex;
+        flex: 1;
+        align-items: center;
+        justify-content: center;
+        min-width: 0;
+        margin-block: 8px;
+        margin-inline: 8px;
+        border: 1px solid #e3e3e3;
+        border-radius: 8px;
+        background: #fff;
+      }
+      html[data-boot-shell='expanded'] #loading-card {
+        margin-inline-start: 0;
+      }
+      html[data-theme='dark'][data-boot-shell] #loading-card {
+        border-color: #1a1a1a;
+        background: #0d0d0d;
+      }
+      html[data-boot-shell] #loading-brand {
+        opacity: 1;
+        color: #b0b0b0;
+      }
+      html[data-theme='dark'][data-boot-shell] #loading-brand {
+        color: #6b6b6b;
+      }
+      html[data-boot-shell] #loading-brand svg path {
+        animation: none;
+        fill-opacity: 1;
+        stroke: none;
+      }
     </style>
     <script>
       window.__LOBE_BOOT_T_HTML__ = performance.now();
@@ -124,6 +181,39 @@
           rtl.indexOf(locale.split('-')[0].toLowerCase()) >= 0 ? 'rtl' : 'ltr';
       })();
     </script>
+    <script id="boot-shell-scope">
+      /*
+       * Marks the home and chat pages so the loading screen draws the main-app
+       * chrome from the first frame (styles above). Accept only paths the main
+       * layout renders: a page outside it would flash a nav panel it never
+       * shows. `src/spa/BootShell/bootShellScope.test.ts` checks this against
+       * the router.
+       */
+      (function () {
+        function isBootShellPath(pathname, workspaceSlug) {
+          var segments = pathname.split('/').filter(Boolean);
+          var start = workspaceSlug && segments[0] === workspaceSlug ? 1 : 0;
+          if (segments.length === start) return true;
+          var section = segments[start];
+          return (section === 'agent' || section === 'group') && segments.length > start + 1;
+        }
+
+        try {
+          if (!isBootShellPath(location.pathname)) return;
+
+          var root = document.documentElement;
+          var status = JSON.parse(localStorage.getItem('LOBE_SYSTEM_STATUS') || '{}');
+          if (status.showLeftPanel === false) {
+            root.setAttribute('data-boot-shell', 'collapsed');
+            return;
+          }
+          if (typeof status.leftPanelWidth === 'number') {
+            root.style.setProperty('--boot-nav-width', status.leftPanelWidth + 'px');
+          }
+          root.setAttribute('data-boot-shell', 'expanded');
+        } catch (_) {}
+      })();
+    </script>
     <script>
       window.__SERVER_CONFIG__ = undefined; /* SERVER_CONFIG */
     </script>
@@ -131,7 +221,10 @@
 
   <body>
     <div id="loading-screen">
-      <div id="loading-brand" aria-label="Loading" role="status" style="font-size: 26px; font-weight: 700; letter-spacing: 0.02em;">御风Hub</div>
+      <div id="loading-nav"></div>
+      <div id="loading-card">
+        <div id="loading-brand" aria-label="Loading" role="status" style="font-size: 26px; font-weight: 700; letter-spacing: 0.02em;">御风Hub</div>
+      </div>
     </div>
     <div id="root" style="height: 100%"></div>
 

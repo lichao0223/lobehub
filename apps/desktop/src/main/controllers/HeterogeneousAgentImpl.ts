@@ -3218,6 +3218,7 @@ export default class HeterogeneousAgentCtr {
     /** Resolved `lh hetero exec` wrapper args. */
     args?: string[];
     cwd?: string;
+    denyToolPermissions?: boolean; // documented on `AgentRunRequestMessage`
     /** Image attachments (signed URLs) appended as image content blocks. */
     imageList?: HeteroExecImageRef[];
     jwt: string;
@@ -3295,6 +3296,7 @@ export default class HeterogeneousAgentCtr {
 
     const stdinPayload = buildHeteroExecStdinPayload({
       collaborationMode: params.collaborationMode,
+      denyToolPermissions: params.denyToolPermissions,
       imageList,
       isNewSession: !resumeSessionId,
       permissionMode: params.permissionMode,

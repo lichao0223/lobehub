@@ -1,7 +1,7 @@
 'use client';
 
 import { isDesktop } from '@lobechat/const';
-import { memo, type PropsWithChildren, useLayoutEffect } from 'react';
+import { memo, type PropsWithChildren, type ReactNode, useLayoutEffect } from 'react';
 
 import { useWorkspaceSyncPathname } from '@/features/Workspace/useWorkspaceSyncPathname';
 import { useUserStore } from '@/store/user';
@@ -41,7 +41,16 @@ const WorkspaceScopeSync = memo(() => {
 
 WorkspaceScopeSync.displayName = 'WorkspaceScopeSync';
 
-export default function WorkspaceContextSlot({ children }: PropsWithChildren) {
+export interface WorkspaceContextSlotProps extends PropsWithChildren {
+  /**
+   * Placeholder a business implementation shows while it blocks children to
+   * resolve the workspace context. Pass one that matches the page's own chrome;
+   * the default implementation never blocks, so it ignores this.
+   */
+  fallback?: ReactNode;
+}
+
+export default function WorkspaceContextSlot({ children }: WorkspaceContextSlotProps) {
   return (
     <>
       <WorkspaceScopeSync />
