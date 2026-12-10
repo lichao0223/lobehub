@@ -27,6 +27,7 @@ afterEach(cleanup);
 describe('TfsInspectors', () => {
   it('registers one inspector per TFS api', () => {
     expect(Object.keys(TfsInspectors).sort()).toEqual([
+      'createPullRequest',
       'createWorkItem',
       'getWorkItem',
       'listMyOpenItems',
@@ -57,6 +58,14 @@ describe('TfsInspectors', () => {
 
     expect(container.textContent).toContain('creating: 任务 / OS245 加锁问题');
     expect(container.textContent).toContain('parent: #1475545');
+  });
+
+  it('shows the branch pair a pull request creation would link', () => {
+    const { container } = renderInspector('createPullRequest', {
+      args: { sourceBranch: 'fix/tfs-create-pr', targetBranch: 'master' },
+    });
+
+    expect(container.textContent).toContain('creating: fix/tfs-create-pr → master');
   });
 
   it('shows the stable error code of a failed read instead of a row count', () => {

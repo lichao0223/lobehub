@@ -1,9 +1,14 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { TfsClient } from './client';
-import { requestTfs } from './transport';
+import { requestTfs, TfsRequestError } from './transport';
 
-vi.mock('./transport', () => ({ requestTfs: vi.fn() }));
+// The real error class stays: its message is what a caller sees for a TFS 400.
+vi.mock('./transport', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  requestTfs: vi.fn(),
+}));
+
 const client = new TfsClient('https://tfs.example.com/Collection', {
   authType: 'pat',
   secret: 'test-only-token',
@@ -74,5 +79,108 @@ describe('TFS read results', () => {
       body: Buffer.from(Array.from({ length: 200 }, (_, i) => String(i)).join('\n')),
     });
     expect((await client.log('Project', 1, 1, 0)).split('\n')).toHaveLength(100);
+  });
+});
+
+const pr = (overrides: Record<string, unknown> = {}) => ({
+  pullRequestId: 807159,
+  codeReviewId: 807100,
+  status: 'active',
+  title: 'TFS 建 PR',
+  sourceRefName: 'refs/heads/fix/tfs-create-pr',
+  targetRefName: 'refs/heads/master',
+  ...overrides,
+});
+
+const input = {
+  description: 'body',
+  project: 'RSMP',
+  repository: 'RSMP-web',
+  sourceBranch: 'fix/tfs-create-pr',
+  targetBranch: 'master',
+  title: 'TFS 建 PR',
+};
+
+describe('TfsClient.createPullRequest', () => {
+  it('rejects a missing title before any request', async () => {
+    await expect(client.createPullRequest({ ...input, title: '  ' })).rejects.toThrow(
+      'TFS_INVALID_INPUT: title is required',
+    );
+    expect(requestTfs).not.toHaveBeenCalled();
+  });
+
+  it('rejects a missing source or target branch instead of falling back', async () => {
+    for (const patch of [{ sourceBranch: '' }, { targetBranch: '' }])
+      await expect(client.createPullRequest({ ...input, ...patch })).rejects.toThrow(
+        'TFS_INVALID_INPUT',
+      );
+    expect(requestTfs).not.toHaveBeenCalled();
+  });
+
+  it('creates with refs/heads prefixes and returns the singular pullrequest link', async () => {
+    vi.mocked(requestTfs).mockImplementation(async (_base, _credentials, _path, query) =>
+      query?.['searchCriteria.status'] ? json({ value: [] }) : json(pr()),
+    );
+    const result = await client.createPullRequest(input);
+
+    expect(result).toMatchObject({
+      existing: false,
+      pullRequestId: 807159,
+      sourceRefName: 'refs/heads/fix/tfs-create-pr',
+      status: 'active',
+      targetRefName: 'refs/heads/master',
+    });
+    expect(result.url).toBe(
+      'https://tfs.example.com/Collection/RSMP/_git/RSMP-web/pullrequest/807159',
+    );
+    expect(result.url).not.toContain('pullrequests/');
+    expect(result.url).not.toContain('807100');
+
+    const [, , , query, , write] = vi.mocked(requestTfs).mock.calls[1];
+    expect(query?.['searchCriteria.status']).toBeUndefined();
+    expect(JSON.parse(write!.body)).toEqual({
+      description: 'body',
+      sourceRefName: 'refs/heads/fix/tfs-create-pr',
+      targetRefName: 'refs/heads/master',
+      title: 'TFS 建 PR',
+    });
+    expect(write!.contentType).toBe('application/json');
+  });
+
+  it('returns the existing active PR instead of creating a duplicate', async () => {
+    vi.mocked(requestTfs).mockResolvedValue(json({ value: [pr()] }));
+    const result = await client.createPullRequest(input);
+
+    expect(result).toMatchObject({ duplicates: 1, existing: true, pullRequestId: 807159 });
+    expect(requestTfs).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(requestTfs).mock.calls[0][3]).toMatchObject({
+      'searchCriteria.sourceRefName': 'refs/heads/fix/tfs-create-pr',
+      'searchCriteria.status': 'active',
+      'searchCriteria.targetRefName': 'refs/heads/master',
+    });
+  });
+
+  it('returns the newest when several active PRs link the branches', async () => {
+    vi.mocked(requestTfs).mockResolvedValue(
+      json({ value: [pr({ pullRequestId: 807153 }), pr({ pullRequestId: 807159 })] }),
+    );
+    await expect(client.createPullRequest(input)).resolves.toMatchObject({
+      duplicates: 2,
+      existing: true,
+      pullRequestId: 807159,
+    });
+  });
+
+  it('surfaces a TFS 400 as a readable request error', async () => {
+    vi.mocked(requestTfs).mockImplementation(async (_base, _credentials, _path, query) => {
+      if (query?.['searchCriteria.status']) return json({ value: [] });
+      throw new TfsRequestError(
+        400,
+        'TF401398: 无法激活拉取请求，因为源分支和/或目标分支不再存在，或者请求的引用不是分支',
+      );
+    });
+    await expect(client.createPullRequest(input)).rejects.toThrow(
+      'TFS_REQUEST_FAILED (HTTP 400): TF401398',
+    );
   });
 });

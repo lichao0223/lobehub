@@ -737,6 +737,7 @@
   "builtins.lobe-task.title": "任务工具",
   "builtins.lobe-task.verify.off": "验收门已关闭",
   "builtins.lobe-task.verify.on": "验收门已开启",
+  "builtins.lobe-tfs.apiName.createPullRequest": "创建拉取请求",
   "builtins.lobe-tfs.apiName.createWorkItem": "创建任务",
   "builtins.lobe-tfs.apiName.getWorkItem": "读取工作项",
   "builtins.lobe-tfs.apiName.listMyOpenItems": "我的未完成工作项",

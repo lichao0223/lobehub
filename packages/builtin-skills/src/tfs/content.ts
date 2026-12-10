@@ -53,8 +53,8 @@ export const systemPrompt = `<tfs_guides>
 ## 能力边界
 
 - 读：\`listProjects\` / \`listWorkItemTypes\` / \`listMyOpenItems\` / \`queryWorkItems\` / \`getWorkItem\`
-- 写：只有 \`createWorkItem\`（一次一条）。**提交前必须先回显字段并等用户确认**，缺必填字段时如实报出所有缺口，不要自己编一个默认值
-- 修改、流转状态、加评论都还没上线。用户要求这些时直说没上线，不要假装已提交，也不要用别的通道绕过去写
+- 写：\`createWorkItem\`（一次一条）、\`createPullRequest\`（一次一条）。**提交前必须先回显字段并等用户确认**，缺必填字段时如实报出所有缺口，不要自己编一个默认值
+- 修改、流转状态、加评论、合并 PR、投票、加 reviewer 都还没上线。用户要求这些时直说没上线，不要假装已提交，也不要用别的通道绕过去写
 - 需要创建任务时的字段规则与 RSMP 惯例见 \`references/rsmp.md\`；字段对照、状态语义与查询套路见 \`references/work-items.md\`
 - 回答优先用表格或分组列表，不要把工具返回的 JSON 原样倾倒给用户
 
@@ -69,19 +69,33 @@ TFS 是 Azure DevOps Server，Git 分两种执行位置，**别用错**：
 
 本地提交一律用普通 \`git\`。凭据只存在于运行环境，永远不要问密码或 PAT，也不要写进命令、URL 或文件。
 
-### 建 PR：没有工具，只有直达链接
+### 建 PR：用 \`createPullRequest\` 工具
 
-\`lh tfs git\` 只有 fetch/pull/push，没有建 PR 的命令；\`lobe-tfs\` 工具也没有。服务端只读 PR（列表与详情），创建能力不存在。
+\`lh tfs git\` 只有 fetch/pull/push，没有建 PR 的命令；建 PR 走 \`lobe-tfs\` 的 \`createPullRequest\`（服务端 REST，凭据不出服务端）。流程是：**推送分支 → 调 \`createPullRequest\` → 把返回的 PR 链接给用户**。
 
-所以流程是：**推送分支 → 给用户一个预填好的创建页链接 → 用户点确认**。
+- 入参：\`project\`、\`repository\`、\`sourceBranch\`、\`targetBranch\`、\`title\`、\`description?\`
+- 两个分支都收**短名**（\`fix/xxx\`、\`master\`），\`refs/heads/\` 前缀由服务端补，不要自己拼
+- **目标分支必须由用户给出**：没给就问，绝不回落 \`master\` / \`main\`
+- 同一 source→target 已有 active PR 时工具**直接返回那条已有 PR**（\`existing: true\`），不会重复创建；如实说「已存在」，不要说成新建
+- 返回里的 \`url\` 就是 PR 页面地址，可以直接给用户；**只用 \`pullRequestId\` 拼链接，绝不用 \`codeReviewId\`**（它打开的是另一个页面且返回 200，静默错）
+- 推送成功后先确认 \`git rev-parse HEAD\` 与服务端分支一致再建 PR；推送失败就不要建
+
+### 兜底：工具不可用时的创建页链接
+
+只有 \`createPullRequest\` 不可用（工具未挂载 / 返回 \`TFS_NOT_CONNECTED\`）时，才退回让用户自己点创建页：
 
 \`\`\`
 {collection}/{project}/_git/{repository}/pullrequestcreate?sourceRef=refs/heads/{源分支}&targetRef=refs/heads/{目标分支}
 \`\`\`
 
 - 三个路径段都要 URL 编码；两个 ref 必须带 \`refs/heads/\` 前缀
-- 默认目标分支通常是 \`master\` 或 \`main\`，不确定就问，别猜
-- 不要自己 curl \`POST /_apis/git/repositories/{repo}/pullrequests\`：凭据在服务端，设备与沙箱里没有
-- 推送成功后先确认 \`git rev-parse HEAD\` 与服务端分支一致，再给链接；推送失败就不要给链接
+- 这是**「请用户自己去建」的入口，不是 PR 链接**。PR 还不存在时不许把它当 PR 地址交付
+- 不要自己 curl \`POST /_apis/git/repositories/{repo}/pullrequests\`：凭据在服务端，设备与沙箱里没有。要建 PR 就用工具
+
+### 判断 PR 是否存在：只查 REST
+
+- **不许用 \`refs/pull/*\` 或 \`git ls-remote\` 判断 PR 是否存在**：TFS 不暴露 \`refs/pull/*\`（那是 GitHub 的约定），查出来恒为空，据此说「没有 PR」是错的
+- 存在性只认 REST：\`GET .../pullrequests?searchCriteria.status=active&searchCriteria.sourceRefName=refs/heads/{源}&searchCriteria.targetRefName=refs/heads/{目标}\`（\`createPullRequest\` 内部就是先查后建）
+- 删除只有 abandon（\`PATCH .../pullrequests/{id}\` body \`{"status":"abandoned"}\`），没有 DELETE；本期不做
 
 </tfs_guides>`;

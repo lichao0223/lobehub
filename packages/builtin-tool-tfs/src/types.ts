@@ -7,6 +7,7 @@ export const TfsApiName = {
   queryWorkItems: 'queryWorkItems',
   getWorkItem: 'getWorkItem',
   createWorkItem: 'createWorkItem',
+  createPullRequest: 'createPullRequest',
 } as const;
 
 export type TfsApiNameType = (typeof TfsApiName)[keyof typeof TfsApiName];
@@ -126,8 +127,33 @@ export type CreateWorkItemResult =
   | { created: CreatedWorkItemView; missing?: undefined }
   | { created?: undefined; missing: TfsRequiredFieldView[] };
 
+/** Branch names are short (`fix/x`); the server adds `refs/heads/`. */
+export interface CreatePullRequestParams {
+  description?: string;
+  project: string;
+  repository: string;
+  sourceBranch: string;
+  /** Required: a missing target is an error, never a fallback to master/main. */
+  targetBranch: string;
+  title: string;
+}
+
+export interface PullRequestView {
+  /** More active PRs already linked this source to this target; the newest is returned. */
+  duplicates?: number;
+  /** An active PR already linked these branches, so nothing was created. */
+  existing: boolean;
+  pullRequestId: number;
+  sourceRefName: string;
+  status: string;
+  targetRefName: string;
+  title: string;
+  url: string;
+}
+
 /** Data access the runtime needs; the server implements it over TfsConnectionService. */
 export interface TfsToolService {
+  createPullRequest: (params: CreatePullRequestParams) => Promise<PullRequestView>;
   createWorkItem: (params: CreateWorkItemParams) => Promise<CreateWorkItemResult>;
   getWorkItem: (params: GetWorkItemParams) => Promise<TfsWorkItemList>;
   listMyOpenItems: (params: ListMyOpenItemsParams) => Promise<TfsWorkItemList>;
@@ -141,6 +167,7 @@ export interface TfsToolState {
   createdWorkItem?: CreatedWorkItemView;
   missingFields?: TfsRequiredFieldView[];
   projects?: TfsProjectView[];
+  pullRequest?: PullRequestView;
   truncated?: boolean;
   workItems?: TfsWorkItemView[];
   workItemTypes?: TfsWorkItemTypeView[];

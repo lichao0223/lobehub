@@ -1,3 +1,4 @@
+import type { PullRequestView } from '@lobechat/builtin-tool-tfs';
 import type {
   TfsCredentials,
   TfsPage,
@@ -9,6 +10,7 @@ import { parseTfsRepository, shortTfsBranch } from '@lobechat/utils/tfs';
 import { z } from 'zod';
 
 import { requestTfs } from './transport';
+import { hasControlCharacter, tfsSegment } from './workItemGuard';
 
 const projectSchema = z.object({ id: z.string(), name: z.string() });
 const repoSchema = z.object({
@@ -34,7 +36,21 @@ const rowSchema = z.object({
   changesetId: z.number().optional(),
 });
 const rowsSchema = z.object({ value: z.array(rowSchema) });
+const pullRequestSchema = rowSchema.extend({ pullRequestId: z.number() });
+const pullRequestsSchema = z.object({ value: z.array(pullRequestSchema) });
 const page = <T>(items: T[], next?: string): TfsPage<T> => ({ items, ...(next && { next }) });
+
+const invalid = (message: string) => new Error(`TFS_INVALID_INPUT: ${message}`);
+
+/** Short branch name in, full ref out; the caller never spells `refs/heads/` itself. */
+const branchRef = (field: string, value: unknown) => {
+  const raw = typeof value === 'string' ? value.trim() : '';
+  if (!raw) throw invalid(`${field} is required`);
+  const name = raw.replace(/^refs\/heads\//, '');
+  if (!name || hasControlCharacter(name) || name.startsWith('/') || name.endsWith('/'))
+    throw invalid(`${field} is not a branch name`);
+  return `refs/heads/${name}`;
+};
 
 export class TfsClient {
   constructor(
@@ -78,13 +94,11 @@ export class TfsClient {
     return schema.parse(JSON.parse(result.body.toString('utf8')) as unknown);
   }
 
-  /** One JSON Patch POST (TFS 6.0's only write shape this build uses). */
-  async write<T>(
-    path: string,
-    schema: z.ZodType<T>,
-    body: { op: 'add'; path: string; value: unknown }[],
-    contentType: string,
-  ) {
+  /**
+   * One POST. JSON Patch is the work-item shape; a pull request posts a plain
+   * object, so the body stays `unknown` and `JSON.stringify` decides.
+   */
+  async write<T>(path: string, schema: z.ZodType<T>, body: unknown, contentType: string) {
     const result = await requestTfs(
       this.collection,
       this.credentials,
@@ -174,6 +188,64 @@ export class TfsClient {
       data.value.map((row) => ({ name: shortTfsBranch(row.name)! })),
       next,
     );
+  }
+
+  /** Browser link a person can open. Singular `pullrequest` — the plural form 500s. */
+  pullRequestUrl(project: string, repository: string, pullRequestId: number) {
+    return `${this.collection}/${encodeURIComponent(project)}/_git/${encodeURIComponent(repository)}/pullrequest/${pullRequestId}`;
+  }
+
+  /**
+   * Creates a pull request, but only when no active one already links the same
+   * source to the same target: TFS happily creates a duplicate otherwise. The
+   * link is built from `pullRequestId` — `codeReviewId` opens a different page
+   * with a 200, which is worse than a 404.
+   */
+  async createPullRequest(input: {
+    description?: string;
+    project: string;
+    repository: string;
+    sourceBranch: string;
+    targetBranch: string;
+    title: string;
+  }): Promise<PullRequestView> {
+    const project = tfsSegment.parse(input?.project ?? '');
+    const repository = tfsSegment.parse(input?.repository ?? '');
+    const sourceRefName = branchRef('sourceBranch', input?.sourceBranch);
+    const targetRefName = branchRef('targetBranch', input?.targetBranch);
+    const title = typeof input?.title === 'string' ? input.title.trim() : '';
+    if (!title) throw invalid('title is required');
+    const description =
+      typeof input.description === 'string' && input.description.trim()
+        ? input.description.trim()
+        : undefined;
+
+    const base = `/${encodeURIComponent(project)}/_apis/git/repositories/${encodeURIComponent(repository)}/pullrequests`;
+    const view = (row: z.infer<typeof pullRequestSchema>): PullRequestView => ({
+      existing: false,
+      pullRequestId: row.pullRequestId,
+      sourceRefName,
+      status: String(row.status ?? 'active'),
+      targetRefName,
+      title: row.title ?? title,
+      url: this.pullRequestUrl(project, repository, row.pullRequestId),
+    });
+
+    const { data: active } = await this.read(base, pullRequestsSchema, {
+      'searchCriteria.sourceRefName': sourceRefName,
+      'searchCriteria.status': 'active',
+      'searchCriteria.targetRefName': targetRefName,
+    });
+    const [existing] = [...active.value].sort((a, b) => b.pullRequestId - a.pullRequestId);
+    if (existing) return { ...view(existing), existing: true, duplicates: active.value.length };
+
+    const created = await this.write(
+      base,
+      pullRequestSchema,
+      { description, sourceRefName, targetRefName, title },
+      'application/json',
+    );
+    return view(created);
   }
 
   async browse(input: {

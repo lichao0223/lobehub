@@ -974,6 +974,7 @@ export default {
   'builtins.lobe-user-interaction.apiName.skipUserResponse': 'Skip user response',
   'builtins.lobe-user-interaction.apiName.submitUserResponse': 'Submit user response',
   'builtins.lobe-user-interaction.title': 'User interaction',
+  'builtins.lobe-tfs.apiName.createPullRequest': 'Create pull request',
   'builtins.lobe-tfs.apiName.createWorkItem': 'Create work item',
   'builtins.lobe-tfs.apiName.getWorkItem': 'Read work items',
   'builtins.lobe-tfs.apiName.listMyOpenItems': 'List my open work items',

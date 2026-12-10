@@ -196,6 +196,34 @@ export const TfsManifest: BuiltinToolManifest = {
         type: 'object',
       },
     },
+    {
+      description:
+        'Create ONE pull request over the TFS REST API, so the user gets a real PR link instead of a creation page. Branch names are short (`fix/x`); the server adds `refs/heads/`. `targetBranch` is required — never guess master/main. An active PR for the same source→target is returned instead of creating a duplicate. The returned `url` is the PR page and can be given to the user as-is.',
+      name: TfsApiName.createPullRequest,
+      parameters: {
+        additionalProperties: false,
+        properties: {
+          description: { description: 'PR description. Omit for none.', type: 'string' },
+          project: {
+            description: 'Team project name, as listProjects reports it.',
+            type: 'string',
+          },
+          repository: { description: 'Git repository name inside the project.', type: 'string' },
+          sourceBranch: {
+            description: 'Source branch short name, e.g. `fix/tfs-create-pr` (no `refs/heads/`).',
+            type: 'string',
+          },
+          targetBranch: {
+            description:
+              'Target branch short name, e.g. `master`. Required: never guess it — ask the user when unknown.',
+            type: 'string',
+          },
+          title: { description: 'PR title. TFS rejects a request without one.', type: 'string' },
+        },
+        required: ['project', 'repository', 'sourceBranch', 'targetBranch', 'title'],
+        type: 'object',
+      },
+    },
   ],
   identifier: TfsIdentifier,
   meta: {
