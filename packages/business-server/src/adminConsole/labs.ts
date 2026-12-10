@@ -21,6 +21,7 @@ import {
   resolveLabOverrides,
   sanitizeLabFlags,
 } from '../labs/resolver';
+import { resolveUpdatedByName } from './userName';
 
 /**
  * Unified Labs switch (CUST-009): storage and admin write.
@@ -92,7 +93,7 @@ export const readAdminLabsConfig = async (
   return {
     ...normalizeLabsConfig(config),
     updatedAt: updatedAt?.toISOString() ?? null,
-    updatedBy,
+    updatedBy: await resolveUpdatedByName(db, updatedBy),
   };
 };
 
@@ -192,6 +193,6 @@ export const updateAdminLabsConfig = async (
   return {
     ...next,
     updatedAt: row.updatedAt.toISOString(),
-    updatedBy: row.updatedBy,
+    updatedBy: await resolveUpdatedByName(db, row.updatedBy),
   };
 };

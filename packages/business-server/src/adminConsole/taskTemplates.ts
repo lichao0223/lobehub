@@ -14,6 +14,8 @@ import type {
 import { ADMIN_CONSOLE_ERROR } from '@lobechat/types';
 import { TRPCError } from '@trpc/server';
 
+import { resolveUpdatedByName } from './userName';
+
 /**
  * The deployment's own home-page recommendation set
  * (`admin_console_settings.config.taskTemplates`).
@@ -260,7 +262,7 @@ export const readTaskTemplateConfig = async (
     enabled: row.config.taskTemplates.enabled === true,
     items: parseStoredTaskTemplates(row.config.taskTemplates.items),
     updatedAt: row.updatedAt.toISOString(),
-    updatedBy: row.updatedBy,
+    updatedBy: await resolveUpdatedByName(db, row.updatedBy),
   };
 };
 
@@ -268,7 +270,7 @@ export class AdminConsoleTaskTemplateService {
   private readonly model: AdminConsoleSettingsModel;
 
   constructor(
-    db: LobeChatDatabase,
+    private readonly db: LobeChatDatabase,
     private readonly actingUserId: string,
   ) {
     this.model = new AdminConsoleSettingsModel(db);
@@ -289,7 +291,11 @@ export class AdminConsoleTaskTemplateService {
 
     // Reads are uncached (recommend re-reads the row per request), so a save is
     // live on the next page load with nothing to invalidate.
-    return { ...saved, updatedAt: row.updatedAt.toISOString(), updatedBy: row.updatedBy };
+    return {
+      ...saved,
+      updatedAt: row.updatedAt.toISOString(),
+      updatedBy: await resolveUpdatedByName(this.db, row.updatedBy),
+    };
   };
 }
 

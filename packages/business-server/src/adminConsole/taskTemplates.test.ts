@@ -4,12 +4,13 @@ import { eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { getTestDB } from '@/database/core/getTestDB';
-import { adminConsoleSettings } from '@/database/schemas';
+import { adminConsoleSettings, users } from '@/database/schemas';
 import type { LobeChatDatabase } from '@/database/type';
 
 import {
   AdminConsoleTaskTemplateService,
   isSupportedTaskTemplateCronPattern,
+  readTaskTemplateConfig,
   readTaskTemplates,
   validateTaskTemplates,
 } from './taskTemplates';
@@ -280,5 +281,27 @@ describe('a stored set another build wrote', () => {
       code: 'INTERNAL_SERVER_ERROR',
       message: 'INVALID_STORED_TASK_TEMPLATES',
     });
+  });
+});
+
+describe('updatedBy resolution', () => {
+  it('names the person who saved instead of showing a raw user id', async () => {
+    await serverDB.insert(users).values({ fullName: '肖志华', id: actor });
+    await service().updateConfig({ enabled: true, items: [template({ identifier: 'one' })] });
+
+    // Before the fix the same call answered `updatedBy: actor`.
+    await expect(readTaskTemplateConfig(serverDB)).resolves.toMatchObject({
+      updatedBy: '肖志华',
+    });
+  });
+
+  it('keeps the id when the account no longer exists', async () => {
+    await serverDB.insert(adminConsoleSettings).values({
+      config: { taskTemplates: { enabled: false, items: [] } },
+      id: 'singleton',
+      updatedBy: 'ghost',
+    });
+
+    await expect(readTaskTemplateConfig(serverDB)).resolves.toMatchObject({ updatedBy: 'ghost' });
   });
 });
