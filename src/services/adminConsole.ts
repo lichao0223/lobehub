@@ -14,6 +14,7 @@ import type {
   AdminDeviceStats,
   AdminDeviceTarget,
   AdminRole,
+  AdminUserBulkResult,
   AdminUserDeleteResult,
   AdminUserDetail,
   AdminUserListParams,
@@ -52,6 +53,16 @@ class AdminConsoleService {
   /** Physical delete: the account and all of its data are gone for good. */
   deleteUser = async (userId: string): Promise<AdminUserDeleteResult> =>
     lambdaClient.adminConsole.deleteUser.mutate({ userId });
+
+  /** Partial success is normal: `skipped` carries the code per untouched row. */
+  bulkBanUsers = async (input: {
+    expiresAt?: Date;
+    reason: string;
+    userIds: string[];
+  }): Promise<AdminUserBulkResult> => lambdaClient.adminConsole.bulkBanUsers.mutate(input);
+
+  bulkDeleteUsers = async (userIds: string[]): Promise<AdminUserBulkResult> =>
+    lambdaClient.adminConsole.bulkDeleteUsers.mutate({ userIds });
 
   // ── Model service (CUST-008 §7) ───────────────────────────────────────────
 
