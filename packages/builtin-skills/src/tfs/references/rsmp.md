@@ -17,6 +17,26 @@ RSMP 是 Tellhow TFS 上的主项目。它的流程规则比默认模板严格�
 
 已验证案例：以用户情景 `1475545` 创建开发任务时，缺上述字段会依次触发校验错误。2026-12-07 对 `RSMP` 任务做真实创建时，补齐前四项仍被拒，错误消息点名 `System.AssignedTo`（RuleValidationErrors: required, invalidEmpty）与 `System.Description`（required, invalidEmpty）；两者补齐后创建成功（id 1767579）。**所有 RuleValidationErrors 会一次性返回，按点名补字段即可，不要盲加全部。**
 
+## 创建「用户情景」的必填字段
+
+除 `System.Title` 外，实测以下七个字段缺失会返回 `TF401320`（2026-12-09 对 `RSMP` 只带标题创建一次，`RuleValidationErrors` 一次点名七条；`GET /RSMP/_apis/wit/workitemtypes/用户情景` 的字段元数据同样把这七个标为 `alwaysRequired: true`）：
+
+| 字段             | referenceName                                 | 说明                                     |
+| ---------------- | --------------------------------------------- | ---------------------------------------- |
+| 说明             | `System.Description`                          | 需求正文，空字符串同样算缺失             |
+| 验收条件         | `Microsoft.VSTS.Common.AcceptanceCriteria`    | 验收口径，HTML 字段                      |
+| 价值分类         | `Microsoft.VSTS.Common.ValueArea`             | 只接受预设值，同项目用户情景常见「业务」 |
+| 优先级别         | `Custom.33013e1b-308c-4fff-bc66-986d9c3eb11f` | 只接受预设值，已有用户情景用 `1-高`      |
+| 版本             | `Custom.90c20a2f-15c5-4a8b-bc5f-b2fb565171c5` | 字符串，示例「0」                        |
+| 是否涉及重点模块 | `Custom.e90d429f-b36d-4fec-b12d-de71fb012c67` | 只接受预设值，实测已有用户情景用「否」   |
+| 目标日期         | `Microsoft.VSTS.Scheduling.TargetDate`        | ISO 时间，如 `2026-12-31T16:00:00Z`      |
+
+与「任务」的必填集合**不同**：`System.AreaPath`、`System.IterationPath`、`System.AssignedTo`、`Microsoft.VSTS.Common.Activity` 以及两个工天字段都**不在**用户情景的创建必填里 —— 只带上面七个字段创建成功（id 1770742），TFS 自己把区域 / 迭代补成 `RSMP`、指派留空。不要把任务的字段表照搬过来。
+
+进入「已关闭」时另有一套状态必填（实测：`System.AssignedTo`、`Microsoft.VSTS.Scheduling.StoryPoints`、`Custom.146b526c…` 验收负责人、`Custom.2962dce6…` 验收通过日期），只在改状态时需要，与创建无关。
+
+父项层级：实测把用户情景挂在用户情景 `2467` 下**没有被拒**（同一工作项 1770742 带 `Hierarchy-Reverse` 关系创建成功），所以创建前不需要校验父项类型。RSMP 里用户情景通常挂在「特性」下只是团队惯例，不是 TFS 规则。
+
 ## 父项继承规则
 
 创建子任务前先读父工作项，能从父项继承就不要让用户重新填：
@@ -78,7 +98,7 @@ RSMP 是 Tellhow TFS 上的主项目。它的流程规则比默认模板严格�
 
 ## 排查 TF401320
 
-1. 先确认缺的是哪个字段——错误消息里点名了字段就补它，不要盲加全部必填
+1. 先确认缺的是哪个字段 —— 错误消息里点名了字段就补它，不要盲加全部必填
 2. 若字段都给了还报，检查 `System.WorkItemType` 与项目实际类型名是否一致（`listWorkItemTypes` 可查）
 3. 字段给了但值为空字符串同样会被判缺失；`TargetDate` 必须是可解析的 ISO 时间
 4. 创建前把拟提交的关键字段回显给用户确认，尤其是估计工天和指派对象

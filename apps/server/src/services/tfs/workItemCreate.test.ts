@@ -189,6 +189,56 @@ describe('TfsWorkItemCreateService.create – required fields', () => {
   });
 });
 
+describe('TfsWorkItemCreateService.create – RSMP 用户情景 required fields', () => {
+  it('lists the seven fields the live collection named, and submits nothing', async () => {
+    const calls = mockTfs();
+    const result = await service.create({ project: 'RSMP', title: 't', type: '用户情景' });
+
+    if (!('missing' in result)) throw new Error('expected a gap report');
+    expect(result.missing.map((field) => field.field)).toEqual([
+      'System.Description',
+      'Microsoft.VSTS.Common.AcceptanceCriteria',
+      'Microsoft.VSTS.Common.ValueArea',
+      'Custom.33013e1b-308c-4fff-bc66-986d9c3eb11f',
+      'Custom.90c20a2f-15c5-4a8b-bc5f-b2fb565171c5',
+      'Custom.e90d429f-b36d-4fec-b12d-de71fb012c67',
+      'Microsoft.VSTS.Scheduling.TargetDate',
+    ]);
+    // The 任务 workflow's fields are not this workflow's fields.
+    const named = result.missing.map((field) => field.field);
+    expect(named).not.toContain('Microsoft.VSTS.Common.Activity');
+    expect(named).not.toContain('System.AreaPath');
+    for (const field of result.missing) expect(field.hint).toBeTruthy();
+    expect(calls.some((call) => call.write)).toBe(false);
+  });
+
+  it('posts the measured fields once the caller supplies them', async () => {
+    const calls = mockTfs();
+    const result = await service.create({
+      acceptanceCriteria: '<div>验收口径</div>',
+      description: '需求正文',
+      keyModule: '否',
+      priorityLevel: '1-高',
+      project: 'RSMP',
+      releaseVersion: '0',
+      targetDate: '2026-12-31',
+      title: 't',
+      type: '用户情景',
+      valueArea: '业务',
+    });
+
+    if (!('created' in result)) throw new Error('expected a created item');
+    const value = (field: string) =>
+      patch(calls).find((entry) => entry.path === `/fields/${field}`)?.value;
+    expect(value('Microsoft.VSTS.Common.AcceptanceCriteria')).toBe('<div>验收口径</div>');
+    expect(value('Microsoft.VSTS.Common.ValueArea')).toBe('业务');
+    expect(value('Custom.33013e1b-308c-4fff-bc66-986d9c3eb11f')).toBe('1-高');
+    expect(value('Custom.90c20a2f-15c5-4a8b-bc5f-b2fb565171c5')).toBe('0');
+    expect(value('Custom.e90d429f-b36d-4fec-b12d-de71fb012c67')).toBe('否');
+    expect(value('Microsoft.VSTS.Scheduling.TargetDate')).toBe('2026-12-31T00:00:00.000Z');
+  });
+});
+
 describe('TfsWorkItemCreateService.create – patch body', () => {
   const created = async () => {
     const calls = mockTfs();

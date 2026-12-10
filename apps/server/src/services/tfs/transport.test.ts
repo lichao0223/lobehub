@@ -4,7 +4,7 @@ import type { AddressInfo } from 'node:net';
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-import { requestTfs } from './transport';
+import { requestTfs, TfsRequestError } from './transport';
 
 const credentials = { authType: 'pat' as const, secret: 'local-test-token', username: '' };
 let collection: string;
@@ -17,6 +17,19 @@ const server = createServer((req, res) => {
     res.end('{}');
   } else if (req.url?.includes('/denied')) {
     res.writeHead(403).end('private upstream error');
+  } else if (req.url?.includes('/broken')) {
+    // What TFS actually answers for a bad create: the rule engine names the field.
+    res.writeHead(500, { 'content-type': 'application/json' }).end(
+      JSON.stringify({
+        message:
+          'TF401320: 规则验证错误，以下字段的值无效\nRuleValidationErrors: Microsoft.VSTS.Common.Activity 不能为空',
+      }),
+    );
+  } else if (req.url?.includes('/echo')) {
+    // A TFS error may quote the request URL back; response headers are never read.
+    res
+      .writeHead(500, { 'set-cookie': 'session=must-not-leak' })
+      .end(`failed ${collection}/_apis/wit/workitems`);
   } else {
     res.writeHead(200, { 'x-ms-continuationtoken': 'next-page' });
     res.end(JSON.stringify({ authorization: req.headers.authorization, url: req.url }));
@@ -53,11 +66,30 @@ describe('TFS HTTP transport', () => {
     expect(redirected).toBe(false);
   });
 
-  it('returns a stable error without exposing the upstream body', async () => {
+  it('keeps TFS_FORBIDDEN for 403 and still reports the HTTP status', async () => {
     await expect(requestTfs(collection, credentials, '/denied')).rejects.toMatchObject({
-      message: 'TFS_FORBIDDEN',
+      message: 'TFS_FORBIDDEN (HTTP 403): private upstream error',
       status: 403,
     });
+  });
+
+  it('carries the HTTP status and the TFS error body into the message', async () => {
+    const error = await requestTfs(collection, credentials, '/broken').catch((e) => e);
+
+    expect(error).toBeInstanceOf(TfsRequestError);
+    expect(error.message).toContain('TFS_REQUEST_FAILED (HTTP 500)');
+    expect(error.message).toContain('TF401320');
+    expect(error.message).toContain('RuleValidationErrors');
+    expect(error.message).toContain('Microsoft.VSTS.Common.Activity');
+  });
+
+  it('never echoes the collection URL or a response header', async () => {
+    const error = await requestTfs(collection, credentials, '/echo').catch((e) => e);
+
+    expect(error.message).toContain('TFS_REQUEST_FAILED (HTTP 500)');
+    expect(error.message).not.toContain(collection);
+    expect(error.message).not.toContain('127.0.0.1');
+    expect(error.message).not.toContain('must-not-leak');
   });
 
   it('rejects paths outside the configured collection and control characters in credentials', async () => {

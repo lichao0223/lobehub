@@ -44,7 +44,9 @@ const HINT: Record<TfsToolErrorCode, string> = {
 
 const failure = (error: unknown, code = tfsErrorCode(error)): BuiltinServerRuntimeOutput => {
   const detail = error instanceof Error ? error.message : String(error);
-  const message = `${code}: ${HINT[code]}${detail && detail !== code ? ` (${detail})` : ''}`;
+  // Always keep the detail: an error whose message *is* the code still carries the
+  // HTTP status and TFS body the user needs (TF401320, RuleValidationErrors).
+  const message = `${code}: ${HINT[code]}${detail ? ` (${detail})` : ''}`;
   return { content: message, error: { code, message, type: code }, success: false };
 };
 
