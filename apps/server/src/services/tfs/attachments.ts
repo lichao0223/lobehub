@@ -130,7 +130,7 @@ export class TfsAttachmentsService {
     const type = inline?.mimeType ?? mimeType;
     // ponytail: reuses the bot-media ingest (image compression + quota + file row)
     // instead of a second upload path.
-    const { fileId, key, resolvedUrl } = await ingestAttachment(
+    const { fileId, key, resolvedUrl, size } = await ingestAttachment(
       { buffer, mimeType: type, name, size: buffer.length },
       this.store.fileService,
       this.store.userId,
@@ -140,6 +140,7 @@ export class TfsAttachmentsService {
     // still needs one, and in dev the access url is the storage key itself.
     return {
       fileId,
+      size,
       url: resolvedUrl || (await this.store.fileService.getFileAccessUrl({ id: fileId, url: key })),
     };
   }

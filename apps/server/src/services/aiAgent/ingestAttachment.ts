@@ -41,6 +41,8 @@ export interface IngestResult {
   isVideo: boolean;
   key: string;
   resolvedUrl: string;
+  /** Bytes that landed in storage (post-compression), for callers that display a size. */
+  size: number;
 }
 
 // --------------- Image compression ---------------
@@ -216,5 +218,5 @@ export async function ingestAttachment(
     resolvedUrl ? 'set' : '(empty)',
   );
 
-  return { fileId, isAudio, isImage, isVideo, key, resolvedUrl };
+  return { fileId, isAudio, isImage, isVideo, key, resolvedUrl, size: buffer.length };
 }

@@ -79,6 +79,8 @@ export interface TfsUserStoryAttachment {
   /** The stored file's mime type; `image/*` ones also render as images. */
   mimeType?: string;
   name: string;
+  /** Stored byte size, so the composer chip shows the file's real size rather than 0. */
+  size?: number;
   /** Renderable url of the stored file. */
   url?: string;
 }
