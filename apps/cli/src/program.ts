@@ -47,6 +47,7 @@ import { registerSessionGroupCommand } from './commands/session-group';
 import { registerSkillCommand } from './commands/skill';
 import { registerStatusCommand } from './commands/status';
 import { registerTaskCommand } from './commands/task';
+import { registerTermCommand } from './commands/term';
 import { registerTfsCommand } from './commands/tfs';
 import { registerThreadCommand } from './commands/thread';
 import { registerTopicCommand } from './commands/topic';
@@ -119,6 +120,7 @@ export function createProgram() {
   registerSkillCommand(program);
   registerSessionGroupCommand(program);
   registerTaskCommand(program);
+  registerTermCommand(program);
   registerThreadCommand(program);
   registerTfsCommand(program);
   registerTopicCommand(program);
