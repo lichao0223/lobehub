@@ -4,6 +4,7 @@ import { EditorProvider } from '@lobehub/editor/react';
 import { memo, type PropsWithChildren } from 'react';
 
 import { PlanVersionProvider } from '@/features/AgentGoals/ProcessControl/BatchPlan/planVersion';
+import { useEditorLocaleConfig } from '@/layout/GlobalProvider/Editor';
 import { useChatStore } from '@/store/chat';
 import { chatPortalSelectors } from '@/store/chat/selectors';
 
@@ -13,8 +14,11 @@ import { chatPortalSelectors } from '@/store/chat/selectors';
  */
 const Wrapper = memo<PropsWithChildren>(({ children }) => {
   const view = useChatStore(chatPortalSelectors.goalNodeView);
+  // A nested EditorProvider replaces the outer context, so re-apply the locale.
+  const editorLocaleConfig = useEditorLocaleConfig();
+
   return (
-    <EditorProvider>
+    <EditorProvider config={editorLocaleConfig}>
       <PlanVersionProvider key={view?.nodeId}>{children}</PlanVersionProvider>
     </EditorProvider>
   );
