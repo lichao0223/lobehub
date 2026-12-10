@@ -13,6 +13,7 @@ vi.mock('../aiAgent/ingestAttachment', () => ({
     isVideo: false,
     key: 'files/u/1/shot.png',
     resolvedUrl: 'https://cdn.example.com/files/u/1/shot.png',
+    size: 10,
   })),
 }));
 
@@ -66,6 +67,8 @@ describe('TfsAttachmentsService', () => {
         fileId: 'file-image-1',
         mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
         name: '需求说明.docx',
+        // The stored size travels with the attachment: the composer chip shows it.
+        size: 10,
         url: 'https://cdn.example.com/files/u/1/shot.png',
       },
     ]);
@@ -101,6 +104,7 @@ describe('TfsAttachmentsService', () => {
       fileId: 'file-image-1',
       mimeType: 'image/png',
       name: 'codex-clipboard-f5248700.png',
+      size: 10,
       url: 'https://cdn.example.com/files/u/1/shot.png',
     });
     // Storage keeps the relation name: the URL path is an opaque GUID.

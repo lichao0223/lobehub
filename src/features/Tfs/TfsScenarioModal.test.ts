@@ -179,6 +179,22 @@ describe('scenarioOpenUrl', () => {
 });
 
 describe('toScenarioFiles', () => {
+  it('keeps the size the stored file reports, not a placeholder', () => {
+    // The regression: a hardcoded 0 made every TFS image chip read "0.0 KB".
+    const [file] = toScenarioFiles([
+      {
+        content: '',
+        fileId: 'file-1',
+        mimeType: 'image/png',
+        name: 'shot.png',
+        size: 12_345,
+        url: '/f/file-1',
+      },
+    ]);
+
+    expect(file.file.size).toBe(12_345);
+  });
+
   it('turns stored documents and images into composer drafts alike', () => {
     const files = toScenarioFiles([
       { content: '', fileId: 'file-1', mimeType: 'image/png', name: 'shot.png', url: '/f/file-1' },

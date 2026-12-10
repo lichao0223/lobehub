@@ -121,7 +121,7 @@ export const toScenarioFiles = (attachments: TfsUserStoryAttachment[]): UploadFi
       const fileType = attachment.mimeType || 'application/octet-stream';
       const isImage = fileType.startsWith('image/');
       return {
-        file: { name: attachment.name, size: 0, type: fileType } as File,
+        file: { name: attachment.name, size: attachment.size ?? 0, type: fileType } as File,
         fileType,
         fileUrl: attachment.url,
         id: attachment.fileId!,
