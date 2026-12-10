@@ -10,6 +10,7 @@ import { TfsConnectionService } from '@/server/services/tfs/connection';
 import { validateTfsSources } from '@/server/services/tfs/source';
 
 import { mintGitHubRepositoryToken } from './github/app';
+import { resolveGitHubPatToken } from './github/pat';
 
 const log = debug('lobe-server:scm:clone-credential');
 
@@ -120,7 +121,11 @@ export const resolveScmCloneCredential = async (params: {
     const installation = findGitHubInstallationFor(installations, repository);
     if (!installation) {
       log('no installation in scope grants %s', repository);
-      return null;
+      // Deployments without a GitHub App cannot have an installation at all;
+      // the person's own Personal access token is then the only credential
+      // there is. Same header, same host — just a different, longer-lived
+      // credential that the person can revoke on GitHub.
+      return await resolveGitHubPatCredential(params);
     }
 
     const minted = await mintGitHubRepositoryToken({
@@ -139,6 +144,31 @@ export const resolveScmCloneCredential = async (params: {
     log('could not resolve a clone credential for %s: %s', repository, (error as Error)?.message);
     return null;
   }
+};
+
+/**
+ * The caller's stored Personal access token as a clone credential, or `null`
+ * when they have none.
+ *
+ * Only ever for a github.com https checkout: {@link githubRepositoryOf} is what
+ * decided that, and the PAT is a credential for that host alone. A token
+ * scoped to fewer repositories than the build clones makes that clone fail in
+ * the build log by name, which is where someone can act on it — widening the
+ * match to other hosts would instead keep failing silently.
+ *
+ * Never throws: an unreadable or undecryptable row behaves like no token.
+ */
+const resolveGitHubPatCredential = async (params: {
+  db: LobeChatDatabase;
+  userId: string;
+}): Promise<ScmCloneCredential | null> => {
+  const token = await resolveGitHubPatToken({ db: params.db, userId: params.userId });
+  if (!token) return null;
+
+  return {
+    header: `Authorization: Basic ${Buffer.from(`x-access-token:${token}`).toString('base64')}`,
+    urlPrefix: GITHUB_HTTPS_PREFIX,
+  };
 };
 
 /** Every GitHub repository a specification checks out, as `{ owner/name, url }`, in order. */

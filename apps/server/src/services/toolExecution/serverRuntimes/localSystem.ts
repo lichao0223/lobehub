@@ -12,6 +12,11 @@ import {
 } from '@/server/services/deviceGateway/managedDeviceWake';
 import { buildShellCompletion } from '@/server/services/deviceGateway/toolCallCompletion';
 import { runWithDeviceCredential } from '@/server/services/managedDeviceCredential/tools';
+import {
+  GITHUB_PAT_GIT_ENV,
+  githubPatGitConfig,
+  withGitConfigEntries,
+} from '@/server/services/scm/github/gitConfig';
 import { buildDeviceLhEnv } from '@/server/services/toolExecution/preprocessLhCommand';
 
 import {
@@ -104,6 +109,9 @@ export const localSystemRuntime: ServerRuntimeRegistration = {
     let checkout: Promise<string | undefined> | undefined;
     let checkoutReported = false;
     let tfsGitConfig: Array<[string, string]> | undefined;
+    // Resolved at most once per run: the token is the caller's, not the
+    // command's, and every runCommand in this step shares it.
+    let githubPatToken: Promise<string | null> | undefined;
 
     for (const api of LocalSystemManifest.api) {
       const workingDirArg = WORKING_DIR_ARG[api.name];
@@ -245,6 +253,38 @@ export const localSystemRuntime: ServerRuntimeRegistration = {
               ),
             },
           };
+        }
+        // A GitHub Personal access token reaches the device the same way the
+        // TFS credential does, and for the same reason: without a public
+        // callback address there is no GitHub App, so this is what lets the
+        // device's own `git` read and push a private repository over HTTPS.
+        // Appended to the TFS pairs rather than replacing them: one command
+        // may act on both.
+        if (api.name === LocalSystemApiName.runCommand) {
+          githubPatToken ??= context.serverDB
+            ? import('@/server/services/scm/github/deviceCredential').then(
+                ({ resolveGitHubPatDeviceToken }) =>
+                  resolveGitHubPatDeviceToken({
+                    db: context.serverDB!,
+                    deviceId: context.activeDeviceId!,
+                    deviceWorkspaceId,
+                    userId: context.userId!,
+                  }),
+              )
+            : Promise.resolve(null);
+          const pat = await githubPatToken;
+          if (pat) {
+            finalArgs = {
+              ...finalArgs,
+              env: withGitConfigEntries(finalArgs.env, githubPatGitConfig(), {
+                // `GITHUB_TOKEN` is what most agents and tools reach for
+                // first; the git config is what actually authenticates the
+                // checkout, and both come from the same value.
+                ...GITHUB_PAT_GIT_ENV,
+                GITHUB_TOKEN: pat,
+              }),
+            };
+          }
         }
         // Only a command can outlive its call. The device may keep watching it
         // and report the final result later, which lets the transport park the

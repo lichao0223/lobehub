@@ -81,6 +81,7 @@ import { followUpActionRouter } from './followUpAction';
 import { generationRouter } from './generation';
 import { generationBatchRouter } from './generationBatch';
 import { generationTopicRouter } from './generationTopic';
+import { githubPatRouter } from './githubPat';
 import { goalRouter } from './goal';
 import { goalShareRouter } from './goalShare';
 import { homeRouter } from './home';
@@ -233,6 +234,7 @@ export const lambdaRouter = router({
   projectReview: projectReviewRouter,
   projectWorkingDirectory: projectWorkingDirectoryRouter,
   pushToken: pushTokenRouter,
+  githubPat: githubPatRouter,
   ragEval: ragEvalRouter,
   recent: recentRouter,
   resourcePermission: resourcePermissionRouter,

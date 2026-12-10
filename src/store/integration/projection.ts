@@ -1,4 +1,5 @@
 import { defineReplica } from '@/libs/replica';
+import type { githubPatService } from '@/services/githubPat';
 import type { scmService } from '@/services/scm';
 
 type Resolved<T extends (...args: any[]) => Promise<unknown>> = Awaited<ReturnType<T>>;
@@ -6,6 +7,7 @@ type Resolved<T extends (...args: any[]) => Promise<unknown>> = Awaited<ReturnTy
 export type ScmConfig = Resolved<typeof scmService.getConfig>;
 export type ScmIdentity = NonNullable<Resolved<typeof scmService.getIdentity>>;
 export type ScmInstallationItem = Resolved<typeof scmService.listInstallations>[number];
+export type GithubPatStatus = Resolved<typeof githubPatService.status>;
 
 /**
  * The caller's GitHub identity, wrapped so "not connected" (`identity: null`)
@@ -41,5 +43,17 @@ export const scmInstallationsResource = defineReplica<IntegrationParams, ScmInst
   key: () => INTEGRATION_KEY,
   name: 'scmInstallations',
   storage: 'indexedDB',
+  version: 1,
+});
+
+/**
+ * The Personal access token connection, for deployments with no GitHub App.
+ * `{ connected:false }` is a value the local copy replays, not an absence, so
+ * the page does not flash "not connected" over a real connection on reload.
+ */
+export const githubPatResource = defineReplica<IntegrationParams, GithubPatStatus>({
+  key: () => INTEGRATION_KEY,
+  name: 'githubPat',
+  storage: 'memory',
   version: 1,
 });

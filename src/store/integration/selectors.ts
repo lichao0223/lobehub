@@ -1,6 +1,7 @@
 import type { IntegrationState } from './initialState';
 import { INTEGRATION_KEY } from './projection';
 
+const githubPat = (s: IntegrationState) => s.githubPatMap[INTEGRATION_KEY];
 const scmConfig = (s: IntegrationState) => s.scmConfigMap[INTEGRATION_KEY];
 const scmIdentity = (s: IntegrationState) => s.scmIdentityMap[INTEGRATION_KEY];
 const scmInstallations = (s: IntegrationState) => s.scmInstallationsMap[INTEGRATION_KEY];
@@ -20,6 +21,7 @@ const isGithubSettled = (s: IntegrationState) => {
 };
 
 export const integrationSelectors = {
+  githubPat,
   isGithubSettled,
   scmConfig,
   scmIdentity,

@@ -32,6 +32,14 @@ export class IntegrationActionImpl {
       enabled,
     });
 
+  /**
+   * The Personal access token connection. Read alongside the App data — the
+   * page decides which of the two it is looking at — never instead of it, so a
+   * deployment that adds an App later picks it up without a code change.
+   */
+  useFetchGithubPat = () =>
+    this.#private.githubPat.useSync(INTEGRATION_PARAMS, { dedupingInterval: DEDUPING_INTERVAL });
+
   /** Config, identity and installations of the GitHub integration; flags of all three. */
   useFetchGithub = () => {
     const options = { dedupingInterval: DEDUPING_INTERVAL };
@@ -49,7 +57,11 @@ export class IntegrationActionImpl {
       this.#private.scmConfig.fetch(INTEGRATION_PARAMS, { fresh: true }),
       this.#private.scmIdentity.fetch(INTEGRATION_PARAMS, { fresh: true }),
       this.#private.scmInstallations.fetch(INTEGRATION_PARAMS, { fresh: true }),
+      this.#private.githubPat.fetch(INTEGRATION_PARAMS, { fresh: true }),
     ]);
+
+  /** Drop the cached PAT status so the next read comes from the server. */
+  refreshGithubPat = () => this.#private.githubPat.fetch(INTEGRATION_PARAMS, { fresh: true });
 }
 
 export const integrationActions = new IntegrationActionImpl(

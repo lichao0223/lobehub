@@ -24,6 +24,7 @@ import {
   resolveScmCloneCredentials,
   resolveTfsCloneCredential,
 } from '@/server/services/scm/cloneCredential';
+import { resolveGitHubPatEnv } from '@/server/services/scm/github/pat';
 import { isPersonalTfsProjectCheckout } from '@/server/services/tfs/projectCheckout';
 
 import { sandboxStorageBinding } from './binding';
@@ -499,7 +500,18 @@ const resolveInitialization = async ({
     }
 
     const initialization = toSandboxInitialization(environment);
-    if (!initialization || initialization.sources.length === 0) return initialization;
+    if (!initialization) return initialization;
+
+    // A Personal access token gives the sandbox's shell what the clone
+    // credential only gives the clone: `GITHUB_TOKEN`, exported in front of
+    // every command, so an agent can push a branch and open a pull request
+    // after the checkout it was initialized from. A variable the environment
+    // declares itself wins — that is an explicit, per-environment decision.
+    const patEnv = await resolveGitHubPatEnv({ db: serverDB, userId });
+    const scoped = patEnv
+      ? { ...initialization, env: { ...patEnv, ...initialization.env } }
+      : initialization;
+    if (scoped.sources.length === 0) return scoped;
 
     // The same credential a build used to get, so a private repository the
     // picker offered still clones. Never throws: without one, a public
@@ -512,21 +524,21 @@ const resolveInitialization = async ({
     };
     const cloneCredentials = await resolveScmCloneCredentials(params);
     if (hasTfsGitSource(params.configuration)) {
-      if (sharedDrive) return { ...initialization, authorizationError: 'sharedDrive' };
+      if (sharedDrive) return { ...scoped, authorizationError: 'sharedDrive' };
       const tfs = await resolveTfsCloneCredential(params).catch(() => undefined);
-      if (!tfs) return { ...initialization, authorizationError: 'unavailable' };
+      if (!tfs) return { ...scoped, authorizationError: 'unavailable' };
       return {
-        ...initialization,
+        ...scoped,
         cloneCredential: tfs,
         ...(cloneCredentials.length > 0 && { cloneCredentials }),
       };
     }
 
-    if (cloneCredentials.length === 0) return initialization;
+    if (cloneCredentials.length === 0) return scoped;
     // One repository keeps the single host-wide credential it always had.
     return cloneCredentials.length === 1
-      ? { ...initialization, cloneCredential: cloneCredentials[0] }
-      : { ...initialization, cloneCredentials };
+      ? { ...scoped, cloneCredential: cloneCredentials[0] }
+      : { ...scoped, cloneCredentials };
   } catch (error) {
     log('Failed to read the environment for topic %s: %O', topicId, error);
     return undefined;
@@ -543,7 +555,8 @@ export const resolveSandboxInitialization = async ({
   useProjectDefault = false,
 }: { sharedDrive: boolean; useProjectDefault?: boolean } & Required<
   Pick<SandboxSessionConfigInput, 'serverDB' | 'topicId'>
-> & Pick<SandboxSessionConfigInput, 'userId' | 'workspaceId'>): Promise<
+> &
+  Pick<SandboxSessionConfigInput, 'userId' | 'workspaceId'>): Promise<
   SandboxInitialization | undefined
 > => {
   const topic = await new TopicModel(serverDB, userId, workspaceId ?? undefined).findById(topicId);
