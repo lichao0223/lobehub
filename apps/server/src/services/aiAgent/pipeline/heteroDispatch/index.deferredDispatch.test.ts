@@ -15,6 +15,7 @@ const mocks = vi.hoisted(() => {
     featureFlags: vi.fn(),
     finalizeHeteroDispatchError: vi.fn(),
     findByDeviceId: vi.fn(),
+    findResolvableByDeviceId: vi.fn(),
     isRunningOnTopic: vi.fn(),
     planDeviceRouting: vi.fn(),
     publishAgentRuntimeInit: vi.fn(),
@@ -125,6 +126,7 @@ vi.mock('@/database/models/device', () => ({
   DeviceModel: vi.fn().mockImplementation(function () {
     return {
       findByDeviceId: mocks.findByDeviceId,
+      findResolvableByDeviceId: mocks.findResolvableByDeviceId,
       findWorkspaceDeviceById: vi.fn().mockResolvedValue(undefined),
     };
   }),
@@ -238,6 +240,7 @@ beforeEach(() => {
   mocks.signUserJWT.mockResolvedValue('user-jwt');
   mocks.finalizeHeteroDispatchError.mockResolvedValue(true);
   mocks.findByDeviceId.mockResolvedValue(undefined);
+  mocks.findResolvableByDeviceId.mockResolvedValue(undefined);
   mocks.resolveDeviceDispatchAuthorizationFailure.mockResolvedValue(undefined);
   mocks.resolveSandboxSessionConfig.mockResolvedValue(undefined);
   mocks.selectCodexDeviceDispatch.mockResolvedValue({ kind: 'exec' });
@@ -266,7 +269,7 @@ describe('dispatchHeteroAgent — overlapping waits', () => {
   it('reads the Codex runtime, the device row and the account routing together', async () => {
     const barrier = createBarrier(3);
     mocks.selectCodexDeviceDispatch.mockImplementation(barrier.gate('codex', { kind: 'exec' }));
-    mocks.findByDeviceId.mockImplementation(barrier.gate('device', undefined));
+    mocks.findResolvableByDeviceId.mockImplementation(barrier.gate('device', undefined));
     mocks.planDeviceRouting.mockImplementation(barrier.gate('account', null));
     const { deps } = createDeps();
 
