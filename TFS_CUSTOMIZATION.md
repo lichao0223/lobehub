@@ -16,6 +16,7 @@
 - 项目添加环境、环境新建及编辑：支持 TFS Git 来源。仍使用 `sources: [{kind:'git',url,ref}]`，不新增环境类型或数据库表。
 - 保存项目 / 环境、绑定仓库以及云端初始化时，验证当前调用者自己的 TFS 凭据与读取权限。环境公开只共享代码来源配置，不共享创建者的 TFS 凭据。
 - 集成详情提供 PR / 评审讨论、构建时间线、发布环境状态和 TFVC 固定变更集文件读取；这些都是只读。
+- 建 PR 走 agent 工具 `lobe-tfs` 的 `createPullRequest`（服务端 REST，见 `CUSTOMIZATIONS.md` CUST-022・S7），不经过上面的集成详情页；该页本身仍只读。
 - 不实现 PR 合并、CI 自动唤醒、Service Hooks 订阅、触发构建、发布审批、TFVC workspace/get/check-in。GitHub 的现有自动化闭环保持原有实现。TFVC 不能作为 Git 来源。
 
 ### 实际页面中的使用顺序

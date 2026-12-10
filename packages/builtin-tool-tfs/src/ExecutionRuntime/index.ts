@@ -1,10 +1,12 @@
 import type { BuiltinServerRuntimeOutput } from '@lobechat/types';
 
 import type {
+  CreatePullRequestParams,
   CreateWorkItemParams,
   GetWorkItemParams,
   ListMyOpenItemsParams,
   ListWorkItemTypesParams,
+  PullRequestView,
   QueryWorkItemsParams,
   TfsProjectView,
   TfsToolErrorCode,
@@ -177,6 +179,54 @@ export class TfsExecutionRuntime {
       return {
         content: formatWorkItems('Work items', list),
         state: stateOf(list),
+        success: true,
+      };
+    } catch (error) {
+      return failure(error);
+    }
+  }
+
+  async createPullRequest(params: CreatePullRequestParams): Promise<BuiltinServerRuntimeOutput> {
+    const text = (value: unknown) => (typeof value === 'string' ? value.trim() : '');
+    const project = text(params?.project);
+    const repository = text(params?.repository);
+    const sourceBranch = text(params?.sourceBranch);
+    const targetBranch = text(params?.targetBranch);
+    const title = text(params?.title);
+    if (!project) return invalid('`project` is required — call listProjects first.');
+    if (!repository) return invalid('`repository` is required — the Git repository name.');
+    if (!sourceBranch) return invalid('`sourceBranch` is required (short name, e.g. `fix/x`).');
+    if (!targetBranch)
+      return invalid(
+        '`targetBranch` is required. Never guess master/main — ask the user which branch to merge into.',
+      );
+    if (!title) return invalid('`title` is required — TFS rejects a pull request without one.');
+
+    try {
+      const pullRequest: PullRequestView = await this.service.createPullRequest({
+        ...params,
+        project,
+        repository,
+        sourceBranch,
+        targetBranch,
+        title,
+      });
+      const { url, ...rest } = pullRequest;
+      return {
+        content: [
+          pullRequest.existing
+            ? `An active pull request already links ${pullRequest.sourceRefName} → ${pullRequest.targetRefName}; nothing was created.`
+            : `Pull request created: #${pullRequest.pullRequestId}`,
+          `URL: ${url}`,
+          `Status: ${pullRequest.status}`,
+          `Title: ${pullRequest.title}`,
+          ...(pullRequest.duplicates && pullRequest.duplicates > 1
+            ? [
+                `${pullRequest.duplicates} active pull requests link these branches; #${pullRequest.pullRequestId} is the newest.`,
+              ]
+            : []),
+        ].join('\n'),
+        state: { pullRequest: { ...rest, url } },
         success: true,
       };
     } catch (error) {

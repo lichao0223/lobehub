@@ -52,6 +52,7 @@ export const createTfsToolService = (
   });
 
   return {
+    createPullRequest: async (params) => (await getClient()).createPullRequest(params),
     createWorkItem: async (params) => (await service).create.create(params),
     getWorkItem: async ({ ids }) => toList(await (await service).workItems.get(ids)),
     listMyOpenItems: async (params) => toList(await (await service).workItems.myOpenItems(params)),

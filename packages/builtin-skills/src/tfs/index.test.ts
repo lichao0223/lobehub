@@ -59,14 +59,28 @@ describe('TfsSkill', () => {
     // made agents refuse a request the tool can serve.
     expect(TfsSkill.content).toContain('createWorkItem');
     expect(TfsSkill.content).not.toContain('本期工具只读');
-    expect(TfsSkill.content).toContain('修改、流转状态、加评论都还没上线');
+    expect(TfsSkill.content).toContain(
+      '修改、流转状态、加评论、合并 PR、投票、加 reviewer 都还没上线',
+    );
   });
 
-  it('opens the PR creation page by link, since no create command exists', () => {
+  it('creates the PR through the tool, not by hand', () => {
+    // The guide used to say creation did not exist, so agents handed out a
+    // creation-page link instead of creating the PR.
+    expect(TfsSkill.content).not.toContain('创建能力不存在');
+    expect(TfsSkill.content).toContain('createPullRequest');
+    // The creation page survives only as the fallback when the tool is unavailable.
     expect(TfsSkill.content).toContain('pullrequestcreate?sourceRef=refs/heads/');
-    expect(TfsSkill.content).toContain('targetRef=refs/heads/');
+    expect(TfsSkill.content).toContain('不是 PR 链接');
     // Creating a PR through the REST API from the agent is the thing we tell it not to do.
     expect(TfsSkill.content).toContain('不要自己 curl');
+  });
+
+  it('forbids refs/pull and ls-remote as PR existence checks', () => {
+    // TFS does not expose refs/pull; an empty ls-remote says nothing about a PR.
+    expect(TfsSkill.content).toContain('refs/pull/*');
+    expect(TfsSkill.content).toContain('git ls-remote');
+    expect(TfsSkill.content).toContain('codeReviewId');
   });
 
   it('keeps the RSMP rules that used to live in the Python skill', () => {

@@ -10,6 +10,7 @@ const list = (items: any[] = [], truncated = false) => ({
 });
 
 const service = (overrides: Partial<TfsToolService> = {}): TfsToolService => ({
+  createPullRequest: vi.fn().mockResolvedValue(pullRequest),
   createWorkItem: vi.fn().mockResolvedValue({ created }),
   getWorkItem: vi.fn().mockResolvedValue(list()),
   listMyOpenItems: vi.fn().mockResolvedValue(list()),
@@ -32,6 +33,24 @@ const item = {
   state: 'Active',
   title: 'Fix the pump',
   workItemType: 'Bug',
+};
+
+const pullRequest = {
+  existing: false,
+  pullRequestId: 807159,
+  sourceRefName: 'refs/heads/fix/tfs-create-pr',
+  status: 'active',
+  targetRefName: 'refs/heads/master',
+  title: 'TFS 建 PR',
+  url: 'https://tfs.example.com/Collection/RSMP/_git/RSMP-web/pullrequest/807159',
+};
+
+const prInput = {
+  project: 'RSMP',
+  repository: 'RSMP-web',
+  sourceBranch: 'fix/tfs-create-pr',
+  targetBranch: 'master',
+  title: 'TFS 建 PR',
 };
 
 describe('tfsErrorCode', () => {
@@ -200,5 +219,69 @@ describe('TfsExecutionRuntime', () => {
     expect(result.content).toContain('Inherited from the parent: System.AreaPath');
     expect(result.content).toContain('System.Title: "t"');
     expect(result.state).toEqual({ createdWorkItem: created });
+  });
+
+  it('creates a pull request and reports the singular PR link', async () => {
+    const runtime = new TfsExecutionRuntime(service());
+
+    const result = await runtime.createPullRequest(prInput);
+
+    expect(result.success).toBe(true);
+    expect(result.content).toContain('Pull request created: #807159');
+    expect(result.content).toContain('/pullrequest/807159');
+    expect(result.content).not.toContain('pullrequests/');
+    expect(result.state).toEqual({ pullRequest });
+  });
+
+  it('reports an existing PR as existing instead of newly created', async () => {
+    const runtime = new TfsExecutionRuntime(
+      service({ createPullRequest: vi.fn().mockResolvedValue({ ...pullRequest, existing: true }) }),
+    );
+
+    const result = await runtime.createPullRequest(prInput);
+
+    expect(result.content).toContain('nothing was created');
+    expect(result.content).not.toContain('Pull request created');
+  });
+
+  it('rejects a missing title or branch before calling the service', async () => {
+    const createPullRequest = vi.fn();
+    const runtime = new TfsExecutionRuntime(service({ createPullRequest }));
+
+    for (const patch of [
+      { title: ' ' },
+      { sourceBranch: '' },
+      { targetBranch: '' },
+      { project: '' },
+      { repository: '' },
+    ]) {
+      const result = await runtime.createPullRequest({ ...prInput, ...patch });
+      expect(result.success).toBe(false);
+      expect(result.error?.code).toBe('INVALID_ARGUMENTS');
+    }
+    // A missing target must not fall back to master/main.
+    expect((await runtime.createPullRequest({ ...prInput, targetBranch: '' })).content).toContain(
+      'Never guess master/main',
+    );
+    expect(createPullRequest).not.toHaveBeenCalled();
+  });
+
+  it('maps a TFS 400 on PR creation to a readable failure', async () => {
+    const runtime = new TfsExecutionRuntime(
+      service({
+        createPullRequest: vi
+          .fn()
+          .mockRejectedValue(
+            new Error('TFS_REQUEST_FAILED (HTTP 400): TF401398: 源分支和/或目标分支不再存在'),
+          ),
+      }),
+    );
+
+    const result = await runtime.createPullRequest(prInput);
+
+    expect(result.success).toBe(false);
+    expect(result.error?.code).toBe('TFS_REQUEST_FAILED');
+    expect(result.content).toContain('HTTP 400');
+    expect(result.content).toContain('TF401398');
   });
 });

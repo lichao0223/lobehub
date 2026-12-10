@@ -45,7 +45,11 @@ const createInspector = (apiName: TfsApiNameType) => {
     const creating =
       apiName === TfsApiName.createWorkItem
         ? [args.type, args.title].filter((part) => typeof part === 'string' && part).join(' / ')
-        : undefined;
+        : apiName === TfsApiName.createPullRequest
+          ? [args.sourceBranch, args.targetBranch]
+              .filter((part) => typeof part === 'string' && part)
+              .join(' → ')
+          : undefined;
     const parent = apiName === TfsApiName.createWorkItem && (args.parentId ?? undefined);
 
     return (

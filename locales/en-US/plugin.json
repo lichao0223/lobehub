@@ -737,6 +737,7 @@
   "builtins.lobe-task.title": "Task tools",
   "builtins.lobe-task.verify.off": "Verify gate off",
   "builtins.lobe-task.verify.on": "Verify gate on",
+  "builtins.lobe-tfs.apiName.createPullRequest": "Create pull request",
   "builtins.lobe-tfs.apiName.createWorkItem": "Create work item",
   "builtins.lobe-tfs.apiName.getWorkItem": "Read work items",
   "builtins.lobe-tfs.apiName.listMyOpenItems": "List my open work items",
