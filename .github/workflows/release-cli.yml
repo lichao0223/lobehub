@@ -135,6 +135,10 @@ jobs:
         if: steps.release.outputs.publish == 'true'
         run: npm publish ./*.tgz --provenance --access public --tag latest
         working-directory: apps/cli
+        # Fork keeps the long-lived token: @lichao0223/lobehub-cli has no npm
+        # Trusted Publisher (CUST-006). Without it the PUT is rejected as 404.
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
 
       - name: Verify npm publication
         if: steps.release.outputs.publish == 'true'
