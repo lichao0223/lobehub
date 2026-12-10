@@ -1,7 +1,6 @@
 'use client';
 
-import { LOBOT_OIDC_CLIENT_IDS } from '@lobechat/const';
-import { Avatar, Block, Button, Flexbox, Skeleton, Text } from '@lobehub/ui';
+import { Button, Flexbox } from '@lobehub/ui';
 import React, { memo } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -10,6 +9,8 @@ import { useSession } from '@/libs/better-auth/auth-client';
 import type { OidcClientMetadata } from '@/types/oidc';
 
 import OAuthApplicationLogo from './OAuthApplicationLogo';
+import SignedInAccount from './SignedInAccount';
+import SwitchAccountForm from './SwitchAccountForm';
 
 interface LoginConfirmProps {
   clientId: string;
@@ -24,13 +25,9 @@ const LoginConfirmClient = memo<LoginConfirmProps>(({ clientId, uid, clientMetad
 
   const { data: session, isPending } = useSession();
   const isUserStateInit = !isPending && !!session;
-  const avatar = session?.user?.image || '';
-  const nickName = session?.user?.name || '';
 
   const [isLoading, setIsLoading] = React.useState(false);
   const [isSwitching, setIsSwitching] = React.useState(false);
-  // Lobot has no account switcher of its own, so its confirmation offers one.
-  const canSwitchAccount = LOBOT_OIDC_CLIENT_IDS.includes(clientId);
 
   const titleText = t('login.title', { clientName: clientDisplayName });
   const descriptionText = t('login.description', { clientName: clientDisplayName });
@@ -69,44 +66,17 @@ const LoginConfirmClient = memo<LoginConfirmProps>(({ clientId, uid, clientMetad
                 {buttonText}
               </Button>
             </form>
-            {canSwitchAccount && (
-              <form
-                action={`/oidc/lobot-sign-in/${encodeURIComponent(uid)}/switch-account`}
-                method="post"
-                style={{ width: '100%' }}
-                onSubmit={() => setIsSwitching(true)}
-              >
-                <Button
-                  block
-                  data-testid="oauth-switch-account"
-                  disabled={!isUserStateInit || isLoading}
-                  htmlType="submit"
-                  loading={isSwitching}
-                  size="large"
-                  variant="text"
-                >
-                  {t('login.switchAccount')}
-                </Button>
-              </form>
-            )}
+            <SwitchAccountForm
+              clientId={clientId}
+              disabled={!isUserStateInit || isLoading}
+              loading={isSwitching}
+              uid={uid}
+              onSubmit={() => setIsSwitching(true)}
+            />
           </Flexbox>
         }
       >
-        <Block padding={16} variant={'outlined'}>
-          {isUserStateInit ? (
-            <Flexbox horizontal align={'center'} gap={16}>
-              <Avatar alt={nickName || ''} avatar={avatar} shape={'square'} size={40} />
-              <Text fontSize={18} weight={500}>
-                {nickName}
-              </Text>
-            </Flexbox>
-          ) : (
-            <Flexbox horizontal gap={16}>
-              <Skeleton.Avatar shape={'square'} size={40} />
-              <Skeleton height={36} />
-            </Flexbox>
-          )}
-        </Block>
+        <SignedInAccount />
       </AuthCard>
     </Flexbox>
   );

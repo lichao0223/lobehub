@@ -158,6 +158,11 @@ export default {
   'responseLanguage.title': 'Which language should we use to communicate?',
   'responseLanguage.title2': 'Start with language, build true understanding.',
   'responseLanguage.title3': 'Let me speak clearly and understand you better~',
+  'scenario.personal.desc': 'Just for me — set up my own assistant',
+  'scenario.personal.title': 'Personal',
+  'scenario.team.desc': 'Create a workspace and set up my team together',
+  'scenario.team.title': 'Team or company',
+  'scenario.title': 'How will you mainly use it?',
   'tfs.bound': 'Currently bound to {{login}}. Connecting again only refreshes its password.',
   'tfs.failed': 'Could not verify the account. Check the username and password.',
   'tfs.next': 'Bind and continue',
@@ -194,4 +199,14 @@ export default {
   'username.title': 'By the way, what should I call you?',
   'username.title2': 'Let’s get to know each other first!',
   'username.title3': 'That way, we can chat more naturally from now on~',
+  'workspaceCreate.addDescription': 'Add a description',
+  'workspaceCreate.customized.description': 'Description',
+  'workspaceCreate.desc':
+    'A workspace is where your team shares agents, files and knowledge. You can change the name later.',
+  'workspaceCreate.hint':
+    'Free to start. You can invite teammates and pick a plan in the next steps.',
+  'workspaceCreate.limitReached':
+    'You have reached the limit of free workspaces. Upgrade an existing one or remove one to create another.',
+  'workspaceCreate.placeholder': 'e.g. Acme Design Team',
+  'workspaceCreate.title': 'What should we call your team?',
 };
