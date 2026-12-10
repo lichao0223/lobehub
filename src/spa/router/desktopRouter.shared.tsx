@@ -20,7 +20,7 @@ import ProviderSettingsSkeleton, {
 import { createSurfaceSkeleton } from '@/components/Skeleton/Surface';
 import { adminConsoleRoute } from '@/features/AdminConsole/route';
 import { VAULT_TAB_SEARCH } from '@/features/EnvironmentsAndCreds/const';
-import { pageRouteMeta } from '@/features/Pages/routeMeta';
+import { pagePermissionRouteMeta, pageRouteMeta } from '@/features/Pages/routeMeta';
 import ResourceCategorySkeleton from '@/features/ResourceHome/Skeleton';
 import {
   createSettingsRouteMeta,
@@ -316,7 +316,7 @@ export const sharedMainAreaChildren: RouteObject[] = [
           () => import('@/routes/(main)/page/[id]/permission'),
           'Desktop > Page > Permission',
         ),
-        handle: { meta: pageRouteMeta },
+        handle: { meta: pagePermissionRouteMeta },
         path: ':id/permission',
       },
     ],
