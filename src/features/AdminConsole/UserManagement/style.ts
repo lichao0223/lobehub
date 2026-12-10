@@ -1,10 +1,20 @@
 import { cssVar } from '@lobehub/ui/stylex/cssVar.stylex';
 import * as stylex from '@stylexjs/stylex';
 
-/** Shared column template: user | account | role | status | last active | chevron. */
-export const USER_LIST_COLUMNS = 'minmax(220px, 2.4fr) minmax(110px, 1fr) 96px 96px 144px 20px';
+/** Shared column template: select | user | account | role | status | last active | chevron. */
+export const USER_LIST_COLUMNS =
+  '24px minmax(220px, 2.4fr) minmax(110px, 1fr) 96px 96px 144px 20px';
 
 export const styles = stylex.create({
+  bulkBar: {
+    alignItems: 'center',
+    backgroundColor: cssVar.colorFillQuaternary,
+    borderRadius: cssVar.borderRadius,
+    columnGap: 12,
+    display: 'flex',
+    paddingBlock: 6,
+    paddingInline: 12,
+  },
   empty: {
     paddingBlock: 48,
   },
