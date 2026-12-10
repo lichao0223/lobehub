@@ -2,9 +2,11 @@
 
 import type { ChatContextContent, TfsUserStory, TfsUserStoryAttachment } from '@lobechat/types';
 import { tfsTaskboardUrl, tfsWorkItemUrl } from '@lobechat/utils/tfs';
-import { Button, createModal, Flexbox, Select, Text, useModalContext } from '@lobehub/ui';
+import { Button, createModal, Flexbox, Select, Tag, Text, useModalContext } from '@lobehub/ui';
+import { cssVar } from '@lobehub/ui/stylex/cssVar.stylex';
+import * as stylex from '@stylexjs/stylex';
 import { t as translate } from 'i18next';
-import { ExternalLinkIcon } from 'lucide-react';
+import { ArrowLeftRightIcon, ExternalLinkIcon } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -20,6 +22,25 @@ import { useTfsPickerPages } from './useTfsPickerPages';
 /** Typing pause before the User Story search reaches TFS. */
 const SEARCH_DEBOUNCE_MS = 300;
 
+const styles = stylex.create({
+  card: {
+    paddingBlock: 12,
+    paddingInline: 12,
+    borderWidth: 1,
+    borderStyle: 'solid',
+    borderColor: cssVar.colorBorderSecondary,
+    borderRadius: cssVar.borderRadiusLG,
+    backgroundColor: cssVar.colorFillQuaternary,
+  },
+  foot: {
+    marginBlockStart: 10,
+  },
+  tools: {
+    flex: 'none',
+    marginInlineStart: 'auto',
+  },
+});
+
 /** TFS descriptions are HTML; the model reads plain text. */
 const plainText = (html?: string) =>
   html
@@ -28,12 +49,21 @@ const plainText = (html?: string) =>
     .trim();
 
 /**
- * One User Story as the picker shows it: `[状态] #id 标题`. New and active
+ * One User Story as the dropdown lists it: `[状态] #id 标题`. New and active
  * stories look alike otherwise, so the state leads. A story TFS returned
- * without one drops the bracket instead of showing an empty `[]`.
+ * without one drops the bracket instead of showing an empty `[]`. The picked
+ * card splits these fields instead of repeating this line.
  */
 export const scenarioLabel = (story: { id: number; state?: string; title?: string }) =>
   `${story.state ? `[${story.state}] ` : ''}#${story.id} ${story.title ?? ''}`.trim();
+
+/**
+ * A TFS iteration path repeats its project root (`RSMP\迭代24-2026`), and the
+ * picker already names the project above the card. Strip that one level; a path
+ * rooted in another project is left as TFS returned it rather than mangled.
+ */
+export const withoutProjectPrefix = (project: string, path?: string) =>
+  path?.startsWith(`${project}\\`) ? path.slice(project.length + 1) : path;
 
 /**
  * The "open in TFS" target of a picked story: its card on the sprint taskboard
@@ -130,6 +160,86 @@ export const toScenarioFiles = (attachments: TfsUserStoryAttachment[]): UploadFi
       };
     });
 
+interface ScenarioPickedCardProps {
+  /** Back to the list, with the current story still marked. */
+  onChange: () => void;
+  project: string;
+  /** The story itself, so the title appears here and nowhere else once picked. */
+  story: TfsUserStory;
+  /** Where "open in TFS" leads; omitted when this build cannot address the story. */
+  url?: string;
+}
+
+/**
+ * The picked story as one read-only card. The dropdown is gone by the time this
+ * renders, so the state, id and title appear exactly once; only a long title
+ * wraps, never truncates.
+ */
+export const ScenarioPickedCard = ({ project, story, url, onChange }: ScenarioPickedCardProps) => {
+  const { t } = useTranslation('chat');
+  const meta = [story.assignedTo, withoutProjectPrefix(project, story.iterationPath)]
+    .filter(Boolean)
+    .join(' · ');
+
+  return (
+    <Flexbox className={stylex.props(styles.card).className} gap={6}>
+      <Flexbox horizontal align={'center'} gap={6}>
+        {story.state && (
+          <Tag color={'blue'} size={'small'}>
+            {story.state}
+          </Tag>
+        )}
+        <Text
+          fontSize={12}
+          style={{ color: cssVar.colorTextTertiary, fontFamily: cssVar.fontFamilyCode }}
+        >
+          #{story.id}
+        </Text>
+      </Flexbox>
+      <Text fontSize={13} style={{ wordBreak: 'break-word' }} weight={500}>
+        {story.title}
+      </Text>
+      <Flexbox
+        horizontal
+        align={'center'}
+        className={stylex.props(styles.foot).className}
+        gap={8}
+        justify={'space-between'}
+        wrap={'wrap'}
+      >
+        {meta && (
+          <Text fontSize={12} type={'secondary'}>
+            {meta}
+          </Text>
+        )}
+        <Flexbox
+          horizontal
+          align={'center'}
+          className={stylex.props(styles.tools).className}
+          gap={8}
+        >
+          <Button icon={ArrowLeftRightIcon} size={'small'} variant={'outline'} onClick={onChange}>
+            {t('tfsScenario.change')}
+          </Button>
+          {/* Reading the whole story happens in TFS: the picker only lists titles. */}
+          {url && (
+            <Button
+              href={url}
+              icon={ExternalLinkIcon}
+              rel={'noopener noreferrer'}
+              size={'small'}
+              target={'_blank'}
+              variant={'text'}
+            >
+              {t('tfsScenario.open')}
+            </Button>
+          )}
+        </Flexbox>
+      </Flexbox>
+    </Flexbox>
+  );
+};
+
 interface ScenarioContentProps {
   /** Remembered project, filled in on open. The User Story always starts empty. */
   initial?: { project?: string };
@@ -152,6 +262,9 @@ export const ScenarioContent = ({ initial, onPicked }: ScenarioContentProps) => 
   const [search, setSearch] = useState('');
   const [attaching, setAttaching] = useState(false);
   const [workItem, setWorkItem] = useState('');
+  // The list is only one half of the picker: once a story is chosen it gives way
+  // to the card, and "change" brings it back with the current story still marked.
+  const [editing, setEditing] = useState(false);
 
   const projects = useTfsPickerPages({ binding, kind: 'projects' }, connected);
   const stories = useTfsData(
@@ -211,21 +324,56 @@ export const ScenarioContent = ({ initial, onPicked }: ScenarioContentProps) => 
         onChange={(next) => {
           setProject(String(next ?? ''));
           setWorkItem('');
+          setEditing(false);
         }}
       />
-      {project && (
-        <Select
-          showSearch
-          aria-label={t('tfsScenario.workItem')}
-          filterOption={false}
-          loading={stories.isValidating}
-          options={options}
-          placeholder={t('tfsScenario.workItem')}
-          value={shown}
-          onChange={(next) => setWorkItem(String(next ?? ''))}
-          onSearch={setSearchInput}
-        />
-      )}
+      {project &&
+        (selected && !editing ? (
+          <ScenarioPickedCard
+            project={project}
+            story={selected}
+            url={storyUrl}
+            onChange={() => setEditing(true)}
+          />
+        ) : (
+          <Select
+            showSearch
+            aria-label={t('tfsScenario.workItem')}
+            filterOption={false}
+            loading={stories.isValidating}
+            open={editing}
+            options={options}
+            placeholder={t('tfsScenario.workItem')}
+            value={shown}
+            labelRender={(option) => {
+              // The trigger names the picked story, not the whole list label:
+              // its state and id belong to the card / marked row, not here.
+              const item = items.find((story) => String(story.id) === String(option.value));
+              return item?.title ?? option.label;
+            }}
+            optionRender={(option) => {
+              const current = String(option.value) === workItem;
+              return (
+                <Flexbox gap={2}>
+                  <Text style={current ? { color: cssVar.colorPrimary } : undefined}>
+                    {option.label}
+                  </Text>
+                  {current && (
+                    <Text fontSize={11} type={'secondary'}>
+                      {t('tfsScenario.current')}
+                    </Text>
+                  )}
+                </Flexbox>
+              );
+            }}
+            onOpenChange={setEditing}
+            onSearch={setSearchInput}
+            onChange={(next) => {
+              setWorkItem(String(next ?? ''));
+              setEditing(false);
+            }}
+          />
+        ))}
       {project && !stories.isValidating && options.length === 0 && (
         <Text type="secondary">{t('tfsScenario.empty')}</Text>
       )}
@@ -233,30 +381,6 @@ export const ScenarioContent = ({ initial, onPicked }: ScenarioContentProps) => 
         <Text fontSize={12} type="secondary">
           {t('tfsScenario.truncated')}
         </Text>
-      )}
-      {selected && (
-        <Flexbox gap={4}>
-          <Flexbox horizontal align={'center'} gap={8} justify={'space-between'}>
-            <Text weight={500}>{scenarioLabel(selected)}</Text>
-            {/* Reading the whole story happens in TFS: the picker only lists titles. */}
-            {storyUrl && (
-              <Button
-                href={storyUrl}
-                icon={ExternalLinkIcon}
-                rel={'noopener noreferrer'}
-                size={'small'}
-                target={'_blank'}
-                variant={'text'}
-              >
-                {t('tfsScenario.open')}
-              </Button>
-            )}
-          </Flexbox>
-          {/* The state is already in the label above; repeating it here is noise. */}
-          <Text fontSize={12} type="secondary">
-            {[selected.assignedTo, selected.iterationPath].filter(Boolean).join(' · ')}
-          </Text>
-        </Flexbox>
       )}
       <Flexbox horizontal gap={8} justify={'flex-end'}>
         <Button onClick={() => close()}>{t('tfsScenario.cancel')}</Button>

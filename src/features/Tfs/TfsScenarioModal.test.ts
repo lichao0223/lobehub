@@ -1,11 +1,24 @@
-import { describe, expect, it } from 'vitest';
+/**
+ * @vitest-environment happy-dom
+ */
+import { cleanup, render, screen } from '@testing-library/react';
+import { createElement } from 'react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
   scenarioLabel,
   scenarioOpenUrl,
+  ScenarioPickedCard,
   toScenarioFiles,
   toScenarioSelection,
+  withoutProjectPrefix,
 } from './TfsScenarioModal';
+
+vi.mock('react-i18next', () => ({
+  useTranslation: () => ({ t: (key: string) => key }),
+}));
+
+afterEach(cleanup);
 
 const story = {
   acceptanceCriteria: '<p>可以登录</p>',
@@ -116,6 +129,51 @@ describe('scenarioLabel', () => {
       '#343748 数据模型对象关系图显示',
     );
     expect(scenarioLabel({ id: 343748, state: '' })).toBe('#343748');
+  });
+});
+
+describe('withoutProjectPrefix', () => {
+  it('drops the project root the picker already shows', () => {
+    expect(withoutProjectPrefix('RSMP', 'RSMP\\迭代24-2026')).toBe('迭代24-2026');
+  });
+
+  it('leaves a path rooted in another project untouched', () => {
+    expect(withoutProjectPrefix('RSMP', 'Other\\迭代24-2026')).toBe('Other\\迭代24-2026');
+  });
+
+  it('returns nothing when the story has no iteration', () => {
+    expect(withoutProjectPrefix('RSMP')).toBeUndefined();
+    expect(withoutProjectPrefix('RSMP', '')).toBe('');
+  });
+});
+
+describe('ScenarioPickedCard', () => {
+  it('prints the picked story once, without the repeated label or project prefix', () => {
+    const title = '【陕西新一代oms】Eomp配置文件转换';
+    render(
+      createElement(ScenarioPickedCard, {
+        project: 'RSMP',
+        story: {
+          assignedTo: '李超（南昌）',
+          id: 1741677,
+          iterationPath: 'RSMP\\迭代24-2026',
+          state: '新建',
+          title,
+        },
+        url: 'https://tfs.example.com/RSMP/_workitems/edit/1741677',
+        onChange: vi.fn(),
+      }),
+    );
+
+    // The dropdown label carries the state and id too; the card must not repeat it.
+    expect(screen.getAllByText(title)).toHaveLength(1);
+    expect(screen.queryByText(/\[新建\] #1741677/)).toBeNull();
+    expect(screen.getByText('#1741677')).toBeInTheDocument();
+    expect(screen.getByText('李超（南昌） · 迭代24-2026')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /tfsScenario.change/ })).toBeInTheDocument();
+    // Unit tests replace @lobehub/ui's Button with a native button, so assert
+    // the copy here; the browser renders the href variant as a real link.
+    expect(screen.getByText('tfsScenario.open')).toBeInTheDocument();
   });
 });
 
