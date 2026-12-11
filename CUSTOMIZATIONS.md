@@ -587,6 +587,15 @@ T-100 修复（2026-11-26，分支 `feat/cust011-f-session-default-model`，提�
 
 ## 本轮检查记录
 
+- **2026-12-11 合并上游 `c42beb0388` → `cc6a2a8e76`（31 个提交 / 753 个文件，`+64909 −2717`）**：worktree `.worktrees/upstream-sync-20261211`（分支 `merge/upstream-20261211`），合并提交 `94063778bf`（与远程 `canary` 上 T-333 分支并入同一上游的 `b0cf4c202e` 内容等价），本条记录以 `a53600742e` 落在 `canary` 并推送，另推测试分支 `test/upstream-sync-20261211` 供 CI 验证。
+  上游本次主题：v2.3.9 版本发布（`5158aa63e2`）与 `20261211` / `20261210` 两次 release 快照；hetero-agent 默认模型 / 推理设置与工作区成员选择（`cc6a2a8e76` #24817）；Claude Code 权限卡在 ask-user 前跳过、计划留在对话内、新增 auto 模式审批（`26f87a2606` / `dd5879602a` #24815 #24816）；agent-runtime 请求被切断后仍保持 step 运行、回到长会话提前压缩（`1e4dd091b1` #24819 / `cf1b31c43f` #24791）；chat 会话结束无终帧时重读消息（`50e48d2853` #24795）、usage 标记放到 step 列（`4d6a900ffb` #24798）；model-runtime 保留显式上游配额错误（`b42425514c` #24796）；OIDC 设备码会话在登录中保留（`26f776a2f9` #24793）；auth 密码错误翻译、重复注册邮件通知（`725d82d21c` #24787 / `d30897d826` #24784）；topic 列表展示 Channel 会话（`3023d995f0` #24785）、输入框推理强度滑杆移到模型面板 footer（`38d694bafe` #24783 / `7e436a8ac1` #24801）；CI 移除 Migration Freeze 工作流（`b1a214fefa` #24820）。
+  Git 冲突 0 处：上游本轮未触碰任何 fork 自有实现（`git diff --name-only` 与 CLI / TFS / 品牌 / 管理台 / 工作流定制零交集），自动合并即可。
+  上游删除 `.github/workflows/release.yml`（`2210c7d632` #24800，桌面发行结构整理）：fork 的镜像发布在 `release-docker.yml`、CLI 发布在 `release-cli.yml`，均未受影响；`release.yml` 在 fork 内无引用。
+  二开接点核对：CUST-005/022（`apps/server/src/services/tfs/**`、`apps/server/src/routers/lambda/tfs.ts`、`lobe-tfs` 在 `packages/builtin-tools/src/serverOnly.ts` 与 `packages/types/src/tool/builtin.ts`、`useTfsScenarioMenuItem` 在 `Plus/index.tsx` 与 `ProjectComposer.tsx`）、CUST-006（`apps/cli/package.json` 包名 `@lichao0223/lobehub-cli`、`release-cli.yml` 的 `NODE_AUTH_TOKEN`）、CUST-004（5 个工作流仍带 `ENABLE_UPSTREAM_PUBLISH_WORKFLOWS` 条件）、CUST-016（`BRANDING_NAME = '御风Hub'` / `BRANDING_INBOX_TITLE = '御风AI'`）、CUST-019（`ADMIN_ONLY_SIGNIN`）、CUST-023（`TasksGroupConfig.tsx`）均在。
+  迁移车道：上游 0 迁移 / 0 schema 变更；上游未改任何锁文件、未新增依赖。`bun run db:fork:reconcile --check` 通过。
+  质量门：`bun run db:fork:reconcile --check` 通过；按用户要求直接推送，未跑全量 `bun run type-check`。
+  未执行：全量 type-check、真实页面验收（本轮无 fork 行为变化）、Docker 镜像构建、目标服务器升级。
+
 - **2026-12-10 合并上游 `a96172fa87` → `c42beb0388`（5 个提交 / 81 个文件，`+3302 −163`）**：worktree `.worktrees/upstream-merge-20261210`（分支 `chore/upstream-merge-20261210`），合并提交 `ae58dda500`，随后快进并入 `canary` 推送。
   上游本次主题：CLI 默认 API 域改为 `api.lobehub.com`、打印的网页链接仍用 `lobehub.com`（`c42beb0388` #24781，新增 `apps/cli/src/constants/urls.ts` 的 `canonicalServerUrl` / `webUrlForServer` 与 `apps/cli/src/settings/webUrl.ts`，旧官方域 `OFFICIAL_URL` 归一到新 API 域）、`lh term` 持久终端会话（`8501529c00` #24763，`apps/cli/src/term/**`、`lh term` 命令、桌面 `cliEmbedding` 的 node-pty 解析与 `lobeHubSystemPrompt` 的 `persistentTerminalPrompt`）、whats-new 支持自定义 hero /action 步骤与扩展 hook（`2bb62a87f3` #24779）、auth 未翻译键回填英文（`8aad3fce78` #24780）、冷缓存上下文压缩模型可选（`eb14182f52` #24777）。
   Git 冲突 1 处：`apps/cli/src/program.ts` 导入区 —— fork 有 `registerTfsCommand`，上游新增 `registerTermCommand`。**双留**：两行按字母序并存（`term` 在前 `tfs` 在后）；命令注册体两侧都已自动合入（`registerTermCommand(program)` 第 127 行、`registerTfsCommand(program)` 第 129 行），`bun apps/cli/src/index.ts --help` 冒烟确认两个命令都出现。
