@@ -314,5 +314,12 @@ export default {
   'workingDirectory.worktreeToggleOnHint':
     'Sending creates a new branch and worktree from {{branch}}; this directory stays as it is',
   'workingDirectory.worktreeToggleSaveFailed': 'Could not save the New worktree setting',
+  'workingDirectory.worktreeToggleShared': 'New worktree: always on',
+  'workingDirectory.worktreeToggleSharedHint':
+    'This machine is shared with the whole workspace, so several people use it. Every conversation works in its own worktree to keep you out of each other’s branches, which is why this can’t be turned off.',
+  'workingDirectory.worktreeToggleSharedRunning_one':
+    '{{count}} conversation is already running in this directory; each works in its own worktree so they don’t affect each other.',
+  'workingDirectory.worktreeToggleSharedRunning_other':
+    '{{count}} conversations are already running in this directory; each works in its own worktree so they don’t affect each other.',
   'workingDirectory.worktreeWaitingForDevice': 'Waiting for the device to connect…',
 };
