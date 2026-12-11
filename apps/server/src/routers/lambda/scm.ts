@@ -186,12 +186,22 @@ export const scmRouter = router({
   ),
 
   /**
-   * Repositories the scope's live GitHub installations can read, most recently
-   * pushed first — the list "new project from GitHub" picks from. Read through
-   * the installations rather than the user's own token, so it shows exactly
-   * what an environment built from the pick can clone. One installation
-   * failing (rate limit, revoked on GitHub before the webhook lands) leaves the
-   * others listed; only when every one fails is that an error.
+   * Repositories the scope can read, most recently pushed first — the list
+   * "new project from GitHub" picks from, with `source` naming which channel
+   * answered.
+   *
+   * When the scope has live GitHub App installations, it reads through them
+   * (the same grant `resolveScmCloneCredential` clones with), so the pick
+   * shows exactly what a build from it can check out. With none installed it
+   * falls back to the caller's own Personal access token, which is the only
+   * credential a build on such a deployment can clone with; `login` then
+   * names the GitHub account the list belongs to. `configured: false` means
+   * neither channel exists on this deployment.
+   *
+   * One installation failing (rate limit, revoked on GitHub before the
+   * webhook lands) leaves the others listed; only when every one fails — or
+   * when the token call itself fails — is that an error, so a network problem
+   * never reads as "your token sees no repositories".
    */
   listRepositories: scmProcedure.query(async ({ ctx }) => {
     try {

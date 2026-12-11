@@ -1,3 +1,4 @@
+import type { ScmRepositoryListItem } from '@lobechat/types';
 import debug from 'debug';
 
 import { ScmIdentityModel, ScmIdentityTakenError } from '@/database/models/scm';
@@ -48,12 +49,7 @@ export const verifyGitHubToken = async (
   let response: Response;
   try {
     response = await fetch(GITHUB_USER_ENDPOINT, {
-      headers: {
-        'Accept': 'application/vnd.github+json',
-        'Authorization': `Bearer ${token}`,
-        'User-Agent': 'LobeHub',
-        'X-GitHub-Api-Version': '2022-11-28',
-      },
+      headers: githubApiHeaders(token),
       method: 'GET',
     });
   } catch (error) {
@@ -245,6 +241,235 @@ export class PatConnectError extends Error {
     );
   }
 }
+
+/**
+ * What every GitHub REST call from this module sends. One place, so a new
+ * endpoint cannot quietly omit the API version or the agent GitHub asks for,
+ * and so no caller is tempted to build a header out of the token itself.
+ */
+const githubApiHeaders = (token: string) => ({
+  'Accept': 'application/vnd.github+json',
+  'Authorization': `Bearer ${token}`,
+  'User-Agent': 'LobeHub',
+  'X-GitHub-Api-Version': '2022-11-28',
+});
+
+/** Where a token lists the repositories its owner can see. */
+export const GITHUB_USER_REPOSITORIES_ENDPOINT = 'https://api.github.com/user/repos';
+
+/** GitHub's ceiling per page for this endpoint; the walk is bounded by `limit`. */
+const PAT_REPOSITORY_PAGE_SIZE = 100;
+
+/** Same ceiling the installation listing uses, so both pickers truncate alike. */
+const PAT_REPOSITORY_LIMIT = 500;
+
+/**
+ * The repositories a Personal access token can read, most recently pushed
+ * first, with what a picker shows.
+ *
+ * The token's own `/user/repos` is the whole grant: owner, collaborator and
+ * organization member alike, which is exactly what that token can clone. The
+ * App path cannot reuse this — an installation enumerates a different set —
+ * so it stays a separate call with the same shape.
+ *
+ * `null` means the call failed (transport, 401/403, 5xx, a body that is not a
+ * list); an empty list means the token genuinely sees nothing. The caller
+ * must keep the two apart: reporting a failure as "your token sees no
+ * repositories" would blame the token for a network problem.
+ *
+ * Bounded by `limit` because a person with many organization memberships can
+ * reach thousands; `truncated` says a repository may be missing from the
+ * choices. Walks `per_page=100` pages until the ceiling.
+ *
+ * Never logs the token — only the shape of a failure.
+ */
+export const listGitHubPatRepositories = async (
+  token: string,
+  { limit = PAT_REPOSITORY_LIMIT }: { limit?: number } = {},
+): Promise<{ repositories: ScmRepositoryListItem[]; truncated: boolean } | null> => {
+  const repositories: ScmRepositoryListItem[] = [];
+  // One page past the ceiling is what proves a truncation, hence the `+ 1`.
+  const maxPage = Math.ceil(limit / PAT_REPOSITORY_PAGE_SIZE) + 1;
+
+  for (let page = 1; page <= maxPage && repositories.length <= limit; page++) {
+    const url = new URL(GITHUB_USER_REPOSITORIES_ENDPOINT);
+    url.searchParams.set('affiliation', 'owner,collaborator,organization_member');
+    url.searchParams.set('direction', 'desc');
+    url.searchParams.set('page', String(page));
+    url.searchParams.set('per_page', String(PAT_REPOSITORY_PAGE_SIZE));
+    url.searchParams.set('sort', 'pushed');
+
+    let response: Response;
+    try {
+      response = await fetch(url.toString(), {
+        headers: githubApiHeaders(token),
+        method: 'GET',
+      });
+    } catch (error) {
+      log(
+        'listing repositories for a GitHub token failed to reach GitHub: %s',
+        (error as Error)?.name ?? 'unknown',
+      );
+      return null;
+    }
+
+    if (!response.ok) {
+      log('listing repositories for a GitHub token returned status %d', response.status);
+      return null;
+    }
+
+    const data = (await response.json().catch(() => null)) as
+      | {
+          default_branch?: string;
+          description?: string | null;
+          full_name?: string;
+          html_url?: string;
+          owner?: { avatar_url?: string } | null;
+          private?: boolean;
+          pushed_at?: string | null;
+        }[]
+      | null;
+    if (!Array.isArray(data)) {
+      log('listing repositories for a GitHub token returned no repository list');
+      return null;
+    }
+
+    for (const repo of data) {
+      if (!repo.full_name) continue;
+      repositories.push({
+        defaultBranch: repo.default_branch ?? 'main',
+        description: repo.description ?? null,
+        fullName: repo.full_name,
+        htmlUrl: repo.html_url ?? `https://github.com/${repo.full_name}`,
+        ownerAvatarUrl: repo.owner?.avatar_url ?? null,
+        private: !!repo.private,
+        pushedAt: repo.pushed_at ?? null,
+      });
+    }
+
+    if (data.length < PAT_REPOSITORY_PAGE_SIZE) break;
+  }
+
+  return { repositories: repositories.slice(0, limit), truncated: repositories.length > limit };
+};
+
+/**
+ * Where a token reads the branches of one repository.
+ *
+ * `{owner}` and `{repo}` are filled in by the caller rather than concatenated
+ * into the path here, so the same escaping rules apply to both segments.
+ */
+export const GITHUB_REPOSITORY_BRANCHES_ENDPOINT = 'https://api.github.com/repos';
+
+/** GitHub's ceiling per page for the branches endpoint. */
+const PAT_BRANCH_PAGE_SIZE = 100;
+
+/**
+ * The branch names of one repository, as a Personal access token sees them.
+ *
+ * The same call the App path makes (`listGitHubInstallationRepositoryBranches`),
+ * answered by the token instead of an installation: a deployment with no App
+ * has no installation to ask, and the picker it feeds should offer a real list
+ * rather than fall back to typing.
+ *
+ * `null` means the repository is not readable with this token — GitHub answers
+ * 404 both for a repository that does not exist and for one the token cannot
+ * see, and neither is an error the picker can act on: it offers typing
+ * instead. A transport failure or a 5xx is also `null`, for the same reason the
+ * form must keep working; it is logged by shape so the difference is
+ * diagnosable.
+ *
+ * Walks `per_page=100` pages until `limit`, because a repository can have
+ * thousands of branches and one page would silently hide the rest.
+ *
+ * Never logs the token — only the shape of a failure.
+ */
+export const listGitHubPatRepositoryBranches = async (
+  token: string,
+  params: { limit: number; repoFullName: string },
+): Promise<string[] | null> => {
+  const [owner, repo] = params.repoFullName.split('/');
+  if (!owner || !repo) {
+    log('asked for branches of a repository with no owner segment: %s', params.repoFullName);
+    return null;
+  }
+
+  const root = `${GITHUB_REPOSITORY_BRANCHES_ENDPOINT}/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/branches`;
+  const names: string[] = [];
+  // One page past the ceiling is what proves a truncation, hence the `+ 1`.
+  const maxPage = Math.ceil(params.limit / PAT_BRANCH_PAGE_SIZE) + 1;
+
+  for (let page = 1; page <= maxPage && names.length <= params.limit; page++) {
+    const url = new URL(root);
+    url.searchParams.set('page', String(page));
+    url.searchParams.set('per_page', String(PAT_BRANCH_PAGE_SIZE));
+
+    let response: Response;
+    try {
+      response = await fetch(url.toString(), {
+        headers: githubApiHeaders(token),
+        method: 'GET',
+      });
+    } catch (error) {
+      log(
+        'listing branches for a GitHub token failed to reach GitHub: %s',
+        (error as Error)?.name ?? 'unknown',
+      );
+      return null;
+    }
+
+    // 404 is the answer for "no such repository" and for "not yours" alike;
+    // both mean this picker has nothing to offer, not that something broke.
+    if (!response.ok) {
+      log(
+        'listing branches for a GitHub token returned status %d for %s',
+        response.status,
+        params.repoFullName,
+      );
+      return null;
+    }
+
+    const data = (await response.json().catch(() => null)) as { name?: string }[] | null;
+    if (!Array.isArray(data)) {
+      log('listing branches for a GitHub token returned no branch list');
+      return null;
+    }
+
+    for (const branch of data) if (branch.name) names.push(branch.name);
+    if (data.length < PAT_BRANCH_PAGE_SIZE) break;
+  }
+
+  return names.slice(0, params.limit);
+};
+
+/**
+ * The login and token of this user's PAT connection, or `null` when there is
+ * none.
+ *
+ * A caller listing repositories needs both: the token to ask GitHub, the
+ * login to say which account the list belongs to. Reading them together keeps
+ * that pairing in one place instead of two lookups that could disagree.
+ *
+ * Never returns a token to a client, and never logs one.
+ */
+export const resolveGitHubPatConnection = async (params: {
+  db: LobeChatDatabase;
+  userId: string;
+}): Promise<{ login: string; token: string } | null> => {
+  try {
+    const service = new GitHubPatService(params.db, params.userId);
+    const status = await service.status();
+    if (!status.connected || !status.login) return null;
+
+    const token = await service.token();
+    if (!token) return null;
+
+    return { login: status.login, token };
+  } catch (error) {
+    log('could not read a stored GitHub PAT: %s', (error as Error)?.name ?? 'unknown');
+    return null;
+  }
+};
 
 /**
  * The token a clone should authenticate with, when this user has a PAT.

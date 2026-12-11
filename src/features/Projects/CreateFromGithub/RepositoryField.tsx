@@ -107,6 +107,9 @@ const PasteRepository = ({ label, onPick, picked }: PasteRepositoryProps) => {
           {t('createFromGithub.alreadyAdded')}
         </Text>
       )}
+      <Text fontSize={12} type={'secondary'}>
+        {t('createFromGithub.pasteHint')}
+      </Text>
     </Flexbox>
   );
 };

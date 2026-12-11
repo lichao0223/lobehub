@@ -246,13 +246,31 @@ describe('environmentRouter', () => {
 
       expect(result).toEqual({ branches: [], connected: false, truncated: false });
     });
+
+    // The service decides which channel answered; the router only reports what
+    // it got. A PAT-only deployment must read as connected so the form offers
+    // a picker instead of falling back to typing.
+    it('reports a Personal access token listing as connected', async () => {
+      mockListBranches.mockResolvedValue(['canary', 'main']);
+
+      const result = await caller().listGithubBranches({ owner: 'octocat', repository: 'atlas' });
+
+      expect(result).toEqual({ branches: ['canary', 'main'], connected: true, truncated: false });
+      expect(mockListBranches).toHaveBeenCalledWith(
+        ctx.serverDB,
+        { userId: 'user-1', workspaceId: 'ws-1' },
+        { limit: 1000, repoFullName: 'octocat/atlas' },
+      );
+    });
   });
 
   describe('listGithubRepositories', () => {
     const listed = (overrides: object = {}) => ({
       configured: true,
       installations: 1,
+      login: null,
       repositories: [],
+      source: 'app' as const,
       truncated: false,
       ...overrides,
     });
@@ -308,6 +326,40 @@ describe('environmentRouter', () => {
         connected: false,
         repositories: [],
         truncated: false,
+      });
+    });
+
+    // A deployment configured with only a Personal access token has no
+    // installation to read, yet a build from this list clones fine. Reading
+    // `installations === 0` as "not connected" would make the picker show the
+    // connect prompt over a perfectly usable token.
+    it('is connected when a Personal access token answered instead of an installation', async () => {
+      mockListRepositories.mockResolvedValue(
+        listed({
+          installations: 0,
+          login: 'octocat',
+          source: 'pat',
+          repositories: [
+            {
+              defaultBranch: 'main',
+              description: null,
+              fullName: 'octocat/magic-battery',
+              htmlUrl: 'https://github.com/octocat/magic-battery',
+              ownerAvatarUrl: null,
+              private: true,
+              pushedAt: '2026-11-01T00:00:00Z',
+            },
+          ],
+        }),
+      );
+
+      expect(await caller().listGithubRepositories()).toEqual({
+        configured: true,
+        connected: true,
+        truncated: false,
+        repositories: [
+          { defaultBranch: 'main', isPrivate: true, name: 'magic-battery', owner: 'octocat' },
+        ],
       });
     });
 

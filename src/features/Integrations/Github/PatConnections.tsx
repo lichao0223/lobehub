@@ -187,7 +187,7 @@ const PatConnections = memo(() => {
             <Icon
               className={stylex.props(styles.noteIcon).className}
               icon={InfoIcon}
-              size={'1em'}
+              size={{ size: '1em' }}
             />
             <Text className={stylex.props(styles.hint).className} type="secondary">
               {t('github.pat.notConfigured')}
@@ -197,7 +197,7 @@ const PatConnections = memo(() => {
             <Icon
               className={stylex.props(styles.noteIcon).className}
               icon={InfoIcon}
-              size={'1em'}
+              size={{ size: '1em' }}
             />
             <Text className={stylex.props(styles.hint).className} type="secondary">
               {t('github.pat.empty')}
@@ -211,7 +211,11 @@ const PatConnections = memo(() => {
           controls that were turned off. */}
       {connected ? (
         <Flexbox horizontal className={stylex.props(styles.note).className}>
-          <Icon className={stylex.props(styles.noteIcon).className} icon={InfoIcon} size={'1em'} />
+          <Icon
+            className={stylex.props(styles.noteIcon).className}
+            icon={InfoIcon}
+            size={{ size: '1em' }}
+          />
           <Text className={stylex.props(styles.hint).className} type="secondary">
             {t('github.pat.appMissingNote')}
           </Text>
@@ -230,7 +234,7 @@ const PatConnections = memo(() => {
             {UNAVAILABLE.map(({ icon, key }) => (
               <Flexbox horizontal className={stylex.props(styles.row).className} key={key}>
                 <span className={stylex.props(styles.rowIcon).className}>
-                  <Icon icon={icon} size={'1em'} />
+                  <Icon icon={icon} size={{ size: '1em' }} />
                 </span>
                 <Flexbox flex={1} gap={1} style={{ minWidth: 0 }}>
                   <Text strong style={{ fontSize: 13 }}>

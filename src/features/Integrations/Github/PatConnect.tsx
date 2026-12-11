@@ -106,7 +106,7 @@ const GithubPatConnect = ({ login }: { login?: string }) => {
             <Icon
               className={stylex.props(styles.errorIcon).className}
               icon={TriangleAlertIcon}
-              size={'1em'}
+              size={{ size: '1em' }}
             />
             <Text style={{ fontSize: 12 }} type={'danger'}>
               {t(errorKey)}
