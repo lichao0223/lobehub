@@ -43,8 +43,8 @@ export interface TfsReadResult {
   next?: string;
 }
 
-/** One User Story row of the composer's scenario picker. */
-export interface TfsUserStory {
+/** One TFS resource row of the composer's resource picker. */
+export interface TfsResource {
   acceptanceCriteria?: string;
   areaPath?: string;
   assignedTo?: string;
@@ -53,16 +53,17 @@ export interface TfsUserStory {
   iterationPath?: string;
   state?: string;
   title?: string;
+  workItemType?: string;
 }
 
-export interface TfsUserStoryPage {
-  items: TfsUserStory[];
-  /** More User Stories matched than the page allowed; narrow the search. */
+export interface TfsResourcePage {
+  items: TfsResource[];
+  /** More TFS resources matched than the page allowed; narrow the search. */
   truncated: boolean;
 }
 
 /**
- * One file attached to a User Story — either an `AttachedFile` relation or an
+ * One file attached to a work item — either an `AttachedFile` relation or an
  * image pasted into the description.
  *
  * A document and an image both arrive as a stored file (`fileId`) the turn
@@ -74,7 +75,7 @@ export interface TfsUserStoryPage {
 export interface TfsUserStoryAttachment {
   /** Always empty: text arrives through the stored file, not this field. */
   content: string;
-  /** The stored file this turn attaches, for a document as well as an image. */
+  /** The stored file this turn attaches, for a document or image. */
   fileId?: string;
   /** The stored file's mime type; `image/*` ones also render as images. */
   mimeType?: string;
