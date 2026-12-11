@@ -7,7 +7,7 @@ import type { ModelProviderCard } from '../types';
  * ref: https://lobebase.com/prices
  */
 const LobeBase: ModelProviderCard = {
-  apiKeyUrl: 'https://lobebase.com/api-keys',
+  apiKeyUrl: 'https://lobebase.com/api-keys?utm_source=lobehub&utm_medium=provider',
   chatModels: [],
   checkModel: 'gpt-6-luna',
   description:
@@ -16,7 +16,7 @@ const LobeBase: ModelProviderCard = {
   // its own built-in provider (Tellhow), so keep LobeBase available but opt-in.
   enabled: false,
   id: 'lobebase',
-  modelsUrl: 'https://lobebase.com/prices',
+  modelsUrl: 'https://lobebase.com/prices?utm_source=lobehub&utm_medium=provider',
   name: 'LobeBase',
   settings: {
     proxyUrl: {
@@ -26,7 +26,7 @@ const LobeBase: ModelProviderCard = {
     showModelFetcher: true,
     supportResponsesApi: true,
   },
-  url: 'https://lobebase.com',
+  url: 'https://lobebase.com/?utm_source=lobehub&utm_medium=provider',
 };
 
 export default LobeBase;
