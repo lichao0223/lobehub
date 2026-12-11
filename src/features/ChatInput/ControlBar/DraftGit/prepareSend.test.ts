@@ -425,3 +425,35 @@ describe('prepareDraftGitSend — new worktree', () => {
     });
   });
 });
+
+describe('prepareDraftGitSend — administrator-shared device', () => {
+  it('forces a worktree for every send even when the member switch is off', async () => {
+    // The switch is off (beforeEach), but an admin-shared machine is used by
+    // the whole workspace, so the send must still get its own checkout.
+    registerDraftGitTarget({ ...target, sharedByAdmin: true });
+    const snapshot = snapshotDraftGit(context);
+
+    expect(snapshot?.worktreeMode).toBe(true);
+    expect(needsSendTimeGit(snapshot)).toBe(true);
+
+    const result = await prepareDraftGitSend(context, { prompts: prompts(), t });
+    expect(result).toMatchObject({
+      firstSendWorktree: {
+        deviceId: 'dev-1',
+        path: '/code/lobehub',
+        repoType: 'github',
+        sourcePath: '/code/lobehub',
+      },
+      ok: true,
+    });
+    // The worktree is created at send time (server-side here), not by the picker.
+    expect(gitService.addGitWorktree).not.toHaveBeenCalled();
+  });
+
+  it('keeps a personal device on the member switch, which defaults to off', async () => {
+    expect(snapshotDraftGit(context)?.worktreeMode).toBe(false);
+    expect(needsSendTimeGit(snapshotDraftGit(context))).toBe(false);
+    expect(await prepareDraftGitSend(context, { prompts: prompts(), t })).toEqual({ ok: true });
+    expect(gitService.addGitWorktree).not.toHaveBeenCalled();
+  });
+});

@@ -64,11 +64,22 @@ export const submitWorktreeTurn = async (
   const { db, userId, workspaceId } = deps;
   const { agentId, fileIds, prompt, topicId, userMessage, userMessageId, worktree } = input;
   let deviceWorkspaceId: string | undefined;
-  if (workspaceId) {
+  {
+    // The device row decides the gateway principal, not the conversation's
+    // content scope. A PERSONAL-scope run may be routed to a machine an admin
+    // shared into one of the caller's workspaces (T-240), and that machine's
+    // connection lives in the workspace pool — without this it would be looked
+    // up in the personal pool, where it has no session, and the worktree could
+    // never be created. In a workspace scope the workspace enrollment wins; a
+    // personal row of the same machine keeps the personal pool, which is where
+    // its own connection lives.
     const devices = new DeviceModel(db, userId, workspaceId);
-    if (await devices.findWorkspaceDeviceById(worktree.deviceId)) deviceWorkspaceId = workspaceId;
-    else if (!(await devices.findPersonalByDeviceId(worktree.deviceId)))
-      throw new TRPCError({ code: 'NOT_FOUND', message: 'Device not found.' });
+    const device = workspaceId
+      ? ((await devices.findWorkspaceDeviceById(worktree.deviceId)) ??
+        (await devices.findPersonalByDeviceId(worktree.deviceId)))
+      : await devices.findResolvableByDeviceId(worktree.deviceId);
+    if (!device) throw new TRPCError({ code: 'NOT_FOUND', message: 'Device not found.' });
+    deviceWorkspaceId = device.workspaceId ?? undefined;
   }
   const { agentConfig, snapshot } = await resolvePrecreatedTopicSnapshot(
     deps,

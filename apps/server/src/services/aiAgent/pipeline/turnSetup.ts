@@ -28,6 +28,7 @@ import type { AgentConfigWithId } from '@/server/services/agent';
 import { enqueueAgentSignalSourceEvent } from '@/server/services/agentSignal';
 import { shouldSuppressSignal } from '@/server/services/agentSignal/suppressSignal';
 import { getScopedOnlineDevices } from '@/server/services/deviceGateway/scopedDevices';
+import { assertSharedDeviceIsolation } from '@/server/services/deviceIsolation';
 import { toTitleText } from '@/utils/markdownToTxt';
 
 import type { DeviceAccessReason } from '../deviceAccessPolicy';
@@ -688,6 +689,26 @@ export const setupTurn = async (
   } finally {
     topicStage.end();
   }
+
+  // A machine an administrator shared into the workspace is used by several
+  // members, so a run that resolved a git directory must work in its own
+  // worktree — never in the shared checkout. This is the server-side
+  // counterpart of the composer forcing the worktree switch on: a client that
+  // skipped it (an older web build, a direct API send) is refused here, before
+  // any tool or command runs, instead of silently sharing the directory. The
+  // topic row already carries the checkout this run will use: the client's
+  // initial metadata for a new topic, the persisted pin for a reused one.
+  if (topicId) {
+    const isolationTopic = await deps.topicModel.findById(topicId);
+    await assertSharedDeviceIsolation(
+      { db: deps.db, userId: deps.userId, workspaceId: deps.workspaceId },
+      {
+        deviceId: topicBoundDeviceId,
+        workingDirectoryConfig: isolationTopic?.metadata?.workingDirectoryConfig,
+      },
+    );
+  }
+
   // Its own device is offline for this project conversation: it runs in the sandbox.
   const turn = { boundDeviceId: topicBoundDeviceId, projectId: turnProjectId, topicId };
   agentConfig.agencyConfig = await withProjectSandboxFallback(deps, input, agentConfig, turn);

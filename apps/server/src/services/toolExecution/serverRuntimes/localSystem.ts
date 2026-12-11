@@ -26,6 +26,7 @@ import {
   withScanRequest,
 } from './agentFileDiscovery';
 import { uploadDeviceImageRead } from './deviceImageRead';
+import { resolveGitIdentityEnv } from './gitIdentity';
 import { buildNoActiveDeviceResult, REMOTE_DEVICE_TOOL_IDENTIFIER } from './noActiveDevice';
 import { resolveContentWorkspaceId, resolveRunWorkspaceId } from './resolveWorkspaceScope';
 import { type ServerRuntimeRegistration } from './types';
@@ -112,6 +113,9 @@ export const localSystemRuntime: ServerRuntimeRegistration = {
     // Resolved at most once per run: the token is the caller's, not the
     // command's, and every runCommand in this step shares it.
     let githubPatToken: Promise<string | null> | undefined;
+    // The commit identity is the caller's too, and the same for every command
+    // in this run. Resolved lazily so a run with no shell pays nothing.
+    let gitIdentityEnv: Promise<Record<string, string> | undefined> | undefined;
 
     for (const api of LocalSystemManifest.api) {
       const workingDirArg = WORKING_DIR_ARG[api.name];
@@ -283,6 +287,23 @@ export const localSystemRuntime: ServerRuntimeRegistration = {
                 ...GITHUB_PAT_GIT_ENV,
                 GITHUB_TOKEN: pat,
               }),
+            };
+          }
+        }
+        // Commit identity is the person who started THIS run, never the device
+        // owner: a machine shared into a workspace makes commits for several
+        // members, and `git log` must say which one. Injected as environment
+        // variables only — no git config file is written, so the identity does
+        // not outlive the command on a machine another member uses later.
+        // Applied last, after any TFS/GitHub config and after the model's own
+        // `env`, so a model-supplied identity cannot forge someone else.
+        if (api.name === LocalSystemApiName.runCommand) {
+          gitIdentityEnv ??= resolveGitIdentityEnv(context.serverDB, context.userId!);
+          const identity = await gitIdentityEnv;
+          if (identity) {
+            finalArgs = {
+              ...finalArgs,
+              env: { ...finalArgs.env, ...identity },
             };
           }
         }
