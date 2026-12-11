@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next';
 
 import { openGenerationShareModal, useCanShareGeneration } from '@/features/GenerationShareModal';
 import { useDownloadImage } from '@/hooks/useDownloadImage';
+import { useImageReferenceUpload } from '@/routes/(main)/(create)/image/features/PromptInput/useImageReferenceUpload';
 import { useImageStore } from '@/store/image';
 import { imageGenerationConfigSelectors } from '@/store/image/selectors';
 import { AsyncTaskStatus } from '@/types/asyncTask';
@@ -29,6 +30,7 @@ export const GenerationItem = memo<GenerationItemProps>(
     const activeTopicId = useImageStore((s) => s.activeGenerationTopicId);
     const isSupportSeed = useImageStore(isSupportedParamSelector('seed'));
     const { downloadImage } = useDownloadImage();
+    const { canDropImage, handleAddImage } = useImageReferenceUpload();
 
     const isFinalized =
       generation.task.status === AsyncTaskStatus.Success ||
@@ -88,6 +90,15 @@ export const GenerationItem = memo<GenerationItemProps>(
     }, [generation.seed, isSupportSeed, t, reuseSeed]);
 
     const canShare = useCanShareGeneration(generation.fileId, generationBatch.creator?.id);
+
+    // Reuses the prompt input's own reference-image handling, so a generated image lands in the
+    // same slot a drop would and needs no new store state.
+    const handleContinueEdit = useCallback(() => {
+      if (!generation.asset?.url) return;
+      handleAddImage(generation.asset.url);
+      toast.success(t('generation.actions.continueEditApplied'));
+    }, [generation.asset?.url, handleAddImage, t]);
+
     const handleShare = useCallback(() => {
       if (!generation.fileId) return;
       openGenerationShareModal({ fileId: generation.fileId, prompt, type: 'image' });
@@ -123,6 +134,7 @@ export const GenerationItem = memo<GenerationItemProps>(
           generationBatch={generationBatch}
           prompt={prompt}
           seedTooltip={seedTooltip}
+          onContinueEdit={canDropImage ? handleContinueEdit : undefined}
           onCopySeed={handleCopySeed}
           onDelete={handleDeleteGeneration}
           onDownload={handleDownloadImage}

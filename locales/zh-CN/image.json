@@ -45,6 +45,8 @@
   "config.webSearch.label": "联网搜索",
   "config.width.label": "宽度",
   "generation.actions.applySeed": "应用种子",
+  "generation.actions.continueEdit": "以此图继续修改",
+  "generation.actions.continueEditApplied": "已加入提示词参考图",
   "generation.actions.copyError": "复制错误信息",
   "generation.actions.copyPrompt": "复制提示词",
   "generation.actions.copySeed": "复制种子",

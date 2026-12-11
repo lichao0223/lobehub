@@ -21,6 +21,7 @@ export const SuccessState = memo<SuccessStateProps>(
     onDownload,
     onCopySeed,
     onShare,
+    onContinueEdit,
     seedTooltip,
   }) => {
     return (
@@ -47,6 +48,7 @@ export const SuccessState = memo<SuccessStateProps>(
           showDownload
           seedTooltip={seedTooltip}
           showCopySeed={!!generation.seed}
+          onContinueEdit={onContinueEdit}
           onCopySeed={onCopySeed}
           onDelete={onDelete}
           onDownload={onDownload}
