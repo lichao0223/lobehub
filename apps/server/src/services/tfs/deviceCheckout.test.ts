@@ -2,10 +2,18 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { initializeTfsDeviceCheckout } from './deviceCheckout';
 
-const mocks = vi.hoisted(() => ({ init: vi.fn(), personal: vi.fn(), execute: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  init: vi.fn(),
+  personal: vi.fn(),
+  resolvable: vi.fn(),
+  workspace: vi.fn(),
+  execute: vi.fn(),
+}));
 vi.mock('@/database/models/device', () => ({
   DeviceModel: class {
     findPersonalByDeviceId = mocks.personal;
+    findResolvableByDeviceId = mocks.resolvable;
+    findWorkspaceDeviceById = mocks.workspace;
   },
 }));
 vi.mock('@/server/services/sandbox/session', () => ({ resolveSandboxInitialization: mocks.init }));
@@ -33,6 +41,8 @@ describe('personal TFS device initialization', () => {
     vi.resetAllMocks();
     mocks.init.mockResolvedValue(init);
     mocks.personal.mockResolvedValue({ deviceId: 'own-device' });
+    mocks.resolvable.mockResolvedValue(undefined);
+    mocks.workspace.mockResolvedValue(undefined);
     mocks.execute.mockResolvedValue({
       success: true,
       content: 'ready',
@@ -73,16 +83,57 @@ describe('personal TFS device initialization', () => {
     expect(onCredential).not.toHaveBeenCalled();
   });
 
-  it.each([{ deviceWorkspaceId: 'ws' }, { otherOwner: true }])(
-    'never sends personal credentials to a shared or other-owned device %#',
-    async ({ deviceWorkspaceId, otherOwner }) => {
-      if (otherOwner) mocks.personal.mockResolvedValue(undefined);
-      expect(await initializeTfsDeviceCheckout({ ...params, deviceWorkspaceId })).toContain(
-        'not your personal device',
-      );
-      expect(mocks.execute).not.toHaveBeenCalled();
-    },
-  );
+  it('initializes a machine an administrator shared into the workspace', async () => {
+    const onCredential = vi.fn();
+    // Not the caller's personal row: a workspace machine, shared by an admin.
+    mocks.personal.mockResolvedValue(undefined);
+    mocks.workspace.mockResolvedValue({
+      deviceId: 'shared-device',
+      shareOrigin: 'admin',
+      workspaceId: 'ws',
+    });
+
+    const report = await initializeTfsDeviceCheckout({
+      ...params,
+      deviceId: 'shared-device',
+      deviceWorkspaceId: 'ws',
+      onCredential,
+    });
+
+    expect(report).toBe('TFS checkout: ready');
+    expect(mocks.execute).toHaveBeenCalledTimes(1);
+    // The checkout has to address the workspace's gateway pool, or the machine
+    // has no connection under the personal principal.
+    expect(mocks.execute.mock.calls[0][1].workspaceId).toBe('ws');
+    expect(onCredential).toHaveBeenCalledTimes(1);
+  });
+
+  it('never sends personal credentials to a machine a member shared', async () => {
+    mocks.personal.mockResolvedValue(undefined);
+    mocks.workspace.mockResolvedValue({
+      deviceId: 'member-device',
+      shareOrigin: 'user',
+      workspaceId: 'ws',
+    });
+
+    expect(
+      await initializeTfsDeviceCheckout({
+        ...params,
+        deviceId: 'member-device',
+        deviceWorkspaceId: 'ws',
+      }),
+    ).toContain('personal credentials may only be sent');
+    expect(mocks.execute).not.toHaveBeenCalled();
+  });
+
+  it('never sends personal credentials to another member’s device', async () => {
+    mocks.personal.mockResolvedValue(undefined);
+
+    expect(await initializeTfsDeviceCheckout(params)).toContain(
+      'personal credentials may only be sent',
+    );
+    expect(mocks.execute).not.toHaveBeenCalled();
+  });
 
   it('reports unavailable authorization and does not fall back to ambient device credentials', async () => {
     mocks.init.mockResolvedValue({ ...init, authorizationError: 'unavailable' });

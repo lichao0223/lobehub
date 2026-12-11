@@ -4,7 +4,7 @@ import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { ScmIdentityModel } from '@/database/models/scm';
-import { devices, scmIdentities, users } from '@/database/schemas';
+import { devices, scmIdentities, users, workspaces } from '@/database/schemas';
 import { KeyVaultsGateKeeper } from '@/server/modules/KeyVaultsEncrypt';
 
 import { resolveScmCloneCredential } from '../cloneCredential';
@@ -13,6 +13,8 @@ import { gitConfigEnv, GITHUB_PAT_GIT_ENV, githubPatGitConfig } from '../github/
 
 const serverDB = await getTestDB();
 const userId = 'scm-live-chain-user';
+const ownerId = 'scm-live-chain-owner';
+const workspaceId = 'scm-live-chain-ws';
 const TOKEN = 'fake-pat-liveprobetoken0000000000000000';
 
 /** Stores a PAT exactly the way the connector page stores one. */
@@ -36,19 +38,53 @@ beforeAll(async () => {
   vi.stubEnv('KEY_VAULTS_SECRET', Buffer.alloc(32, 42).toString('base64'));
   vi.stubEnv('KEY_VAULTS_FALLBACK_SECRET', '');
   await serverDB.insert(users).values({ id: userId }).onConflictDoNothing();
+  await serverDB.insert(users).values({ id: ownerId }).onConflictDoNothing();
+  await serverDB
+    .insert(workspaces)
+    .values({ id: workspaceId, name: 'Live Chain', primaryOwnerId: ownerId, slug: workspaceId })
+    .onConflictDoNothing();
   // A personal device row (workspaceId NULL) is what lets a device command carry
-  // the caller's own token; a workspace device is deliberately excluded.
+  // the caller's own token.
   await serverDB
     .insert(devices)
     .values({ deviceId: 'device-live-chain', identitySource: 'local', userId })
+    .onConflictDoNothing();
+  // Two workspace enrollments of machines the caller does not own: one an
+  // administrator shared (the workspace's trusted machine), one a member
+  // shared (not trusted with personal credentials).
+  await serverDB
+    .insert(devices)
+    .values([
+      {
+        deviceId: 'device-admin-shared',
+        identitySource: 'machine-id',
+        platform: 'linux',
+        shareOrigin: 'admin',
+        userId: ownerId,
+        visibility: 'public',
+        workspaceId,
+      },
+      {
+        deviceId: 'device-member-shared',
+        identitySource: 'machine-id',
+        platform: 'linux',
+        shareOrigin: 'user',
+        userId: ownerId,
+        visibility: 'public',
+        workspaceId,
+      },
+    ])
     .onConflictDoNothing();
   await storePat();
 });
 
 afterAll(async () => {
   vi.unstubAllEnvs();
+  await serverDB.delete(devices).where(eq(devices.workspaceId, workspaceId));
   await serverDB.delete(devices).where(eq(devices.userId, userId));
   await serverDB.delete(scmIdentities).where(eq(scmIdentities.userId, userId));
+  await serverDB.delete(workspaces).where(eq(workspaces.id, workspaceId));
+  await serverDB.delete(users).where(eq(users.id, ownerId));
   await serverDB.delete(users).where(eq(users.id, userId));
 });
 
@@ -100,11 +136,22 @@ describe('live chain: one stored PAT reaches both execution surfaces', () => {
     expect(env['GIT_CONFIG_VALUE_1']).not.toContain(TOKEN);
   });
 
-  it('a workspace device gets nothing', async () => {
+  it('an administrator-shared workspace device may carry the token', async () => {
     const pat = await resolveGitHubPatDeviceToken({
       db: serverDB,
-      deviceId: 'device-live-chain',
-      deviceWorkspaceId: 'workspace-live-chain',
+      deviceId: 'device-admin-shared',
+      deviceWorkspaceId: workspaceId,
+      userId,
+    });
+
+    expect(pat).toBe(TOKEN);
+  });
+
+  it('a member-shared workspace device gets nothing', async () => {
+    const pat = await resolveGitHubPatDeviceToken({
+      db: serverDB,
+      deviceId: 'device-member-shared',
+      deviceWorkspaceId: workspaceId,
       userId,
     });
 

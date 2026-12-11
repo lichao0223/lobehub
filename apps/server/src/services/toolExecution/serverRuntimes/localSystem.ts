@@ -4,6 +4,7 @@ import {
   LocalSystemManifest,
 } from '@lobechat/builtin-tool-local-system';
 import { withShellBackgroundTask } from '@lobechat/tool-runtime';
+import debug from 'debug';
 
 import { executeAuthorizedDeviceToolCall } from '@/server/services/deviceGateway/authorizedToolCall';
 import {
@@ -31,6 +32,14 @@ import { buildNoActiveDeviceResult, REMOTE_DEVICE_TOOL_IDENTIFIER } from './noAc
 import { resolveContentWorkspaceId, resolveRunWorkspaceId } from './resolveWorkspaceScope';
 import { type ServerRuntimeRegistration } from './types';
 import { withoutDeviceReplay } from './withoutDeviceReplay';
+
+const log = debug('lobe-server:local-system');
+
+/** The part of `initializeGitHubDeviceCheckout`'s result this runtime reads. */
+interface GitHubCheckoutOutcome {
+  handled: boolean;
+  report?: string;
+}
 
 /**
  * Which arg carries the working directory for the APIs that consume one. The
@@ -110,9 +119,15 @@ export const localSystemRuntime: ServerRuntimeRegistration = {
     let checkout: Promise<string | undefined> | undefined;
     let checkoutReported = false;
     let tfsGitConfig: Array<[string, string]> | undefined;
-    // Resolved at most once per run: the token is the caller's, not the
-    // command's, and every runCommand in this step shares it.
+    // GitHub's credential is the caller's too, and is resolved at most once per
+    // run. The one-time checkout owns the decision when the run declares GitHub
+    // sources; a run without one keeps the per-command lookup, resolved lazily
+    // so a run with no shell pays nothing.
+    let githubCheckout: Promise<GitHubCheckoutOutcome> | undefined;
+    let githubCheckoutOutcome: GitHubCheckoutOutcome | undefined;
     let githubPatToken: Promise<string | null> | undefined;
+    /** The token this run's later commands may carry; `undefined` until resolved. */
+    let githubToken: string | null | undefined;
     // The commit identity is the caller's too, and the same for every command
     // in this run. Resolved lazily so a run with no shell pays nothing.
     let gitIdentityEnv: Promise<Record<string, string> | undefined> | undefined;
@@ -240,6 +255,38 @@ export const localSystemRuntime: ServerRuntimeRegistration = {
                   }),
               ))
             : undefined;
+        // The GitHub credential is ONE checkout, not an environment variable on
+        // every command: with the run's GitHub sources known, the server clones
+        // them once with a temporary credential helper and only then releases
+        // the token for the rest of this run (fetch/push). A run with no GitHub
+        // source has nothing to check out and keeps the per-command lookup
+        // below; either way the device verdict is the same shared policy.
+        githubCheckout ??=
+          context.serverDB && context.topicId
+            ? import('@/server/services/scm/github/deviceCheckout')
+                .then(async ({ initializeGitHubDeviceCheckout }) =>
+                  initializeGitHubDeviceCheckout({
+                    cwd: context.workingDirectory,
+                    db: context.serverDB!,
+                    deviceId: context.activeDeviceId!,
+                    deviceWorkspaceId,
+                    operationId: context.operationId,
+                    onCredential: (token) => {
+                      githubToken = token;
+                    },
+                    topicId: context.topicId!,
+                    userId: context.userId!,
+                    workspaceId: await getContentWorkspaceId(),
+                  }),
+                )
+                .catch((error) => {
+                  // Never fail a command because the checkout could not run:
+                  // the run falls back to the per-command lookup it had before.
+                  log('GitHub device checkout failed: %O', error);
+                  return { handled: false };
+                })
+            : Promise.resolve({ handled: false });
+        githubCheckoutOutcome ??= await githubCheckout;
         if (api.name === LocalSystemApiName.runCommand && tfsGitConfig?.length) {
           finalArgs = {
             ...finalArgs,
@@ -264,19 +311,24 @@ export const localSystemRuntime: ServerRuntimeRegistration = {
         // device's own `git` read and push a private repository over HTTPS.
         // Appended to the TFS pairs rather than replacing them: one command
         // may act on both.
+        //
+        // The token is set either by the one-time checkout above (after it
+        // cloned) or — only when this run declares no GitHub source at all — by
+        // the older per-command lookup, which keeps ad-hoc clones working.
         if (api.name === LocalSystemApiName.runCommand) {
-          githubPatToken ??= context.serverDB
-            ? import('@/server/services/scm/github/deviceCredential').then(
-                ({ resolveGitHubPatDeviceToken }) =>
-                  resolveGitHubPatDeviceToken({
-                    db: context.serverDB!,
-                    deviceId: context.activeDeviceId!,
-                    deviceWorkspaceId,
-                    userId: context.userId!,
-                  }),
-              )
-            : Promise.resolve(null);
-          const pat = await githubPatToken;
+          if (githubToken === undefined && !githubCheckoutOutcome.handled)
+            githubToken = await (githubPatToken ??= context.serverDB
+              ? import('@/server/services/scm/github/deviceCredential').then(
+                  ({ resolveGitHubPatDeviceToken }) =>
+                    resolveGitHubPatDeviceToken({
+                      db: context.serverDB!,
+                      deviceId: context.activeDeviceId!,
+                      deviceWorkspaceId,
+                      userId: context.userId!,
+                    }),
+                )
+              : Promise.resolve(null));
+          const pat = githubToken;
           if (pat) {
             finalArgs = {
               ...finalArgs,
@@ -380,13 +432,17 @@ export const localSystemRuntime: ServerRuntimeRegistration = {
             userId: context.userId!,
           });
 
-        // CUST-005: a TFS project checkout ran before this call; surface its report.
-        // Runs after the image rewrite: `uploadDeviceImageRead` anchors its
-        // "upload unavailable" placeholder at `^`, so a prepended report would
-        // hide it and the image would never reach the model.
-        if (checkoutReport && !checkoutReported) {
+        // CUST-005 / device checkouts: a TFS or GitHub checkout ran before this
+        // call; surface both reports once. Runs after the image rewrite:
+        // `uploadDeviceImageRead` anchors its "upload unavailable" placeholder
+        // at `^`, so a prepended report would hide it and the image would never
+        // reach the model.
+        const checkoutReports = [checkoutReport, githubCheckoutOutcome.report].filter(
+          (report): report is string => !!report,
+        );
+        if (checkoutReports.length > 0 && !checkoutReported) {
           checkoutReported = true;
-          result = { ...result, content: `${checkoutReport}\n\n${result.content}` };
+          result = { ...result, content: `${checkoutReports.join('\n\n')}\n\n${result.content}` };
         }
 
         return withoutDeviceReplay(result);

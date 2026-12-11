@@ -13,11 +13,19 @@ const db = await getTestDB();
 const userId = 'github-pat-device-user';
 const token = 'fake-pat-devicetoken0123456789abcdefgh';
 
-const mocks = vi.hoisted(() => ({ findPersonalByDeviceId: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  findPersonalByDeviceId: vi.fn(),
+  findResolvableByDeviceId: vi.fn(),
+  findWorkspaceDeviceById: vi.fn(),
+}));
 
 vi.mock('@/database/models/device', () => ({
   DeviceModel: vi.fn().mockImplementation(function () {
-    return { findPersonalByDeviceId: mocks.findPersonalByDeviceId };
+    return {
+      findPersonalByDeviceId: mocks.findPersonalByDeviceId,
+      findResolvableByDeviceId: mocks.findResolvableByDeviceId,
+      findWorkspaceDeviceById: mocks.findWorkspaceDeviceById,
+    };
   }),
 }));
 
@@ -42,6 +50,10 @@ beforeEach(async () => {
   vi.stubEnv('KEY_VAULTS_FALLBACK_SECRET', '');
   mocks.findPersonalByDeviceId.mockReset();
   mocks.findPersonalByDeviceId.mockResolvedValue({ id: 'device-1' });
+  mocks.findResolvableByDeviceId.mockReset();
+  mocks.findResolvableByDeviceId.mockResolvedValue(undefined);
+  mocks.findWorkspaceDeviceById.mockReset();
+  mocks.findWorkspaceDeviceById.mockResolvedValue(undefined);
   await db.insert(users).values({ id: userId }).onConflictDoNothing();
 });
 
@@ -59,12 +71,38 @@ describe('resolveGitHubPatDeviceToken', () => {
     );
   });
 
-  it('never puts a personal token on a workspace device', async () => {
+  it('hands the token to a workspace machine an administrator shared', async () => {
     await storePat();
+    // The caller has no personal row on this machine: it is the workspace's
+    // trusted development machine, shared by an administrator.
+    mocks.findPersonalByDeviceId.mockResolvedValue(undefined);
+    mocks.findWorkspaceDeviceById.mockResolvedValue({
+      deviceId: 'device-1',
+      shareOrigin: 'admin',
+      workspaceId: 'workspace-1',
+    });
 
-    // A shared machine's commands can be read by the other people using it, so
-    // the token does not go there — the same boundary the TFS device
-    // credentials keep.
+    await expect(
+      resolveGitHubPatDeviceToken({
+        db,
+        deviceId: 'device-1',
+        deviceWorkspaceId: 'workspace-1',
+        userId,
+      }),
+    ).resolves.toBe(token);
+    expect(mocks.findWorkspaceDeviceById).toHaveBeenCalledWith('device-1');
+    expect(mocks.findResolvableByDeviceId).not.toHaveBeenCalled();
+  });
+
+  it('never puts a personal token on a machine a member shared', async () => {
+    await storePat();
+    mocks.findPersonalByDeviceId.mockResolvedValue(undefined);
+    mocks.findWorkspaceDeviceById.mockResolvedValue({
+      deviceId: 'device-1',
+      shareOrigin: 'user',
+      workspaceId: 'workspace-1',
+    });
+
     await expect(
       resolveGitHubPatDeviceToken({
         db,
@@ -73,12 +111,30 @@ describe('resolveGitHubPatDeviceToken', () => {
         userId,
       }),
     ).resolves.toBeNull();
-    expect(mocks.findPersonalByDeviceId).not.toHaveBeenCalled();
+  });
+
+  it('stays off a workspace device the caller cannot address', async () => {
+    await storePat();
+    mocks.findPersonalByDeviceId.mockResolvedValue(undefined);
+
+    await expect(
+      resolveGitHubPatDeviceToken({
+        db,
+        deviceId: 'device-1',
+        deviceWorkspaceId: 'workspace-1',
+        userId,
+      }),
+    ).resolves.toBeNull();
   });
 
   it('stays out of a device enrollment that is not personal', async () => {
     await storePat();
     mocks.findPersonalByDeviceId.mockResolvedValue(null);
+    mocks.findResolvableByDeviceId.mockResolvedValue({
+      deviceId: 'device-1',
+      shareOrigin: 'user',
+      workspaceId: 'workspace-1',
+    });
 
     await expect(
       resolveGitHubPatDeviceToken({ db, deviceId: 'device-1', userId }),

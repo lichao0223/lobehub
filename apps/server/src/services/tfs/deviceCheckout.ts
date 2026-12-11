@@ -3,7 +3,7 @@ import type { LobeChatDatabase } from '@lobechat/database';
 import { parseTfsRepository } from '@lobechat/utils/tfs';
 import debug from 'debug';
 
-import { DeviceModel } from '@/database/models/device';
+import { canCarryPersonalCredential } from '@/server/services/deviceCredentialPolicy';
 import { executeAuthorizedDeviceToolCall } from '@/server/services/deviceGateway/authorizedToolCall';
 import { resolveSandboxInitialization } from '@/server/services/sandbox/session';
 
@@ -14,7 +14,15 @@ const log = debug('lobe-server:tfs-device-checkout');
 
 export type TfsDeviceGitConfig = [string, string][];
 
-/** Personal bindings may initialize the caller's own machine, never another member's device. */
+/**
+ * Initializes a TFS checkout on the device with the caller's own credential.
+ *
+ * The device verdict is `canCarryPersonalCredential` — the same function the
+ * GitHub PAT path uses: the caller's personal device, or a machine an
+ * administrator shared into the workspace (where every run works in its own
+ * worktree, so the credential never lands in a shared checkout). A machine a
+ * member shared stays refused.
+ */
 export const initializeTfsDeviceCheckout = async (params: {
   cwd?: string;
   db: LobeChatDatabase;
@@ -44,12 +52,15 @@ export const initializeTfsDeviceCheckout = async (params: {
   if (!init?.sources.some((source) => parseTfsRepository(source.url))) return;
   if (!params.cwd)
     return 'TFS checkout skipped: no working folder is bound to this run on the device, so no TFS push credentials were injected. Choose a working folder in the execution device switcher, or register this project folder on the device as a project runner.';
-  // A shared machine can inspect command environments; keep personal credentials off it.
   if (
-    params.deviceWorkspaceId ||
-    !(await new DeviceModel(params.db, params.userId).findPersonalByDeviceId(params.deviceId))
+    !(await canCarryPersonalCredential({
+      db: params.db,
+      deviceId: params.deviceId,
+      deviceWorkspaceId: params.deviceWorkspaceId,
+      userId: params.userId,
+    }))
   )
-    return 'TFS checkout: this is not your personal device. Use its own Git credential manager or choose your personal device.';
+    return 'TFS checkout: your personal credentials may only be sent to your own device or to a machine an administrator shared with the workspace. This machine is neither. Use its own Git credential manager or choose another device.';
   if (init.authorizationError || !init.cloneCredential || !('tfs' in init.cloneCredential))
     return 'TFS checkout: reconnect your personal TFS account in Settings > Integrations.';
   const credential = init.cloneCredential;
@@ -61,6 +72,9 @@ export const initializeTfsDeviceCheckout = async (params: {
         deviceId: params.deviceId,
         operationId: params.operationId,
         userId: params.userId,
+        // A machine an administrator shared is reachable only through the
+        // workspace's gateway pool; addressing the personal pool would miss it.
+        workspaceId: params.deviceWorkspaceId,
       },
       {
         identifier: LocalSystemIdentifier,
