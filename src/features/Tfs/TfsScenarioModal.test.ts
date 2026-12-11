@@ -1,14 +1,15 @@
 /**
  * @vitest-environment happy-dom
  */
-import { cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { createElement } from 'react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
+  resourceGroupOf,
+  ScenarioContent,
   scenarioLabel,
   scenarioOpenUrl,
-  ScenarioPickedCard,
   toScenarioFiles,
   toScenarioSelection,
   withoutProjectPrefix,
@@ -18,7 +19,50 @@ vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string) => key }),
 }));
 
+// The modal's own chrome is what these tests assert; the base-ui select needs a
+// motion provider the unit environment does not install.
+vi.mock('@/components/SearchableSelect', () => ({ SearchableSelect: () => null }));
+vi.mock('@/features/Workspace/useWorkspaceAwareNavigate', () => ({
+  useWorkspaceAwareNavigate: () => vi.fn(),
+}));
+
+const mocks = vi.hoisted(() => ({
+  resources: [] as unknown[],
+  truncate: false,
+  validating: false,
+}));
+
+vi.mock('./useTfsConnection', () => ({
+  useTfsConnection: () => ({
+    connection: {
+      collectionUrl: 'https://tfs.example.com/DefaultCollection',
+      configured: true,
+      identity: { login: 'me', updatedAt: '2026-12-01T00:00:00Z' },
+    },
+  }),
+}));
+
+vi.mock('./useTfsPickerPages', () => ({
+  useTfsPickerPages: () => ({ items: [{ id: 'id', name: 'RSMP' }], isValidating: false }),
+}));
+
+// The search round trip is what the real hook owns; here the list is the input.
+vi.mock('@/store/tfs/action', () => ({
+  useTfsData: (params: { search?: string }) => ({
+    data: {
+      resources: { items: params.search ? [] : mocks.resources, truncated: mocks.truncate },
+    },
+    isValidating: mocks.validating,
+  }),
+}));
+
 afterEach(cleanup);
+
+beforeEach(() => {
+  mocks.resources = [];
+  mocks.truncate = false;
+  mocks.validating = false;
+});
 
 const story = {
   acceptanceCriteria: '<p>可以登录</p>',
@@ -29,10 +73,18 @@ const story = {
   iterationPath: 'RSMP\\迭代24-2026',
   state: '活动',
   title: '登录优化',
+  workItemType: '用户情景',
 };
 
+const resource = (id: number, title: string, workItemType?: string) => ({
+  id,
+  state: '活动',
+  title,
+  workItemType,
+});
+
 describe('toScenarioSelection', () => {
-  it('carries the story fields the model needs into one text selection', () => {
+  it('carries the resource fields the model needs into one text selection', () => {
     const selection = toScenarioSelection('RSMP', story);
 
     expect(selection.type).toBe('text');
@@ -51,6 +103,13 @@ describe('toScenarioSelection', () => {
       '验收标准：可以登录',
     ])
       expect(selection.content).toContain(line);
+  });
+
+  it('names the selection by the work item type', () => {
+    expect(toScenarioSelection('RSMP', story).title).toBe('TFS 用户情景 #1632756');
+    expect(toScenarioSelection('RSMP', { ...story, workItemType: 'Bug' }).title).toBe(
+      'TFS Bug #1632756',
+    );
   });
 
   it('names each stored document instead of inlining its text', () => {
@@ -100,10 +159,19 @@ describe('toScenarioSelection', () => {
     expect(selection.content).not.toContain('无法解析为文本');
   });
 
-  it('omits the fields the story does not carry', () => {
+  it('omits the fields the resource does not carry', () => {
     const selection = toScenarioSelection('RSMP', { id: 1, title: '只有标题' });
 
     expect(selection.content).toBe('项目：RSMP\n工作项 ID：1\n标题：只有标题');
+  });
+});
+
+describe('resourceGroupOf', () => {
+  it('splits the two listed types, and treats a missing type as a story', () => {
+    expect(resourceGroupOf({ workItemType: 'Bug' })).toBe('bug');
+    expect(resourceGroupOf({ workItemType: '用户情景' })).toBe('story');
+    expect(resourceGroupOf({ workItemType: 'User Story' })).toBe('story');
+    expect(resourceGroupOf({})).toBe('story');
   });
 });
 
@@ -115,7 +183,7 @@ describe('scenarioLabel', () => {
     expect(scenarioLabel({ id: 343748 })).toBe('#343748');
   });
 
-  it('leads with the state, so new and active stories are told apart', () => {
+  it('leads with the state, so new and active items are told apart', () => {
     expect(scenarioLabel({ id: 1632756, state: '活动', title: '登录优化' })).toBe(
       '[活动] #1632756 登录优化',
     );
@@ -124,7 +192,7 @@ describe('scenarioLabel', () => {
     );
   });
 
-  it('shows no empty bracket when the story carries no state', () => {
+  it('shows no empty bracket when the resource carries no state', () => {
     expect(scenarioLabel({ id: 343748, state: '', title: '数据模型对象关系图显示' })).toBe(
       '#343748 数据模型对象关系图显示',
     );
@@ -141,46 +209,16 @@ describe('withoutProjectPrefix', () => {
     expect(withoutProjectPrefix('RSMP', 'Other\\迭代24-2026')).toBe('Other\\迭代24-2026');
   });
 
-  it('returns nothing when the story has no iteration', () => {
+  it('returns nothing when the resource has no iteration', () => {
     expect(withoutProjectPrefix('RSMP')).toBeUndefined();
     expect(withoutProjectPrefix('RSMP', '')).toBe('');
-  });
-});
-
-describe('ScenarioPickedCard', () => {
-  it('prints the picked story once, without the repeated label or project prefix', () => {
-    const title = '【陕西新一代oms】Eomp配置文件转换';
-    render(
-      createElement(ScenarioPickedCard, {
-        project: 'RSMP',
-        story: {
-          assignedTo: '李超（南昌）',
-          id: 1741677,
-          iterationPath: 'RSMP\\迭代24-2026',
-          state: '新建',
-          title,
-        },
-        url: 'https://tfs.example.com/RSMP/_workitems/edit/1741677',
-        onChange: vi.fn(),
-      }),
-    );
-
-    // The dropdown label carries the state and id too; the card must not repeat it.
-    expect(screen.getAllByText(title)).toHaveLength(1);
-    expect(screen.queryByText(/\[新建\] #1741677/)).toBeNull();
-    expect(screen.getByText('#1741677')).toBeInTheDocument();
-    expect(screen.getByText('李超（南昌） · 迭代24-2026')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /tfsScenario.change/ })).toBeInTheDocument();
-    // Unit tests replace @lobehub/ui's Button with a native button, so assert
-    // the copy here; the browser renders the href variant as a real link.
-    expect(screen.getByText('tfsScenario.open')).toBeInTheDocument();
   });
 });
 
 describe('scenarioOpenUrl', () => {
   const collection = 'http://dev.tellhowsoft.com/DefaultCollection';
 
-  it('opens the picked story as a card on its sprint taskboard', () => {
+  it('opens the picked resource as a card on its sprint taskboard', () => {
     // The shape the sprint view itself links to, with the card opened. The
     // iteration path carries its root project level, so it lands as two segments.
     expect(
@@ -198,21 +236,21 @@ describe('scenarioOpenUrl', () => {
     );
   });
 
-  it('falls back to the work item page when the story has no iteration', () => {
-    // A story outside any sprint still has to be readable somewhere.
+  it('falls back to the work item page when the resource has no iteration', () => {
+    // A work item outside any sprint still has to be readable somewhere.
     expect(scenarioOpenUrl(collection, 'RSMP', { id: 1762341 })).toBe(
       `${collection}/RSMP/_workitems/edit/1762341`,
     );
   });
 
-  it('builds the link from the connection, not from anything the story carries', () => {
-    // The story only supplies the id and iteration; the project is what the picker chose.
+  it('builds the link from the connection, not from anything the resource carries', () => {
+    // The resource only supplies the id and iteration; the project is what the picker chose.
     expect(scenarioOpenUrl(collection, 'Another', { id: 7, iterationPath: 'Another\\S1' })).toBe(
       `${collection}/Another/_sprints/taskboard/Another/Another/S1?workitem=7`,
     );
   });
 
-  it('gives no link before a story is picked', () => {
+  it('gives no link before a resource is picked', () => {
     expect(scenarioOpenUrl(collection, 'RSMP', undefined)).toBeUndefined();
   });
 
@@ -288,5 +326,83 @@ describe('toScenarioFiles', () => {
         status: 'success',
       },
     ]);
+  });
+});
+
+const renderContent = (initial?: { project?: string }) =>
+  render(createElement(ScenarioContent, { initial, onPicked: vi.fn() }));
+
+describe('ScenarioContent', () => {
+  it('lists user stories and bugs as two headed groups with their counts', () => {
+    mocks.resources = [
+      resource(1, '登录优化', '用户情景'),
+      resource(2, '导出超时', '用户情景'),
+      resource(3, '打印错位', 'Bug'),
+    ];
+    renderContent({ project: 'RSMP' });
+
+    // The two headers carry the type icon and the type name; the requirement is
+    // that both groups show at once, so a Bug never hides under the stories.
+    expect(screen.getByText('tfsScenario.group.story')).toBeInTheDocument();
+    expect(screen.getByText('tfsScenario.group.bug')).toBeInTheDocument();
+    expect(screen.getAllByRole('radio')).toHaveLength(3);
+    expect(screen.getByText('2')).toBeInTheDocument();
+    expect(screen.getByText('1')).toBeInTheDocument();
+  });
+
+  it('draws only the groups that have items', () => {
+    mocks.resources = [resource(1, '登录优化', '用户情景')];
+    renderContent({ project: 'RSMP' });
+
+    expect(screen.getByText('tfsScenario.group.story')).toBeInTheDocument();
+    expect(screen.queryByText('tfsScenario.group.bug')).toBeNull();
+  });
+
+  it('disables attach until a project is chosen', () => {
+    renderContent();
+
+    // A project is what the list is scoped by; without one there is nothing to attach.
+    expect(screen.getByText('tfsScenario.pickProject')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'tfsScenario.confirm' })).toBeDisabled();
+  });
+
+  it('disables attach until a row is picked, then enables it', () => {
+    mocks.resources = [resource(1, '登录优化', '用户情景')];
+    renderContent({ project: 'RSMP' });
+
+    expect(screen.getByRole('button', { name: 'tfsScenario.confirm' })).toBeDisabled();
+
+    fireEvent.click(screen.getByRole('radio', { name: /登录优化/ }));
+
+    expect(screen.getByRole('radio', { name: /登录优化/ })).toBeChecked();
+    expect(screen.getByRole('button', { name: 'tfsScenario.confirm' })).toBeEnabled();
+  });
+
+  it('shows the search empty state with the query and a way to clear it', () => {
+    vi.useFakeTimers();
+    renderContent({ project: 'RSMP' });
+
+    fireEvent.change(screen.getByPlaceholderText('tfsScenario.workItem'), {
+      target: { value: '登录' },
+    });
+    // The query reaches TFS only after the typing pause.
+    act(() => {
+      vi.advanceTimersByTime(300);
+    });
+
+    expect(screen.getByText('tfsScenario.searchEmpty')).toBeInTheDocument();
+    expect(screen.getByText('tfsScenario.searchEmptyHint')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'tfsScenario.clearSearch' }));
+
+    expect(screen.getByPlaceholderText('tfsScenario.workItem')).toHaveValue('');
+    vi.useRealTimers();
+  });
+
+  it('shows the project empty state when nothing is assigned, not the search one', () => {
+    renderContent({ project: 'RSMP' });
+
+    expect(screen.getByText('tfsScenario.empty')).toBeInTheDocument();
+    expect(screen.queryByText('tfsScenario.searchEmpty')).toBeNull();
   });
 });
