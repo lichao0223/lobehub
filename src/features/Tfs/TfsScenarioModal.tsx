@@ -2,7 +2,7 @@
 
 import type { ChatContextContent, TfsUserStory, TfsUserStoryAttachment } from '@lobechat/types';
 import { tfsTaskboardUrl, tfsWorkItemUrl } from '@lobechat/utils/tfs';
-import { Button, createModal, Flexbox, Select, Tag, Text, useModalContext } from '@lobehub/ui';
+import { Button, createModal, Flexbox, Tag, Text, useModalContext } from '@lobehub/ui';
 import { cssVar } from '@lobehub/ui/stylex/cssVar.stylex';
 import * as stylex from '@stylexjs/stylex';
 import { t as translate } from 'i18next';
@@ -10,6 +10,7 @@ import { ArrowLeftRightIcon, ExternalLinkIcon } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { SearchableSelect } from '@/components/SearchableSelect';
 import { useWorkspaceAwareNavigate } from '@/features/Workspace/useWorkspaceAwareNavigate';
 import { tfsService } from '@/services/tfs';
 import { useTfsData } from '@/store/tfs/action';
@@ -314,8 +315,7 @@ export const ScenarioContent = ({ initial, onPicked }: ScenarioContentProps) => 
       <Text fontSize={12} type="secondary">
         {t('tfsScenario.hint')}
       </Text>
-      <Select
-        showSearch
+      <SearchableSelect
         aria-label={t('tfsScenario.project')}
         loading={projects.isValidating}
         options={projects.items.map((item) => ({ label: item.name, value: item.name }))}
@@ -336,8 +336,7 @@ export const ScenarioContent = ({ initial, onPicked }: ScenarioContentProps) => 
             onChange={() => setEditing(true)}
           />
         ) : (
-          <Select
-            showSearch
+          <SearchableSelect
             aria-label={t('tfsScenario.workItem')}
             filterOption={false}
             loading={stories.isValidating}

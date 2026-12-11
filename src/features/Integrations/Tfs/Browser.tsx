@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import AsyncError from '@/components/AsyncError';
+import { SearchableSelect } from '@/components/SearchableSelect';
 import type { TfsQuery } from '@/services/tfs';
 import { useTfsData } from '@/store/tfs/action';
 
@@ -58,8 +59,7 @@ export const TfsBrowser = ({ binding }: { binding: string }) => {
     <Flexbox gap={12}>
       <Text strong>{t('tfs.browser')}</Text>
       <Text type="secondary">{t('tfs.readOnlyHint')}</Text>
-      <Select
-        showSearch
+      <SearchableSelect
         aria-label={t('tfs.project')}
         loading={projects.isValidating}
         placeholder={t('tfs.project')}
@@ -95,8 +95,7 @@ export const TfsBrowser = ({ binding }: { binding: string }) => {
             }}
           />
           {(resource === 'prs' || resource === 'builds') && (
-            <Select
-              showSearch
+            <SearchableSelect
               aria-label={t('tfs.repository')}
               loading={repos.isValidating}
               placeholder={t('tfs.repository')}

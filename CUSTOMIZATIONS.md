@@ -109,6 +109,11 @@
 
 - 2026-11-19 上游合并后的沙盒初始化继续区分临时沙盒与公共持久目录：临时沙盒允许调用者个人 TFS 凭据初始化，workspace public drive 拒绝 TFS 克隆和后续 Git 操作；公共盘判断在统一 `resolveSandboxSessionConfig` 路径回归覆盖。
 
+### TFS 只读浏览页搜索下拉保焦（2026-12-11）
+
+- `/settings/tfs` 的「浏览 TFS（只读）」以及场景弹窗、项目 / 环境表单里的 TFS 仓库、项目、分支选择器，凡是带搜索框的下拉都改用 `src/components/SearchableSelect`。Base UI 的列表在鼠标划过选项时会把焦点移到选项上，搜索框因此只收得到第一个字符；该包装只拦截落在选项上的 `mousemove`，`:hover` 高亮与点击选择不变，后续新增可搜索下拉也应走这个组件。
+- 回归测试：`src/components/SearchableSelect/index.test.ts`（守住「选项上的指针事件不外传」）。若上游 lobe-ui 以后支持关闭 hover 聚焦，可改用其属性并删除包装。
+
 ## CUST-006：Fork CLI 发布
 
 - npm 包名是 `@lichao0223/lobehub-cli`，避免占用官方 `@lobehub/cli`。三个本机命令别名仍保留为 `lh`、`lobe`、`lobehub`，因为设备 agent 和连接服务依赖当前可执行入口。
