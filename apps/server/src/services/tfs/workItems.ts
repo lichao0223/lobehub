@@ -35,32 +35,34 @@ const WORK_ITEM_FIELDS = [
 ] as const;
 
 /**
- * The User Story work item type, in the two spellings the collection's process
- * templates use. The composer's scenario picker filters on it.
+ * The two work item categories listed by the conversation input box. Collections
+ * use both Chinese and English spellings for User Story, while Bug is stable.
  */
-export const USER_STORY_TYPES = ['用户情景', 'User Story'];
+export const RESOURCE_TYPES = ['用户情景', 'User Story', 'Bug'];
 
 /**
- * The scenario picker lists work in progress only: a User Story that is already
- * resolved or closed is not something to start a turn from.
+ * The resource picker lists work in progress only: resolved or closed work items
+ * are not something to start a turn from.
  */
-export const USER_STORY_OPEN_STATES = ['新建', '活动', 'New', 'Active'];
+export const RESOURCE_OPEN_STATES = ['新建', '活动', 'New', 'Active'];
 
 /**
- * The scenario picker shows the description and acceptance criteria too; the tool
- * surface leaves them out to stay small.
+ * The resource picker shows the work item type, description and acceptance
+ * criteria too; the tool surface leaves them out to stay small. The type is
+ * already part of `WORK_ITEM_FIELDS` (`System.WorkItemType`), so each row can be
+ * grouped as User Story or Bug by the caller.
  */
-export const USER_STORY_FIELDS = [
+export const RESOURCE_FIELDS = [
   ...WORK_ITEM_FIELDS,
   'System.Description',
   'Microsoft.VSTS.Common.AcceptanceCriteria',
 ];
 
 /**
- * The picker's page size. This collection answers `404` to a WIQL `$top` past
- * ~180, so the page stays well below it; the search is what narrows a big project.
+ * The resource picker's page size. This collection answers `404` to a WIQL `$top`
+ * past ~180, so the page stays well below it; search narrows a big project.
  */
-export const USER_STORY_TOP = 50;
+export const RESOURCE_TOP = 50;
 
 const IDENTITY_FIELDS = new Set([
   'System.AssignedTo',
@@ -221,12 +223,12 @@ export class TfsWorkItemsService {
   }
 
   /**
-   * User Stories of one project assigned to the bound account and still open,
-   * most recently changed first — the composer's scenario picker. A title/ID
-   * `search` narrows it server-side, so a large project never ships its whole
-   * backlog to the browser.
+   * Resources of one project assigned to the bound account and still open, most
+   * recently changed first — the composer's resource picker. A title/ID `search`
+   * narrows it server-side, so a large project never ships its whole backlog to
+   * the browser.
    */
-  async userStories(opts: {
+  async resources(opts: {
     project: string;
     search?: string;
     top?: number;
@@ -234,8 +236,8 @@ export class TfsWorkItemsService {
     const conditions = conditionsOf({
       assignedTo: '@Me',
       project: opts.project,
-      states: USER_STORY_OPEN_STATES,
-      types: USER_STORY_TYPES,
+      states: RESOURCE_OPEN_STATES,
+      types: RESOURCE_TYPES,
     });
     const search = opts.search?.trim();
     if (search) {
@@ -244,7 +246,7 @@ export class TfsWorkItemsService {
         `([System.Title] CONTAINS ${text(search)} OR [System.Id] = ${Number(search) || 0})`,
       );
     }
-    return this.run(wiqlOf(conditions, 'changed'), opts.top ?? USER_STORY_TOP, USER_STORY_FIELDS);
+    return this.run(wiqlOf(conditions, 'changed'), opts.top ?? RESOURCE_TOP, RESOURCE_FIELDS);
   }
 
   /**

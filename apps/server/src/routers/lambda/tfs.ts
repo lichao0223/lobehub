@@ -145,7 +145,7 @@ const tfsReadRouter = router({
     .input(z.object({ url: z.string().url().max(2000) }))
     .query(async ({ ctx, input }) => (await ctx.tfs.client()).resolveRepository(input.url)),
   status: tfsProcedure.query(({ ctx }) => ctx.tfs.status()),
-  userStories: tfsProcedure
+  resources: tfsProcedure
     .input(
       z.object({
         project: segment,
@@ -155,7 +155,7 @@ const tfsReadRouter = router({
     )
     .query(async ({ ctx, input }) => {
       const client = await ctx.tfs.client();
-      const { items, truncated } = await new TfsWorkItemsService(client).userStories(input);
+      const { items, truncated } = await new TfsWorkItemsService(client).resources(input);
       return {
         items: items.map((item) => ({
           acceptanceCriteria: text(item.fields['Microsoft.VSTS.Common.AcceptanceCriteria']),
@@ -165,12 +165,13 @@ const tfsReadRouter = router({
           id: item.id,
           iterationPath: text(item.fields['System.IterationPath']),
           state: text(item.fields['System.State']),
+          workItemType: text(item.fields['System.WorkItemType']),
           title: text(item.fields['System.Title']),
         })),
         truncated,
       };
     }),
-  /** The files attached to one User Story: documents as text, images as stored files. */
+  /** The files attached to one work item: documents as text, images as stored files. */
   userStoryAttachments: tfsProcedure.input(z.object({ id })).query(async ({ ctx, input }) => {
     const client = await ctx.tfs.client();
     const workItems = new TfsWorkItemsService(client);

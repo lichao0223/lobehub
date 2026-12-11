@@ -1,6 +1,6 @@
 'use client';
 
-import type { ChatContextContent, TfsUserStory, TfsUserStoryAttachment } from '@lobechat/types';
+import type { ChatContextContent, TfsResource, TfsUserStoryAttachment } from '@lobechat/types';
 import { tfsTaskboardUrl, tfsWorkItemUrl } from '@lobechat/utils/tfs';
 import { Button, createModal, Flexbox, Tag, Text, useModalContext } from '@lobehub/ui';
 import { cssVar } from '@lobehub/ui/stylex/cssVar.stylex';
@@ -89,7 +89,7 @@ export const scenarioOpenUrl = (
 /** The User Story as one composer context selection the model reads this turn. */
 export const toScenarioSelection = (
   project: string,
-  story: TfsUserStory,
+  story: TfsResource,
   attachments: TfsUserStoryAttachment[] = [],
 ): ChatContextContent => {
   const description = plainText(story.description);
@@ -166,7 +166,7 @@ interface ScenarioPickedCardProps {
   onChange: () => void;
   project: string;
   /** The story itself, so the title appears here and nowhere else once picked. */
-  story: TfsUserStory;
+  story: TfsResource;
   /** Where "open in TFS" leads; omitted when this build cannot address the story. */
   url?: string;
 }
@@ -269,7 +269,7 @@ export const ScenarioContent = ({ initial, onPicked }: ScenarioContentProps) => 
 
   const projects = useTfsPickerPages({ binding, kind: 'projects' }, connected);
   const stories = useTfsData(
-    { binding, kind: 'userStories', project, search },
+    { binding, kind: 'resources', project, search },
     connected && Boolean(project),
   );
 
@@ -279,7 +279,7 @@ export const ScenarioContent = ({ initial, onPicked }: ScenarioContentProps) => 
     return () => clearTimeout(timer);
   }, [searchInput]);
 
-  const items = useMemo(() => stories.data?.userStories?.items ?? [], [stories.data]);
+  const items = useMemo(() => stories.data?.resources?.items ?? [], [stories.data]);
   const selected = items.find((item) => String(item.id) === workItem);
   const options = items.map((item) => ({ label: scenarioLabel(item), value: String(item.id) }));
   // Only a story this page actually lists may fill the trigger: a remembered id the
@@ -376,7 +376,7 @@ export const ScenarioContent = ({ initial, onPicked }: ScenarioContentProps) => 
       {project && !stories.isValidating && options.length === 0 && (
         <Text type="secondary">{t('tfsScenario.empty')}</Text>
       )}
-      {stories.data?.userStories?.truncated && (
+      {stories.data?.resources?.truncated && (
         <Text fontSize={12} type="secondary">
           {t('tfsScenario.truncated')}
         </Text>
