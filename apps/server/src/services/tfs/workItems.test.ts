@@ -218,24 +218,32 @@ describe('TfsWorkItemsService.types', () => {
   });
 });
 
-describe('TfsWorkItemsService.userStories', () => {
-  it('filters the project on the User Story type and asks for the description', async () => {
-    mockTfs([11], { 11: { 'System.Title': '登录', 'System.Description': '<p>正文</p>' } });
-    const result = await service.userStories({ project: 'RSMP', top: 20 });
+describe('TfsWorkItemsService.resources', () => {
+  it('filters the project on User Story and Bug types and asks for the resource fields', async () => {
+    mockTfs([11], {
+      11: {
+        'System.Title': '登录',
+        'System.Description': '<p>正文</p>',
+        'System.WorkItemType': 'Bug',
+      },
+    });
+    const result = await service.resources({ project: 'RSMP', top: 20 });
 
     const { wiql, $top } = wiqlCalls[0];
     expect(wiql).toContain("[System.TeamProject] = 'RSMP'");
-    expect(wiql).toContain("[System.WorkItemType] IN ('用户情景', 'User Story')");
+    expect(wiql).toContain("[System.WorkItemType] IN ('用户情景', 'User Story', 'Bug')");
     expect(wiql).toContain('ORDER BY [System.ChangedDate] DESC');
     expect($top).toBe('21');
     expect(detailCalls[0]).toBe('11');
     expect(fieldCalls[0]).toContain('System.Description');
+    expect(fieldCalls[0]).toContain('System.WorkItemType');
     expect(result.items[0].fields['System.Description']).toBe('<p>正文</p>');
+    expect(result.items[0].fields['System.WorkItemType']).toBe('Bug');
   });
 
   it('lists only the stories assigned to me and still open', async () => {
     mockTfs([]);
-    await service.userStories({ project: 'RSMP' });
+    await service.resources({ project: 'RSMP' });
 
     const { wiql } = wiqlCalls[0];
     expect(wiql).toContain('[System.AssignedTo] = @Me');
@@ -247,7 +255,7 @@ describe('TfsWorkItemsService.userStories', () => {
 
   it('asks for the acceptance criteria next to the description', async () => {
     mockTfs([12], { 12: { 'Microsoft.VSTS.Common.AcceptanceCriteria': '<p>可登录</p>' } });
-    const result = await service.userStories({ project: 'RSMP' });
+    const result = await service.resources({ project: 'RSMP' });
 
     expect(fieldCalls[0]).toContain('Microsoft.VSTS.Common.AcceptanceCriteria');
     expect(result.items[0].fields['Microsoft.VSTS.Common.AcceptanceCriteria']).toBe(
@@ -257,22 +265,22 @@ describe('TfsWorkItemsService.userStories', () => {
 
   it('narrows by title or ID when searching', async () => {
     mockTfs([]);
-    await service.userStories({ project: 'RSMP', search: '登录' });
+    await service.resources({ project: 'RSMP', search: '登录' });
     expect(wiqlCalls[0].wiql).toContain("([System.Title] CONTAINS '登录' OR [System.Id] = 0)");
 
-    await service.userStories({ project: 'RSMP', search: '1767579' });
+    await service.resources({ project: 'RSMP', search: '1767579' });
     expect(wiqlCalls[1].wiql).toContain('[System.Id] = 1767579');
   });
 
   it('pages below the $top this collection answers 404 above', async () => {
     mockTfs([]);
-    await service.userStories({ project: 'RSMP' });
+    await service.resources({ project: 'RSMP' });
     expect(Number(wiqlCalls[0].$top)).toBeLessThanOrEqual(180);
   });
 
   it('rejects a project that is a path traversal without calling TFS', async () => {
     mockTfs([]);
-    await expect(service.userStories({ project: '..' })).rejects.toThrow();
+    await expect(service.resources({ project: '..' })).rejects.toThrow();
     expect(requestTfs).not.toHaveBeenCalled();
   });
 });

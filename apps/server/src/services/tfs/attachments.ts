@@ -8,12 +8,12 @@ import { decodeDataImage } from './workItemImages';
 import type { TfsWorkItemsService } from './workItems';
 
 /**
- * Attachments are read for one User Story at a time; a story with more is not a
+ * Attachments are read for one work item at a time; a work item with more is not a
  * scenario. Everything counted here is uploaded and named, so nothing is dropped.
  */
 const MAX_ATTACHMENTS = 10;
 
-/** The storage side of a User Story attachment: the same upload path bot media uses. */
+/** The storage side of a work item attachment: the same upload path bot media uses. */
 export interface TfsAttachmentStore {
   fileService: FileService;
   userId: string;
@@ -62,7 +62,7 @@ const sameImage = (collection: string, a: string, b: string) => {
 
 /**
  * Reads the files attached to one work item, so the model sees a requirement
- * document the same way it sees the story's own description.
+ * document the same way it sees the work item's own description.
  *
  * Every attachment — document or image — is uploaded to file storage and
  * returned by `fileId`. That id is what the send path turns into this turn's
@@ -89,7 +89,7 @@ export class TfsAttachmentsService {
   async read(workItemId: number): Promise<TfsUserStoryAttachment[]> {
     const { images, items } = await this.workItems.attachments(workItemId);
     const files = items.slice(0, MAX_ATTACHMENTS);
-    // One budget for everything that reaches the turn, relations first: a story
+    // One budget for everything that reaches the turn, relations first: a work item
     // with ten documents shows no screenshots.
     const unique = images.filter(
       (url) => !files.some((file) => sameImage(this.client.collection, file.url, url)),
@@ -113,7 +113,7 @@ export class TfsAttachmentsService {
         out.push({ content: '', mimeType, name });
       }
     }
-    // A cap the turn cannot see would read as "the story had no more files".
+    // A cap the turn cannot see would read as "the work item had no more files".
     const dropped = items.length + unique.length - out.length;
     if (dropped > 0)
       out.push({

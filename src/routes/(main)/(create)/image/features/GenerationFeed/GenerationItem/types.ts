@@ -7,6 +7,8 @@ export interface GenerationItemProps {
 }
 
 export interface ActionButtonsProps {
+  /** Adds this image to the prompt input as a reference; the item is left out when absent. */
+  onContinueEdit?: () => void;
   onCopySeed?: () => void;
   onDelete: () => void;
   onDownload?: () => void;
@@ -21,6 +23,7 @@ export interface SuccessStateProps {
   aspectRatio: string;
   generation: Generation;
   generationBatch: GenerationBatch;
+  onContinueEdit?: () => void;
   onCopySeed?: () => void;
   onDelete: () => void;
   onDownload: () => void;

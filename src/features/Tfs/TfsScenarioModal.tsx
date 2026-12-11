@@ -1,12 +1,23 @@
 'use client';
 
-import type { ChatContextContent, TfsUserStory, TfsUserStoryAttachment } from '@lobechat/types';
+import type { ChatContextContent, TfsResource, TfsUserStoryAttachment } from '@lobechat/types';
 import { tfsTaskboardUrl, tfsWorkItemUrl } from '@lobechat/utils/tfs';
-import { Button, createModal, Flexbox, Tag, Text, useModalContext } from '@lobehub/ui';
+import {
+  Button,
+  createModal,
+  Divider,
+  Empty,
+  Flexbox,
+  Icon,
+  SearchBar,
+  Tag,
+  Text,
+  useModalContext,
+} from '@lobehub/ui';
 import { cssVar } from '@lobehub/ui/stylex/cssVar.stylex';
 import * as stylex from '@stylexjs/stylex';
 import { t as translate } from 'i18next';
-import { ArrowLeftRightIcon, ExternalLinkIcon } from 'lucide-react';
+import { Bug, ExternalLinkIcon, FileText, SearchXIcon } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -20,26 +31,31 @@ import type { UploadFileItem } from '@/types/files/upload';
 import { useTfsConnection } from './useTfsConnection';
 import { useTfsPickerPages } from './useTfsPickerPages';
 
-/** Typing pause before the User Story search reaches TFS. */
+/** Typing pause before the resource search reaches TFS. */
 const SEARCH_DEBOUNCE_MS = 300;
 
 const styles = stylex.create({
-  card: {
-    paddingBlock: 12,
-    paddingInline: 12,
-    borderWidth: 1,
-    borderStyle: 'solid',
-    borderColor: cssVar.colorBorderSecondary,
-    borderRadius: cssVar.borderRadiusLG,
-    backgroundColor: cssVar.colorFillQuaternary,
+  count: { marginInlineStart: 'auto' },
+  group: { paddingBlockStart: '6px', paddingBlockEnd: '2px', paddingInline: 8 },
+  list: {
+    overflowY: 'auto',
+    maxHeight: 320,
+    marginInline: -4,
+    paddingInline: 4,
+    userSelect: 'none',
   },
-  foot: {
-    marginBlockStart: 10,
+  radio: { flex: 'none', margin: 0, accentColor: cssVar.colorPrimary },
+  row: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: 8,
+    cursor: 'pointer',
+    paddingBlock: 8,
+    paddingInline: 8,
+    borderRadius: cssVar.borderRadius,
   },
-  tools: {
-    flex: 'none',
-    marginInlineStart: 'auto',
-  },
+  rowHover: { backgroundColor: { 'default': 'transparent', ':hover': cssVar.colorFillTertiary } },
+  selected: { backgroundColor: cssVar.colorFill },
 });
 
 /** TFS descriptions are HTML; the model reads plain text. */
@@ -50,58 +66,67 @@ const plainText = (html?: string) =>
     .trim();
 
 /**
- * One User Story as the dropdown lists it: `[状态] #id 标题`. New and active
- * stories look alike otherwise, so the state leads. A story TFS returned
- * without one drops the bracket instead of showing an empty `[]`. The picked
- * card splits these fields instead of repeating this line.
+ * The two kinds of work item the composer lists, split by the type TFS reports.
+ * Anything that is not a Bug is a User Story: older rows carry no type at all,
+ * and the picker's query only returns these two kinds.
  */
-export const scenarioLabel = (story: { id: number; state?: string; title?: string }) =>
-  `${story.state ? `[${story.state}] ` : ''}#${story.id} ${story.title ?? ''}`.trim();
+export type TfsResourceGroup = 'bug' | 'story';
+
+export const resourceGroupOf = (resource: { workItemType?: string }): TfsResourceGroup =>
+  resource.workItemType === 'Bug' ? 'bug' : 'story';
+
+/**
+ * The one-line label the selection preview shows: `[状态] #id 标题`. New and
+ * active items look alike otherwise, so the state leads. A row TFS returned
+ * without one drops the bracket instead of showing an empty `[]`.
+ */
+export const scenarioLabel = (resource: { id: number; state?: string; title?: string }) =>
+  `${resource.state ? `[${resource.state}] ` : ''}#${resource.id} ${resource.title ?? ''}`.trim();
 
 /**
  * A TFS iteration path repeats its project root (`RSMP\迭代24-2026`), and the
- * picker already names the project above the card. Strip that one level; a path
+ * picker already names the project above the list. Strip that one level; a path
  * rooted in another project is left as TFS returned it rather than mangled.
  */
 export const withoutProjectPrefix = (project: string, path?: string) =>
   path?.startsWith(`${project}\\`) ? path.slice(project.length + 1) : path;
 
 /**
- * The "open in TFS" target of a picked story: its card on the sprint taskboard
- * when the story carries an iteration, otherwise the work item page. Both live
- * in TFS, so reading the whole story never costs the pick. `undefined` when
+ * The "open in TFS" target of a picked resource: its card on the sprint
+ * taskboard when it carries an iteration, otherwise the work item page. Both
+ * live in TFS, so reading the whole item never costs the pick. `undefined` when
  * this build cannot address either — no connection URL, or a project that is
  * not one segment — and the caller then renders no link at all, never a dead one.
  */
 export const scenarioOpenUrl = (
   collectionUrl: string | null | undefined,
   project: string,
-  story?: { id: number; iterationPath?: string },
+  resource?: { id: number; iterationPath?: string },
 ) => {
-  if (!collectionUrl || !story) return undefined;
+  if (!collectionUrl || !resource) return undefined;
   return (
-    (story.iterationPath &&
-      tfsTaskboardUrl(collectionUrl, project, story.iterationPath, story.id)) ||
-    tfsWorkItemUrl(collectionUrl, project, story.id)
+    (resource.iterationPath &&
+      tfsTaskboardUrl(collectionUrl, project, resource.iterationPath, resource.id)) ||
+    tfsWorkItemUrl(collectionUrl, project, resource.id)
   );
 };
 
-/** The User Story as one composer context selection the model reads this turn. */
+/** The TFS resource as one composer context selection the model reads this turn. */
 export const toScenarioSelection = (
   project: string,
-  story: TfsUserStory,
+  resource: TfsResource,
   attachments: TfsUserStoryAttachment[] = [],
 ): ChatContextContent => {
-  const description = plainText(story.description);
-  const acceptance = plainText(story.acceptanceCriteria);
+  const description = plainText(resource.description);
+  const acceptance = plainText(resource.acceptanceCriteria);
   const lines = [
     `项目：${project}`,
-    `工作项 ID：${story.id}`,
-    `标题：${story.title ?? ''}`,
-    story.state && `状态：${story.state}`,
-    story.assignedTo && `指派给：${story.assignedTo}`,
-    story.areaPath && `区域路径：${story.areaPath}`,
-    story.iterationPath && `迭代路径：${story.iterationPath}`,
+    `工作项 ID：${resource.id}`,
+    `标题：${resource.title ?? ''}`,
+    resource.state && `状态：${resource.state}`,
+    resource.assignedTo && `指派给：${resource.assignedTo}`,
+    resource.areaPath && `区域路径：${resource.areaPath}`,
+    resource.iterationPath && `迭代路径：${resource.iterationPath}`,
     description && `描述：${description}`,
     acceptance && `验收标准：${acceptance}`,
     // A document's text is not inlined here: it travels as a stored file and the
@@ -128,19 +153,22 @@ export const toScenarioSelection = (
 
   return {
     content: lines.join('\n'),
-    id: `tfs-story-${story.id}`,
-    preview: scenarioLabel(story),
+    id: `tfs-story-${resource.id}`,
+    preview: scenarioLabel(resource),
     source: 'text',
-    title: `TFS 用户情景 #${story.id}`,
+    title:
+      resourceGroupOf(resource) === 'bug'
+        ? `TFS Bug #${resource.id}`
+        : `TFS 用户情景 #${resource.id}`,
     type: 'text',
   };
 };
 
 /**
- * The stored files of a picked story — documents as well as images — as composer
- * drafts. They are already uploaded, so only the id (the send reads `f.id` into
- * `fileIds`) and a preview url matter. A document chip renders as a file icon;
- * only an image gets a thumbnail.
+ * The stored files of a picked resource — documents as well as images — as
+ * composer drafts. They are already uploaded, so only the id (the send reads
+ * `f.id` into `fileIds`) and a preview url matter. A document chip renders as a
+ * file icon; only an image gets a thumbnail.
  *
  * Unlike a draft restored from an old message, this file belongs to this pick,
  * so removing the chip may delete it as any other fresh upload would.
@@ -161,90 +189,89 @@ export const toScenarioFiles = (attachments: TfsUserStoryAttachment[]): UploadFi
       };
     });
 
-interface ScenarioPickedCardProps {
-  /** Back to the list, with the current story still marked. */
-  onChange: () => void;
+const GROUP_ICONS: Record<TfsResourceGroup, typeof FileText> = {
+  bug: Bug,
+  story: FileText,
+};
+
+interface ResourceRowProps {
+  collectionUrl?: string | null;
+  onSelect: () => void;
   project: string;
-  /** The story itself, so the title appears here and nowhere else once picked. */
-  story: TfsUserStory;
-  /** Where "open in TFS" leads; omitted when this build cannot address the story. */
-  url?: string;
+  resource: TfsResource;
+  selected: boolean;
 }
 
 /**
- * The picked story as one read-only card. The dropdown is gone by the time this
- * renders, so the state, id and title appear exactly once; only a long title
- * wraps, never truncates.
+ * One work item as a radio row: title on the first line, state / id / iteration
+ * on the second. The whole row is the label, so a pointer anywhere selects it;
+ * the TFS link rides on the selected row only, and a click on it never toggles
+ * the radio (`<a>` is interactive content, which skips the label's activation).
  */
-export const ScenarioPickedCard = ({ project, story, url, onChange }: ScenarioPickedCardProps) => {
+const ResourceRow = ({
+  collectionUrl,
+  project,
+  resource,
+  selected,
+  onSelect,
+}: ResourceRowProps) => {
   const { t } = useTranslation('chat');
-  const meta = [story.assignedTo, withoutProjectPrefix(project, story.iterationPath)]
-    .filter(Boolean)
-    .join(' · ');
+  const iteration = withoutProjectPrefix(project, resource.iterationPath);
+  const url = selected ? scenarioOpenUrl(collectionUrl, project, resource) : undefined;
 
   return (
-    <Flexbox className={stylex.props(styles.card).className} gap={6}>
-      <Flexbox horizontal align={'center'} gap={6}>
-        {story.state && (
-          <Tag color={'blue'} size={'small'}>
-            {story.state}
-          </Tag>
-        )}
-        <Text
-          fontSize={12}
-          style={{ color: cssVar.colorTextTertiary, fontFamily: cssVar.fontFamilyCode }}
-        >
-          #{story.id}
+    <label {...stylex.props(styles.row, selected ? styles.selected : styles.rowHover)}>
+      <input
+        checked={selected}
+        className={stylex.props(styles.radio).className}
+        name={'tfs-resource'}
+        type={'radio'}
+        value={resource.id}
+        onChange={onSelect}
+      />
+      <Flexbox flex={1} gap={2} style={{ minWidth: 0 }}>
+        <Text ellipsis weight={500}>
+          {resource.title ?? `#${resource.id}`}
         </Text>
-      </Flexbox>
-      <Text fontSize={13} style={{ wordBreak: 'break-word' }} weight={500}>
-        {story.title}
-      </Text>
-      <Flexbox
-        horizontal
-        align={'center'}
-        className={stylex.props(styles.foot).className}
-        gap={8}
-        justify={'space-between'}
-        wrap={'wrap'}
-      >
-        {meta && (
-          <Text fontSize={12} type={'secondary'}>
-            {meta}
+        <Flexbox horizontal align={'center'} gap={6}>
+          {resource.state && (
+            <Tag color={'blue'} size={'small'}>
+              {resource.state}
+            </Tag>
+          )}
+          <Text
+            fontSize={12}
+            style={{ color: cssVar.colorTextTertiary, fontFamily: cssVar.fontFamilyCode }}
+          >
+            #{resource.id}
           </Text>
-        )}
-        <Flexbox
-          horizontal
-          align={'center'}
-          className={stylex.props(styles.tools).className}
-          gap={8}
-        >
-          <Button icon={ArrowLeftRightIcon} size={'small'} variant={'outline'} onClick={onChange}>
-            {t('tfsScenario.change')}
-          </Button>
-          {/* Reading the whole story happens in TFS: the picker only lists titles. */}
-          {url && (
-            <Button
-              href={url}
-              icon={ExternalLinkIcon}
-              rel={'noopener noreferrer'}
-              size={'small'}
-              target={'_blank'}
-              variant={'text'}
-            >
-              {t('tfsScenario.open')}
-            </Button>
+          {iteration && (
+            <Text ellipsis fontSize={12} style={{ minWidth: 0 }} type={'secondary'}>
+              {iteration}
+            </Text>
           )}
         </Flexbox>
       </Flexbox>
-    </Flexbox>
+      {url && (
+        <Button
+          href={url}
+          icon={ExternalLinkIcon}
+          rel={'noopener noreferrer'}
+          size={'small'}
+          target={'_blank'}
+          variant={'text'}
+        >
+          {t('tfsScenario.open')}
+        </Button>
+      )}
+    </label>
   );
 };
 
 interface ScenarioContentProps {
-  /** Remembered project, filled in on open. The User Story always starts empty. */
+  /** Remembered project, filled in on open. The resource always starts empty. */
   initial?: { project?: string };
-  /** The story as composer context, plus its files as already-uploaded drafts. */
+  /** The resource as composer context, plus its files as already-uploaded drafts. */
   onPicked: (selection: ChatContextContent, files: UploadFileItem[]) => void;
 }
 
@@ -262,14 +289,11 @@ export const ScenarioContent = ({ initial, onPicked }: ScenarioContentProps) => 
   const [searchInput, setSearchInput] = useState('');
   const [search, setSearch] = useState('');
   const [attaching, setAttaching] = useState(false);
-  const [workItem, setWorkItem] = useState('');
-  // The list is only one half of the picker: once a story is chosen it gives way
-  // to the card, and "change" brings it back with the current story still marked.
-  const [editing, setEditing] = useState(false);
+  const [selectedId, setSelectedId] = useState<number>();
 
   const projects = useTfsPickerPages({ binding, kind: 'projects' }, connected);
-  const stories = useTfsData(
-    { binding, kind: 'userStories', project, search },
+  const resources = useTfsData(
+    { binding, kind: 'resources', project, search },
     connected && Boolean(project),
   );
 
@@ -279,14 +303,20 @@ export const ScenarioContent = ({ initial, onPicked }: ScenarioContentProps) => 
     return () => clearTimeout(timer);
   }, [searchInput]);
 
-  const items = useMemo(() => stories.data?.userStories?.items ?? [], [stories.data]);
-  const selected = items.find((item) => String(item.id) === workItem);
-  const options = items.map((item) => ({ label: scenarioLabel(item), value: String(item.id) }));
-  // Only a story this page actually lists may fill the trigger: a remembered id the
-  // filters no longer return would otherwise render as a bare number.
-  const shown = selected ? workItem : undefined;
-  // The story itself lives in TFS; reading it opens there, without spending the pick.
-  const storyUrl = scenarioOpenUrl(status.connection?.collectionUrl, project, selected);
+  const items = useMemo(() => resources.data?.resources?.items ?? [], [resources.data]);
+  const selected = items.find((item) => item.id === selectedId);
+  const groups = useMemo(() => {
+    const byGroup = (group: TfsResourceGroup) =>
+      items.filter((item) => resourceGroupOf(item) === group);
+    return (['story', 'bug'] as const)
+      .map((group) => ({ group, items: byGroup(group) }))
+      .filter((entry) => entry.items.length > 0);
+  }, [items]);
+
+  const clearSearch = () => {
+    setSearchInput('');
+    setSearch('');
+  };
 
   if (status.connection?.configured === false) {
     return <Text type="secondary">{t('tfsScenario.notConfigured')}</Text>;
@@ -323,63 +353,91 @@ export const ScenarioContent = ({ initial, onPicked }: ScenarioContentProps) => 
         value={project || undefined}
         onChange={(next) => {
           setProject(String(next ?? ''));
-          setWorkItem('');
-          setEditing(false);
+          setSelectedId(undefined);
+          clearSearch();
         }}
       />
-      {project &&
-        (selected && !editing ? (
-          <ScenarioPickedCard
-            project={project}
-            story={selected}
-            url={storyUrl}
-            onChange={() => setEditing(true)}
-          />
-        ) : (
-          <SearchableSelect
+      {!project ? (
+        <Empty
+          description={t('tfsScenario.pickProject')}
+          style={{ paddingBlock: 24 }}
+          variant={'dashed'}
+        />
+      ) : (
+        <>
+          <SearchBar
             aria-label={t('tfsScenario.workItem')}
-            filterOption={false}
-            loading={stories.isValidating}
-            open={editing}
-            options={options}
             placeholder={t('tfsScenario.workItem')}
-            value={shown}
-            labelRender={(option) => {
-              // The trigger names the picked story, not the whole list label:
-              // its state and id belong to the card / marked row, not here.
-              const item = items.find((story) => String(story.id) === String(option.value));
-              return item?.title ?? option.label;
-            }}
-            optionRender={(option) => {
-              const current = String(option.value) === workItem;
-              return (
-                <Flexbox gap={2}>
-                  <Text style={current ? { color: cssVar.colorPrimary } : undefined}>
-                    {option.label}
-                  </Text>
-                  {current && (
-                    <Text fontSize={11} type={'secondary'}>
-                      {t('tfsScenario.current')}
-                    </Text>
-                  )}
-                </Flexbox>
-              );
-            }}
-            onOpenChange={setEditing}
-            onSearch={setSearchInput}
-            onChange={(next) => {
-              setWorkItem(String(next ?? ''));
-              setEditing(false);
-            }}
+            value={searchInput}
+            onChange={(event) => setSearchInput(event.target.value)}
           />
-        ))}
-      {project && !stories.isValidating && options.length === 0 && (
-        <Text type="secondary">{t('tfsScenario.empty')}</Text>
-      )}
-      {stories.data?.userStories?.truncated && (
-        <Text fontSize={12} type="secondary">
-          {t('tfsScenario.truncated')}
-        </Text>
+          {groups.length > 0 ? (
+            <div
+              aria-label={t('tfsScenario.title')}
+              className={stylex.props(styles.list).className}
+              role={'radiogroup'}
+            >
+              {groups.map((entry, index) => {
+                const GroupIcon = GROUP_ICONS[entry.group];
+                return (
+                  <Flexbox gap={2} key={entry.group}>
+                    {index > 0 && <Divider style={{ marginBlock: 4 }} />}
+                    <Flexbox
+                      horizontal
+                      align={'center'}
+                      className={stylex.props(styles.group).className}
+                      gap={6}
+                    >
+                      <Icon icon={GroupIcon} size={'small'} />
+                      <Text fontSize={12} type={'secondary'} weight={500}>
+                        {t(`tfsScenario.group.${entry.group}`)}
+                      </Text>
+                      <Text
+                        className={stylex.props(styles.count).className}
+                        fontSize={12}
+                        type={'secondary'}
+                      >
+                        {entry.items.length}
+                      </Text>
+                    </Flexbox>
+                    {entry.items.map((item) => (
+                      <ResourceRow
+                        collectionUrl={status.connection?.collectionUrl}
+                        key={item.id}
+                        project={project}
+                        resource={item}
+                        selected={item.id === selectedId}
+                        onSelect={() => setSelectedId(item.id)}
+                      />
+                    ))}
+                  </Flexbox>
+                );
+              })}
+            </div>
+          ) : resources.isValidating ? (
+            <Text type="secondary">{t('tfsScenario.loading')}</Text>
+          ) : search ? (
+            <Empty
+              action={{ label: t('tfsScenario.clearSearch'), onClick: clearSearch }}
+              description={t('tfsScenario.searchEmptyHint')}
+              icon={SearchXIcon}
+              style={{ paddingBlock: 24 }}
+              title={t('tfsScenario.searchEmpty', { q: search })}
+              variant={'dashed'}
+            />
+          ) : (
+            <Empty
+              description={t('tfsScenario.empty')}
+              style={{ paddingBlock: 24 }}
+              variant={'dashed'}
+            />
+          )}
+          {resources.data?.resources?.truncated && (
+            <Text fontSize={12} type={'secondary'}>
+              {t('tfsScenario.truncated')}
+            </Text>
+          )}
+        </>
       )}
       <Flexbox horizontal gap={8} justify={'flex-end'}>
         <Button onClick={() => close()}>{t('tfsScenario.cancel')}</Button>
@@ -390,7 +448,7 @@ export const ScenarioContent = ({ initial, onPicked }: ScenarioContentProps) => 
           onClick={async () => {
             if (!selected) return;
             setAttaching(true);
-            // Attachments are read once, on attach: the picker stays a list of titles.
+            // Attachments are read once, on attach: the list stays a list of rows.
             const attachments = await tfsService
               .query({ id: selected.id, kind: 'userStoryAttachments' })
               .then((data) => data.userStoryAttachments?.items ?? [])
@@ -411,9 +469,9 @@ export const ScenarioContent = ({ initial, onPicked }: ScenarioContentProps) => 
 };
 
 /**
- * Pick a TFS project and one of its User Stories, then attach it to this
- * composer as a context selection. The project is remembered per user; the
- * User Story is not, so every open starts with an empty picker.
+ * Pick a TFS project and one of its User Stories or Bugs, then attach it to this
+ * composer as a context selection. The project is remembered per user; the work
+ * item is not, so every open starts with an empty selection.
  */
 export const createTfsScenarioModal = (options: {
   initial?: { project?: string };

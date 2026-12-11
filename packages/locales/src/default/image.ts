@@ -48,6 +48,8 @@ export default {
   'generation.actions.copyError': 'Copy error message',
   'generation.actions.copyPrompt': 'Copy prompt',
   'generation.actions.copySeed': 'Copy seed',
+  'generation.actions.continueEdit': 'Edit from this image',
+  'generation.actions.continueEditApplied': 'Added to the prompt as a reference',
   'generation.actions.delete': 'Delete',
   'generation.actions.deleteBatch': 'Delete batch',
   'generation.actions.download': 'Download',
