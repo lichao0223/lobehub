@@ -2,12 +2,14 @@
 
 import type { TfsRepository } from '@lobechat/types';
 import { parseTfsRepository } from '@lobechat/utils/tfs';
-import { ActionIcon, Button, Flexbox, Input, Select, Text } from '@lobehub/ui';
+import { ActionIcon, Button, Flexbox, Input, Text } from '@lobehub/ui';
 import { GitBranchIcon, XIcon } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import AsyncError from '@/components/AsyncError';
+import { SearchableSelect } from '@/components/SearchableSelect';
+import { ICON_SIZE } from '@/const/iconSize';
 import {
   MAX_REPOSITORIES,
   type PickedRepository,
@@ -27,6 +29,9 @@ export const toPickedRepository = (repository: TfsRepository): PickedRepository 
 });
 
 const sameRepository = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+
+/** What a single-value `SearchableSelect` reports on change. */
+type SelectValue = string | string[] | null | undefined;
 
 /** `project/name` back to its two parts; TFS project and repository names hold no slash. */
 const splitFullName = (fullName: string) => {
@@ -72,8 +77,7 @@ const BranchSelect = ({
 
   return (
     <Flexbox horizontal align="center" gap={4}>
-      <Select
-        showSearch
+      <SearchableSelect
         aria-label={t('tfs.branch')}
         disabled={disabled}
         loading={branches.isValidating}
@@ -178,7 +182,7 @@ export const TfsRepositoryPicker = ({
     onChange?.(value.filter((item) => !sameRepository(item.fullName, fullName)));
   };
 
-  const changeProject = (next: string) => {
+  const changeProject = (next: SelectValue) => {
     // In multiple mode the already picked repositories stay valid across
     // projects, so only single mode clears the old choice.
     if (!multiple) onClear();
@@ -188,8 +192,9 @@ export const TfsRepositoryPicker = ({
     setBranch(undefined);
   };
 
-  const changeRepository = (next: string) => {
-    const repo = repos.data?.repositories?.items.find((r) => r.id === next);
+  const changeRepository = (next: SelectValue) => {
+    const id = String(next ?? '');
+    const repo = repos.data?.repositories?.items.find((r) => r.id === id);
     setManual(undefined);
     if (multiple) {
       // Adding returns the picker to its placeholder so the next repository is
@@ -198,16 +203,17 @@ export const TfsRepositoryPicker = ({
       if (repo) addRepository(repo);
       return;
     }
-    setRepository(String(next ?? ''));
+    setRepository(id);
     setBranch(repo?.defaultBranch);
     if (repo) onSelect?.(repo);
     else onClear();
   };
 
-  const changeSelectedBranch = (next: string) => {
+  const changeSelectedBranch = (next: SelectValue) => {
     if (!selected) return;
-    setBranch(String(next));
-    onSelect?.({ ...selected, defaultBranch: String(next) });
+    const branchName = String(next ?? '');
+    setBranch(branchName);
+    onSelect?.({ ...selected, defaultBranch: branchName });
   };
 
   const resolve = async () => {
@@ -269,8 +275,7 @@ export const TfsRepositoryPicker = ({
         )
       ) : (
         <>
-          <Select
-            showSearch
+          <SearchableSelect
             aria-label={t('tfs.project')}
             disabled={busy}
             loading={projects.isValidating}
@@ -294,8 +299,7 @@ export const TfsRepositoryPicker = ({
             <Text type="secondary">{t('tfs.empty')}</Text>
           )}
           {project && (
-            <Select
-              showSearch
+            <SearchableSelect
               aria-label={t('tfs.repository')}
               disabled={busy || maxReached}
               loading={repos.isValidating}
@@ -322,7 +326,7 @@ export const TfsRepositoryPicker = ({
                   const parts = splitFullName(item.fullName);
                   return (
                     <Flexbox horizontal align="center" gap={8} key={item.fullName}>
-                      <GitBranchIcon size={14} />
+                      <GitBranchIcon size={ICON_SIZE.sm} />
                       <Text ellipsis style={{ flex: 1 }} weight={500}>
                         {item.fullName}
                       </Text>
@@ -350,8 +354,7 @@ export const TfsRepositoryPicker = ({
           ) : (
             <>
               {selected && (
-                <Select
-                  showSearch
+                <SearchableSelect
                   aria-label={t('tfs.branch')}
                   disabled={busy}
                   loading={branches.isValidating}
