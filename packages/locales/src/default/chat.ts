@@ -1581,8 +1581,6 @@ export default {
     'After signing in again or refreshing credentials, retry your message. You can also re-detect in System tools.',
   'cliAuthGuide.cloudAfterUpdate':
     'Claude Code rejected the cloud credential. Generate a new token with `claude setup-token`, update it in the agent profile, then retry your message.',
-  'cliAuthGuide.cloudAfterUpdateOther':
-    '{{name}} rejected the cloud credential. Update it in the agent profile, then retry your message.',
   'cliAuthGuide.desc':
     '{{name}} could not continue because its sign-in session expired or the credentials are invalid.',
   'cliAuthGuide.errorDetails': 'Error details',
@@ -2067,23 +2065,29 @@ export default {
   'plus.addAttachments': 'Attachments',
   'plus.title': 'Add',
   'plus.contextTooltip': 'Add files, tools, and more context…',
-  'tfsScenario.menu': 'Add TFS scenario',
-  'tfsScenario.title': 'TFS User Story',
+  'tfsScenario.menu': 'Add TFS resource',
+  'tfsScenario.title': 'Add TFS resource',
   'tfsScenario.hint':
-    'Attach a TFS User Story assigned to you and still New or Active. The model reads its project, ID, title, state, assignee, area and iteration path, description, acceptance criteria and any attached documents.',
+    'Pick a user story or bug to attach to this turn. The model reads its title, state, assignee, iteration, description, acceptance criteria and attachments.',
   'tfsScenario.project': 'TFS project',
-  'tfsScenario.workItem': 'User Story',
-  'tfsScenario.empty': 'No User Story assigned to you is New or Active in this project.',
+  'tfsScenario.workItem': 'Search title or ID',
+  'tfsScenario.group.story': 'User story',
+  'tfsScenario.group.bug': 'Bug',
+  'tfsScenario.pickProject': 'Pick a project first',
+  'tfsScenario.empty':
+    'No user story or bug assigned to you is still New or Active in this project.',
+  'tfsScenario.searchEmpty': 'No item matches “{{q}}”',
+  'tfsScenario.searchEmptyHint':
+    'Only your items in New or Active are searched. Try another keyword, or search by ID.',
+  'tfsScenario.clearSearch': 'Clear search',
   'tfsScenario.truncated':
-    'Showing the most recently changed User Stories. Search to narrow it down.',
+    'Showing the most recently updated items only. Search to narrow it down.',
   'tfsScenario.loading': 'Loading…',
   'tfsScenario.notConnected':
-    'Connect your personal TFS account to attach a User Story. Settings → TFS.',
+    'Connect your personal TFS account to attach a work item. Settings → TFS.',
   'tfsScenario.notConfigured': 'This deployment has not configured TFS.',
   'tfsScenario.connect': 'Connect personal account',
   'tfsScenario.open': 'Open in TFS',
-  'tfsScenario.change': 'Change',
-  'tfsScenario.current': 'Currently selected',
   'tfsScenario.cancel': 'Cancel',
   'tfsScenario.confirm': 'Attach',
   'chatMode.agentCap.env': 'Runtime env',

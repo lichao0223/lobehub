@@ -3,18 +3,34 @@ import { getTestDB } from '@lobechat/database/test-utils';
 import { eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { ScmInstallationModel } from '@/database/models/scm';
-import { scmInstallations, users } from '@/database/schemas';
+import { ScmIdentityModel, ScmInstallationModel } from '@/database/models/scm';
+import { scmIdentities, scmInstallations, users } from '@/database/schemas';
+import { KeyVaultsGateKeeper } from '@/server/modules/KeyVaultsEncrypt';
 
-import { listScopeGitHubRepositoryBranches } from '../repositories';
+import {
+  listScopeGitHubRepositories,
+  listScopeGitHubRepositoryBranches,
+  ScmRepositoriesUnavailableError,
+} from '../repositories';
 
 const scmEnv = vi.hoisted(() => ({ ENABLED_GITHUB_APP: true }));
 const listBranches = vi.hoisted(() => vi.fn());
+const listInstallationRepositories = vi.hoisted(() => vi.fn());
+const listPatBranches = vi.hoisted(() => vi.fn());
+const listPatRepositories = vi.hoisted(() => vi.fn());
 
 vi.mock('@/envs/scm', () => ({ scmEnv }));
 vi.mock('../github/app', () => ({
   listGitHubInstallationRepositoryBranches: listBranches,
-  listGitHubInstallationRepositoryDetails: vi.fn(),
+  listGitHubInstallationRepositoryDetails: listInstallationRepositories,
+}));
+// Only the GitHub call is replaced: the token itself is read from the database
+// by the real `resolveGitHubPatConnection` / `resolveGitHubPatToken`, so these
+// tests cover the whole fallback rather than a stubbed decision to fall back.
+vi.mock('../github/pat', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  listGitHubPatRepositories: listPatRepositories,
+  listGitHubPatRepositoryBranches: listPatBranches,
 }));
 
 const serverDB = await getTestDB();
@@ -43,19 +59,55 @@ const install = (params: {
     userId,
   });
 
+/** A stored PAT, written the way the connector page writes it. */
+const connectPat = async (token: string) => {
+  const gateKeeper = await KeyVaultsGateKeeper.initWithEnvKey();
+  await ScmIdentityModel.upsert(
+    serverDB,
+    {
+      credentials: { accessToken: token },
+      externalLogin: 'octocat',
+      externalUserId: '4242',
+      metadata: { tokenSource: 'pat' },
+      provider: 'github',
+      userId,
+    },
+    gateKeeper,
+  );
+};
+
+const patToken = 'fake-pat-testonlytokenvalue0123456789abcdef';
+
+const patRepo = (fullName: string, pushedAt: string | null) => ({
+  defaultBranch: 'main',
+  description: null,
+  fullName,
+  htmlUrl: `https://github.com/${fullName}`,
+  ownerAvatarUrl: null,
+  private: false,
+  pushedAt,
+});
+
 const branchesOf = (repoFullName: string) =>
   listScopeGitHubRepositoryBranches(serverDB, scope, { limit: 1000, repoFullName });
 
 beforeEach(async () => {
+  vi.stubEnv('KEY_VAULTS_SECRET', Buffer.alloc(32, 42).toString('base64'));
+  vi.stubEnv('KEY_VAULTS_FALLBACK_SECRET', '');
   listBranches.mockReset();
   listBranches.mockResolvedValue(['main']);
+  listPatBranches.mockReset();
+  listInstallationRepositories.mockReset();
+  listPatRepositories.mockReset();
   scmEnv.ENABLED_GITHUB_APP = true;
   await serverDB.insert(users).values({ id: userId }).onConflictDoNothing();
 });
 
 afterEach(async () => {
   await serverDB.delete(scmInstallations).where(eq(scmInstallations.userId, userId));
+  await serverDB.delete(scmIdentities).where(eq(scmIdentities.userId, userId));
   await serverDB.delete(users).where(eq(users.id, userId));
+  vi.unstubAllEnvs();
 });
 
 describe('listScopeGitHubRepositoryBranches', () => {
@@ -97,5 +149,220 @@ describe('listScopeGitHubRepositoryBranches', () => {
 
     expect(await branchesOf('acme/app')).toBeNull();
     expect(listBranches).not.toHaveBeenCalled();
+  });
+
+  // The regression behind T-337: a deployment with no GitHub App returned null
+  // before looking at the token, so the environment form degraded to typing a
+  // branch name even though the PAT could read the repository.
+  it('reads branches through the Personal access token when the App is not configured', async () => {
+    scmEnv.ENABLED_GITHUB_APP = false;
+    await connectPat(patToken);
+    listPatBranches.mockResolvedValue(['canary', 'main']);
+
+    expect(await branchesOf('acme/app')).toEqual(['canary', 'main']);
+    expect(listPatBranches).toHaveBeenCalledWith(patToken, {
+      limit: 1000,
+      repoFullName: 'acme/app',
+    });
+    expect(listBranches).not.toHaveBeenCalled();
+  });
+
+  it('falls back to the token for a repository no installation grants', async () => {
+    // An App that is installed but was not granted this repository: the token
+    // is what can read it, and the picker should offer its branches.
+    await install({ accountLogin: 'acme', installationId: '71', repositories: ['acme/other'] });
+    await connectPat(patToken);
+    listPatBranches.mockResolvedValue(['main']);
+
+    expect(await branchesOf('acme/app')).toEqual(['main']);
+    expect(listPatBranches).toHaveBeenCalledWith(patToken, {
+      limit: 1000,
+      repoFullName: 'acme/app',
+    });
+    expect(listBranches).not.toHaveBeenCalled();
+  });
+
+  // Precedence has to match `resolveScmCloneCredential`: the installation is
+  // the narrower grant, and the build from this pick clones through it.
+  it('prefers the installation over the token when both could read the repository', async () => {
+    await install({ accountLogin: 'acme', installationId: '81', repositorySelection: 'all' });
+    await connectPat(patToken);
+    listPatBranches.mockResolvedValue(['from-pat']);
+
+    expect(await branchesOf('acme/app')).toEqual(['main']);
+    expect(listBranches).toHaveBeenCalledWith({
+      installationId: '81',
+      limit: 1000,
+      repoFullName: 'acme/app',
+    });
+    expect(listPatBranches).not.toHaveBeenCalled();
+  });
+
+  it('answers null without any request when there is neither an App nor a token', async () => {
+    scmEnv.ENABLED_GITHUB_APP = false;
+
+    expect(await branchesOf('acme/app')).toBeNull();
+    expect(listBranches).not.toHaveBeenCalled();
+    expect(listPatBranches).not.toHaveBeenCalled();
+  });
+
+  // 404 is GitHub's answer both for a repository that does not exist and for
+  // one this token cannot see. Neither is a thrown error: the form keeps
+  // working by letting the branch be typed.
+  it('answers null rather than throwing when the token cannot read the repository', async () => {
+    scmEnv.ENABLED_GITHUB_APP = false;
+    await connectPat(patToken);
+    listPatBranches.mockResolvedValue(null);
+
+    expect(await branchesOf('acme/missing')).toBeNull();
+    expect(listPatBranches).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('listScopeGitHubRepositories', () => {
+  it('lists what the installations can read, newest push first, skipping suspended ones', async () => {
+    await install({ accountLogin: 'acme', installationId: '51', repositorySelection: 'all' });
+    await install({
+      accountLogin: 'acme',
+      installationId: '52',
+      repositorySelection: 'all',
+      suspended: true,
+    });
+    listInstallationRepositories.mockResolvedValue({
+      repositories: [
+        patRepo('acme/old', '2026-01-01T00:00:00Z'),
+        patRepo('acme/new', '2026-06-01T00:00:00Z'),
+      ],
+      truncated: false,
+    });
+
+    const result = await listScopeGitHubRepositories(serverDB, scope);
+
+    expect(listInstallationRepositories).toHaveBeenCalledTimes(1);
+    expect(result).toMatchObject({
+      configured: true,
+      installations: 1,
+      login: null,
+      source: 'app',
+      truncated: false,
+    });
+    expect(result.repositories.map((item) => item.fullName)).toEqual(['acme/new', 'acme/old']);
+    // The App path must not reach for a token at all.
+    expect(listPatRepositories).not.toHaveBeenCalled();
+  });
+
+  // The regression behind T-336: a deployment with no GitHub App answered
+  // `configured: false` before ever looking at the PAT, so the dialog claimed
+  // GitHub was not configured even though the token could list repositories.
+  it('falls back to the Personal access token when the deployment has no App', async () => {
+    scmEnv.ENABLED_GITHUB_APP = false;
+    await connectPat(patToken);
+    listPatRepositories.mockResolvedValue({
+      repositories: [
+        patRepo('octocat/old', '2026-02-01T00:00:00Z'),
+        patRepo('lobehub/lobe-ui', '2026-05-01T00:00:00Z'),
+      ],
+      truncated: false,
+    });
+
+    const result = await listScopeGitHubRepositories(serverDB, scope);
+
+    expect(result).toMatchObject({
+      configured: true,
+      installations: 0,
+      login: 'octocat',
+      source: 'pat',
+      truncated: false,
+    });
+    expect(result.repositories.map((item) => item.fullName)).toEqual([
+      'lobehub/lobe-ui',
+      'octocat/old',
+    ]);
+    expect(listPatRepositories).toHaveBeenCalledWith(patToken);
+    expect(listInstallationRepositories).not.toHaveBeenCalled();
+  });
+
+  it('falls back to the token when the App is enabled but nobody installed it', async () => {
+    await connectPat(patToken);
+    listPatRepositories.mockResolvedValue({
+      repositories: [patRepo('octocat/app', null)],
+      truncated: true,
+    });
+
+    const result = await listScopeGitHubRepositories(serverDB, scope);
+
+    expect(result).toMatchObject({
+      configured: true,
+      installations: 0,
+      login: 'octocat',
+      source: 'pat',
+      truncated: true,
+    });
+    expect(result.repositories).toHaveLength(1);
+  });
+
+  it('prefers the installations over a token when both exist', async () => {
+    await install({ accountLogin: 'acme', installationId: '61', repositorySelection: 'all' });
+    await connectPat(patToken);
+    listInstallationRepositories.mockResolvedValue({
+      repositories: [patRepo('acme/app', null)],
+      truncated: false,
+    });
+
+    const result = await listScopeGitHubRepositories(serverDB, scope);
+
+    expect(result).toMatchObject({ installations: 1, source: 'app' });
+    expect(listPatRepositories).not.toHaveBeenCalled();
+  });
+
+  it('is unconfigured only when the deployment has neither an App nor a token', async () => {
+    scmEnv.ENABLED_GITHUB_APP = false;
+
+    expect(await listScopeGitHubRepositories(serverDB, scope)).toEqual({
+      configured: false,
+      installations: 0,
+      login: null,
+      repositories: [],
+      source: 'app',
+      truncated: false,
+    });
+    expect(listPatRepositories).not.toHaveBeenCalled();
+  });
+
+  // An installed App that grants nothing is still a path the picker can resolve
+  // by installing; only a deployment with no way to connect answers false.
+  it('stays configured without an installation when the App could still be installed', async () => {
+    expect(await listScopeGitHubRepositories(serverDB, scope)).toMatchObject({
+      configured: true,
+      installations: 0,
+      source: 'app',
+    });
+    expect(listPatRepositories).not.toHaveBeenCalled();
+  });
+
+  it('raises a failure when the token call fails, instead of an empty list', async () => {
+    scmEnv.ENABLED_GITHUB_APP = false;
+    await connectPat(patToken);
+    // `null` from the API layer means the call itself failed. Reporting that as
+    // an empty list would tell the person their token sees no repositories,
+    // when the real problem is a network error they can retry.
+    listPatRepositories.mockResolvedValue(null);
+
+    await expect(listScopeGitHubRepositories(serverDB, scope)).rejects.toBeInstanceOf(
+      ScmRepositoriesUnavailableError,
+    );
+  });
+
+  it('keeps a success with no repositories apart from a failure', async () => {
+    scmEnv.ENABLED_GITHUB_APP = false;
+    await connectPat(patToken);
+    listPatRepositories.mockResolvedValue({ repositories: [], truncated: false });
+
+    expect(await listScopeGitHubRepositories(serverDB, scope)).toMatchObject({
+      configured: true,
+      login: 'octocat',
+      repositories: [],
+      source: 'pat',
+    });
   });
 });

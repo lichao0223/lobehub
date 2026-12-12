@@ -45,6 +45,8 @@
   "config.webSearch.label": "Web search",
   "config.width.label": "Width",
   "generation.actions.applySeed": "Apply seed",
+  "generation.actions.continueEdit": "Edit from this image",
+  "generation.actions.continueEditApplied": "Added to the prompt as a reference",
   "generation.actions.copyError": "Copy error message",
   "generation.actions.copyPrompt": "Copy prompt",
   "generation.actions.copySeed": "Copy seed",
