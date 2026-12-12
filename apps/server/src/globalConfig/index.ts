@@ -5,7 +5,6 @@ import {
 import { parseToolNameMaxLength } from '@lobechat/const/plugin';
 import { type ServiceModelTier } from '@lobechat/types';
 import { ModelProvider } from 'model-bank';
-import urlJoin from 'url-join';
 
 import {
   type CompanyServiceDefaults,
@@ -28,7 +27,7 @@ import { knowledgeEnv } from '@/envs/knowledge';
 import { langfuseEnv } from '@/envs/langfuse';
 import { toolsEnv } from '@/envs/tools';
 import { parseSSOProviders } from '@/libs/better-auth/utils/server';
-import { OIDC_ISSUER_PATH } from '@/libs/oidc-provider/routes';
+import { oidcIssuerUrl } from '@/libs/oidc-provider/issuer';
 import { parseSystemAgent } from '@/server/globalConfig/parseSystemAgent';
 import { isLlmRelayDeploymentReady } from '@/server/modules/AgentRuntime/llmRelay/deployment';
 import {
@@ -287,8 +286,8 @@ export const getServerGlobalConfig = async () => {
       userMemory: cleanObject(getPublicMemoryExtractionConfig()),
     },
     oAuthSSOProviders: getBetterAuthSSOProviders(),
-    // Same derivation as the provider's own issuer (`libs/oidc-provider/provider.ts`).
-    ...(appEnv.APP_URL ? { oidcIssuer: urlJoin(appEnv.APP_URL, OIDC_ISSUER_PATH) } : undefined),
+    // The provider's own issuer (`libs/oidc-provider/issuer.ts`).
+    ...(appEnv.APP_URL ? { oidcIssuer: oidcIssuerUrl() } : undefined),
     sandbox: getSandboxDeployment(),
     systemAgent: {
       ...parseSystemAgent(appEnv.SYSTEM_AGENT),
