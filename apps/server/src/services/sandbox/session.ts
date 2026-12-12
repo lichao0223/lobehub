@@ -31,6 +31,7 @@ import { sandboxStorageBinding } from './binding';
 import { driveFolderExists, ensureDriveFolder } from './driveFolder';
 import { resolveSandboxStorageClaim } from './entitlement';
 import { type SandboxInitialization, toSandboxInitialization } from './environmentInit';
+import { SandboxExecutionBlockedError } from './errors';
 import type { SandboxSessionSpecification } from './types';
 
 const driveUnavailableMessage =
@@ -610,7 +611,7 @@ export const resolveSandboxSessionConfig = async (
 ): Promise<SandboxSessionConfig> => {
   const config = await resolvePlacement(input);
   if (config.executionBlocked) {
-    if (input.forExecution) throw new Error(config.executionBlocked);
+    if (input.forExecution) throw new SandboxExecutionBlockedError(config.executionBlocked);
     return config;
   }
   const { serverDB, topicId } = input;

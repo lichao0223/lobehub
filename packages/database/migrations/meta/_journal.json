@@ -1729,6 +1729,13 @@
       "tag": "9005_onboarding_completed_for_existing_users",
       "version": "7",
       "when": 1796807984624
+    },
+    {
+      "idx": 242,
+      "version": "7",
+      "when": 1797016375694,
+      "tag": "0242_topics_add_visibility",
+      "breakpoints": true
     }
   ],
   "version": "6"

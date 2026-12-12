@@ -63,6 +63,7 @@ vi.mock('../driveFolder', () => ({
 }));
 
 const { resolveSandboxSessionConfig } = await import('../session');
+const { SandboxExecutionBlockedError } = await import('../errors');
 
 const serverDB = {} as LobeChatDatabase;
 const CLAIM = { key: 'ws-user_1', quotaBytes: 2048 };
@@ -140,6 +141,10 @@ describe('resolveSandboxSessionConfig', () => {
       executionBlocked: expect.any(String),
     });
     await expect(resolve({ forExecution: true })).rejects.toThrow('Choose a cloud machine');
+    // Typed, so a route answers it with a 4xx instead of a 500.
+    await expect(resolve({ forExecution: true })).rejects.toBeInstanceOf(
+      SandboxExecutionBlockedError,
+    );
     expect(mocks.driveFolderExists).not.toHaveBeenCalled();
   });
 
