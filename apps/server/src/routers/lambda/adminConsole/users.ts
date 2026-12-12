@@ -134,6 +134,13 @@ export const adminUserProcedures = {
       }),
     ),
 
+  /** Bulk unban: reversible, so no extra guard. Unbanning an active account is a no-op. */
+  bulkUnbanUsers: adminProcedure
+    .input(z.object({ userIds }))
+    .mutation(({ ctx, input }) =>
+      runBulk(input.userIds, (target) => ctx.adminModel.unbanUser(target)),
+    ),
+
   /**
    * Bulk delete: also one row at a time, so each row keeps its own file
    * snapshot. `deleteUserAccount` already refuses self and any admin target,

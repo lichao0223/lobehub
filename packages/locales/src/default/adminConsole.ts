@@ -14,6 +14,7 @@ export default {
   'users.select.self': 'You cannot select your own account',
   'users.bulk.selected': '{{count}} selected',
   'users.bulk.ban': 'Ban selected',
+  'users.bulk.unban': 'Enable',
   'users.bulk.delete': 'Delete selected',
   'users.bulk.clear': 'Clear selection',
   'users.bulk.banTitle': 'Ban {{count}} accounts?',

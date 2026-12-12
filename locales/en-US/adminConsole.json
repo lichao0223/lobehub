@@ -434,6 +434,7 @@
   "users.bulk.skip.NOT_FOUND": "{{count}} accounts no longer exist",
   "users.bulk.skip.SELF_LOCKOUT": "{{count}} skipped because it is your own account",
   "users.bulk.skip.UNKNOWN": "{{count}} failed",
+  "users.bulk.unban": "Enable",
   "users.column.account": "Account",
   "users.column.lastActive": "Last active",
   "users.column.role": "Role",

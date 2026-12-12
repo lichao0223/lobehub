@@ -434,6 +434,7 @@
   "users.bulk.skip.NOT_FOUND": "{{count}} 个账号已不存在",
   "users.bulk.skip.SELF_LOCKOUT": "{{count}} 个是自己的账号，已跳过",
   "users.bulk.skip.UNKNOWN": "{{count}} 个操作失败",
+  "users.bulk.unban": "批量启用",
   "users.column.account": "账号",
   "users.column.lastActive": "最后活跃",
   "users.column.role": "角色",

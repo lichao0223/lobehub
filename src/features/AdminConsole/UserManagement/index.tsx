@@ -199,6 +199,12 @@ const UserManagement = memo(() => {
               <Text fontSize={13} weight={500}>
                 {t('users.bulk.selected', { count: selectedOnPage.length })}
               </Text>
+              <Button
+                size={'small'}
+                onClick={() => runBulk(() => adminConsoleService.bulkUnbanUsers(selectedOnPage))}
+              >
+                {t('users.bulk.unban')}
+              </Button>
               <Button size={'small'} onClick={() => openBulk('ban')}>
                 {t('users.bulk.ban')}
               </Button>

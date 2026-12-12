@@ -64,6 +64,9 @@ class AdminConsoleService {
   bulkDeleteUsers = async (userIds: string[]): Promise<AdminUserBulkResult> =>
     lambdaClient.adminConsole.bulkDeleteUsers.mutate({ userIds });
 
+  bulkUnbanUsers = async (userIds: string[]): Promise<AdminUserBulkResult> =>
+    lambdaClient.adminConsole.bulkUnbanUsers.mutate({ userIds });
+
   // ── Model service (CUST-008 §7) ───────────────────────────────────────────
 
   /** Never contains the key: the server reduces it to `last4`. */

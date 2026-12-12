@@ -136,6 +136,29 @@ describe('adminConsole.bulkBanUsers', () => {
   });
 });
 
+describe('adminConsole.bulkUnbanUsers', () => {
+  it('unbans a banned account and clears the ban reason and expiry', async () => {
+    await admin().bulkBanUsers({
+      expiresAt: new Date('2099-01-01'),
+      reason: 'Policy',
+      userIds: [ids.alice],
+    });
+    expect(await isBanned(ids.alice)).toBe(true);
+
+    const result = await admin().bulkUnbanUsers({ userIds: [ids.alice] });
+
+    expect(result.succeeded).toEqual([ids.alice]);
+    expect(result.skipped).toEqual([]);
+
+    const [row] = await serverDB
+      .select({ banExpires: users.banExpires, banReason: users.banReason, banned: users.banned })
+      .from(users)
+      .where(eq(users.id, ids.alice));
+
+    expect(row).toEqual({ banExpires: null, banReason: null, banned: false });
+  });
+});
+
 describe('adminConsole.bulkDeleteUsers', () => {
   it('deletes the normal users and skips the admins and the operator', async () => {
     const result = await admin().bulkDeleteUsers({
