@@ -20,6 +20,7 @@ import { EnvironmentInstanceModel } from '@/database/models/environmentInstance'
 import { TopicModel } from '@/database/models/topic';
 import { ProjectEnvironmentRepository } from '@/database/repositories/projectEnvironment';
 import {
+  githubRepositoryOf,
   resolveScmCloneCredential,
   resolveScmCloneCredentials,
   resolveTfsCloneCredential,
@@ -546,7 +547,12 @@ const resolveInitialization = async ({
   }
 };
 
-/** Compatibility entry point used by personal-device TFS checkout. */
+/**
+ * Compatibility entry point used by the personal-device checkouts (TFS and
+ * GitHub). `useProjectDefault` lets a device run, which has its own working
+ * folder instead of a sandbox environment on the topic, adopt the project's
+ * environment as the source list to check out.
+ */
 export const resolveSandboxInitialization = async ({
   serverDB,
   topicId,
@@ -569,7 +575,11 @@ export const resolveSandboxInitialization = async ({
       userId,
       workspaceId ?? undefined,
     ).get(topic.projectId);
-    if (hasTfsGitSource(projectEnvironment.configuration ?? undefined))
+    // Any source a device checkout can act on: the TFS checkout below, and the
+    // GitHub checkout, which needs the same project-level fallback because a
+    // device run's folder keeps the topic from adopting the environment.
+    const projectConfiguration = projectEnvironment.configuration ?? undefined;
+    if (hasTfsGitSource(projectConfiguration) || githubRepositoryOf(projectConfiguration))
       environmentId = projectEnvironment.id;
   }
   if (!environmentId) return undefined;

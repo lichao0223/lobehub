@@ -1,5 +1,7 @@
+import { WORKTREE_BRANCH_PREFIX } from '@lobechat/const';
 import type { LobeChatDatabase } from '@lobechat/database';
 import type { WorktreeStartRun } from '@lobechat/types';
+import { deriveWorktreePath } from '@lobechat/types';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { dispatchWorktreeTurn } from './dispatchWorktreeTurn';
@@ -307,5 +309,89 @@ describe('dispatchWorktreeTurn', () => {
     });
     expect(mocks.saveCheckout).not.toHaveBeenCalled();
     expect(mocks.execAgent).not.toHaveBeenCalled();
+  });
+
+  it('gives two conversations on one shared device their own branch and checkout', async () => {
+    const later: WorktreeStartRun = {
+      ...run,
+      // The next minute: branch names carry a minute stamp, so the two draws
+      // cannot collide even if the random word pair repeats.
+      createdAt: '2026-11-17T18:01:00.000Z',
+      operationId: 'op_2',
+      userMessageId: 'msg_2',
+    };
+    const laterTopic = { ...topic, id: 'tpc_2' };
+    const laterOperation = {
+      ...operation,
+      id: later.operationId,
+      metadata: {
+        firstSendWorktree: {
+          ...operation.metadata.firstSendWorktree,
+          assistantMessageId: 'msg_3',
+          userMessageId: later.userMessageId,
+        },
+      },
+      topicId: laterTopic.id,
+    };
+    // No branch assigned yet: each first send lets the dispatcher draw one,
+    // exactly as a real shared device with two members sending at once does.
+    mocks.operation.mockImplementation(async (id: string) => {
+      const base = id === later.operationId ? laterOperation : operation;
+      return {
+        ...base,
+        metadata: {
+          firstSendWorktree: { ...base.metadata.firstSendWorktree, worktree: unassignedWorktree },
+        },
+      };
+    });
+    mocks.message.mockImplementation(async (id: string) =>
+      id === later.userMessageId
+        ? {
+            content: 'Run from this branch too',
+            id,
+            role: 'user',
+            topicId: laterTopic.id,
+            userId: topic.userId,
+          }
+        : {
+            content: 'Use the selected branch',
+            id,
+            role: 'user',
+            topicId: topic.id,
+            userId: topic.userId,
+          },
+    );
+    mocks.createCheckout.mockImplementation(async (worktree: { branch: string }) => {
+      const checkoutPath = deriveWorktreePath('/repo', worktree.branch, {
+        homeDir: '/home/me',
+        stripBranchPrefix: WORKTREE_BRANCH_PREFIX,
+      });
+      return {
+        git: { activeWorktree: checkoutPath, branch: worktree.branch, isWorktree: true },
+        path: '/repo',
+        repoType: 'git',
+        sessionPath: checkoutPath,
+      };
+    });
+
+    await expect(dispatch()).resolves.toEqual({ success: true });
+    await expect(
+      dispatchWorktreeTurn(later, { db: {} as LobeChatDatabase, topic: laterTopic }),
+    ).resolves.toEqual({ success: true });
+
+    const branches = mocks.createCheckout.mock.calls.map(([worktree]) => worktree.branch as string);
+    expect(branches).toHaveLength(2);
+    expect(new Set(branches).size).toBe(2);
+
+    const paths = branches.map((branch) =>
+      deriveWorktreePath('/repo', branch, {
+        homeDir: '/home/me',
+        stripBranchPrefix: WORKTREE_BRANCH_PREFIX,
+      }),
+    );
+    expect(new Set(paths).size).toBe(2);
+    // Each dispatcher handed its own branch to its own checkout, so neither
+    // conversation is a second checkout of the other's branch.
+    expect(mocks.createCheckout.mock.calls.map(([worktree]) => worktree.branch)).toEqual(branches);
   });
 });

@@ -8,7 +8,7 @@ import { AgentOperationModel } from '@/database/models/agentOperation';
 import { MessageModel } from '@/database/models/message';
 import { TopicModel } from '@/database/models/topic';
 import { TopicRepository } from '@/database/repositories/topic';
-import { agents, messages, topics, users } from '@/database/schemas';
+import { agents, devices, messages, topics, users } from '@/database/schemas';
 
 import { submitWorktreeTurn } from '../submitWorktreeTurn';
 
@@ -46,6 +46,9 @@ const request = () => ({
 beforeAll(async () => {
   await db.insert(users).values({ id: userId });
   await db.insert(agents).values({ id: agentId, userId });
+  // The worktree principal now comes from the device row: a personal device of
+  // the caller, which must keep the personal pool (workspaceId stays empty).
+  await db.insert(devices).values({ deviceId: 'dev_1', identitySource: 'machine-id', userId });
 });
 
 afterAll(async () => {

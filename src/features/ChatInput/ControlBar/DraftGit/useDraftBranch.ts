@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo } from 'react';
 
+import { deviceSelectors, useDeviceStore } from '@/store/device';
 import { useElectronStore } from '@/store/electron';
 
 import {
@@ -39,13 +40,29 @@ export const useDraftBranch = ({
 }: UseDraftBranchOptions) => {
   const localDeviceId = useElectronStore((s) => s.gatewayDeviceInfo?.deviceId);
   const keyDeviceId = deviceId ?? localDeviceId;
+  // An administrator-shared machine is used by the whole workspace, so its
+  // sends must get their own worktree whatever this member's switch says. The
+  // device list is already loaded wherever this bar renders (it also feeds the
+  // device presence and picker); an unknown device reads as not shared, and the
+  // server refuses the run rather than silently sharing the checkout.
+  const sharedByAdmin = useDeviceStore(
+    (s) => deviceSelectors.getDeviceById(keyDeviceId)(s)?.sharedByAdmin === true,
+  );
 
   const target = useMemo<DraftGitTarget | undefined>(
     () =>
       enabled && path
-        ? { agentId, deviceId, isGithub, keyDeviceId, path, sourcePath: sourcePath || path }
+        ? {
+            agentId,
+            deviceId,
+            isGithub,
+            keyDeviceId,
+            path,
+            sharedByAdmin,
+            sourcePath: sourcePath || path,
+          }
         : undefined,
-    [agentId, deviceId, enabled, isGithub, keyDeviceId, path, sourcePath],
+    [agentId, deviceId, enabled, isGithub, keyDeviceId, path, sharedByAdmin, sourcePath],
   );
 
   useEffect(() => {

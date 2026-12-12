@@ -14,6 +14,7 @@ import {
   Icon,
   Input,
   SortableList,
+  Switch,
   Tabs,
   Tag,
   Text,
@@ -33,7 +34,7 @@ import {
   TerminalIcon,
   XIcon,
 } from 'lucide-react';
-import { memo, useState } from 'react';
+import { memo, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
 
@@ -167,6 +168,25 @@ const DeviceDetail = memo<DeviceDetailProps>((props) => {
   const [name, setName] = useState(device.friendlyName ?? '');
   const [editingName, setEditingName] = useState(false);
   const [cwd, setCwd] = useState(device.defaultCwd ?? '');
+  // Admin-shared machines always run a new worktree per conversation; the count
+  // is the same one the send-time confirmation reads, shown here so the reason
+  // and the "N conversations already running" caveat read as one explanation.
+  const [runningInCwd, setRunningInCwd] = useState(0);
+
+  useEffect(() => {
+    if (!device.sharedByAdmin || !device.defaultCwd) return;
+
+    let alive = true;
+    deviceService
+      .countRunningTopicsInDirectory(device.deviceId, device.defaultCwd)
+      .then((count) => {
+        if (alive) setRunningInCwd(count);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [device.defaultCwd, device.deviceId, device.sharedByAdmin]);
   // Normalized once: every read and write below goes through this local.
   const workingDirs = device.workingDirs ?? [];
 
@@ -462,6 +482,35 @@ const DeviceDetail = memo<DeviceDetailProps>((props) => {
 
         {tab === 'files' && (
           <>
+            {/* An admin-shared machine is used by the whole workspace, so the
+                worktree policy is read-only here: the switch cannot be turned
+                off, and the reason stays next to it. */}
+            {device.sharedByAdmin && (
+              <Flexbox gap={8}>
+                <FieldLabel>{t('device:workingDirectory.worktreeToggle')}</FieldLabel>
+                <Flexbox horizontal align={'center'} gap={16} justify={'space-between'}>
+                  <Flexbox gap={4} style={{ minWidth: 0 }}>
+                    <Text fontSize={13}>{t('device:workingDirectory.worktreeToggleShared')}</Text>
+                    <Text fontSize={12} type={'secondary'}>
+                      {t('device:workingDirectory.worktreeToggleSharedHint')}
+                    </Text>
+                    {runningInCwd > 1 && (
+                      <Text fontSize={12} type={'secondary'}>
+                        {t('device:workingDirectory.worktreeToggleSharedRunning', {
+                          count: runningInCwd,
+                        })}
+                      </Text>
+                    )}
+                  </Flexbox>
+                  <Switch
+                    checked
+                    disabled
+                    aria-label={t('device:workingDirectory.worktreeToggleShared')}
+                  />
+                </Flexbox>
+              </Flexbox>
+            )}
+
             {/* ─── Default working directory ─── */}
             <Flexbox gap={8}>
               <FieldLabel>{t('devices.edit.defaultCwd')}</FieldLabel>
