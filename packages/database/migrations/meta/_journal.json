@@ -1696,30 +1696,37 @@
       "breakpoints": true
     },
     {
+      "idx": 242,
+      "version": "7",
+      "when": 1797016375694,
+      "tag": "0242_topics_add_visibility",
+      "breakpoints": true
+    },
+    {
       "idx": 9000,
       "version": "7",
-      "when": 1796807984620,
+      "when": 1797016375695,
       "tag": "9000_nosy_tag",
       "breakpoints": true
     },
     {
       "idx": 9001,
       "version": "7",
-      "when": 1796807984621,
+      "when": 1797016375696,
       "tag": "9001_admin_console_settings",
       "breakpoints": true
     },
     {
       "idx": 9002,
       "version": "7",
-      "when": 1796807984622,
+      "when": 1797016375697,
       "tag": "9002_device_admin_share",
       "breakpoints": true
     },
     {
       "idx": 9004,
       "version": "7",
-      "when": 1796807984623,
+      "when": 1797016375698,
       "tag": "9004_device_owner_personal_device_id",
       "breakpoints": true
     },
@@ -1728,14 +1735,7 @@
       "idx": 9005,
       "tag": "9005_onboarding_completed_for_existing_users",
       "version": "7",
-      "when": 1796807984624
-    },
-    {
-      "idx": 242,
-      "version": "7",
-      "when": 1797016375694,
-      "tag": "0242_topics_add_visibility",
-      "breakpoints": true
+      "when": 1797016375699
     }
   ],
   "version": "6"
