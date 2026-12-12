@@ -1,6 +1,8 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { SILENT_TRPC_ERROR_LOG_KEY } from '@/libs/trpc/utils/errorLogger';
+
 // `X-Workspace-Id` is verified against `workspace_members` in production. This
 // suite builds its caller context by hand (and usually mocks the database), so a
 // membership lookup is not part of what it asserts: the builder and the scoped
@@ -232,6 +234,24 @@ describe('workspaceUserSettingsRouter.setWorktreeModeDir', () => {
   it('rejects an empty key', async () => {
     const caller = workspaceUserSettingsRouter.createCaller(ctx);
     await expect(caller.setWorktreeModeDir({ enabled: true, key: '' })).rejects.toThrow();
+  });
+});
+
+describe('workspaceUserSettingsRouter without a workspace', () => {
+  it('rejects with BAD_REQUEST and keeps it out of the error log', async () => {
+    const caller = workspaceUserSettingsRouter.createCaller({
+      serverDB: {},
+      userId: 'user-member',
+      workspaceId: null,
+    } as any);
+
+    const error = await caller.getPreference().catch((e: unknown) => e);
+
+    expect(error).toMatchObject({ code: 'BAD_REQUEST' });
+    expect((error as { cause?: Record<string, unknown> }).cause).toMatchObject({
+      [SILENT_TRPC_ERROR_LOG_KEY]: true,
+    });
+    expect(mockGetPreference).not.toHaveBeenCalled();
   });
 });
 

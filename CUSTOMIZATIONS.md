@@ -1091,6 +1091,16 @@ T-100 修复（2026-11-26，分支 `feat/cust011-f-session-default-model`，提�
      环境修正（非合并缺陷）：主树 `node_modules/@achaos/*` 软链缺失导致 `tsrs` 额外报 27 条 `@achaos/core` 找不到，本轮已补回软链，不计入合并结论。
      未执行：真实页面验收（回收站分批清空提示、Channel 失败卡片的新 `replyError` 形状）、Docker 镜像构建、目标服务器升级。
 
+- 上游同步（2026-12-12，第十一轮）：合并 `upstream/canary 24b2395e71..1268604684`（14 个提交 / 82 个文件，`+2343 −249`；merge-base `24b2395e71`，本地起点 `origin/canary c8e0b1ada5`）。备份分支 `backup/canary-pre-upstream-20261212`，合并分支 `chore/upstream-merge-20261212`。
+  上游内容：① Skills 三连 `5395ca634a` / `c465afe846` / `ee8f35711a`（每次操作一个版本 + 必填更新说明、新技能自带 self-update hook 与 learnings ledger、技能页侧栏按 agent 列出）；② Sidebar 按时间列出 Channel run topics（`1268604684`，新增 `src/features/ChannelRunTopics/**` 与 `mergeIntoTopicList`）；③ CLI 三条（`36cb6a68d9` 设备自定义名、`a1dff9df10` 管理设备跳过 worktree 清理、`ac69fafe87` 默认 request key 去重）；④ 设备终端不可达改答 412（`8828bb9422`）；⑤ 性能与日志收敛（`94ed75a981` usage 不再回传 message metadata、`7a33c77392` 回收站清理不再全表扫、`e406722d7b` 两个预期 4xx 不进错误日志、`2f8a059200`）、`a4237d93e0` agent-runtime 挂载不可见文件时保留历史、`05f1a90338` steer queue Redis 熔断等待、两处文案。
+  Git 冲突 1 处：`apps/server/src/routers/lambda/__tests__/workspaceUserSettings.test.ts` —— 双方都在 import 区加行：上游新增 `SILENT_TRPC_ERROR_LOG_KEY` import，Fork 在同一位置新增 `workspaceAuth` 的 passThrough mock（成员校验不在本套件断言范围内，真实校验由 `workspaceAuth.test.ts` 负责）。**双留**：上游 import 在前、Fork mock 块在后，无语义取舍。
+  语义适配 1 处（git 未报冲突，合并后才暴露）：`apps/server/src/routers/lambda/device/operate.terminal.test.ts` 是上游 `8828bb9422` 新增的测试文件，它的 `vi.mock('@/database/models/device')` 只给了空 class；Fork 的 `deviceProcedure`（CUST-010/012 的 `resolveWorkspaceDeviceScope`）会调用 `findEnrollmentsWithCallerRole`，于是 4 条「412 不可达」用例全部抛 `INTERNAL_SERVER_ERROR`。给 mock 补 `findEnrollmentsWithCallerRole = async () => []`（空结果 = 每个 id 都按个人设备处理，正是这组用例的前提），10/10 恢复通过。
+  语义核对：新基线下双侧共同改动 7 个文件，逐行比对 —— 上游新增行缺失 0、Fork 新增行缺失 0（`connect/index.ts` 23+4、`aiAgent.test.ts` 17+12、`workspaceUserSettings.test.ts` 17+16、`chat.ts`/`chat.json` 30+3 / 24+3 / 42+3、`routeKey.ts` 4+3）。上游未触碰 `tfs` / `githubPat` / `adminConsole` / `deployResume` / `instrumentation` 任一文件。
+  二开接点核对：CUST-022 关闭点（`TfsManifest` 4 处、`tfsRuntime` 2 处、`TfsSkill` 2 处、`manifests.ts` 2 处）、CUST-002（`src/instrumentation.ts` 的 `deployResume` 块、`packages/types/src/task/index.ts` 的 `'deploy-resume'`）、CUST-011（`getDeploymentDefaultAgentConfig`）、CUST-010/012/017（`src/features/DeviceManager/**` 19 个 fork 改动文件、`useScopedDeviceList`）逐项 grep 均在。
+  质量门：`bun run type-check`（`tsrs`）0 错误；`oxlint` 改动文件 0 warning 0 error；相关测试 815 项全通过（设备路由 29 文件 375 项 + 上游改动相关 40 文件 425 项 + `operate.terminal` 10 项）。
+  环境注意（非合并缺陷）：① 本工作树不能用 `cp -al` 复制主树 `node_modules`——pnpm 布局里 `packages/database/node_modules/@lobechat/*` 是绝对路径软链，会指回主树或其他 worktree（本次一度让 `model-bank` 解析到 `t349-device-run-jwt`，凭空报出 `descriptionLocales` / drizzle 双实例错误）。必须 `bun install --ignore-scripts` 真实安装，并 `cp bun.lock` 保持锁文件一致，否则 `@lobehub/ui` 会多解析出一份 `motion@15` 造成 `src/utils/router.tsx` 类型错误。② 主树 `/root/lobehub` 自己的 `packages/*/node_modules` 同样被 `t349` 绝对软链污染，基线 `type-check` 不可用，需重新 `bun install`。
+  未执行：真实页面验收（技能页新侧栏与版本说明、Sidebar Channel run topics、终端 412 提示）、Docker 镜像构建、目标服务器升级。
+
 ## CUST-021：左下角「帮助」菜单去掉 Discord 与 GitHub 社区入口
 
 - **为什么**：本部署是自部署的内部实例，Discord 社区与 GitHub 仓库都指向上游项目（`SOCIAL_URL.discord` → `discord.gg/AYFPHvv2jT`，`GITHUB` → 上游仓库），对本站用户没有意义，点进去只会把人带到别人的社区。

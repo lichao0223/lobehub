@@ -62,6 +62,10 @@ export const resolveNavPanelKey = (
       return childSegment === 'library' && grandchildSegment ? 'resourceLibrary' : 'resource';
     }
 
+    case 'skills': {
+      return 'skills';
+    }
+
     case 'video': {
       return 'video';
     }
