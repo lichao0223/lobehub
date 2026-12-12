@@ -120,7 +120,9 @@ describe('preprocessLhCommand', () => {
     const tokenLines = lines.filter((line) => line.includes('mock-jwt-token'));
     expect(tokenLines).toHaveLength(1);
     expect(tokenLines[0]).toMatch(
-      new RegExp(`^LOBEHUB_JWT='mock-jwt-token'.* exec npx -y ${LH_CLI_PACKAGE.replaceAll('/', '\\/')}`),
+      new RegExp(
+        `^LOBEHUB_JWT='mock-jwt-token'.* exec npx -y ${LH_CLI_PACKAGE.replaceAll('/', '\\/')}`,
+      ),
     );
   });
 
@@ -436,8 +438,19 @@ describe('buildDeviceLhEnv', () => {
     expect(buildDeviceLhEnv({ workspaceId: 'ws-1' })).toEqual({ LOBEHUB_WORKSPACE_ID: 'ws-1' });
   });
 
-  it('never ships the caller JWT onto the device', () => {
-    expect(buildDeviceLhEnv({ workspaceId: 'ws-1' })).not.toHaveProperty('LOBEHUB_JWT');
+  // Regression: shipping the caller's LOGIN onto a device is the leak; shipping
+  // the run's own token is not. The CLI refuses the stored login as soon as it
+  // sees LOBEHUB_OPERATION_ID, so a device `lh` with no token at all failed
+  // every command ("this run passed no LobeHub sign-in").
+  it('ships the run token, not the caller login, when one was minted', () => {
+    expect(buildDeviceLhEnv({ jwt: 'run-token', operationId: 'op-1' })).toEqual({
+      LOBEHUB_JWT: 'run-token',
+      LOBEHUB_OPERATION_ID: 'op-1',
+    });
+  });
+
+  it('omits the token when none could be minted, instead of failing the call', () => {
+    expect(buildDeviceLhEnv({ operationId: 'op-1' })).not.toHaveProperty('LOBEHUB_JWT');
   });
 
   it('returns undefined when there is neither a workspace nor a run id', () => {

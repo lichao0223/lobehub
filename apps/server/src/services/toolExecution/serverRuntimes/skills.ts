@@ -38,6 +38,7 @@ import type { SandboxInitialization } from '@/server/services/sandbox/environmen
 import { SkillResourceService } from '@/server/services/skill/resource';
 import { SkillRegistryService } from '@/server/services/skillRegistry';
 import { createSkillAuthoringService } from '@/server/services/skillRegistry/skillAuthoring';
+import { mintDeviceRunJwt } from '@/server/services/toolExecution/deviceRunToken';
 import { getToolAccessDeniedError } from '@/server/services/toolExecution/errorClassification';
 import { preprocessLarkCliCommand } from '@/server/services/toolExecution/preprocessLarkCliCommand';
 import {
@@ -109,6 +110,8 @@ interface SkillDeviceExecution {
   projectSkills?: { location: string; name: string }[];
   /** Lazily resolved workspace principal — see `resolveRunWorkspaceId`. */
   resolveWorkspaceId: () => Promise<string | undefined>;
+  /** `context.taskId`, so a Task run's device `lh` can file its own evidence. */
+  taskId?: string;
   /** cwd fallback when no activated skill resolves to a directory. */
   workingDirectory?: string;
 }
@@ -626,9 +629,19 @@ class SkillServerRuntimeService implements SkillRuntimeService {
       // Content scope, NOT the gateway-addressing scope resolved above: a
       // workspace agent routed to the caller's own machine is still editing
       // workspace content.
+      const contentWorkspaceId = await this.resolveWorkspaceId();
       const deviceLhEnv = buildDeviceLhEnv({
+        jwt: device.operationId
+          ? await mintDeviceRunJwt({
+              deviceId: device.deviceId,
+              operationId: device.operationId,
+              taskId: device.taskId,
+              userId: this.userId,
+              workspaceId: contentWorkspaceId,
+            })
+          : undefined,
         operationId: device.operationId,
-        workspaceId: await this.resolveWorkspaceId(),
+        workspaceId: contentWorkspaceId,
       });
       const response = await executeAuthorizedDeviceToolCall(
         this.serverDB,
@@ -1017,6 +1030,7 @@ export const skillsRuntime: ServerRuntimeRegistration = {
           // Same lazy workspace-principal recovery as the local-system runtime,
           // so workspace devices are addressed under the right gateway pool.
           resolveWorkspaceId: resolveDeviceWorkspaceId,
+          taskId: context.taskId,
           workingDirectory: context.workingDirectory,
         }
       : undefined;
