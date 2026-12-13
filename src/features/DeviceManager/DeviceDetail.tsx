@@ -462,8 +462,8 @@ const DeviceDetail = memo<DeviceDetailProps>((props) => {
               {device.sharedByAdmin
                 ? t('devices.share.adminReadonlyHint')
                 : t(
-                    isManagedCloudDevice(device)
-                      ? 'workspaceSetting.devices.readonlyHintManaged'
+                    device.visibility === 'public'
+                      ? 'workspaceSetting.devices.readonlyHintPublic'
                       : 'workspaceSetting.devices.readonlyHint',
                   )}
             </Text>
