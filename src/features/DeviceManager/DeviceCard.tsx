@@ -8,7 +8,6 @@ import {
   confirmModal,
   createStaticStyles,
   cssVar,
-  cx,
   DropdownMenu,
   Flexbox,
   Icon,
@@ -48,7 +47,6 @@ import UsageMeter, { UsageMeterGroup, UsageMeterSkeleton } from './DeviceHealth/
 import { latestUsageView } from './DeviceHealth/viewState';
 import { deviceShareSourceNames } from './deviceShareSources';
 import { getDeviceIcon, getPlatformLabel } from './getDeviceIcon';
-import ManagedDeviceBadge from './ManagedDeviceBadge';
 import { getManagedDeviceStatus, presenceDotColor } from './managedDeviceStatus';
 import { openShareDeviceModal } from './ShareDeviceModal';
 import { useCanEditDevice } from './useCanEditDevice';
@@ -120,10 +118,6 @@ const styles = createStaticStyles(({ css }) => ({
     color: ${cssVar.colorTextSecondary};
 
     background: ${cssVar.colorFillTertiary};
-  `,
-  iconTileCloud: css`
-    color: ${cssVar.colorInfoText};
-    background: ${cssVar.colorInfoBg};
   `,
   infoGrid: css`
     display: grid;
@@ -311,7 +305,7 @@ const DeviceCard = memo<DeviceCardProps>(
       >
         <Flexbox className={styles.body} gap={20}>
           <Flexbox horizontal align={'flex-start'} gap={16}>
-            <div className={cx(styles.iconTile, isManaged && styles.iconTileCloud)}>
+            <div className={styles.iconTile}>
               {isManaged ? (
                 <Icon icon={CloudIcon} size={ICON_SIZE.xl} />
               ) : (
@@ -344,7 +338,6 @@ const DeviceCard = memo<DeviceCardProps>(
                     #{idFragment}
                   </Text>
                 )}
-                {isManaged && <ManagedDeviceBadge />}
                 {isCurrent && <Tag size={'small'}>{t('devices.currentBadge')}</Tag>}
                 {device.scope === 'workspace' && device.sharedByAdmin && (
                   // Console-created share: the tag answers "why is this here and
