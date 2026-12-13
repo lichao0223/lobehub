@@ -6,9 +6,9 @@
   },
   "dialect": "postgresql",
   "enums": {},
-  "id": "61aa12b9-6e11-4ec0-8c66-953a82ab3b43",
+  "id": "81cf591e-51c8-40e8-8791-d9a934ede781",
   "policies": {},
-  "prevId": "72b4ea17-a6a5-4c4f-bfe4-385453c6ec0f",
+  "prevId": "6b111e8c-ee84-4eba-970d-9b35f5929dc2",
   "roles": {},
   "schemas": {},
   "sequences": {
@@ -15425,6 +15425,376 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.channel_credential_grants": {
+      "name": "channel_credential_grants",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "grantor_id": {
+          "name": "grantor_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "workspace_id": {
+          "name": "workspace_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "agent_id": {
+          "name": "agent_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "key": {
+          "name": "key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "credential_id": {
+          "name": "credential_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "scope": {
+          "name": "scope",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "channel_id": {
+          "name": "channel_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "thread_id": {
+          "name": "thread_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "source_message_id": {
+          "name": "source_message_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "requester_id": {
+          "name": "requester_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "continue_message_id": {
+          "name": "continue_message_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "expires_at": {
+          "name": "expires_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "revoked_at": {
+          "name": "revoked_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "revoke_reason": {
+          "name": "revoke_reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "last_used_at": {
+          "name": "last_used_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "last_used_by": {
+          "name": "last_used_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "last_operation_id": {
+          "name": "last_operation_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "use_count": {
+          "name": "use_count",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "channel_credential_grants_live_scope_unique": {
+          "name": "channel_credential_grants_live_scope_unique",
+          "columns": [
+            {
+              "expression": "grantor_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "agent_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "key",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "scope",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "coalesce(\"channel_id\", '')",
+              "asc": true,
+              "isExpression": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "coalesce(\"thread_id\", '')",
+              "asc": true,
+              "isExpression": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"channel_credential_grants\".\"revoked_at\" IS NULL AND \"channel_credential_grants\".\"scope\" <> 'once'",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "channel_credential_grants_grantor_created_idx": {
+          "name": "channel_credential_grants_grantor_created_idx",
+          "columns": [
+            {
+              "expression": "grantor_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "channel_credential_grants_grantor_credential_idx": {
+          "name": "channel_credential_grants_grantor_credential_idx",
+          "columns": [
+            {
+              "expression": "grantor_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "credential_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "channel_credential_grants_agent_key_idx": {
+          "name": "channel_credential_grants_agent_key_idx",
+          "columns": [
+            {
+              "expression": "agent_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "key",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "channel_credential_grants_channel_thread_idx": {
+          "name": "channel_credential_grants_channel_thread_idx",
+          "columns": [
+            {
+              "expression": "channel_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "thread_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "channel_credential_grants_source_message_idx": {
+          "name": "channel_credential_grants_source_message_idx",
+          "columns": [
+            {
+              "expression": "source_message_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "channel_credential_grants_grantor_id_users_id_fk": {
+          "name": "channel_credential_grants_grantor_id_users_id_fk",
+          "tableFrom": "channel_credential_grants",
+          "tableTo": "users",
+          "columnsFrom": ["grantor_id"],
+          "columnsTo": ["id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "channel_credential_grants_workspace_id_workspaces_id_fk": {
+          "name": "channel_credential_grants_workspace_id_workspaces_id_fk",
+          "tableFrom": "channel_credential_grants",
+          "tableTo": "workspaces",
+          "columnsFrom": ["workspace_id"],
+          "columnsTo": ["id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "channel_credential_grants_agent_id_agents_id_fk": {
+          "name": "channel_credential_grants_agent_id_agents_id_fk",
+          "tableFrom": "channel_credential_grants",
+          "tableTo": "agents",
+          "columnsFrom": ["agent_id"],
+          "columnsTo": ["id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "channel_credential_grants_channel_id_channels_id_fk": {
+          "name": "channel_credential_grants_channel_id_channels_id_fk",
+          "tableFrom": "channel_credential_grants",
+          "tableTo": "channels",
+          "columnsFrom": ["channel_id"],
+          "columnsTo": ["id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "channel_credential_grants_requester_id_users_id_fk": {
+          "name": "channel_credential_grants_requester_id_users_id_fk",
+          "tableFrom": "channel_credential_grants",
+          "tableTo": "users",
+          "columnsFrom": ["requester_id"],
+          "columnsTo": ["id"],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "channel_credential_grants_last_used_by_users_id_fk": {
+          "name": "channel_credential_grants_last_used_by_users_id_fk",
+          "tableFrom": "channel_credential_grants",
+          "tableTo": "users",
+          "columnsFrom": ["last_used_by"],
+          "columnsTo": ["id"],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "channel_credential_grants_thread_fk": {
+          "name": "channel_credential_grants_thread_fk",
+          "tableFrom": "channel_credential_grants",
+          "tableTo": "channel_threads",
+          "columnsFrom": ["channel_id", "thread_id"],
+          "columnsTo": ["channel_id", "id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "channel_credential_grants_agent_scope_check": {
+          "name": "channel_credential_grants_agent_scope_check",
+          "value": "\"channel_credential_grants\".\"scope\" <> 'agent' OR (\"channel_credential_grants\".\"channel_id\" IS NULL AND \"channel_credential_grants\".\"thread_id\" IS NULL)"
+        },
+        "channel_credential_grants_channel_scope_check": {
+          "name": "channel_credential_grants_channel_scope_check",
+          "value": "\"channel_credential_grants\".\"scope\" NOT IN ('channel', 'thread') OR \"channel_credential_grants\".\"channel_id\" IS NOT NULL"
+        },
+        "channel_credential_grants_thread_scope_check": {
+          "name": "channel_credential_grants_thread_scope_check",
+          "value": "\"channel_credential_grants\".\"scope\" <> 'thread' OR \"channel_credential_grants\".\"thread_id\" IS NOT NULL"
+        },
+        "channel_credential_grants_once_expiry_check": {
+          "name": "channel_credential_grants_once_expiry_check",
+          "value": "\"channel_credential_grants\".\"scope\" <> 'once' OR \"channel_credential_grants\".\"expires_at\" IS NULL"
+        }
+      },
       "isRLSEnabled": false
     },
     "public.channel_jobs": {
