@@ -137,6 +137,8 @@ export * from './tfs';
 export * from './trace';
 export * from './understanding';
 export type {
+  AgentProfileStats,
+  AgentProfileStatsDay,
   AgentUsageBilling,
   AgentUsageSourceStats,
   AgentUsageStats,
