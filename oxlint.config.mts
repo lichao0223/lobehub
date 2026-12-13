@@ -828,6 +828,13 @@ export default defineConfig(
     files: ['e2e/**/*', '**/*.test.ts', '**/*.test.tsx'],
     rules: { 'no-console': 'off' },
   },
+  // A test may construct `new Error('')` on purpose — it is the input that
+  // proves a fallback (name, cause, tool content) kicks in when the message is
+  // empty. The rule guards production code, not fixtures.
+  {
+    files: ['**/*.test.ts', '**/*.test.tsx', '**/__tests__/**'],
+    rules: { 'unicorn/error-message': 'off' },
+  },
   // CLIs and debug utilities - console output is the primary interface
   {
     files: [

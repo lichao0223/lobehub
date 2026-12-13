@@ -27,6 +27,10 @@ export const resolveEnvironmentMode = ({
   }
 
   if (target === 'sandbox') return 'sandbox';
+  // Only a heterogeneous device-only provider still resolves `none`: its
+  // pending selection, where no card is active until the user picks a device.
+  // No card selects it any more, so this only honours an agent saved before
+  // Chat Only was retired.
   if (target === 'none') return 'none';
 
   return 'device';

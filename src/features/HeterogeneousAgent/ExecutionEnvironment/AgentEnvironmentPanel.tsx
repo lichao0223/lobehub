@@ -19,7 +19,6 @@ import {
   CloudIcon,
   HardDriveIcon,
   LaptopIcon,
-  MonitorOffIcon,
   MonitorSmartphoneIcon,
   SettingsIcon,
   ZapIcon,
@@ -245,9 +244,9 @@ interface AgentEnvironmentPanelProps {
 
 /**
  * Full-page visual execution-environment selector for an Agent:
- * lays out Cloud Sandbox, My Devices, and Chat Only as scannable decision cards —
- * plus Cloud Machine where the deployment enables managed cloud devices — followed
- * by the contextual configuration / summary panel for the selected mode.
+ * lays out Cloud Sandbox and My Devices as scannable decision cards — plus Cloud
+ * Machine where the deployment enables managed cloud devices — followed by the
+ * contextual configuration / summary panel for the selected mode.
  */
 const AgentEnvironmentPanel = ({
   agentId,
@@ -360,13 +359,6 @@ const AgentEnvironmentPanel = ({
       return;
     }
 
-    if (mode === 'none') {
-      if (!builtin) return;
-      setPreviewMode(null);
-      void selectExecutionTarget('none');
-      return;
-    }
-
     // mode === 'device'
     setPreviewMode('device');
     if (target !== 'local' && target !== 'auto' && !(target === 'device' && !selectedCloudDevice)) {
@@ -443,16 +435,6 @@ const AgentEnvironmentPanel = ({
       key: 'device',
       title: t('settingAgent.envPage.modes.device.title'),
     },
-    ...(builtin
-      ? [
-          {
-            desc: t('settingAgent.envPage.modes.none.desc'),
-            icon: <Icon icon={MonitorOffIcon} size={ICON_SIZE.md} />,
-            key: 'none' as const,
-            title: t('settingAgent.envPage.modes.none.title'),
-          },
-        ]
-      : []),
   ];
 
   const renderDeviceRow = (device: DeviceListItem) => {

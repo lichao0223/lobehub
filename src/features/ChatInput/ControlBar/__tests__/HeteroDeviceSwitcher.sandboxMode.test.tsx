@@ -46,9 +46,6 @@ vi.mock('../localSandboxEntry', () => ({
   },
 }));
 
-vi.mock('@/business/client/features/ManagedDeviceCreateEntry', () => ({
-  default: () => <div data-testid="managed-device-create-entry" />,
-}));
 vi.mock('@/features/ChatInput/hooks/useChatInputResourceAccess', () => ({
   useChatInputResourceAccess: () => ({ canUseResource: true }),
 }));
@@ -258,11 +255,12 @@ describe('HeteroDeviceSwitcher — first level', () => {
     expect(screen.queryByText('heteroAgent.executionTarget.none')).toBeNull();
   });
 
-  it('keeps "no device" listed while it is the current target', () => {
+  it('reads a stored "no device" as auto instead of listing it', () => {
     state.agencyConfig = { executionTarget: 'none' };
     render(<HeteroDeviceSwitcher agentId="agent-1" />);
 
-    expect(screen.getAllByText('heteroAgent.executionTarget.none')).toHaveLength(2);
+    expect(screen.queryByText('heteroAgent.executionTarget.none')).toBeNull();
+    expect(screen.getByText('heteroAgent.executionTarget.auto')).toBeTruthy();
   });
 
   it('lists the cloud sandbox after auto and before the device groups', () => {
@@ -407,10 +405,11 @@ describe('HeteroDeviceSwitcher — local sandbox entry on desktop', () => {
     expect(state.useLocalSandboxCapability).toHaveBeenCalledWith(true);
   });
 
-  it('ends with the cloud machine card without rendering the no-other-devices hint', () => {
+  it('does not fall through to the no-other-devices hint', () => {
     render(<HeteroDeviceSwitcher agentId="agent-1" />);
 
-    expect(screen.getByTestId('managed-device-create-entry')).toBeInTheDocument();
+    // CUST-020: the fork picker carries no cloud-machine entry, and it still
+    // must not end on the "no other devices" hint either.
     expect(screen.queryByText('heteroAgent.executionTarget.noDevices')).toBeNull();
   });
 });
