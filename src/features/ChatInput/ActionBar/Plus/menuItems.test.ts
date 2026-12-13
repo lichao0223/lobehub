@@ -45,6 +45,9 @@ vi.mock('../../store', () => ({
   useChatInputStore: (selector: (state: typeof chatInputState) => unknown) =>
     selector(chatInputState),
 }));
+vi.mock('./useVaultMenuItem', () => ({
+  useVaultMenuItem: () => ({ key: 'vault', label: 'plus.vault.title' }),
+}));
 vi.mock('../Knowledge/useControls', () => ({
   useControls: () => ({ enabledCount: 0, footer: undefined, items: [] }),
 }));
@@ -71,6 +74,7 @@ describe('Plus menu items', () => {
       'tools',
       'skills',
       'tfs-scenario',
+      'vault',
       'set-topic-goal',
       'typo',
       'params',

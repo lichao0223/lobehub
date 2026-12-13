@@ -141,7 +141,11 @@ export const environmentProcedures = {
     } catch (error) {
       if (!(error instanceof ScmRepositoriesUnavailableError)) throw error;
 
-      throw new TRPCError({ cause: error.cause, code: 'BAD_GATEWAY', message: error.message });
+      throw new TRPCError({
+        cause: error.cause,
+        code: 'INTERNAL_SERVER_ERROR',
+        message: error.message,
+      });
     }
     // A PAT answers with `installations: 0` and is connected all the same.
     const connected = listed.configured && (listed.installations > 0 || listed.source === 'pat');

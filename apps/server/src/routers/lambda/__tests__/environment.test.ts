@@ -396,7 +396,7 @@ describe('environmentRouter', () => {
       );
 
       await expect(caller().listGithubRepositories()).rejects.toMatchObject({
-        code: 'BAD_GATEWAY',
+        code: 'INTERNAL_SERVER_ERROR',
       });
     });
   });

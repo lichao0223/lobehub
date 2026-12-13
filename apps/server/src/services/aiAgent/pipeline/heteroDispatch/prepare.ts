@@ -14,6 +14,7 @@ import {
   CHANNEL_CLI_INSTRUCTIONS,
   formatContextSelections,
   formatPageSelections,
+  formatSentAtTag,
 } from '@lobechat/prompts';
 import {
   applyTopicModelToHeterogeneousProvider,
@@ -361,6 +362,9 @@ export const prepareHeteroRun = async (
     viewedTaskContext,
     viewedGoalContext,
     selectionContext,
+    // When the user sent this turn, in their timezone: the CLI's own clock is
+    // the machine's, which need not be where the user is.
+    formatSentAtTag(userMessageMetadata?.sentAt),
     formatSourceDeviceContext(userMessageMetadata?.sourceDevice),
     isChannelOperation ? CHANNEL_CLI_INSTRUCTIONS : undefined,
   );
