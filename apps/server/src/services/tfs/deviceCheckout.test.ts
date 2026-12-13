@@ -130,7 +130,8 @@ describe('personal TFS device initialization', () => {
     expect(onCredential).toHaveBeenCalledTimes(1);
   });
 
-  it('never sends personal credentials to a private enrollment', async () => {
+  it('initializes a private enrollment, which only its enroller can address', async () => {
+    const onCredential = vi.fn();
     mocks.personal.mockResolvedValue(undefined);
     mocks.workspace.mockResolvedValue({
       deviceId: 'member-device',
@@ -139,17 +140,18 @@ describe('personal TFS device initialization', () => {
       workspaceId: 'ws',
     });
 
-    expect(
-      await initializeTfsDeviceCheckout({
-        ...params,
-        deviceId: 'member-device',
-        deviceWorkspaceId: 'ws',
-      }),
-    ).toContain('personal credentials may only be sent');
-    expect(mocks.execute).not.toHaveBeenCalled();
+    const report = await initializeTfsDeviceCheckout({
+      ...params,
+      deviceId: 'member-device',
+      deviceWorkspaceId: 'ws',
+      onCredential,
+    });
+
+    expect(report).toBe('TFS checkout: ready');
+    expect(onCredential).toHaveBeenCalledTimes(1);
   });
 
-  it('never sends personal credentials to another member’s device', async () => {
+  it('never sends personal credentials to a device no row resolves for', async () => {
     mocks.personal.mockResolvedValue(undefined);
 
     expect(await initializeTfsDeviceCheckout(params)).toContain(

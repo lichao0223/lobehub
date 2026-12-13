@@ -100,7 +100,7 @@
 
 ### TFS 权限与后续 Git 操作补全（2026-11-16）
 
-- 个人设备上的 TFS checkout 会把临时 Git credential helper 随本次 agent 请求传给设备 CLI，后续普通 `fetch`、`pull`、`push` 命令继承同一认证环境。设备必须运行包含该协议字段处理的本 Fork CLI，旧 CLI 会完成首次 checkout 但不会为后续 Git 操作注入凭据；凭据设备判定统一为 `canCarryPersonalCredential`：本人个人设备放行；工作区共享池里的设备（`visibility = 'public'`，无论由 admin 控制台分享、成员从个人列表分享，还是直接 `lh connect --workspace` 后公开）在强制 worktree 隔离下放行 —— 贡献了机器的人也能拉自己的私有仓库、提交推送。私有登记（`visibility = 'private'`）不放行。凭据门与隔离门读同一个谓词 `requiresIsolatedWorktree`，两门不会漂移。
+- 个人设备上的 TFS checkout 会把临时 Git credential helper 随本次 agent 请求传给设备 CLI，后续普通 `fetch`、`pull`、`push` 命令继承同一认证环境。设备必须运行包含该协议字段处理的本 Fork CLI，旧 CLI 会完成首次 checkout 但不会为后续 Git 操作注入凭据；凭据设备判定统一为 `canCarryPersonalCredential`：只要调用者能寻址到这台设备就放行 —— 本人个人设备、工作区共享池里的设备（`visibility = 'public'`，无论由 admin 控制台分享、成员从个人列表分享，还是直接 `lh connect --workspace` 后公开）、本人登记的私有工作区设备，都算；寻址不到才拒绝。贡献了机器的人也能拉自己的私有仓库、提交推送。
 
 - 共享 agent 仓库上下文排除调用者私有环境，覆盖 Topic 和无 Topic 任务；GitHub 上下文不改。
 
@@ -1264,9 +1264,9 @@ T-100 修复（2026-11-26，分支 `feat/cust011-f-session-default-model`，提�
 
 ### 共享设备凭据判定统一 + 设备侧一次性 GitHub 检出（2026-12-11，T-346）
 
-- **一个判定**：`apps/server/src/services/deviceCredentialPolicy.ts` 的 `canCarryPersonalCredential({ db, userId, deviceId, deviceWorkspaceId })` 是唯一判定口。调用者自己的个人行（`findPersonalByDeviceId`）放行；否则按本次运行实际寻址的设备行（工作区池 `findWorkspaceDeviceById`，个人池 `findResolvableByDeviceId`，与网关路由一致）读共享池身份，`requiresIsolatedWorktree` 为真才放行。TFS 的 `initializeTfsDeviceCheckout` 与 GitHub 的 `resolveGitHubPatDeviceToken` / `initializeGitHubDeviceCheckout` 都调它，原先两份重复判定已删除，不留兜底。
-- **共享的判据是「在共享池里」，不是「谁分享的」**（2026-12-13 起）：`requiresIsolatedWorktree` 读 `visibility === 'public'`（`devices.visibility`），覆盖 admin 控制台分享、成员从个人列表分享、以及 `lh connect --workspace` 之后公开三种来源；`share_origin === 'admin'` / `sharedByAdmin` 作为更严的兜底保留，旧投影仍读得对。理由：机器是成员贡献给工作区的，贡献者本人也要能拉自己的私有仓库、提交推送，拒绝只会让人绕开平台。私有登记（`visibility = 'private'`，只有登记者能寻址）不放行。
-- **为什么共享池可以**：T-345 强制该机器上的每次运行进独立 worktree，个人凭据不会落进别人能读的 checkout。凭据门与隔离门读同一个谓词，两门一起开或者一起关，不会出现「开了凭据门却漏了隔离门」。
+- **一个判定**：`apps/server/src/services/deviceCredentialPolicy.ts` 的 `canCarryPersonalCredential({ db, userId, deviceId, deviceWorkspaceId })` 是唯一判定口。判据只有「调用者能不能寻址到这台设备」：本人的个人行放行；工作区行（公开共享池 `visibility = 'public'`，或本人登记的私有行 `visibility = 'private'`）放行；寻址不到的行拒绝。私有行由 `findWorkspaceDeviceById` / `findResolvableByDeviceId` 的作用域天然限定为登记者本人，所以「能寻址」等价于「自己的机器」。TFS 的 `initializeTfsDeviceCheckout` 与 GitHub 的 `resolveGitHubPatDeviceToken` / `initializeGitHubDeviceCheckout` 都调它，原先两份重复判定已删除，不留兜底。
+- **凭据不落盘，因此不是隔离的理由**：GitHub PAT 走 `GITHUB_TOKEN` + 只读该变量的 `credential.helper`（`GIT_CONFIG_*` 环境变量），TFS 走临时 Git config 的环境变量形态；都不写 `.git/config` 或 `~/.gitconfig`，命令结束即消失。强制 worktree 隔离（`assertSharedDeviceIsolation`）的理由是文件冲突：多人同时在同一份 checkout 里切分支、改文件会互相踩掉未提交的工作，与凭据无关。
+- **共享的判据是「在共享池里」**（2026-12-13 起）：`requiresIsolatedWorktree` 读 `visibility === 'public'`（`devices.visibility`），覆盖 admin 控制台分享、成员从个人列表分享、以及 `lh connect --workspace` 之后公开三种来源；`share_origin === 'admin'` / `sharedByAdmin` 作为更严的兜底保留，旧投影仍读得对。理由：机器是成员贡献给工作区的，贡献者本人也要能拉自己的私有仓库、提交推送，拒绝只会让人绕开平台。私有登记（`visibility = 'private'`）不强制隔离，因为只有登记者能寻址它 —— 等价于个人设备。
 - **GitHub 一次性检出**：`scm/github/deviceCheckout.ts` + `deviceCheckoutCommand.ts` 对齐 TFS 模式 —— 运行声明了 GitHub 源时，服务端先用临时 credential helper（读 `$GITHUB_TOKEN`，不写入任何 `.git/config` / `~/.gitconfig`，克隆时 `GIT_CONFIG_GLOBAL` 指向 null device、禁用 hooks/tracing）clone 一次，成功后才把 token 交给本次运行的后续命令（fetch /push）。未声明 GitHub 源的运行保留逐命令路径，避免失去按需 clone /push 的能力。工作区池的检出与命令都带 `workspaceId`，否则 admin 分享的机器在 personal principal 下不可达。
 - **残留暴露面（接受）**：检出成功后 token 仍随本次运行后续命令的 env（`GITHUB_TOKEN` + 读它的 `credential.helper`），因为无 GitHub App 的部署推送必须有凭据；同机同用户的进程仍可从 `/proc/<pid>/environ` 读到。彻底关闭需要按运行隔离 OS 用户 / 容器，设备侧暂无。
 - **合上游检查点**：`localSystem.ts` 的 GitHub 分支改为「检出结果决定是否注入」；`sandbox/session.ts` 的 `useProjectDefault` 由只认 TFS 源扩为 TFS 或 GitHub 源；`tfs/deviceCheckout.ts` 的 `executeAuthorizedDeviceToolCall` 新增 `workspaceId: deviceWorkspaceId`。

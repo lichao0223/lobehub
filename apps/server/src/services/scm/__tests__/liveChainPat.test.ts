@@ -168,7 +168,9 @@ describe('live chain: one stored PAT reaches both execution surfaces', () => {
     expect(pat).toBe(TOKEN);
   });
 
-  it('a private workspace enrollment gets nothing', async () => {
+  it("another member's private enrollment is not addressable, so it gets nothing", async () => {
+    // The row is scoped to its enroller by `buildWorkspaceWhere`, so this
+    // member's run never resolves it — there is no machine to send a token to.
     const pat = await resolveGitHubPatDeviceToken({
       db: serverDB,
       deviceId: 'device-private',

@@ -1,5 +1,4 @@
 import type { LobeChatDatabase } from '@lobechat/database';
-import { requiresIsolatedWorktree } from '@lobechat/types';
 
 import { DeviceModel } from '@/database/models/device';
 
@@ -32,22 +31,22 @@ export interface PersonalCredentialDeviceParams {
  * 1. **The caller's own personal row** — their own machine. Allowed, exactly as
  *    before; `findPersonalByDeviceId` never resolves to a workspace enrollment
  *    of the same machine, so "personal device" keeps its precise meaning.
- * 2. **A workspace-shared machine** — one in the workspace's shared pool
- *    (`visibility = 'public'`), whoever put it there: the admin console, a
- *    member sharing their own machine, or a direct `lh connect --workspace`.
- *    Everyone the row is shared with may run on it, so everyone may bring their
- *    own repository credential to it. What keeps that safe is isolation, not
- *    the share origin: T-345 makes every run on a shared machine work in its
- *    own worktree, so a personal credential never lands in a checkout another
- *    member can read. The verdict is `requiresIsolatedWorktree`, the very
- *    predicate the isolation guard enforces (`assertSharedDeviceIsolation`):
- *    one rule decides both "this run must isolate" and "this machine may carry
- *    your credential", so the two cannot drift.
- * 3. **A private workspace row** (`visibility = 'private'`) — only the member
- *    who enrolled it can address it, so it is the same trust as their own
- *    machine... except it is refused here on purpose: a private row carries no
- *    forced worktree, and an agent could still be pointed at it by another
- *    member's run. Refused too: an enrollment the caller cannot address.
+ * 2. **A workspace machine the caller can address** — shared with the whole
+ *    workspace (`visibility = 'public'`, whoever put it there: the admin
+ *    console, a member sharing their own machine, a direct
+ *    `lh connect --workspace`) or private to the member who enrolled it.
+ *    Addressable is the whole test: `findWorkspaceDeviceById` /
+ *    `findResolvableByDeviceId` already scope a private row to its enroller,
+ *    so a private row only ever resolves for the person who put the machine
+ *    there — their own machine in every way that matters.
+ * 3. **An enrollment the caller cannot address** — refused.
+ *
+ * Isolation is NOT this function's business. Credentials travel per command as
+ * environment variables (`GITHUB_TOKEN` + a `credential.helper` that echoes it)
+ * and are never written to a git config or a checkout, so they cannot outlive
+ * the command on a machine someone else later uses. What forces a worktree on
+ * a shared machine is `assertSharedDeviceIsolation` for a different reason:
+ * two members cannot edit one checkout's files at the same time.
  *
  * Device resolution follows the same scoping as the device gateway: inside a
  * workspace, the row of THAT workspace (`findWorkspaceDeviceById`, which
@@ -68,12 +67,13 @@ export const canCarryPersonalCredential = async (
   // 1. The caller's own machine — the personal row, unchanged by this task.
   if (await devices.findPersonalByDeviceId(params.deviceId)) return true;
 
-  // 2. A workspace machine: trusted when it is in the workspace's shared pool,
-  //    the same fact that forces an isolated worktree there.
+  // 2. A workspace machine the caller can address: the row lookup IS the
+  //    permission check — a private enrollment of another member does not
+  //    resolve here at all.
   const device = params.deviceWorkspaceId
     ? await devices.findWorkspaceDeviceById(params.deviceId)
     : await devices.findResolvableByDeviceId(params.deviceId);
 
-  // 3. Everything else — a private enrollment, an inaccessible one — refused.
-  return !!device && requiresIsolatedWorktree(device);
+  // 3. Nothing resolvable — the caller cannot address this machine.
+  return !!device;
 };

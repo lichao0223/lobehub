@@ -146,18 +146,13 @@ describe('initializeGitHubDeviceCheckout', () => {
     expect(mocks.execute.mock.calls[0][1].workspaceId).toBe('ws-1');
   });
 
-  it('refuses a private enrollment before resolving any credential', async () => {
+  it('refuses a device no row resolves for before resolving any credential', async () => {
     mocks.personal.mockResolvedValue(undefined);
-    mocks.workspace.mockResolvedValue({
-      deviceId: 'private-device',
-      shareOrigin: null,
-      visibility: 'private',
-      workspaceId: 'ws-1',
-    });
+    mocks.workspace.mockResolvedValue(undefined);
 
     const result = await initializeGitHubDeviceCheckout({
       ...params,
-      deviceId: 'private-device',
+      deviceId: 'inaccessible-device',
       deviceWorkspaceId: 'ws-1',
     });
 

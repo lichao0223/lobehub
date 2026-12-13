@@ -115,7 +115,7 @@ describe('resolveGitHubPatDeviceToken', () => {
     ).resolves.toBe(token);
   });
 
-  it('never puts a personal token on a private workspace enrollment', async () => {
+  it('hands the token to a private enrollment, which only its enroller can address', async () => {
     await storePat();
     mocks.findPersonalByDeviceId.mockResolvedValue(undefined);
     mocks.findWorkspaceDeviceById.mockResolvedValue({
@@ -132,7 +132,7 @@ describe('resolveGitHubPatDeviceToken', () => {
         deviceWorkspaceId: 'workspace-1',
         userId,
       }),
-    ).resolves.toBeNull();
+    ).resolves.toBe(token);
   });
 
   it('stays off a workspace device the caller cannot address', async () => {
@@ -149,15 +149,9 @@ describe('resolveGitHubPatDeviceToken', () => {
     ).resolves.toBeNull();
   });
 
-  it('stays out of a device enrollment that is not personal or shared', async () => {
+  it('stays off a device no row resolves for', async () => {
     await storePat();
     mocks.findPersonalByDeviceId.mockResolvedValue(null);
-    mocks.findResolvableByDeviceId.mockResolvedValue({
-      deviceId: 'device-1',
-      shareOrigin: null,
-      visibility: 'private',
-      workspaceId: 'workspace-1',
-    });
 
     await expect(
       resolveGitHubPatDeviceToken({ db, deviceId: 'device-1', userId }),

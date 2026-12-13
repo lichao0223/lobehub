@@ -67,7 +67,7 @@ describe('canCarryPersonalCredential', () => {
     ).resolves.toBe(true);
   });
 
-  it('refuses a private enrollment, which no worktree rule protects', async () => {
+  it('allows a private enrollment, which only its enroller can resolve', async () => {
     mocks.findWorkspaceDeviceById.mockResolvedValue({
       deviceId: 'device-1',
       shareOrigin: null,
@@ -77,7 +77,7 @@ describe('canCarryPersonalCredential', () => {
 
     await expect(
       canCarryPersonalCredential({ ...params, deviceWorkspaceId: 'ws-1' }),
-    ).resolves.toBe(false);
+    ).resolves.toBe(true);
   });
 
   it('refuses a workspace device the caller cannot address', async () => {
@@ -120,17 +120,7 @@ describe('canCarryPersonalCredential', () => {
     await expect(canCarryPersonalCredential(params)).resolves.toBe(true);
   });
 
-  it('reads the share decision from one predicate, not a second rule', async () => {
-    mocks.findResolvableByDeviceId.mockResolvedValue({
-      deviceId: 'device-1',
-      visibility: 'public',
-      workspaceId: 'ws-1',
-    });
-
-    await expect(canCarryPersonalCredential(params)).resolves.toBe(true);
-  });
-
-  it('still refuses an enrollment that is neither personal nor shared', async () => {
+  it('allows any enrollment that resolves, whatever its visibility', async () => {
     mocks.findResolvableByDeviceId.mockResolvedValue({
       deviceId: 'device-1',
       shareOrigin: null,
@@ -138,6 +128,10 @@ describe('canCarryPersonalCredential', () => {
       workspaceId: 'ws-1',
     });
 
+    await expect(canCarryPersonalCredential(params)).resolves.toBe(true);
+  });
+
+  it('refuses only when no row resolves for the caller', async () => {
     await expect(canCarryPersonalCredential(params)).resolves.toBe(false);
   });
 });
