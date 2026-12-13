@@ -476,14 +476,15 @@ export default {
   'identity.more': 'More actions',
   'identity.noAgent': 'Select an agent to see the addresses it owns.',
   'identity.prefix.required': 'Mailbox prefix',
-  'identity.prefix.requiredHint': 'Letters, numbers, dot, underscore and dash.',
+  'identity.prefix.requiredHint':
+    'Letters, numbers, dot, underscore and dash. A released address can be reopened with the same prefix for 30 days.',
   'identity.provision': 'Open',
   'identity.provision.failed': 'Could not open the address: {{reason}}',
   'identity.provision.success': 'Opened {{identifier}}',
   'identity.release': 'Release',
   'identity.release.confirm': 'Release',
   'identity.release.content':
-    '“{{identifier}}” will stop receiving new messages. This cannot be undone.',
+    '“{{identifier}}” will stop receiving new messages. You can reopen it with the same prefix for 30 days; after that the address is gone for good.',
   'identity.release.failed': 'Could not release the address',
   'identity.release.success': 'Address released',
   'identity.release.title': 'Release this address?',
@@ -2101,6 +2102,10 @@ export default {
   'settingOpening.openingQuestions.repeat': 'Question already exists',
   'settingOpening.openingQuestions.title': 'Opening questions',
   'settingOpening.title': 'Opening settings',
+  'settingOpening.workingStatusText.desc':
+    'Shown in place of "Working" while this agent replies, e.g. on a channel\'s typing line. Leave empty for the default',
+  'settingOpening.workingStatusText.placeholder': 'Working',
+  'settingOpening.workingStatusText.title': 'Working status',
   'settingPlugin.title': 'Tool list',
   'settingGraphRuntime.enabled.desc':
     'Route this agent through the graph runtime using the snapshot stored below.',
