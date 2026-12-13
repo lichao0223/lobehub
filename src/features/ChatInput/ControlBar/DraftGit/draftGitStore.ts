@@ -20,11 +20,12 @@ export interface DraftGitTarget {
   /** The directory git runs in (the effective one, a worktree included). */
   path: string;
   /**
-   * The device was shared into a workspace by an administrator, so several
-   * members use it. Such a send must get its own worktree regardless of this
-   * member's "New worktree" switch (see `requiresIsolatedWorktree`).
+   * The device is shared with the workspace, so several members use it. Such a
+   * send must get its own worktree regardless of this member's "New worktree"
+   * switch. Computed once from the device row with `requiresIsolatedWorktree`,
+   * so the composer and the server read one verdict.
    */
-  sharedByAdmin?: boolean;
+  sharedWithWorkspace?: boolean;
   /** The repository's main checkout; worktrees are recorded against it. */
   sourcePath: string;
 }

@@ -16,7 +16,11 @@ vi.mock('@/database/models/device', () => ({
 }));
 
 const deps = { db: {} as LobeChatDatabase, userId: 'user-1' };
-const sharedDevice = { shareOrigin: 'admin' as const, workspaceId: 'ws-1' };
+const sharedDevice = {
+  shareOrigin: 'admin' as const,
+  visibility: 'public' as const,
+  workspaceId: 'ws-1',
+};
 
 describe('isGitWorkspaceDirectory', () => {
   it('recognises a git block or a connected repository', () => {
@@ -75,7 +79,7 @@ describe('assertSharedDeviceIsolation', () => {
     expect(mocks.findResolvableByDeviceId).not.toHaveBeenCalled();
   });
 
-  it('leaves a personal or member-shared device on the member preference', async () => {
+  it('leaves a personal or private-enrollment device on the member preference', async () => {
     mocks.findResolvableByDeviceId.mockResolvedValue({ shareOrigin: null, workspaceId: null });
     await expect(
       assertSharedDeviceIsolation(deps, {
@@ -84,13 +88,32 @@ describe('assertSharedDeviceIsolation', () => {
       }),
     ).resolves.toBeUndefined();
 
-    mocks.findResolvableByDeviceId.mockResolvedValue({ shareOrigin: 'user', workspaceId: 'ws-1' });
+    mocks.findResolvableByDeviceId.mockResolvedValue({
+      shareOrigin: 'user',
+      visibility: 'private',
+      workspaceId: 'ws-1',
+    });
+    await expect(
+      assertSharedDeviceIsolation(deps, {
+        deviceId: 'dev-member-private',
+        workingDirectoryConfig: { git: { isWorktree: false }, path: '/repo' },
+      }),
+    ).resolves.toBeUndefined();
+  });
+
+  it('refuses a git run on a machine a member shared into the workspace pool', async () => {
+    mocks.findResolvableByDeviceId.mockResolvedValue({
+      shareOrigin: 'user',
+      visibility: 'public',
+      workspaceId: 'ws-1',
+    });
+
     await expect(
       assertSharedDeviceIsolation(deps, {
         deviceId: 'dev-member-shared',
         workingDirectoryConfig: { git: { isWorktree: false }, path: '/repo' },
       }),
-    ).resolves.toBeUndefined();
+    ).rejects.toMatchObject({ message: SHARED_DEVICE_WORKTREE_REQUIRED });
   });
 
   it('does not force a worktree on a plain directory, or when no device is bound', async () => {

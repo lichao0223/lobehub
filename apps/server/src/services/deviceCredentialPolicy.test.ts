@@ -45,6 +45,7 @@ describe('canCarryPersonalCredential', () => {
     mocks.findWorkspaceDeviceById.mockResolvedValue({
       deviceId: 'device-1',
       shareOrigin: 'admin',
+      visibility: 'public',
       workspaceId: 'ws-1',
     });
 
@@ -53,10 +54,24 @@ describe('canCarryPersonalCredential', () => {
     ).resolves.toBe(true);
   });
 
-  it('refuses a device a member shared', async () => {
+  it('allows a machine a member shared into the workspace pool', async () => {
     mocks.findWorkspaceDeviceById.mockResolvedValue({
       deviceId: 'device-1',
       shareOrigin: 'user',
+      visibility: 'public',
+      workspaceId: 'ws-1',
+    });
+
+    await expect(
+      canCarryPersonalCredential({ ...params, deviceWorkspaceId: 'ws-1' }),
+    ).resolves.toBe(true);
+  });
+
+  it('refuses a private enrollment, which no worktree rule protects', async () => {
+    mocks.findWorkspaceDeviceById.mockResolvedValue({
+      deviceId: 'device-1',
+      shareOrigin: null,
+      visibility: 'private',
       workspaceId: 'ws-1',
     });
 
@@ -85,6 +100,7 @@ describe('canCarryPersonalCredential', () => {
     mocks.findResolvableByDeviceId.mockResolvedValue({
       deviceId: 'device-1',
       shareOrigin: 'admin',
+      visibility: 'public',
       workspaceId: 'ws-1',
     });
 
@@ -93,30 +109,32 @@ describe('canCarryPersonalCredential', () => {
     expect(mocks.findWorkspaceDeviceById).not.toHaveBeenCalled();
   });
 
-  it('refuses a member-shared machine reached from a personal scope', async () => {
+  it('allows a member-shared machine reached from a personal scope', async () => {
     mocks.findResolvableByDeviceId.mockResolvedValue({
       deviceId: 'device-1',
       shareOrigin: 'user',
-      workspaceId: 'ws-1',
-    });
-
-    await expect(canCarryPersonalCredential(params)).resolves.toBe(false);
-  });
-
-  it('reuses the isolation predicate’s client projection (`sharedByAdmin`)', async () => {
-    mocks.findResolvableByDeviceId.mockResolvedValue({
-      deviceId: 'device-1',
-      sharedByAdmin: true,
+      visibility: 'public',
       workspaceId: 'ws-1',
     });
 
     await expect(canCarryPersonalCredential(params)).resolves.toBe(true);
   });
 
-  it('still refuses an enrollment that is neither personal nor admin-shared', async () => {
+  it('reads the share decision from one predicate, not a second rule', async () => {
+    mocks.findResolvableByDeviceId.mockResolvedValue({
+      deviceId: 'device-1',
+      visibility: 'public',
+      workspaceId: 'ws-1',
+    });
+
+    await expect(canCarryPersonalCredential(params)).resolves.toBe(true);
+  });
+
+  it('still refuses an enrollment that is neither personal nor shared', async () => {
     mocks.findResolvableByDeviceId.mockResolvedValue({
       deviceId: 'device-1',
       shareOrigin: null,
+      visibility: 'private',
       workspaceId: 'ws-1',
     });
 

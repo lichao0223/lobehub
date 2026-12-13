@@ -18,10 +18,9 @@ export type TfsDeviceGitConfig = [string, string][];
  * Initializes a TFS checkout on the device with the caller's own credential.
  *
  * The device verdict is `canCarryPersonalCredential` — the same function the
- * GitHub PAT path uses: the caller's personal device, or a machine an
- * administrator shared into the workspace (where every run works in its own
- * worktree, so the credential never lands in a shared checkout). A machine a
- * member shared stays refused.
+ * GitHub PAT path uses: the caller's personal device, or a machine shared with
+ * the workspace (where every run works in its own worktree, so the credential
+ * never lands in a shared checkout).
  */
 export const initializeTfsDeviceCheckout = async (params: {
   cwd?: string;
@@ -60,7 +59,7 @@ export const initializeTfsDeviceCheckout = async (params: {
       userId: params.userId,
     }))
   )
-    return 'TFS checkout: your personal credentials may only be sent to your own device or to a machine an administrator shared with the workspace. This machine is neither. Use its own Git credential manager or choose another device.';
+    return 'TFS checkout: your personal credentials may only be sent to your own device or to a machine shared with the workspace. This machine is neither. Use its own Git credential manager or choose another device.';
   if (init.authorizationError || !init.cloneCredential || !('tfs' in init.cloneCredential))
     return 'TFS checkout: reconnect your personal TFS account in Settings > Integrations.';
   const credential = init.cloneCredential;
@@ -72,7 +71,7 @@ export const initializeTfsDeviceCheckout = async (params: {
         deviceId: params.deviceId,
         operationId: params.operationId,
         userId: params.userId,
-        // A machine an administrator shared is reachable only through the
+        // A machine shared with the workspace is reachable only through the
         // workspace's gateway pool; addressing the personal pool would miss it.
         workspaceId: params.deviceWorkspaceId,
       },

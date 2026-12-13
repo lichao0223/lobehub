@@ -60,9 +60,9 @@ interface WorktreeToggleProps {
  * new `lobehub/…` branch from the picked branch into its own worktree and runs
  * the topic there, leaving this directory untouched. Remembered per directory.
  *
- * On a machine an administrator shared into the workspace, several members use
- * the same physical checkout, so the switch reads as permanently on and the
- * tooltip carries the reason plus how many conversations already run there.
+ * On a machine shared with the workspace, several members use the same
+ * physical checkout, so the switch reads as permanently on and the tooltip
+ * carries the reason plus how many conversations already run there.
  * See `describeWorktreeToggle` for that copy.
  *
  * The icon is a sideways Split: one line in from the left, forking into two

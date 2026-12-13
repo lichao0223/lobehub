@@ -97,7 +97,7 @@ export const initializeGitHubDeviceCheckout = async (params: {
     return {
       handled: true,
       report:
-        'GitHub checkout: your personal credentials may only be sent to your own device or to a machine an administrator shared with the workspace. This machine is neither, so the repository was not cloned with your token. Use the machine’s own credentials or choose another device.',
+        'GitHub checkout: your personal credentials may only be sent to your own device or to a machine shared with the workspace. This machine is neither, so the repository was not cloned with your token. Use the machine’s own credentials or choose another device.',
     };
 
   const token = await resolveGitHubPatToken({ db: params.db, userId: params.userId });

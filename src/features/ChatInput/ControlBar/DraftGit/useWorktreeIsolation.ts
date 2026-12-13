@@ -1,3 +1,4 @@
+import { requiresIsolatedWorktree } from '@lobechat/types';
 import { useEffect, useState } from 'react';
 
 import { deviceService } from '@/services/device';
@@ -7,7 +8,7 @@ import { deviceSelectors, useDeviceStore } from '@/store/device';
 export type WorktreeToggleState = 'on' | 'off' | 'shared';
 
 export interface WorktreeToggleView {
-  /** False on an admin-shared machine: it is on by policy, not by preference. */
+  /** False on a workspace-shared machine: it is on by policy, not by preference. */
   interactive: boolean;
   on: boolean;
   /** Rendered only on a shared machine; personal devices keep the old tooltip. */
@@ -20,9 +21,9 @@ export interface WorktreeToggleView {
  * preference, whether the target machine is admin-shared, and how many
  * conversations already run in this directory.
  *
- * On an admin-shared machine the switch reads as on and does not toggle: several
- * members use the same physical checkout, so the server forces a worktree there
- * whatever this member's preference says. The reason lives in the tooltip,
+ * On a workspace-shared machine the switch reads as on and does not toggle:
+ * several members use the same physical checkout, so the server forces a
+ * worktree there whatever this member's preference says. The reason lives in the tooltip,
  * together with the running count once more than one conversation shares the
  * directory, because both explain the same rule.
  */
@@ -56,9 +57,10 @@ export const describeWorktreeToggle = ({
 };
 
 /**
- * Whether the device behind the switch was shared into the workspace by an
- * administrator (`share_origin === 'admin'`, exposed as `sharedByAdmin`), plus
- * how many conversations already run in this directory.
+ * Whether the device behind the switch is shared with the workspace — the same
+ * verdict the server enforces (`requiresIsolatedWorktree`, reading the row's
+ * `visibility` / `share_origin`), plus how many conversations already run in
+ * this directory.
  *
  * The row is read from the active scope first and from the cross-workspace
  * aggregate second: a personal-scope conversation can target a workspace device
@@ -74,7 +76,7 @@ export const useWorktreeIsolation = (deviceId: string | undefined, path: string)
     if (deviceId == null) return false;
     const scoped = deviceSelectors.getDeviceById(deviceId)(s);
     const aggregate = deviceSelectors.allDevicesList(s).find((row) => row.deviceId === deviceId);
-    return scoped?.sharedByAdmin === true || aggregate?.sharedByAdmin === true;
+    return requiresIsolatedWorktree(scoped) || requiresIsolatedWorktree(aggregate);
   });
   // Keyed so switching directories never shows the previous directory's count.
   const [counted, setCounted] = useState<{ count: number; key: string }>();

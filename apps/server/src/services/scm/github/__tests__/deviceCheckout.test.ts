@@ -113,6 +113,7 @@ describe('initializeGitHubDeviceCheckout', () => {
     mocks.workspace.mockResolvedValue({
       deviceId: 'shared-device',
       shareOrigin: 'admin',
+      visibility: 'public',
       workspaceId: 'ws-1',
     });
 
@@ -125,17 +126,38 @@ describe('initializeGitHubDeviceCheckout', () => {
     expect(mocks.execute.mock.calls[0][1].workspaceId).toBe('ws-1');
   });
 
-  it('refuses a machine a member shared before resolving any credential', async () => {
+  it('checks a machine a member shared into the workspace pool out on the workspace pool', async () => {
     mocks.personal.mockResolvedValue(undefined);
     mocks.workspace.mockResolvedValue({
       deviceId: 'member-device',
       shareOrigin: 'user',
+      visibility: 'public',
+      workspaceId: 'ws-1',
+    });
+
+    await expect(
+      initializeGitHubDeviceCheckout({
+        ...params,
+        deviceId: 'member-device',
+        deviceWorkspaceId: 'ws-1',
+      }),
+    ).resolves.toMatchObject({ handled: true });
+    expect(mocks.token).toHaveBeenCalled();
+    expect(mocks.execute.mock.calls[0][1].workspaceId).toBe('ws-1');
+  });
+
+  it('refuses a private enrollment before resolving any credential', async () => {
+    mocks.personal.mockResolvedValue(undefined);
+    mocks.workspace.mockResolvedValue({
+      deviceId: 'private-device',
+      shareOrigin: null,
+      visibility: 'private',
       workspaceId: 'ws-1',
     });
 
     const result = await initializeGitHubDeviceCheckout({
       ...params,
-      deviceId: 'member-device',
+      deviceId: 'private-device',
       deviceWorkspaceId: 'ws-1',
     });
 

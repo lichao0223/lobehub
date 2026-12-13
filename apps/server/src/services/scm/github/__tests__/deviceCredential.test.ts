@@ -73,12 +73,13 @@ describe('resolveGitHubPatDeviceToken', () => {
 
   it('hands the token to a workspace machine an administrator shared', async () => {
     await storePat();
-    // The caller has no personal row on this machine: it is the workspace's
-    // trusted development machine, shared by an administrator.
+    // The caller has no personal row on this machine: it is in the workspace's
+    // shared pool, put there by an administrator.
     mocks.findPersonalByDeviceId.mockResolvedValue(undefined);
     mocks.findWorkspaceDeviceById.mockResolvedValue({
       deviceId: 'device-1',
       shareOrigin: 'admin',
+      visibility: 'public',
       workspaceId: 'workspace-1',
     });
 
@@ -94,12 +95,33 @@ describe('resolveGitHubPatDeviceToken', () => {
     expect(mocks.findResolvableByDeviceId).not.toHaveBeenCalled();
   });
 
-  it('never puts a personal token on a machine a member shared', async () => {
+  it('hands the token to a machine a member shared into the workspace pool', async () => {
     await storePat();
     mocks.findPersonalByDeviceId.mockResolvedValue(undefined);
     mocks.findWorkspaceDeviceById.mockResolvedValue({
       deviceId: 'device-1',
       shareOrigin: 'user',
+      visibility: 'public',
+      workspaceId: 'workspace-1',
+    });
+
+    await expect(
+      resolveGitHubPatDeviceToken({
+        db,
+        deviceId: 'device-1',
+        deviceWorkspaceId: 'workspace-1',
+        userId,
+      }),
+    ).resolves.toBe(token);
+  });
+
+  it('never puts a personal token on a private workspace enrollment', async () => {
+    await storePat();
+    mocks.findPersonalByDeviceId.mockResolvedValue(undefined);
+    mocks.findWorkspaceDeviceById.mockResolvedValue({
+      deviceId: 'device-1',
+      shareOrigin: null,
+      visibility: 'private',
       workspaceId: 'workspace-1',
     });
 
@@ -127,12 +149,13 @@ describe('resolveGitHubPatDeviceToken', () => {
     ).resolves.toBeNull();
   });
 
-  it('stays out of a device enrollment that is not personal', async () => {
+  it('stays out of a device enrollment that is not personal or shared', async () => {
     await storePat();
     mocks.findPersonalByDeviceId.mockResolvedValue(null);
     mocks.findResolvableByDeviceId.mockResolvedValue({
       deviceId: 'device-1',
-      shareOrigin: 'user',
+      shareOrigin: null,
+      visibility: 'private',
       workspaceId: 'workspace-1',
     });
 

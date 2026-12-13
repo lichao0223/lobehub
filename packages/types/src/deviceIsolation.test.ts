@@ -3,18 +3,29 @@ import { describe, expect, it } from 'vitest';
 import { isIsolatedWorktreeCheckout, requiresIsolatedWorktree } from './deviceIsolation';
 
 describe('requiresIsolatedWorktree', () => {
-  it('isolates a machine an administrator shared into the workspace', () => {
-    expect(requiresIsolatedWorktree({ shareOrigin: 'admin' })).toBe(true);
+  it('isolates every machine in the workspace shared pool', () => {
+    // The pool is what several members can land on, whoever put the machine
+    // there: the admin console, a member sharing their own machine, a direct
+    // `lh connect --workspace` published afterwards. One rule for all three.
+    expect(requiresIsolatedWorktree({ visibility: 'public' })).toBe(true);
   });
 
-  it('leaves member-shared and personal devices to the member preference', () => {
-    expect(requiresIsolatedWorktree({ shareOrigin: 'user' })).toBe(false);
-    expect(requiresIsolatedWorktree({ shareOrigin: null })).toBe(false);
+  it('leaves private enrollments and personal devices to the member preference', () => {
+    expect(requiresIsolatedWorktree({ visibility: 'private', workspaceId: 'ws-1' })).toBe(false);
+    expect(requiresIsolatedWorktree({ visibility: null })).toBe(false);
     expect(requiresIsolatedWorktree({})).toBe(false);
     expect(requiresIsolatedWorktree(undefined)).toBe(false);
   });
 
-  it('reads the device list projection of the same column on the client', () => {
+  it('still isolates an admin share when the row does not carry a visibility', () => {
+    // Projections that predate `visibility` (or admin-console reads that select
+    // a narrower shape) must land on the stricter side, never the looser one.
+    expect(requiresIsolatedWorktree({ shareOrigin: 'admin' })).toBe(true);
+    expect(requiresIsolatedWorktree({ shareOrigin: 'user' })).toBe(false);
+    expect(requiresIsolatedWorktree({ shareOrigin: null })).toBe(false);
+  });
+
+  it('reads the device list projection of the same fact on the client', () => {
     // `DeviceListItem.sharedByAdmin` is the client-side name of
     // `devices.share_origin = 'admin'`; the composer only has this shape.
     expect(requiresIsolatedWorktree({ sharedByAdmin: true })).toBe(true);

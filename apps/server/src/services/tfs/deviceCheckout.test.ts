@@ -85,11 +85,12 @@ describe('personal TFS device initialization', () => {
 
   it('initializes a machine an administrator shared into the workspace', async () => {
     const onCredential = vi.fn();
-    // Not the caller's personal row: a workspace machine, shared by an admin.
+    // Not the caller's personal row: a workspace machine in the shared pool.
     mocks.personal.mockResolvedValue(undefined);
     mocks.workspace.mockResolvedValue({
       deviceId: 'shared-device',
       shareOrigin: 'admin',
+      visibility: 'public',
       workspaceId: 'ws',
     });
 
@@ -108,11 +109,33 @@ describe('personal TFS device initialization', () => {
     expect(onCredential).toHaveBeenCalledTimes(1);
   });
 
-  it('never sends personal credentials to a machine a member shared', async () => {
+  it('initializes a machine a member shared into the workspace pool', async () => {
+    const onCredential = vi.fn();
     mocks.personal.mockResolvedValue(undefined);
     mocks.workspace.mockResolvedValue({
       deviceId: 'member-device',
       shareOrigin: 'user',
+      visibility: 'public',
+      workspaceId: 'ws',
+    });
+
+    const report = await initializeTfsDeviceCheckout({
+      ...params,
+      deviceId: 'member-device',
+      deviceWorkspaceId: 'ws',
+      onCredential,
+    });
+
+    expect(report).toBe('TFS checkout: ready');
+    expect(onCredential).toHaveBeenCalledTimes(1);
+  });
+
+  it('never sends personal credentials to a private enrollment', async () => {
+    mocks.personal.mockResolvedValue(undefined);
+    mocks.workspace.mockResolvedValue({
+      deviceId: 'member-device',
+      shareOrigin: null,
+      visibility: 'private',
       workspaceId: 'ws',
     });
 

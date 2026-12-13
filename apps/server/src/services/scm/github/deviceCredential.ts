@@ -12,8 +12,8 @@ const log = debug('lobe-server:scm:github-pat-device');
  * `null` otherwise.
  *
  * Whether a device may carry a personal credential at all — the caller's own
- * personal device, or a machine an administrator shared into the workspace —
- * is decided in one place, `canCarryPersonalCredential`. This function only
+ * personal device, or a machine shared with the workspace — is decided in one
+ * place, `canCarryPersonalCredential`. This function only
  * resolves the token and keeps the device paths from failing a command: a
  * lookup that throws leaves the command exactly as it was.
  */

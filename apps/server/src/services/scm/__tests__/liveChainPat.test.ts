@@ -49,9 +49,10 @@ beforeAll(async () => {
     .insert(devices)
     .values({ deviceId: 'device-live-chain', identitySource: 'local', userId })
     .onConflictDoNothing();
-  // Two workspace enrollments of machines the caller does not own: one an
-  // administrator shared (the workspace's trusted machine), one a member
-  // shared (not trusted with personal credentials).
+  // Two workspace enrollments of machines the caller does not own, both in the
+  // shared pool: one put there by an administrator, one shared by a member.
+  // Both may carry the caller's personal credential — the worktree isolation
+  // is what keeps it out of anyone else's checkout, not the share origin.
   await serverDB
     .insert(devices)
     .values([
@@ -71,6 +72,15 @@ beforeAll(async () => {
         shareOrigin: 'user',
         userId: ownerId,
         visibility: 'public',
+        workspaceId,
+      },
+      {
+        deviceId: 'device-private',
+        identitySource: 'machine-id',
+        platform: 'linux',
+        shareOrigin: 'user',
+        userId: ownerId,
+        visibility: 'private',
         workspaceId,
       },
     ])
@@ -147,10 +157,21 @@ describe('live chain: one stored PAT reaches both execution surfaces', () => {
     expect(pat).toBe(TOKEN);
   });
 
-  it('a member-shared workspace device gets nothing', async () => {
+  it('a member-shared workspace device may carry the token too', async () => {
     const pat = await resolveGitHubPatDeviceToken({
       db: serverDB,
       deviceId: 'device-member-shared',
+      deviceWorkspaceId: workspaceId,
+      userId,
+    });
+
+    expect(pat).toBe(TOKEN);
+  });
+
+  it('a private workspace enrollment gets nothing', async () => {
+    const pat = await resolveGitHubPatDeviceToken({
+      db: serverDB,
+      deviceId: 'device-private',
       deviceWorkspaceId: workspaceId,
       userId,
     });

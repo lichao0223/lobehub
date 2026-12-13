@@ -426,11 +426,11 @@ describe('prepareDraftGitSend — new worktree', () => {
   });
 });
 
-describe('prepareDraftGitSend — administrator-shared device', () => {
+describe('prepareDraftGitSend — workspace-shared device', () => {
   it('forces a worktree for every send even when the member switch is off', async () => {
-    // The switch is off (beforeEach), but an admin-shared machine is used by
-    // the whole workspace, so the send must still get its own checkout.
-    registerDraftGitTarget({ ...target, sharedByAdmin: true });
+    // The switch is off (beforeEach), but a machine in the workspace's shared
+    // pool is used by the whole team, so the send must still get its own checkout.
+    registerDraftGitTarget({ ...target, sharedWithWorkspace: true });
     const snapshot = snapshotDraftGit(context);
 
     expect(snapshot?.worktreeMode).toBe(true);

@@ -1,3 +1,4 @@
+import { requiresIsolatedWorktree } from '@lobechat/types';
 import { useCallback, useEffect, useMemo } from 'react';
 
 import { deviceSelectors, useDeviceStore } from '@/store/device';
@@ -40,13 +41,13 @@ export const useDraftBranch = ({
 }: UseDraftBranchOptions) => {
   const localDeviceId = useElectronStore((s) => s.gatewayDeviceInfo?.deviceId);
   const keyDeviceId = deviceId ?? localDeviceId;
-  // An administrator-shared machine is used by the whole workspace, so its
+  // A machine shared with the workspace is used by the whole team, so its
   // sends must get their own worktree whatever this member's switch says. The
   // device list is already loaded wherever this bar renders (it also feeds the
   // device presence and picker); an unknown device reads as not shared, and the
   // server refuses the run rather than silently sharing the checkout.
-  const sharedByAdmin = useDeviceStore(
-    (s) => deviceSelectors.getDeviceById(keyDeviceId)(s)?.sharedByAdmin === true,
+  const sharedWithWorkspace = useDeviceStore((s) =>
+    requiresIsolatedWorktree(deviceSelectors.getDeviceById(keyDeviceId)(s)),
   );
 
   const target = useMemo<DraftGitTarget | undefined>(
@@ -58,11 +59,11 @@ export const useDraftBranch = ({
             isGithub,
             keyDeviceId,
             path,
-            sharedByAdmin,
+            sharedWithWorkspace,
             sourcePath: sourcePath || path,
           }
         : undefined,
-    [agentId, deviceId, enabled, isGithub, keyDeviceId, path, sharedByAdmin, sourcePath],
+    [agentId, deviceId, enabled, isGithub, keyDeviceId, path, sharedWithWorkspace, sourcePath],
   );
 
   useEffect(() => {

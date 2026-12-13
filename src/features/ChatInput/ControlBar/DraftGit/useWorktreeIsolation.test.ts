@@ -4,8 +4,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { describeWorktreeToggle, useWorktreeIsolation } from './useWorktreeIsolation';
 
 const deviceState = vi.hoisted(() => ({
-  allDevices: [] as { deviceId: string; sharedByAdmin?: boolean }[],
-  devices: [] as { deviceId: string; sharedByAdmin?: boolean }[],
+  allDevices: [] as { deviceId: string; sharedByAdmin?: boolean; visibility?: string }[],
+  devices: [] as { deviceId: string; sharedByAdmin?: boolean; visibility?: string }[],
 }));
 
 const countRunningTopicsInDirectory = vi.hoisted(() => vi.fn());
@@ -19,7 +19,9 @@ vi.mock('@/store/device', () => ({
     allDevicesList: (state: typeof deviceState) => state.allDevices,
     getDeviceById:
       (deviceId?: string) =>
-      (state: typeof deviceState): { deviceId: string; sharedByAdmin?: boolean } | undefined =>
+      (
+        state: typeof deviceState,
+      ): { deviceId: string; sharedByAdmin?: boolean; visibility?: string } | undefined =>
         state.devices.find((device) => device.deviceId === deviceId),
   },
   useDeviceStore: (selector: (state: typeof deviceState) => unknown) => selector(deviceState),
@@ -28,7 +30,7 @@ vi.mock('@/store/device', () => ({
 const personal = { enabled: false, ready: true, running: 0, shared: false };
 
 describe('describeWorktreeToggle', () => {
-  it('shows an administrator-shared machine as on and not togglable, with the reason', () => {
+  it('shows a workspace-shared machine as on and not togglable, with the reason', () => {
     const view = describeWorktreeToggle({ ...personal, shared: true });
 
     expect(view.on).toBe(true);
@@ -75,8 +77,8 @@ describe('useWorktreeIsolation', () => {
     countRunningTopicsInDirectory.mockResolvedValue(0);
   });
 
-  it('reads the running count for an administrator-shared machine', async () => {
-    deviceState.devices = [{ deviceId: 'dev-shared', sharedByAdmin: true }];
+  it('reads the running count for a workspace-shared machine', async () => {
+    deviceState.devices = [{ deviceId: 'dev-shared', visibility: 'public' }];
     countRunningTopicsInDirectory.mockResolvedValue(2);
 
     const { result } = renderHook(() => useWorktreeIsolation('dev-shared', '/repo'));
@@ -94,13 +96,28 @@ describe('useWorktreeIsolation', () => {
     expect(result.current.shared).toBe(true);
   });
 
-  it('does not read a count for a personal device', () => {
+  it('treats a machine in the workspace shared pool as shared', () => {
+    deviceState.devices = [{ deviceId: 'dev-pool', visibility: 'public' }];
+
+    const { result } = renderHook(() => useWorktreeIsolation('dev-pool', '/repo'));
+
+    expect(result.current.shared).toBe(true);
+  });
+
+  it('does not read a count for a personal device or a private enrollment', () => {
     deviceState.devices = [{ deviceId: 'dev-personal' }];
 
     const { result } = renderHook(() => useWorktreeIsolation('dev-personal', '/repo'));
 
     expect(result.current).toEqual({ running: 0, shared: false });
     expect(countRunningTopicsInDirectory).not.toHaveBeenCalled();
+
+    deviceState.devices = [{ deviceId: 'dev-private', visibility: 'private' }];
+    const { result: privateResult } = renderHook(() =>
+      useWorktreeIsolation('dev-private', '/repo'),
+    );
+
+    expect(privateResult.current).toEqual({ running: 0, shared: false });
   });
 
   it('keeps the switch readable when the count cannot be read', async () => {

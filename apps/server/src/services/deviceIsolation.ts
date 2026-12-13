@@ -36,19 +36,19 @@ export interface DeviceIsolationDeps {
 /**
  * Fail-closed guard for a device run that resolved a git working directory.
  *
- * On a machine an administrator shared into the workspace, several members
- * use the same physical checkout. A run there must work in its own linked
- * worktree; falling back to the shared directory defeats the isolation, so
- * this refuses the run with a readable reason instead of continuing.
+ * On a machine shared with the workspace, several members use the same
+ * physical checkout. A run there must work in its own linked worktree; falling
+ * back to the shared directory defeats the isolation, so this refuses the run
+ * with a readable reason instead of continuing.
  *
  * The device row is read only for the case that can actually be wrong (a git
- * directory that is not an isolated worktree): a personal device, a
- * member-shared device, or a run already in its worktree pays nothing extra.
+ * directory that is not an isolated worktree): a personal device, a private
+ * workspace enrollment, or a run already in its worktree pays nothing extra.
  *
  * Device resolution is `findResolvableByDeviceId`, the same rule the gateway
  * uses, so a personal-scope run routed to a workspace-shared machine (T-240)
  * is covered too. The verdict itself is `requiresIsolatedWorktree`, which
- * reads only `share_origin === 'admin'`.
+ * reads the row's shared-pool membership (`visibility === 'public'`).
  */
 export const assertSharedDeviceIsolation = async (
   deps: DeviceIsolationDeps,

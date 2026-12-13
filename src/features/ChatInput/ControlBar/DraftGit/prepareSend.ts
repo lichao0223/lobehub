@@ -1,6 +1,6 @@
 import { generateWorktreeBranchName, isDesktop, WORKTREE_BRANCH_PREFIX } from '@lobechat/const';
 import type { ConversationContext, FirstSendWorktree, WorkingDirConfig } from '@lobechat/types';
-import { deriveWorktreePath, requiresIsolatedWorktree } from '@lobechat/types';
+import { deriveWorktreePath } from '@lobechat/types';
 import type { TFunction } from 'i18next';
 
 import { deviceService } from '@/services/device';
@@ -281,13 +281,13 @@ export const snapshotDraftGit = (
   return {
     picked: getDraftBranch(draftBranchKey(target)),
     target,
-    // An administrator-shared machine is used by the whole workspace, so this
+    // A machine shared with the workspace is used by the whole team, so this
     // member's "New worktree" switch does not apply: every send there gets its
     // own checkout. Without this, the preference's default (off) would put
     // every member in the same shared directory.
     worktreeMode:
       isWorktreeModeOn(worktreeModeKeyOf(target.keyDeviceId, target.path)) ||
-      requiresIsolatedWorktree(target),
+      target.sharedWithWorkspace === true,
   };
 };
 
@@ -297,7 +297,7 @@ export const snapshotDraftGit = (
  * creates its topic server-side, long after the composer, from the agent's
  * defaults — so the composer refuses to schedule instead of dropping the choice.
  *
- * An administrator-shared device always answers true, because
+ * A device shared with the workspace always answers true, because
  * {@link snapshotDraftGit} forces its worktree even when the member's switch is
  * off; the worktree has to be created at send time there.
  */
