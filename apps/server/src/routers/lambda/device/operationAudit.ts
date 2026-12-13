@@ -23,6 +23,7 @@ export const AUDITED_DEVICE_OPERATIONS: ReadonlySet<string> = new Set([
   'installAppUpdate',
   'killShellCommand',
   'listProjectDirectory',
+  'mintDeviceExecToken',
   'moveProjectFiles',
   'openTunnel',
   'readExternalAssetForPublish',

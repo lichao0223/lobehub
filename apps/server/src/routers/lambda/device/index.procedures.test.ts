@@ -86,6 +86,7 @@ function expected(): Array<
     ['listProjectDirectory', 'query', 13],
     ['listProjectSkills', 'query', 13],
     ['listTunnels', 'query', 13],
+    ['mintDeviceExecToken', 'mutation', 13],
     ['mintWorkspaceConnectToken', 'mutation', 11],
     ['moveProjectFiles', 'mutation', 16],
     ['openTunnel', 'mutation', 13],
