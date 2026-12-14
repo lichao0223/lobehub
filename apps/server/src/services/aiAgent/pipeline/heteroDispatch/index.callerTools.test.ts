@@ -77,11 +77,14 @@ vi.mock('@/database/models/device', () => ({
   DeviceModel: vi.fn().mockImplementation(function () {
     return {
       findByDeviceId: vi.fn().mockResolvedValue(undefined),
+      findResolvableByDeviceId: vi.fn().mockResolvedValue(undefined),
       findWorkspaceDeviceById: vi.fn().mockResolvedValue(undefined),
     };
   }),
 }));
 vi.mock('@/server/services/sandbox/session', () => ({
+  // CUST-021: the device path also asks for initialization to run the TFS checkout.
+  resolveSandboxInitialization: vi.fn().mockResolvedValue(undefined),
   resolveSandboxSessionConfig: mocks.resolveSandboxSessionConfig,
 }));
 vi.mock('@/server/services/heterogeneousAgent/sandboxRunner', () => ({

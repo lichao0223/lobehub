@@ -254,11 +254,11 @@ export const dispatchToCliDevice = async (
           userId: deps.userId,
         }),
       ),
-      traceHeteroStage(
-        'device bound_device',
-        async () =>
-          (await deviceModelForCwd.findByDeviceId(dispatchDeviceId)) ??
-          (await deviceModelForCwd.findWorkspaceDeviceById(dispatchDeviceId)),
+      // CUST-024: one resolver covers personal, own workspace enrollment and a
+      // machine a workspace shared with the caller; the plain two-step lookup
+      // misses the third and leaves defaultCwd/row id unknown.
+      traceHeteroStage('device bound_device', async () =>
+        deviceModelForCwd.findResolvableByDeviceId(dispatchDeviceId),
       ),
       traceHeteroStage('device account_routing', async () =>
         poolAssignment
