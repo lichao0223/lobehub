@@ -15,8 +15,15 @@ const state = vi.hoisted(() => ({
   online: [] as { deviceId: string; online: boolean }[],
   sandboxOrder: 0,
   stat: undefined as { exists: boolean; isDirectory: boolean } | undefined,
+  /** The principal a device answers under; the gateway only answers that pool. */
+  statPrincipal: undefined as string | undefined,
+  poolCalls: [] as (string | undefined)[],
+  /** Pools whose read fails, like an unreachable gateway. */
+  failingPools: [] as (string | undefined)[],
+  principals: {} as Record<string, string | undefined>,
   topic: undefined as Record<string, unknown> | undefined,
   update: vi.fn(),
+  workspacePools: {} as Record<string, { deviceId: string; online: boolean }[]>,
 }));
 
 vi.mock('@/database/models/projectWorkingDirectory', () => ({
@@ -55,12 +62,26 @@ vi.mock('@/database/repositories/projectEnvironment', () => ({
 }));
 vi.mock('@/server/services/deviceGateway', () => ({
   deviceGateway: {
-    queryDeviceList: async () => state.online,
+    // The gateway answers per principal: `workspace:<id>` pools and the
+    // personal one are separate, so a device in a workspace pool is invisible
+    // to a personal-pool read and vice versa.
+    readDeviceList: async (_userId: string, workspaceId?: string) => {
+      state.poolCalls.push(workspaceId);
+      if (state.failingPools.includes(workspaceId))
+        return { ok: false as const, reason: 'GATEWAY_ERROR' };
+      const devices = workspaceId ? (state.workspacePools[workspaceId] ?? []) : state.online;
+      return { devices, ok: true as const };
+    },
     statPath: async (args: Record<string, unknown>) => {
       state.statCalls.push(args);
-      return state.stat;
+      // A pool that does not hold the device cannot reach it: undefined.
+      return args.workspaceId === state.statPrincipal ? state.stat : undefined;
     },
   },
+}));
+vi.mock('@/server/services/deviceGateway/devicePrincipal', () => ({
+  resolveDevicePrincipalWorkspaceId: async ({ deviceId }: { deviceId: string; userId: string }) =>
+    state.principals[deviceId],
 }));
 vi.mock('@/server/services/deviceGateway/scopedDevices', () => ({
   getRunSelectableDevices: async () => state.selectable,
@@ -96,7 +117,11 @@ beforeEach(() => {
   state.online = [];
   state.sandboxOrder = 0;
   state.stat = undefined;
+  state.statPrincipal = undefined;
+  state.poolCalls = [];
+  state.principals = {};
   state.topic = undefined;
+  state.workspacePools = {};
 });
 
 describe('createProjectToolService', () => {
@@ -351,5 +376,135 @@ describe('switchToPersonalDevice', () => {
     const { personalDevice } = await createInWorkspace('topic-1').listRunners();
 
     expect(personalDevice).toMatchObject({ deviceName: 'My MBP', pending: true, path: '/w' });
+  });
+});
+
+/**
+ * A personal project may use a machine shared into one of the caller's
+ * workspaces. That machine has no personal connection — only a
+ * `workspace:<id>` one — so every gateway RPC for it must be addressed to that
+ * workspace pool. The device settings list already reads it per workspace,
+ * which is why it showed `online` while the project runner said `offline`.
+ */
+describe('personal scope on a shared device', () => {
+  const sharedDevice = {
+    deviceId: 'shared-dev',
+    friendlyName: "TJ's laptop",
+    hostname: 'tj.local',
+    online: true,
+    ownedByCaller: false,
+    ownerName: 'TJ',
+    platform: 'linux',
+    scope: 'workspace',
+    workspaceId: 'ws-1',
+  };
+  const onlineShared = { deviceId: 'shared-dev', online: true };
+
+  beforeEach(() => {
+    state.principals = { 'shared-dev': 'ws-1' };
+    state.selectable = [sharedDevice];
+    state.workspacePools = { 'ws-1': [onlineShared] };
+  });
+
+  it('reports the runner online, from the same pool the device list reads', async () => {
+    state.directories = [directory('dir-shared', 0, 'shared-dev')];
+
+    const { devices, runners } = await create().listRunners();
+
+    expect(devices.find((device) => device.deviceId === 'shared-dev')?.online).toBe(true);
+    expect(runners.find((runner) => runner.id === 'dir-shared')?.online).toBe(true);
+    expect(state.poolCalls).toContain('ws-1');
+  });
+
+  it('keeps a personal device on the personal pool', async () => {
+    state.online = [{ deviceId: 'my-dev', online: true }];
+    state.directories = [
+      directory('dir-local', 0, 'my-dev'),
+      directory('dir-shared', 1, 'shared-dev'),
+    ];
+
+    const { runners } = await create().listRunners();
+
+    expect(runners.find((runner) => runner.id === 'dir-local')?.online).toBe(true);
+    expect(runners.find((runner) => runner.id === 'dir-shared')?.online).toBe(true);
+    // The personal pool is still read, exactly once, with no workspace id.
+    expect(state.poolCalls.filter((workspaceId) => workspaceId === undefined)).toHaveLength(1);
+    expect(state.poolCalls).toEqual(expect.arrayContaining(['ws-1']));
+  });
+
+  it('reports the runner offline when its workspace pool does not hold it', async () => {
+    state.directories = [directory('dir-shared', 0, 'shared-dev')];
+    state.online = [{ deviceId: 'my-dev', online: true }];
+    state.workspacePools = {};
+
+    const { runners } = await create().listRunners();
+
+    expect(runners.find((runner) => runner.id === 'dir-shared')?.online).toBe(false);
+  });
+
+  it('reports no presence, rather than offline, when a pool read fails', async () => {
+    state.directories = [directory('dir-shared', 0, 'shared-dev')];
+    state.failingPools = ['ws-1'];
+
+    const { runners } = await create().listRunners();
+
+    // A failed read is not evidence the device went away.
+    expect(runners.find((runner) => runner.id === 'dir-shared')?.online).toBeUndefined();
+  });
+
+  it('checks reachability of an added folder through the shared device principal', async () => {
+    state.stat = { exists: true, isDirectory: true };
+    state.statPrincipal = 'ws-1';
+    state.bind.mockResolvedValue({ id: 'dir-new' });
+
+    await create().addRunner({ deviceId: 'shared-dev', path: '/srv/work' });
+
+    expect(state.statCalls[0]).toEqual({
+      deviceId: 'shared-dev',
+      path: '/srv/work',
+      userId: 'user-1',
+      workspaceId: 'ws-1',
+    });
+    expect(state.bind).toHaveBeenCalled();
+  });
+
+  it('refuses a folder the shared device does not have, instead of skipping the check', async () => {
+    state.stat = { exists: false, isDirectory: false };
+    state.statPrincipal = 'ws-1';
+    state.bind.mockResolvedValue({ id: 'dir-new' });
+
+    await expect(create().addRunner({ deviceId: 'shared-dev', path: '/nope' })).rejects.toThrow(
+      /does not exist/,
+    );
+    expect(state.bind).not.toHaveBeenCalled();
+  });
+
+  it('switches to the shared device instead of calling it offline', async () => {
+    state.stat = { exists: true, isDirectory: true };
+    state.statPrincipal = 'ws-1';
+    state.directories = [directory('dir-shared', 0, 'shared-dev')];
+    state.topic = { projectId: 'project-1', projectWorkingDirectoryId: null };
+
+    await create('topic-1').switchRunner({ runnerId: 'dir-shared' });
+
+    expect(state.statCalls[0]).toMatchObject({ deviceId: 'shared-dev', workspaceId: 'ws-1' });
+    expect(state.requestTopicMove).toHaveBeenCalledWith('topic-1', 'dir-shared');
+  });
+
+  it('still addresses a personal device through the personal pool', async () => {
+    state.stat = { exists: true, isDirectory: true };
+    state.statPrincipal = undefined;
+    state.directories = [directory('dir-local', 0, 'my-dev')];
+    state.topic = { projectId: 'project-1', projectWorkingDirectoryId: null };
+
+    await create('topic-1').switchRunner({ runnerId: 'dir-local' });
+
+    expect(state.statCalls[0]).toEqual({
+      deviceId: 'my-dev',
+      path: '/work/dir-local',
+      userId: 'user-1',
+      workspaceId: undefined,
+    });
+    expect(state.requestTopicMove).toHaveBeenCalledWith('topic-1', 'dir-local');
   });
 });
