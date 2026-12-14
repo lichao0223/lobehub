@@ -1,3 +1,6 @@
+import type { ResolvedGitProxy } from '@/business/server/adminConsole/networkProxy';
+
+import { withGitProxyEnv } from '../../networkProxy/gitEnv';
 import { gitConfigEnv, GITHUB_PAT_GIT_ENV, githubPatGitConfig } from './gitConfig';
 
 /**
@@ -42,6 +45,7 @@ const isSafeSourceRef = (ref: string | undefined): boolean =>
  * - Hooks, prompts, tracing and system/global configuration are disabled.
  */
 export const buildGitHubDeviceCheckout = (input: {
+  proxy?: ResolvedGitProxy | null;
   sources: { path?: string; ref?: string; url: string }[];
   token: string;
 }) => {
@@ -54,11 +58,19 @@ export const buildGitHubDeviceCheckout = (input: {
       throw new Error('Invalid GitHub checkout source');
   }
 
-  const env = {
-    ...GITHUB_PAT_GIT_ENV,
-    ...gitConfigEnv(githubPatGitConfig()),
-    GITHUB_TOKEN: input.token,
-  };
+  // The proxy is appended to the credential pairs, not written beside them:
+  // the script below rebuilds its environment from `process.env` and git reads
+  // one `GIT_CONFIG_COUNT`, so a second, separately numbered set would be
+  // silently ignored. `withGitProxyEnv` renumbers, which is why nothing here
+  // counts keys by hand.
+  const env = withGitProxyEnv(
+    {
+      ...GITHUB_PAT_GIT_ENV,
+      ...gitConfigEnv(githubPatGitConfig()),
+      GITHUB_TOKEN: input.token,
+    },
+    input.proxy,
+  );
 
   // No personal credential appears in the command, result, or repository config.
   const script = `

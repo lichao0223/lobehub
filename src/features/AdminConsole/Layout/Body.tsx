@@ -1,11 +1,12 @@
 'use client';
 
-import { Flexbox } from '@lobehub/ui';
+import { Flexbox, Tag } from '@lobehub/ui';
 import {
   Building2,
   CalendarClock,
   FlaskConical,
   MonitorSmartphone,
+  Network,
   Server,
   Users,
 } from 'lucide-react';
@@ -21,6 +22,7 @@ const USERS_PATH = '/admin';
 const DEVICES_PATH = '/admin/devices';
 const WORKSPACES_PATH = '/admin/workspaces';
 const MODEL_SERVICE_PATH = '/admin/model-service';
+const NETWORK_PROXY_PATH = '/admin/network-proxy';
 const LABS_PATH = '/admin/labs';
 const TASK_TEMPLATES_PATH = '/admin/task-templates';
 
@@ -32,6 +34,7 @@ const Body = memo(() => {
   const devicesActive = pathname.startsWith(DEVICES_PATH);
   const workspacesActive = pathname.startsWith(WORKSPACES_PATH);
   const modelServiceActive = pathname.startsWith(MODEL_SERVICE_PATH);
+  const networkProxyActive = pathname.startsWith(NETWORK_PROXY_PATH);
   const labsActive = pathname.startsWith(LABS_PATH);
   const taskTemplatesActive = pathname.startsWith(TASK_TEMPLATES_PATH);
 
@@ -50,6 +53,18 @@ const Body = memo(() => {
         </Link>
         <Link to={MODEL_SERVICE_PATH}>
           <NavItem active={modelServiceActive} icon={Server} title={t('nav.modelService')} />
+        </Link>
+        <Link to={NETWORK_PROXY_PATH}>
+          <NavItem
+            active={networkProxyActive}
+            icon={Network}
+            title={t('nav.networkProxy')}
+            extra={
+              <Tag color={'blue'} size={'small'}>
+                {t('networkProxy.badge')}
+              </Tag>
+            }
+          />
         </Link>
         <Link to={TASK_TEMPLATES_PATH}>
           <NavItem

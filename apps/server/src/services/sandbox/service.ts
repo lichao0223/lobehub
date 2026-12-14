@@ -195,21 +195,28 @@ export class SandboxMiddlewareService implements SandboxService {
    * like a coding agent — see what the environment declares, not only its
    * clone and setup. Other tools, and calls without a string command, pass
    * through unchanged.
+   *
+   * The deployment's proxy goes on the same line, and for the same reason: an
+   * agent that runs `git push` an hour after the checkout gets a fresh shell,
+   * and the proxy has to be in front of that command too. It is exported even
+   * when the environment declares no variables of its own — a shell with no
+   * environment behind it still pushes.
    */
   private applyEnvironmentVariables(
     toolName: string,
     params: Record<string, unknown>,
   ): Record<string, unknown> {
-    const env = this.options.sandboxInitialization?.env;
+    const init = this.options.sandboxInitialization;
+    const env = init?.env;
     if (
-      !env ||
+      (!env && !init?.proxy) ||
       !SHELL_TOOLS.has(toolName) ||
       typeof params.command !== 'string' ||
       !params.command.trim()
     )
       return params;
 
-    return { ...params, command: withEnvironmentVariables(params.command, env) };
+    return { ...params, command: withEnvironmentVariables(params.command, env, init?.proxy) };
   }
 
   /**

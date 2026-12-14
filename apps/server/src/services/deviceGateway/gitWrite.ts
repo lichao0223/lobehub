@@ -395,20 +395,29 @@ export async function pullGitBranch(
     /** Sync this branch instead of HEAD. */
     branch?: string;
     deviceId: string;
+    /**
+     * Extra environment for this one `git` child — the deployment's proxy
+     * (CUST-026). Layered over the device's own environment by the device, so
+     * it changes nothing for any later call.
+     */
+    env?: Record<string, string>;
     path: string;
     timeout?: number;
     userId: string;
     workspaceId?: string;
   },
 ): Promise<DeviceGitSyncResult> {
-  const { userId, deviceId, branch, path, timeout = 65_000, workspaceId } = params;
+  const { userId, deviceId, branch, env, path, timeout = 65_000, workspaceId } = params;
   const client = getClient();
   if (!client) return { error: 'Device gateway not configured', success: false };
 
   try {
     const result = await client.invokeRpc<DeviceGitSyncResult>(
       { deviceId, timeout, userId, workspaceId },
-      { method: 'pullGitBranch', params: { path, ...(branch ? { branch } : {}) } },
+      {
+        method: 'pullGitBranch',
+        params: { path, ...(branch ? { branch } : {}), ...(env ? { env } : {}) },
+      },
     );
 
     if (!result.success || !result.data) {
@@ -433,20 +442,25 @@ export async function pushGitBranch(
     /** Sync this branch instead of HEAD. */
     branch?: string;
     deviceId: string;
+    /** Extra environment for this one `git` child — the deployment's proxy (CUST-026). */
+    env?: Record<string, string>;
     path: string;
     timeout?: number;
     userId: string;
     workspaceId?: string;
   },
 ): Promise<DeviceGitSyncResult> {
-  const { userId, deviceId, branch, path, timeout = 65_000, workspaceId } = params;
+  const { userId, deviceId, branch, env, path, timeout = 65_000, workspaceId } = params;
   const client = getClient();
   if (!client) return { error: 'Device gateway not configured', success: false };
 
   try {
     const result = await client.invokeRpc<DeviceGitSyncResult>(
       { deviceId, timeout, userId, workspaceId },
-      { method: 'pushGitBranch', params: { path, ...(branch ? { branch } : {}) } },
+      {
+        method: 'pushGitBranch',
+        params: { path, ...(branch ? { branch } : {}), ...(env ? { env } : {}) },
+      },
     );
 
     if (!result.success || !result.data) {

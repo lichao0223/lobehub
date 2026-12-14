@@ -2,6 +2,7 @@ import { LocalSystemApiName, LocalSystemIdentifier } from '@lobechat/builtin-too
 import type { LobeChatDatabase } from '@lobechat/database';
 import debug from 'debug';
 
+import { resolveGitProxy } from '@/business/server/adminConsole/networkProxy';
 import { canCarryPersonalCredential } from '@/server/services/deviceCredentialPolicy';
 import { executeAuthorizedDeviceToolCall } from '@/server/services/deviceGateway/authorizedToolCall';
 import { resolveSandboxInitialization } from '@/server/services/sandbox/session';
@@ -109,7 +110,12 @@ export const initializeGitHubDeviceCheckout = async (params: {
     };
 
   try {
-    const checkout = buildGitHubDeviceCheckout({ sources, token });
+    // This checkout is a GitHub clone, so it leaves through the deployment's
+    // proxy when one is configured. Read here rather than passed in: the
+    // checkout is the first device command of a run, and the caller has no
+    // business knowing about the proxy.
+    const proxy = await resolveGitProxy(params.db).catch(() => null);
+    const checkout = buildGitHubDeviceCheckout({ proxy, sources, token });
     const result = await executeAuthorizedDeviceToolCall(
       params.db,
       {

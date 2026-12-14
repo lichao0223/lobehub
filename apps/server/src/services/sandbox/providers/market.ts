@@ -17,7 +17,10 @@ import type {
 const log = debug('lobe-server:sandbox:market');
 const REDACTED_SANDBOX_PARAM = '[redacted]';
 // `GIT_CONFIG_VALUE_<n>` carries the clone credential an environment's
-// initializer exports for git; see `buildSandboxEnvironmentInitCommand`.
+// initializer exports for git; see `buildSandboxEnvironmentInitCommand`. It
+// covers the deployment's git proxy as well, whose URL carries the password
+// (CUST-026) — the proxy block is written through the same producer, so the
+// same slot name is what appears in the command string.
 // `LOBE_DRIVE_DOWNLOAD` carries a drive download's presigned upload URL; see
 // `buildDriveDownloadCommand`.
 const SANDBOX_AUTH_ENV_PATTERN =

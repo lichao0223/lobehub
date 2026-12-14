@@ -5,6 +5,10 @@ import type {
   AdminConsoleLabsConfigUpdate,
   AdminConsoleLabsConfigView,
   AdminConsoleModelServiceConfig,
+  AdminConsoleNetworkProxyConfigUpdate,
+  AdminConsoleNetworkProxyReadResult,
+  AdminConsoleNetworkProxyTestInput,
+  AdminConsoleNetworkProxyTestResult,
   AdminConsoleTaskTemplateConfigUpdate,
   AdminConsoleTaskTemplateConfigView,
   AdminDeviceCliRestartInput,
@@ -111,6 +115,30 @@ class AdminConsoleService {
     input: AdminConsoleLabsConfigUpdate,
   ): Promise<AdminConsoleLabsConfigView> =>
     lambdaClient.adminConsole.updateLabsConfig.mutate(input);
+
+  // ── Global git proxy (CUST-026) ───────────────────────────────────────────
+
+  /**
+   * Never contains the password: the server reduces the credential to
+   * `credentialConfigured` / `credentialUpdatedAt`.
+   */
+  getNetworkProxyConfig = async (): Promise<AdminConsoleNetworkProxyReadResult> =>
+    lambdaClient.adminConsole.getNetworkProxyConfig.query();
+
+  /** `password` is plaintext on the wire and is never echoed back. */
+  updateNetworkProxyConfig = async (
+    input: AdminConsoleNetworkProxyConfigUpdate,
+  ): Promise<AdminConsoleNetworkProxyReadResult> =>
+    lambdaClient.adminConsole.updateNetworkProxyConfig.mutate(input);
+
+  /**
+   * One real probe through the proxy. Saves nothing, and a failure is the
+   * answer — it must not block a save.
+   */
+  testNetworkProxyConnection = async (
+    input: AdminConsoleNetworkProxyTestInput = {},
+  ): Promise<AdminConsoleNetworkProxyTestResult> =>
+    lambdaClient.adminConsole.testNetworkProxyConnection.mutate(input);
 
   // ── Device overview (CUST-010) ────────────────────────────────────────────
   // Read-only: presence is resolved server-side per page, so `online` filters

@@ -13,6 +13,7 @@ import {
 } from '@/server/services/deviceGateway/managedDeviceWake';
 import { buildShellCompletion } from '@/server/services/deviceGateway/toolCallCompletion';
 import { runWithDeviceCredential } from '@/server/services/managedDeviceCredential/tools';
+import { applyGitProxyEnv } from '@/server/services/networkProxy/resolve';
 import {
   GITHUB_PAT_GIT_ENV,
   githubPatGitConfig,
@@ -356,6 +357,21 @@ export const localSystemRuntime: ServerRuntimeRegistration = {
               }),
             };
           }
+        }
+        // The deployment's git proxy, appended after the TFS and GitHub pairs
+        // and BEFORE the commit identity (which must stay last so a model
+        // cannot forge it). Appended rather than replacing: one command may act
+        // on both hosts, and git reads exactly one `GIT_CONFIG_COUNT`, so the
+        // proxy keys are numbered after whatever is already there.
+        //
+        // This is the only path that covers an agent typing `git clone` /
+        // `fetch` / `push` / `submodule` by hand, which is why it has to run
+        // here and not only on the server-driven checkout paths.
+        if (api.name === LocalSystemApiName.runCommand) {
+          finalArgs = {
+            ...finalArgs,
+            env: await applyGitProxyEnv(context.serverDB!, finalArgs.env),
+          };
         }
         // Commit identity is the person who started THIS run, never the device
         // owner: a machine shared into a workspace makes commits for several

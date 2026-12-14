@@ -27,6 +27,11 @@ const modelServiceElement = dynamicElement(
   'Desktop > Admin > Model service',
 );
 
+const networkProxyElement = dynamicElement(
+  () => import('@/routes/(main)/admin/network-proxy'),
+  'Desktop > Admin > Network proxy',
+);
+
 const labsElement = dynamicElement(
   () => import('@/routes/(main)/admin/labs'),
   'Desktop > Admin > Labs',
@@ -53,6 +58,7 @@ export const adminConsoleRoute: RouteObject = {
     { element: deviceDetailElement, path: 'devices/:deviceId' },
     { element: workspacesElement, path: 'workspaces' },
     { element: modelServiceElement, path: 'model-service' },
+    { element: networkProxyElement, path: 'network-proxy' },
     { element: labsElement, path: 'labs' },
     { element: taskTemplatesElement, path: 'task-templates' },
   ],

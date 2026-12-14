@@ -9,9 +9,11 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import path from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+
+import type { ResolvedGitProxy } from '@/business/server/adminConsole/networkProxy';
 
 import {
   buildSandboxEnvironmentInitCommand,
@@ -111,7 +113,7 @@ describe('withEnvironmentVariables', () => {
   let work: string;
 
   beforeEach(() => {
-    work = mkdtempSync(join(tmpdir(), 'lobe-env-vars-'));
+    work = mkdtempSync(path.join(tmpdir(), 'lobe-env-vars-'));
     sandbox.home = work;
     sandbox.tmp = work;
   });
@@ -150,6 +152,34 @@ describe('withEnvironmentVariables', () => {
     expect(withEnvironmentVariables('ls', { 'BAD-NAME': 'x' })).toBe('ls');
     expect(withEnvironmentVariables('ls', undefined)).toBe('ls');
   });
+
+  // CUST-026: the push is a fresh shell an hour later, so the proxy has to be
+  // re-exported in front of it — and it has to be exported even when the
+  // environment declares no variables of its own.
+  it('puts the proxy in front of a command even with no variables to export', () => {
+    const proxy: ResolvedGitProxy = {
+      noProxy: 'localhost,127.0.0.1',
+      proxyUrl: 'socks5h://user:pass@proxy.example.com:1080',
+    };
+
+    const command = withEnvironmentVariables('git config --get-regexp proxy', undefined, proxy);
+
+    // Every pair the producer emits: the URL, the auth method that stops git
+    // falling back to a 401 challenge, and the bypass list — the three keys the
+    // operating contract names, host-scoped to github.com.
+    expect(run(command, work).stdout).toBe(
+      [
+        'http.https://github.com.proxy socks5h://user:pass@proxy.example.com:1080',
+        'http.https://github.com.proxyauthmethod basic',
+        'http.https://github.com.noproxy localhost,127.0.0.1',
+      ].join('\n') + '\n',
+    );
+  });
+
+  it('leaves a command byte-identical when there is no proxy and no variable', () => {
+    expect(withEnvironmentVariables('ls', undefined, undefined)).toBe('ls');
+    expect(withEnvironmentVariables('ls', {}, null as never)).toBe('ls');
+  });
 });
 
 describe('buildSandboxEnvironmentInitCommand', () => {
@@ -158,13 +188,13 @@ describe('buildSandboxEnvironmentInitCommand', () => {
   let work: string;
 
   beforeEach(() => {
-    root = mkdtempSync(join(tmpdir(), 'lobe-env-init-'));
-    repo = join(root, 'repo');
-    work = join(root, 'work');
+    root = mkdtempSync(path.join(tmpdir(), 'lobe-env-init-'));
+    repo = path.join(root, 'repo');
+    work = path.join(root, 'work');
     mkdirSync(repo);
     mkdirSync(work);
-    sandbox.home = join(root, 'home');
-    sandbox.tmp = join(root, 'tmp');
+    sandbox.home = path.join(root, 'home');
+    sandbox.tmp = path.join(root, 'tmp');
     mkdirSync(sandbox.home);
     mkdirSync(sandbox.tmp);
     const git = (...args: string[]) =>
@@ -179,7 +209,7 @@ describe('buildSandboxEnvironmentInitCommand', () => {
         },
       });
     git('init', '-q', '-b', 'main');
-    writeFileSync(join(repo, 'README.md'), 'hello');
+    writeFileSync(path.join(repo, 'README.md'), 'hello');
     git('add', '.');
     git('commit', '-qm', 'init');
   });
@@ -203,9 +233,9 @@ describe('buildSandboxEnvironmentInitCommand', () => {
     expect(environmentInitReport(result.stdout)).toBe(
       `Initialized from the environment Bob's tools.`,
     );
-    expect(readFileSync(join(work, 'README.md'), 'utf8')).toBe('hello');
-    expect(existsSync(join(work, '.git'))).toBe(true);
-    expect(readFileSync(join(work, 'setup.txt'), 'utf8').trim()).toBe('eu');
+    expect(readFileSync(path.join(work, 'README.md'), 'utf8')).toBe('hello');
+    expect(existsSync(path.join(work, '.git'))).toBe(true);
+    expect(readFileSync(path.join(work, 'setup.txt'), 'utf8').trim()).toBe('eu');
     // Only what the repository and setup put there: no marker beside them.
     expect(readdirSync(work).sort()).toEqual(['.git', 'README.md', 'setup.txt']);
     expect(execFileSync('git', ['status', '--porcelain'], { cwd: work, encoding: 'utf8' })).toBe(
@@ -216,12 +246,12 @@ describe('buildSandboxEnvironmentInitCommand', () => {
   it('does nothing and prints nothing once the folder holds the checkout', () => {
     const command = buildSandboxEnvironmentInitCommand(init());
     run(command, work);
-    rmSync(join(work, 'setup.txt'));
+    rmSync(path.join(work, 'setup.txt'));
 
     const again = run(command, work);
 
     expect(again).toEqual({ status: 0, stdout: '' });
-    expect(existsSync(join(work, 'setup.txt'))).toBe(false);
+    expect(existsSync(path.join(work, 'setup.txt'))).toBe(false);
   });
 
   it('retries a failed TFS checkout on the next turn after authorization or connectivity is repaired', () => {
@@ -239,7 +269,7 @@ describe('buildSandboxEnvironmentInitCommand', () => {
     );
     const retry = run(command, work);
     expect(environmentInitReport(retry.stdout)).toContain('Initialized from the environment');
-    expect(readFileSync(join(work, 'README.md'), 'utf8')).toBe('hello');
+    expect(readFileSync(path.join(work, 'README.md'), 'utf8')).toBe('hello');
   });
 
   // A project checkout removed while its sandbox lived on is made again empty;
@@ -253,7 +283,7 @@ describe('buildSandboxEnvironmentInitCommand', () => {
     const again = run(command, work);
 
     expect(environmentInitRan(again.stdout)).toBe(true);
-    expect(readFileSync(join(work, 'README.md'), 'utf8')).toBe('hello');
+    expect(readFileSync(path.join(work, 'README.md'), 'utf8')).toBe('hello');
   });
 
   it('does not retry a failed clone just because its folder is still empty', () => {
@@ -266,16 +296,16 @@ describe('buildSandboxEnvironmentInitCommand', () => {
   });
 
   it('leaves a folder that already holds files alone, silently', () => {
-    writeFileSync(join(work, 'mine.txt'), 'work');
+    writeFileSync(path.join(work, 'mine.txt'), 'work');
 
     const result = run(buildSandboxEnvironmentInitCommand(init()), work);
 
     expect(result).toEqual({ status: 0, stdout: '' });
-    expect(existsSync(join(work, 'README.md'))).toBe(false);
+    expect(existsSync(path.join(work, 'README.md'))).toBe(false);
   });
 
   it('checks out side-by-side repositories even when the working folder holds other files', () => {
-    writeFileSync(join(work, 'mine.txt'), 'work');
+    writeFileSync(path.join(work, 'mine.txt'), 'work');
 
     const result = run(
       buildSandboxEnvironmentInitCommand(
@@ -291,14 +321,14 @@ describe('buildSandboxEnvironmentInitCommand', () => {
     );
 
     expect(environmentInitRan(result.stdout)).toBe(true);
-    expect(readFileSync(join(work, 'one', 'README.md'), 'utf8')).toBe('hello');
-    expect(readFileSync(join(work, 'two', 'README.md'), 'utf8')).toBe('hello');
-    expect(readFileSync(join(work, 'mine.txt'), 'utf8')).toBe('work');
+    expect(readFileSync(path.join(work, 'one', 'README.md'), 'utf8')).toBe('hello');
+    expect(readFileSync(path.join(work, 'two', 'README.md'), 'utf8')).toBe('hello');
+    expect(readFileSync(path.join(work, 'mine.txt'), 'utf8')).toBe('work');
   });
 
   it('fills in a missing side-by-side checkout without touching the one already there', () => {
-    mkdirSync(join(work, 'two'));
-    writeFileSync(join(work, 'two', 'mine.txt'), 'work');
+    mkdirSync(path.join(work, 'two'));
+    writeFileSync(path.join(work, 'two', 'mine.txt'), 'work');
 
     const result = run(
       buildSandboxEnvironmentInitCommand(
@@ -314,9 +344,9 @@ describe('buildSandboxEnvironmentInitCommand', () => {
     );
 
     expect(environmentInitRan(result.stdout)).toBe(true);
-    expect(readFileSync(join(work, 'one', 'README.md'), 'utf8')).toBe('hello');
-    expect(readFileSync(join(work, 'two', 'mine.txt'), 'utf8')).toBe('work');
-    expect(existsSync(join(work, 'two', 'README.md'))).toBe(false);
+    expect(readFileSync(path.join(work, 'one', 'README.md'), 'utf8')).toBe('hello');
+    expect(readFileSync(path.join(work, 'two', 'mine.txt'), 'utf8')).toBe('work');
+    expect(existsSync(path.join(work, 'two', 'README.md'))).toBe(false);
   });
 
   it('runs a setup that writes nothing into the folder once, not on every call', () => {
@@ -328,7 +358,7 @@ describe('buildSandboxEnvironmentInitCommand', () => {
 
     expect(environmentInitRan(run(command, work).stdout)).toBe(true);
     expect(run(command, work).stdout).toBe('');
-    expect(readFileSync(join(sandbox.home, 'setup-runs'), 'utf8')).toBe('ran\n');
+    expect(readFileSync(path.join(sandbox.home, 'setup-runs'), 'utf8')).toBe('ran\n');
     expect(readdirSync(work)).toEqual([]);
   });
 
@@ -343,18 +373,18 @@ describe('buildSandboxEnvironmentInitCommand', () => {
 
   it('initializes another empty folder with the same environment on its own', () => {
     const command = buildSandboxEnvironmentInitCommand(init());
-    const other = join(root, 'other');
+    const other = path.join(root, 'other');
     mkdirSync(other);
 
     run(command, work);
 
     expect(environmentInitRan(run(command, other).stdout)).toBe(true);
-    expect(existsSync(join(other, 'README.md'))).toBe(true);
+    expect(existsSync(path.join(other, 'README.md'))).toBe(true);
   });
 
   it('leaves no staging copy of the repository behind, whether setup succeeds or fails', () => {
     run(buildSandboxEnvironmentInitCommand(init()), work);
-    const failing = join(root, 'failing');
+    const failing = path.join(root, 'failing');
     mkdirSync(failing);
     run(buildSandboxEnvironmentInitCommand(init({ bootstrapCommand: 'exit 3' })), failing);
 
@@ -378,8 +408,8 @@ describe('buildSandboxEnvironmentInitCommand', () => {
 
     expect(environmentInitReport(result.stdout)).toContain('Initialized');
     // Setup, which runs after the clones, cannot read it back.
-    expect(readFileSync(join(work, 'seen.txt'), 'utf8').trim()).toBe('[]');
-    expect(readFileSync(join(work, '.git', 'config'), 'utf8')).not.toContain('c2VjcmV0');
+    expect(readFileSync(path.join(work, 'seen.txt'), 'utf8').trim()).toBe('[]');
+    expect(readFileSync(path.join(work, '.git', 'config'), 'utf8')).not.toContain('c2VjcmV0');
     expect(result.stdout).not.toContain('c2VjcmV0');
   });
 
@@ -398,7 +428,7 @@ describe('buildSandboxEnvironmentInitCommand', () => {
     expect(command).toContain('http.https://github.com/acme/two.extraHeader');
     const result = run(command, work);
     expect(environmentInitReport(result.stdout)).toContain('Initialized');
-    expect(readFileSync(join(work, 'seen.txt'), 'utf8').trim()).toBe('[]');
+    expect(readFileSync(path.join(work, 'seen.txt'), 'utf8').trim()).toBe('[]');
   });
 
   it('keeps the variables out of the shell that runs afterwards', () => {
@@ -424,8 +454,8 @@ describe('buildSandboxEnvironmentInitCommand', () => {
       work,
     );
     expect(environmentInitReport(result.stdout)).toContain('Initialized');
-    expect(readFileSync(join(work, 'seen.txt'), 'utf8')).toBe('');
-    expect(readFileSync(join(work, '.git', 'config'), 'utf8')).not.toContain(secret);
+    expect(readFileSync(path.join(work, 'seen.txt'), 'utf8')).toBe('');
+    expect(readFileSync(path.join(work, '.git', 'config'), 'utf8')).not.toContain(secret);
     expect(result.stdout).not.toContain(secret);
   });
 
@@ -438,7 +468,7 @@ describe('buildSandboxEnvironmentInitCommand', () => {
     expect(readdirSync(work)).toEqual([]);
     const retry = run(buildSandboxEnvironmentInitCommand(init()), work);
     expect(environmentInitReport(retry.stdout)).toContain('Initialized');
-    expect(existsSync(join(work, 'README.md'))).toBe(true);
+    expect(existsSync(path.join(work, 'README.md'))).toBe(true);
   });
 
   it('refuses a source path that leaves the working directory', () => {
@@ -450,6 +480,156 @@ describe('buildSandboxEnvironmentInitCommand', () => {
     );
 
     expect(result.stdout).toContain('unusable path');
-    expect(existsSync(join(root, 'out'))).toBe(false);
+    expect(existsSync(path.join(root, 'out'))).toBe(false);
+  });
+});
+
+/**
+ * CUST-026. The proxy has to survive the whole script, not just the clone: a
+ * TFS credential is unset the moment the clone is done, and the proxy shares
+ * the same `GIT_CONFIG_*` namespace, so a teardown that clears the slots would
+ * take the proxy with it and the push hours later would go direct.
+ */
+describe('buildSandboxEnvironmentInitCommand with a git proxy', () => {
+  let root: string;
+  let repo: string;
+  let work: string;
+
+  const proxy: ResolvedGitProxy = {
+    noProxy: 'localhost,127.0.0.1',
+    proxyUrl: 'socks5h://socksuser:tellhow@23.149.36.133:1080',
+  };
+
+  beforeEach(() => {
+    root = mkdtempSync(path.join(tmpdir(), 'lobe-env-proxy-'));
+    repo = path.join(root, 'repo');
+    work = path.join(root, 'work');
+    mkdirSync(repo);
+    mkdirSync(work);
+    sandbox.home = path.join(root, 'home');
+    sandbox.tmp = path.join(root, 'tmp');
+    mkdirSync(sandbox.home);
+    mkdirSync(sandbox.tmp);
+    const git = (...args: string[]) =>
+      execFileSync('git', args, {
+        cwd: repo,
+        env: {
+          ...process.env,
+          GIT_AUTHOR_EMAIL: 't@t',
+          GIT_AUTHOR_NAME: 't',
+          GIT_COMMITTER_EMAIL: 't@t',
+          GIT_COMMITTER_NAME: 't',
+        },
+      });
+    git('init', '-q', '-b', 'main');
+    writeFileSync(path.join(repo, 'README.md'), 'hello');
+    git('add', '.');
+    git('commit', '-qm', 'init');
+  });
+
+  afterEach(() => rmSync(root, { force: true, recursive: true }));
+
+  const init = (overrides: Partial<SandboxInitialization> = {}): SandboxInitialization => ({
+    environmentId: 'env_1',
+    name: 'Tools',
+    proxy,
+    sources: [{ url: `file://${repo}` }],
+    ...overrides,
+  });
+
+  // The initializer's exports live in its own subshell, so "still set" is not
+  // the invariant — setup runs inside that subshell, after the credential
+  // teardown, and that is the last thing git does before the conversation's
+  // own commands (which get the proxy from `withEnvironmentVariables`).
+  // Reading the pairs git itself reads is the only way to tell "the variable is
+  // still set" from "git still honours it": a count that disagrees with the
+  // keys leaves them in the environment and invisible to git.
+  it('leaves setup reading the proxy, where the later push reads it', () => {
+    const result = run(
+      buildSandboxEnvironmentInitCommand(
+        init({
+          bootstrapCommand:
+            'git config --get http.https://github.com.proxy > proxy.txt; echo "$no_proxy" > noproxy.txt',
+        }),
+      ),
+      work,
+    );
+
+    expect(environmentInitRan(result.stdout)).toBe(true);
+    expect(readFileSync(path.join(work, 'proxy.txt'), 'utf8').trim()).toBe(proxy.proxyUrl);
+    expect(readFileSync(path.join(work, 'noproxy.txt'), 'utf8').trim()).toBe(proxy.noProxy);
+    // Nothing written into the checkout's own config.
+    expect(readFileSync(path.join(work, '.git', 'config'), 'utf8')).not.toContain(proxy.proxyUrl);
+  });
+
+  it('scopes the proxy to github.com and never sets a global one', () => {
+    const command = buildSandboxEnvironmentInitCommand(init());
+
+    expect(command).toContain('http.https://github.com.proxy');
+    expect(command).not.toContain(`'http.proxy'`);
+    expect(command).not.toContain(`export GIT_CONFIG_VALUE_1=''`);
+  });
+
+  it('numbers the proxy above nothing, and the TFS credential above the proxy', () => {
+    const command = buildSandboxEnvironmentInitCommand(
+      init({
+        cloneCredential: {
+          tfs: { authType: 'ntlm', username: 'DOMAIN\\user', secret: 'test-only' },
+          urlPrefix: 'https://tfs.example.com/Collection/',
+        },
+      }),
+    );
+
+    // Three proxy pairs (proxy, proxyAuthMethod, noProxy), so the credential
+    // starts at 3 — this is the number that would silently misalign if the
+    // producer ever emitted a different count than it reported.
+    expect(command).toContain(`export GIT_CONFIG_KEY_0='http.https://github.com.proxy'`);
+    expect(command).toContain(`export GIT_CONFIG_KEY_1='http.https://github.com.proxyAuthMethod'`);
+    expect(command).toContain(`export GIT_CONFIG_KEY_2='http.https://github.com.noProxy'`);
+    expect(command).toContain(`export GIT_CONFIG_COUNT=3`);
+    expect(command).toContain(`export GIT_CONFIG_KEY_3='credential.helper'`);
+    expect(command).toContain(`export GIT_CONFIG_COUNT=6`);
+  });
+
+  it('drops the TFS credential but restores the proxy once the clone is done', () => {
+    const tfsInit = init({
+      bootstrapCommand:
+        'echo "count=$GIT_CONFIG_COUNT" > seen.txt; git config --get http.https://github.com.proxy >> seen.txt; git config --get credential.helper >> seen.txt 2>/dev/null || echo no-credential >> seen.txt',
+      cloneCredential: {
+        tfs: { authType: 'ntlm', username: 'DOMAIN\\user', secret: 'test-only' },
+        urlPrefix: 'https://tfs.example.com/Collection/',
+      },
+    });
+
+    const result = run(buildSandboxEnvironmentInitCommand(tfsInit), work);
+
+    expect(environmentInitRan(result.stdout)).toBe(true);
+    // The credential slots are released; what git still reads is the proxy.
+    expect(readFileSync(path.join(work, 'seen.txt'), 'utf8').trim().split('\n')).toEqual([
+      'count=3',
+      proxy.proxyUrl,
+      'no-credential',
+    ]);
+  });
+
+  it('adds nothing at all when the deployment has no proxy', () => {
+    const command = buildSandboxEnvironmentInitCommand(init({ proxy: undefined }));
+
+    expect(command).not.toContain('GIT_CONFIG_KEY');
+    expect(command).not.toContain('no_proxy');
+  });
+
+  it('continues the numbering past a count the environment declared itself', () => {
+    const command = buildSandboxEnvironmentInitCommand(
+      init({
+        env: { GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'core.pager', GIT_CONFIG_VALUE_0: 'cat' },
+      }),
+    );
+
+    // The environment's own pair keeps slot 0; the proxy block starts at 1 and
+    // runs to 3 inclusive, so the count is 4 — one past its last populated slot.
+    expect(command).toContain(`export GIT_CONFIG_KEY_0='core.pager'`);
+    expect(command).toContain(`export GIT_CONFIG_KEY_1='http.https://github.com.proxy'`);
+    expect(command).toContain(`export GIT_CONFIG_COUNT=4`);
   });
 });

@@ -13,6 +13,7 @@ import type { LobeChatDatabase } from '@lobechat/database';
 import { hasTfsGitSource } from '@lobechat/utils/tfs';
 import debug from 'debug';
 
+import { resolveGitProxy } from '@/business/server/adminConsole/networkProxy';
 import { getSandboxStorageAccess } from '@/business/server/sandboxStorageAccess';
 import { AgentModel } from '@/database/models/agent';
 import { EnvironmentModel } from '@/database/models/environment';
@@ -25,6 +26,7 @@ import {
   resolveScmCloneCredentials,
   resolveTfsCloneCredential,
 } from '@/server/services/scm/cloneCredential';
+import { isGitHubRepositoryUrl } from '@/server/services/scm/github/deviceCheckoutCommand';
 import { resolveGitHubPatEnv } from '@/server/services/scm/github/pat';
 import { isPersonalTfsProjectCheckout } from '@/server/services/tfs/projectCheckout';
 
@@ -408,6 +410,31 @@ const resolvePlacement = async ({
 };
 
 /**
+ * The deployment's git proxy, attached to an initialization whose sources can
+ * reach github.com — and left off otherwise, so a TFS-only environment is
+ * exactly the object it was before this feature existed.
+ *
+ * Attached here rather than resolved inside `environmentInit.ts` because that
+ * module builds strings and reads no database, and rather than in each of the
+ * two resolvers because a second one would drift: the clone, the setup that
+ * follows it and every command the conversation runs afterwards all read the
+ * one field.
+ */
+const withInitializationProxy = async (
+  serverDB: LobeChatDatabase,
+  initialization: SandboxInitialization | undefined,
+): Promise<SandboxInitialization | undefined> => {
+  if (!initialization) return initialization;
+  if (!initialization.sources.some((source) => isGitHubRepositoryUrl(source.url))) {
+    return initialization;
+  }
+
+  const proxy = await resolveGitProxy(serverDB).catch(() => null);
+
+  return proxy ? { ...initialization, proxy } : initialization;
+};
+
+/**
  * The topic's environment as an initialization, or `undefined` when it picked
  * none, picked one the caller cannot read (deleted, or another member's
  * private one), or one that asks for nothing.
@@ -537,10 +564,15 @@ const resolveInitialization = async ({
     }
 
     if (cloneCredentials.length === 0) return scoped;
-    // One repository keeps the single host-wide credential it always had.
-    return cloneCredentials.length === 1
-      ? { ...scoped, cloneCredential: cloneCredentials[0] }
-      : { ...scoped, cloneCredentials };
+    // One repository keeps the single host-wide credential it always had. The
+    // proxy is attached here, past every TFS return, so an internal collection
+    // checkout is never handed one.
+    return withInitializationProxy(
+      serverDB,
+      cloneCredentials.length === 1
+        ? { ...scoped, cloneCredential: cloneCredentials[0] }
+        : { ...scoped, cloneCredentials },
+    );
   } catch (error) {
     log('Failed to read the environment for topic %s: %O', topicId, error);
     return undefined;
@@ -604,7 +636,13 @@ export const resolveSandboxInitialization = async ({
     return { ...initialization, cloneCredential: tfs };
   }
   const credential = await resolveScmCloneCredential(params);
-  return credential ? { ...initialization, cloneCredential: credential } : initialization;
+  // The device's first command of the run clones through the proxy; the push
+  // it does hours later gets the same proxy from the router. Both read the one
+  // settings row, so the two halves cannot disagree.
+  return withInitializationProxy(
+    serverDB,
+    credential ? { ...initialization, cloneCredential: credential } : initialization,
+  );
 };
 
 /**

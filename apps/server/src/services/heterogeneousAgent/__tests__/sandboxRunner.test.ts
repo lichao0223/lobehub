@@ -209,4 +209,70 @@ describe('spawnHeteroSandbox', () => {
     expect(command).not.toContain('CLAUDE_CODE_ENTRYPOINT');
     expect(command).not.toContain('CLAUDE_CODE_DISABLE_TERMINAL_TITLE');
   });
+
+  // CUST-026: this clone path is its own implementation — it goes through
+  // neither the environment initializer nor the device checkout — so it needs
+  // its own proxy export, in front of the clone rather than on the CLI's env
+  // prefix (which every process the agent starts would inherit).
+  it('clones the run repositories through the deployment proxy', async () => {
+    await spawnHeteroSandbox({
+      agentType: 'claude-code',
+      assistantMessageId: 'msg-1',
+      jwt: 'jwt',
+      marketService: {} as any,
+      operationId: 'op-1',
+      prompt: 'hi',
+      repos: ['acme/widgets'],
+      sandbox: {
+        initialization: {
+          environmentId: 'env_1',
+          name: 'Tools',
+          proxy: {
+            noProxy: 'localhost,127.0.0.1',
+            proxyUrl: 'socks5h://socksuser:tellhow@23.149.36.133:1080',
+          },
+          sources: [{ url: 'https://github.com/acme/widgets.git' }],
+        },
+      } as any,
+      topicId: 'topic-1',
+      userId: 'user-1',
+    });
+
+    const { command } = mockCallTool.mock.calls[0][1];
+    const cloneAt = command.indexOf('git clone');
+    expect(cloneAt).toBeGreaterThan(-1);
+    expect(command.indexOf(`'http.https://github.com.proxy'`)).toBeLessThan(cloneAt);
+    expect(command).toContain(`'socks5h://socksuser:tellhow@23.149.36.133:1080'`);
+    expect(command).not.toContain(`GIT_CONFIG_KEY_0='http.proxy'`);
+  });
+
+  it('leaves the clone script byte-identical when no proxy is configured', async () => {
+    const launch = async () =>
+      spawnHeteroSandbox({
+        agentType: 'claude-code',
+        assistantMessageId: 'msg-1',
+        jwt: 'jwt',
+        marketService: {} as any,
+        operationId: 'op-1',
+        prompt: 'hi',
+        repos: ['acme/widgets'],
+        sandbox: {
+          initialization: {
+            environmentId: 'env_1',
+            name: 'Tools',
+            sources: [{ url: 'https://github.com/acme/widgets.git' }],
+          },
+        } as any,
+        topicId: 'topic-1',
+        userId: 'user-1',
+      });
+
+    await launch();
+    await launch();
+
+    const withNoProxy = mockCallTool.mock.calls[0][1].command;
+    expect(mockCallTool.mock.calls[1][1].command).toBe(withNoProxy);
+    expect(withNoProxy).not.toContain('GIT_CONFIG_KEY');
+    expect(withNoProxy).not.toContain('no_proxy');
+  });
 });

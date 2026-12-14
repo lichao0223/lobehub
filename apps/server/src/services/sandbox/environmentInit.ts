@@ -5,6 +5,8 @@ import {
   withRepositorySetup,
 } from '@lobechat/types';
 
+import type { ResolvedGitProxy } from '@/business/server/adminConsole/networkProxy';
+import { gitConfigCountOf, gitProxyShellExports } from '@/server/services/networkProxy/gitEnv';
 import type { ScmCloneCredential } from '@/server/services/scm/cloneCredential';
 import { tfsGitCredentialConfig } from '@/server/services/tfs/gitCommand';
 
@@ -41,6 +43,16 @@ export interface SandboxInitialization {
   env?: Record<string, string>;
   environmentId: string;
   name: string;
+  /**
+   * The deployment's git proxy, when one is configured. Exported for the
+   * clones below and — this is the part the credential does NOT get — left
+   * standing after them, because the checkout it produced is pushed to hours
+   * later and would fail from a machine that cannot reach github.com directly.
+   *
+   * Set by the caller that resolved it: this module builds a string and reads
+   * no database.
+   */
+  proxy?: ResolvedGitProxy;
   sources: { path?: string; ref?: string; url: string }[];
 }
 
@@ -107,16 +119,22 @@ const toExports = (env: Record<string, string> | undefined): string[] =>
  * each command rather than set once: a value exported by the initializer, or
  * by an earlier call, is gone by the next one. In front, so the command can
  * still override one for itself. The command is unchanged when the
- * environment declares none.
+ * environment declares none and no proxy is configured.
+ *
+ * The proxy is in front too, and that is the point of it being here: the
+ * checkout the initializer produced is pushed to much later, from a command
+ * with no relationship to that first shell.
  */
 export const withEnvironmentVariables = (
   command: string,
   env: Record<string, string> | undefined,
+  proxy?: ResolvedGitProxy,
 ): string => {
+  const proxyBlock = proxy ? gitProxyShellExports(proxy, gitConfigCountOf(env)) : undefined;
   const exports = toExports(env);
-  if (exports.length === 0) return command;
+  if (!proxyBlock && exports.length === 0) return command;
 
-  return `${exports.join('\n')}\n${command}`;
+  return `${[...exports, ...(proxyBlock?.exports ?? [])].join('\n')}\n${command}`;
 };
 
 /** A destination inside the working directory, or `undefined` for a path that would leave it. */
@@ -157,7 +175,15 @@ export const buildSandboxEnvironmentInitCommand = (init: SandboxInitialization):
   }
   const label = shellQuote(init.name);
 
-  const exports = toExports(init.env);
+  // The environment's own variables first — they may themselves spend
+  // `GIT_CONFIG_*` slots — and the proxy after them, so its `GIT_CONFIG_COUNT`
+  // is the one that stands. It is also what the clone credential below numbers
+  // from: git reads a single count, so two independently numbered blocks would
+  // silently drop whichever came first.
+  const proxyBlock = init.proxy
+    ? gitProxyShellExports(init.proxy, gitConfigCountOf(init.env))
+    : undefined;
+  const exports = [...toExports(init.env), ...(proxyBlock?.exports ?? [])];
 
   // Each repository fills a destination of its own, and only when that one is
   // still empty. A repository left at the top of the working directory keeps
@@ -200,6 +226,14 @@ export const buildSandboxEnvironmentInitCommand = (init: SandboxInitialization):
   // before setup runs: nothing writes it to disk or into the checkout's
   // `.git/config`, and setup — or a command after it — cannot read it back.
   // One entry per repository when there are several, each scoped to its url.
+  //
+  // The proxy is the exception to "unset before setup": it keeps standing,
+  // because setup installs and the checkout is pushed to long after this shell
+  // is gone. So the credential is numbered ABOVE the proxy's slots
+  // (`credentialBase`) and its teardown restores the count instead of clearing
+  // it. Numbering both blocks from 0 is what would break: git reads one
+  // `GIT_CONFIG_COUNT`, so the second block's pairs would land on top of the
+  // first's.
   const cloneCredentials = [
     ...(init.cloneCredentials ?? []),
     ...(init.cloneCredential && !('tfs' in init.cloneCredential) ? [init.cloneCredential] : []),
@@ -207,35 +241,38 @@ export const buildSandboxEnvironmentInitCommand = (init: SandboxInitialization):
   const tfsCredential =
     init.cloneCredential && 'tfs' in init.cloneCredential ? init.cloneCredential : undefined;
   const config = tfsCredential ? tfsGitCredentialConfig(tfsCredential) : undefined;
+  const credentialBase = gitConfigCountOf(init.env) + (proxyBlock?.count ?? 0);
+  const credentialPairs =
+    config ??
+    cloneCredentials.map((item): [string, string] => [
+      `http.${item.urlPrefix}.extraHeader`,
+      item.header,
+    ]);
   const credential =
     (cloneCredentials.length > 0 || !!config) && clones.length > 0
       ? {
           set: [
             ...(config ? [`export GIT_TERMINAL_PROMPT=0`] : []),
-            ...(config
-              ? config.flatMap(([key, value], index) => [
-                  `export GIT_CONFIG_KEY_${index}=${shellQuote(key)}`,
-                  `export GIT_CONFIG_VALUE_${index}=${shellQuote(value)}`,
-                ])
-              : []),
-            ...(config ? [`export GIT_CONFIG_COUNT=${config.length}`] : []),
-            ...(!config
-              ? [
-                  `export GIT_CONFIG_COUNT=${cloneCredentials.length}`,
-                  ...cloneCredentials.flatMap((item, index) => [
-                    `export GIT_CONFIG_KEY_${index}=${shellQuote(`http.${item.urlPrefix}.extraHeader`)}`,
-                    `export GIT_CONFIG_VALUE_${index}=${shellQuote(item.header)}`,
-                  ]),
-                ]
-              : []),
+            ...credentialPairs.flatMap(([key, value], offset) => [
+              `export GIT_CONFIG_KEY_${credentialBase + offset}=${shellQuote(key)}`,
+              `export GIT_CONFIG_VALUE_${credentialBase + offset}=${shellQuote(value)}`,
+            ]),
+            `export GIT_CONFIG_COUNT=${credentialBase + credentialPairs.length}`,
           ],
+          // Restore the proxy's count, or drop the variable when there was
+          // nothing below the credential to keep — an empty `GIT_CONFIG_COUNT`
+          // is not "no extra config", git refuses to parse it.
           unset: [
-            `unset GIT_CONFIG_COUNT GIT_TERMINAL_PROMPT ${[
-              ...cloneCredentials,
-              ...(config ? config : []),
-            ]
-              .map((_, index) => `GIT_CONFIG_KEY_${index} GIT_CONFIG_VALUE_${index}`)
-              .join(' ')}`,
+            [
+              `unset GIT_TERMINAL_PROMPT`,
+              ...credentialPairs.map(
+                (_, offset) =>
+                  `GIT_CONFIG_KEY_${credentialBase + offset} GIT_CONFIG_VALUE_${credentialBase + offset}`,
+              ),
+            ].join(' '),
+            credentialBase > 0
+              ? `export GIT_CONFIG_COUNT=${credentialBase}`
+              : `unset GIT_CONFIG_COUNT`,
           ],
         }
       : { set: [], unset: [] };
@@ -247,12 +284,19 @@ export const buildSandboxEnvironmentInitCommand = (init: SandboxInitialization):
     clones.length > 0 ? [`__lobe_tmp="$(mktemp -d)"`, `trap 'rm -rf "$__lobe_tmp"' EXIT`] : [];
 
   const steps = [
-    ...(tfsCredential ? ['set +x'] : exports),
+    // Nothing secret is echoed by a caller that turned tracing on. The proxy
+    // URL carries the password, so it belongs on this side of the line too.
+    ...(tfsCredential || proxyBlock ? ['set +x'] : []),
+    // The environment's own variables and the proxy, both before the credential
+    // and both numbered above it — see `credentialBase`. They used to be
+    // emitted after the clone when a TFS credential was involved, because the
+    // credential numbered from 0 and would have overwritten them; with the
+    // numbering fixed there is nothing left to defer.
+    ...exports,
     ...staging,
     ...credential.set,
     ...clones.map((clone) => clone.step),
     ...credential.unset,
-    ...(tfsCredential ? exports : []),
     // Setup follows a clone, or the first run of an environment that clones
     // nothing. It does not rerun just because one missing checkout was filled
     // in later.

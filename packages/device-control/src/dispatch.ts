@@ -551,12 +551,18 @@ export const executeDeviceRpc = async (
     }
 
     case 'getGitBranchDiff': {
-      return getGitBranchDiff(params as { baseRef?: string; path: string });
+      return getGitBranchDiff(
+        params as { baseRef?: string; env?: Record<string, string>; path: string },
+      );
     }
 
     case 'getGitAheadBehind': {
-      const { branch, path } = params as { branch?: string; path: string };
-      return getGitAheadBehind(path, { branch });
+      const { branch, env, path } = params as {
+        branch?: string;
+        env?: Record<string, string>;
+        path: string;
+      };
+      return getGitAheadBehind(path, { branch, env });
     }
 
     case 'listGitBranches': {
@@ -629,11 +635,15 @@ export const executeDeviceRpc = async (
     }
 
     case 'pullGitBranch': {
-      return pullGitBranch(params as { branch?: string; path: string });
+      return pullGitBranch(
+        params as { branch?: string; env?: Record<string, string>; path: string },
+      );
     }
 
     case 'pushGitBranch': {
-      return pushGitBranch(params as { branch?: string; path: string });
+      return pushGitBranch(
+        params as { branch?: string; env?: Record<string, string>; path: string },
+      );
     }
 
     case 'revertGitFile': {

@@ -295,12 +295,116 @@ export interface AdminConsoleTaskTemplateConfigUpdate {
   items: (Omit<AdminTaskTemplate, 'id'> & { id?: number })[];
 }
 
+/** Proxy protocols git understands through libcurl. `socks5h` resolves DNS at the proxy. */
+export const ADMIN_NETWORK_PROXY_PROTOCOLS = ['socks5h', 'socks5', 'http', 'https'] as const;
+
+export type AdminConsoleNetworkProxyProtocol = (typeof ADMIN_NETWORK_PROXY_PROTOCOLS)[number];
+
+/** Default bypass list: the addresses that must never leave the machine. */
+export const ADMIN_NETWORK_PROXY_DEFAULT_NO_PROXY = 'localhost,127.0.0.1';
+
+/**
+ * Stored credential for the proxy.
+ *
+ * `ciphertext` is the KeyVaults gatekeeper's AES-256-GCM output over the
+ * `{ username, password }` pair and never leaves the server; there is no
+ * `last4` beside it, because the username is the half an operator needs to
+ * identify the account and neither half is ever shown back.
+ */
+export interface AdminConsoleNetworkProxyCredential {
+  ciphertext: string;
+  updatedAt: string;
+  updatedBy: string;
+}
+
+/** Stored `config.networkProxy` shape. */
+export interface AdminConsoleNetworkProxyConfig {
+  credential: AdminConsoleNetworkProxyCredential | null;
+  enabled: boolean;
+  host: string;
+  /** Default {@link ADMIN_NETWORK_PROXY_DEFAULT_NO_PROXY}. */
+  noProxy: string;
+  port: number;
+  protocol: AdminConsoleNetworkProxyProtocol;
+}
+
+/**
+ * What an admin read returns.
+ *
+ * No `credential` and no password field at all: an admin can tell whether one
+ * is configured and when it changed, and cannot read it back. The type is the
+ * contract — `toNetworkProxyView` is the only producer and it never copies the
+ * ciphertext across.
+ */
+export interface AdminConsoleNetworkProxyConfigView {
+  /** `true` exactly when a credential is stored. */
+  credentialConfigured: boolean;
+  credentialUpdatedAt: string | null;
+  enabled: boolean;
+  host: string;
+  noProxy: string;
+  port: number;
+  protocol: AdminConsoleNetworkProxyProtocol;
+  /** `null` until the row is first written. */
+  updatedAt: string | null;
+  updatedBy: string | null;
+}
+
+/** Read result with the row version, for the optimistic lock on write. */
+export interface AdminConsoleNetworkProxyReadResult {
+  config: AdminConsoleNetworkProxyConfigView;
+}
+
+/**
+ * Write shape.
+ *
+ * `password` is plaintext on the wire only; the server encrypts it with the
+ * KeyVaults gatekeeper and echoes nothing back. Omitting it keeps the stored
+ * pair, `clearCredential` drops it, and `username` travels only together with
+ * a new password because the two halves are stored as one secret.
+ */
+export interface AdminConsoleNetworkProxyConfigUpdate {
+  clearCredential?: boolean;
+  enabled: boolean;
+  expectedUpdatedAt?: string;
+  host: string;
+  noProxy?: string;
+  password?: string;
+  port: number;
+  protocol: AdminConsoleNetworkProxyProtocol;
+  username?: string;
+}
+
+/** Everything a probe needs; every field falls back to the stored config. */
+export interface AdminConsoleNetworkProxyTestInput {
+  host?: string;
+  password?: string;
+  port?: number;
+  protocol?: AdminConsoleNetworkProxyProtocol;
+  username?: string;
+}
+
+/**
+ * Outcome of one real probe through the proxy.
+ *
+ * `error` is a short, human-readable reason with no credential in it. A failed
+ * probe never blocks a save: the proxy is often only reachable from inside a
+ * VPN, while git itself may reach it from the execution plane.
+ */
+export interface AdminConsoleNetworkProxyTestResult {
+  error?: string;
+  latencyMs: number;
+  ok: boolean;
+}
+
 export interface AdminConsoleSettingsConfig {
   ai?: AdminConsoleAiConfig;
   /** Set once `ADMIN_CONSOLE_BOOTSTRAP_*` promoted an account. */
   bootstrap?: AdminConsoleBootstrapRecord;
   /** CUST-009: deployment-wide Labs switch. */
   labs?: AdminConsoleLabsConfig;
+  /** CUST-026: the one git exit every GitHub operation goes through. */
+  networkProxy?: AdminConsoleNetworkProxyConfig;
   /** Home-page recommendation set; unset means "use Market". */
   taskTemplates?: AdminTaskTemplateConfig;
 }
@@ -453,6 +557,10 @@ export const ADMIN_CONSOLE_ERROR = {
   /** `parameters` is missing, malformed, or on a type that has no parameter schema. */
   invalidModelParameters: 'INVALID_MODEL_PARAMETERS',
   invalidModelType: 'INVALID_MODEL_TYPE',
+  /** CUST-026: proxy host / port / protocol failed validation. */
+  invalidNetworkProxyAddress: 'INVALID_NETWORK_PROXY_ADDRESS',
+  /** CUST-026: a username or a password arrived without its other half. */
+  invalidNetworkProxyCredential: 'INVALID_NETWORK_PROXY_CREDENTIAL',
   lastAdmin: 'LAST_ADMIN',
   /** The target account does not exist (member picker resolution). */
   userNotFound: 'USER_NOT_FOUND',

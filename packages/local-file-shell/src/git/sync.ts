@@ -3,6 +3,7 @@ import { promisify } from 'node:util';
 
 import { createLogger } from '../logger';
 import { isInvalidBranchRef } from './branches';
+import { gitChildEnv } from './childEnv';
 import type { GitPullResult, GitPushResult } from './types';
 import { parseGitWorktreeList } from './worktrees';
 
@@ -12,9 +13,17 @@ const execFileAsync = promisify(execFile);
 const stderrOf = (error: any, fallback: string): string =>
   (error?.stderr ?? error?.message ?? '').toString().trim() || fallback;
 
-const readGit = async (args: string[], cwd: string): Promise<string | undefined> => {
+const readGit = async (
+  args: string[],
+  cwd: string,
+  env?: Record<string, string>,
+): Promise<string | undefined> => {
   try {
-    const { stdout } = await execFileAsync('git', args, { cwd, timeout: 5000 });
+    const { stdout } = await execFileAsync('git', args, {
+      cwd,
+      env: gitChildEnv(env),
+      timeout: 5000,
+    });
     return stdout.trim();
   } catch {
     return undefined;
@@ -57,10 +66,11 @@ const readUpstream = async (
   return remote && ref ? { ref, remote } : undefined;
 };
 
-const pullHead = async (dirPath: string): Promise<GitPullResult> => {
+const pullHead = async (dirPath: string, env?: Record<string, string>): Promise<GitPullResult> => {
   try {
     const { stdout } = await execFileAsync('git', ['pull', '--ff-only'], {
       cwd: dirPath,
+      env: gitChildEnv(env),
       timeout: 60_000,
     });
     const noop = /Already up to date/i.test(stdout);
@@ -83,18 +93,23 @@ const pullHead = async (dirPath: string): Promise<GitPullResult> => {
  * instead of git's terse refusal. A branch HEAD is on is pulled the normal way.
  * The branch is echoed back so a caller can tell an older device, which
  * ignores the field and pulls HEAD, from one that honoured it.
+ *
+ * `env` carries the deployment's git proxy for this call only (CUST-026): the
+ * device process keeps whatever environment it had, so a proxied pull cannot
+ * change what a later TFS operation does.
  */
 export const pullGitBranch = async (payload: {
   branch?: string;
+  env?: Record<string, string>;
   path: string;
 }): Promise<GitPullResult> => {
-  const { path: dirPath, branch } = payload;
-  if (branch === undefined) return pullHead(dirPath);
+  const { path: dirPath, branch, env } = payload;
+  if (branch === undefined) return pullHead(dirPath, env);
   if (!branch.trim() || isInvalidBranchRef(branch))
     return { error: `Invalid branch name: ${branch}`, success: false };
 
   if ((await readCurrentBranch(dirPath)) === branch) {
-    return { ...(await pullHead(dirPath)), branch };
+    return { ...(await pullHead(dirPath, env)), branch };
   }
 
   const holder = await findOtherWorktreeHolding(dirPath, branch);
@@ -123,7 +138,7 @@ export const pullGitBranch = async (payload: {
     await execFileAsync(
       'git',
       ['fetch', '--no-tags', upstream.remote, `${upstream.ref}:refs/heads/${branch}`],
-      { cwd: dirPath, timeout: 60_000 },
+      { cwd: dirPath, env: gitChildEnv(env), timeout: 60_000 },
     );
   } catch (error: any) {
     const stderr = stderrOf(error, 'git fetch failed');
@@ -142,12 +157,18 @@ export const pullGitBranch = async (payload: {
  * one, `git push -u origin <branch>` pushes that branch from wherever HEAD is —
  * pushing never needs a checkout. The branch is echoed back on success, like
  * {@link pullGitBranch}.
+ *
+ * `env` carries the deployment's git proxy for this call only (CUST-026). This
+ * is the user's main real push entry point, so the proxy has to reach it or the
+ * deployment's "every git operation leaves through one line" promise is false
+ * for the one operation that writes.
  */
 export const pushGitBranch = async (payload: {
   branch?: string;
+  env?: Record<string, string>;
   path: string;
 }): Promise<GitPushResult> => {
-  const { path: dirPath, branch } = payload;
+  const { path: dirPath, branch, env } = payload;
   if (branch !== undefined && (!branch.trim() || isInvalidBranchRef(branch)))
     return { error: `Invalid branch name: ${branch}`, success: false };
 
@@ -157,6 +178,7 @@ export const pushGitBranch = async (payload: {
   try {
     const { stderr } = await execFileAsync('git', ['push', '-u', 'origin', refspec], {
       cwd: dirPath,
+      env: gitChildEnv(env),
       timeout: 60_000,
     });
     // git push writes progress/status to stderr even on success

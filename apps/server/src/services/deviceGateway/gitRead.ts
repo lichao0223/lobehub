@@ -160,6 +160,8 @@ export function gitAheadBehind(
     /** Count this branch instead of HEAD. */
     branch?: string;
     deviceId: string;
+    /** Extra environment for this one `git` child — the deployment's proxy (CUST-026). */
+    env?: Record<string, string>;
     path: string;
     userId: string;
     workspaceId?: string;
@@ -168,6 +170,9 @@ export function gitAheadBehind(
   return invokeDeviceRead<DeviceGitAheadBehind>(getClient, 'getGitAheadBehind', params, {
     path: params.path,
     ...(params.branch ? { branch: params.branch } : {}),
+    // Only when set: an older device ignores it, and an absent key keeps the
+    // payload byte-identical to what it answered before the proxy existed.
+    ...(params.env ? { env: params.env } : {}),
   });
 }
 
@@ -269,20 +274,25 @@ export async function getGitBranchDiff(
   params: {
     baseRef?: string;
     deviceId: string;
+    /** Extra environment for this one `git` child — the deployment's proxy (CUST-026). */
+    env?: Record<string, string>;
     path: string;
     timeout?: number;
     userId: string;
     workspaceId?: string;
   },
 ): Promise<DeviceGitBranchDiffPatches | undefined> {
-  const { userId, deviceId, baseRef, path, timeout = 30_000, workspaceId } = params;
+  const { userId, deviceId, baseRef, env, path, timeout = 30_000, workspaceId } = params;
   const client = getClient();
   if (!client) return undefined;
 
   try {
     const result = await client.invokeRpc<DeviceGitBranchDiffPatches>(
       { deviceId, timeout, userId, workspaceId },
-      { method: 'getGitBranchDiff', params: { baseRef, path } },
+      {
+        method: 'getGitBranchDiff',
+        params: { baseRef, path, ...(env ? { env } : {}) },
+      },
     );
 
     if (!result.success || !result.data) {
