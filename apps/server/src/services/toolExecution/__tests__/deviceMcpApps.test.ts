@@ -36,7 +36,15 @@ vi.mock('@/server/services/mcp/featureGate', () => ({ isMcpAppsEnabled: vi.fn() 
 vi.mock('@/server/services/deviceGateway', () => ({
   deviceGateway: { executeMcpCall: vi.fn(), isConfigured: true },
 }));
-vi.mock('@/server/services/deviceGateway/deviceChannels', () => ({
+vi.mock('@/server/services/deviceGateway/deviceChannels', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  // These cases hand the run an active device; the pool it is ADDRESSED
+  // through is the run's own scope unless resolved otherwise, which is what
+  // the module does when no principal lookup is available.
+  resolveDevicePool: vi.fn(async (params: any) => ({
+    resolved: true,
+    workspaceId: params.workspaceId,
+  })),
   resolveMcpClientKinds: vi.fn(async () => ['cli']),
   resolveMcpDeviceFeatures: vi.fn(),
 }));
@@ -110,6 +118,10 @@ describe('ToolExecutionService — MCP Apps views of a tunneled call', () => {
     expect(resolveMcpDeviceFeatures).toHaveBeenCalledWith('me', {
       clientKinds: ['cli'],
       deviceId: 'nas',
+      // `workspaceId` stays the RUN's scope; `pool` is the principal the device
+      // is addressed through. They agree here because the run's active device
+      // was not re-homed, and differ for a shared machine on a personal run.
+      pool: { resolved: true, workspaceId: undefined },
       workspaceId: undefined,
     });
     expect(result.content).toBe('shown');

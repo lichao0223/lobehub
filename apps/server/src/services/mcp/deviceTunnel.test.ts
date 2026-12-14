@@ -209,6 +209,44 @@ describe('listMcpToolsOnDevice with a bound device', () => {
     vi.mocked(deviceGateway.listMcpTools).mockResolvedValue(tools as never);
   });
 
+  /**
+   * @example T-360: the personal-scope LIST shows a machine shared into one of
+   * the caller's workspaces (its row carries `workspaceId`), but the gateway
+   * ADDRESSES it through `workspace:<id>` — its `deviceId` is derived per
+   * principal, so the personal pool holds no socket for it at all.
+   *
+   * Before the fix this call passed `workspaceId: undefined` to the gateway:
+   * the listing found the device and the capability probe missed it, so the
+   * call was resolved as if the machine ran no capable client.
+   */
+  it('addresses a shared device under its own pool on a personal-scope listing', async () => {
+    vi.mocked(getScopedOnlineDevices).mockResolvedValue([
+      { ...device('shared-box', ['cli']), workspaceId: 'ws-shared' } as never,
+    ]);
+    vi.mocked(deviceGateway.readDeviceSystemInfo).mockResolvedValue({
+      ok: true,
+      systemInfo: { supportedToolCallTypes: ['tool', 'mcp'] },
+    } as never);
+
+    await listMcpToolsOnDevice({ params, serverDB, userId: 'u1' });
+
+    // The capability probe asks the pool the device lives in, not the caller's.
+    expect(deviceGateway.readDeviceSystemInfo).toHaveBeenCalledWith(
+      'u1',
+      'shared-box',
+      'ws-shared',
+      { clientKinds: ['cli'] },
+    );
+    // And the call itself is addressed the same way.
+    expect(deviceGateway.listMcpTools).toHaveBeenCalledWith(
+      expect.objectContaining({
+        clientKinds: ['cli'],
+        deviceId: 'shared-box',
+        workspaceId: 'ws-shared',
+      }),
+    );
+  });
+
   it('lists on the bound workspace device, addressed under its workspace', async () => {
     vi.mocked(getScopedOnlineDevices).mockResolvedValue([
       device('newest', ['desktop']),

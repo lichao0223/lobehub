@@ -57,6 +57,9 @@ vi.mock('@/server/services/deviceGateway', () => ({
 }));
 vi.mock('@/server/services/deviceGateway/deviceChannels', () => ({
   resolveDeviceClientKind: async () => 'desktop',
+  // The pool the run's active device is addressed through. These cases never
+  // re-home a device, so it is the run's own scope.
+  resolveDevicePool: async (params: any) => ({ resolved: true, workspaceId: params.workspaceId }),
   resolveMcpClientKinds: async () => ['desktop'],
 }));
 vi.mock('@/server/services/deviceGateway/dispatchAuthorization', () => ({

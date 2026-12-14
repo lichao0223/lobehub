@@ -17,6 +17,18 @@ vi.mock('@/server/services/deviceGateway', () => ({
 vi.mock('@/server/services/mcp/featureGate', () => ({
   isMcpAppsEnabled: vi.fn().mockResolvedValue(false),
 }));
+/**
+ * These cases drive a BOUND server, whose device pool the binding already
+ * names, so the principal lookup must never be consulted here — a lookup would
+ * mean the bound path had started re-deriving a pool it was handed (T-360).
+ */
+vi.mock('@/server/services/deviceGateway/deviceChannels', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  resolveDevicePool: vi.fn(async (params: any) => ({
+    resolved: true,
+    workspaceId: params.workspaceId,
+  })),
+}));
 vi.mock('@/server/services/deviceGateway/dispatchAuthorization', () => ({
   resolveDeviceDispatchAuthorizationFailure: vi.fn().mockResolvedValue(undefined),
 }));
