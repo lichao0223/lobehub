@@ -64,13 +64,20 @@ vi.mock('@/server/services/deviceGateway', () => ({
   deviceGateway: {
     // The gateway answers per principal: `workspace:<id>` pools and the
     // personal one are separate, so a device in a workspace pool is invisible
-    // to a personal-pool read and vice versa.
+    // to a personal-pool read and vice versa. Both entry points read the same
+    // pools, as they do in the real client — a test that passed with only one
+    // of them mocked would prove nothing about which pool the service asked.
     readDeviceList: async (_userId: string, workspaceId?: string) => {
       state.poolCalls.push(workspaceId);
       if (state.failingPools.includes(workspaceId))
         return { ok: false as const, reason: 'GATEWAY_ERROR' };
       const devices = workspaceId ? (state.workspacePools[workspaceId] ?? []) : state.online;
       return { devices, ok: true as const };
+    },
+    queryDeviceList: async (_userId: string, workspaceId?: string) => {
+      state.poolCalls.push(workspaceId);
+      if (state.failingPools.includes(workspaceId)) return [];
+      return workspaceId ? (state.workspacePools[workspaceId] ?? []) : state.online;
     },
     statPath: async (args: Record<string, unknown>) => {
       state.statCalls.push(args);
