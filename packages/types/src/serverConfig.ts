@@ -139,7 +139,7 @@ export type IFeatureFlagsState = {
   showWelcomeSuggest: boolean | undefined;
 };
 
-export type GlobalMemoryLayer = 'activity' | 'context' | 'experience' | 'identity' | 'preference';
+export type GlobalMemoryLayer = 'activity' | 'context' | 'identity' | 'preference';
 
 export interface MemoryAgentPublicConfig {
   baseURL?: string;

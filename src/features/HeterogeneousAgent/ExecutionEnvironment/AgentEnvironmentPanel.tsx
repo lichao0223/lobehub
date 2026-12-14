@@ -54,6 +54,7 @@ import { densityTokens } from '@/styles/density.stylex';
 
 import CloudMachineSummaryCard from './CloudMachineSummaryCard';
 import { type EnvironmentMode, resolveEnvironmentMode } from './environmentMode';
+import type { ExecutionScope } from './executionScope';
 
 const styles = stylex.create({
   card: {
@@ -243,11 +244,12 @@ const styles = stylex.create({
 interface AgentEnvironmentPanelProps {
   agentId: string;
   deviceId?: string;
+  executionScope?: ExecutionScope;
   isPending: boolean;
   isSelectable: boolean;
   /** The heterogeneous runtime; absent for a LobeHub agent. */
   providerType?: string;
-  target: DeviceExecutionTarget;
+  target?: DeviceExecutionTarget;
 }
 
 /**
@@ -261,6 +263,7 @@ const AgentEnvironmentPanel = ({
   deviceId,
   isPending,
   isSelectable,
+  executionScope,
   providerType,
   target,
 }: AgentEnvironmentPanelProps) => {
@@ -273,12 +276,14 @@ const AgentEnvironmentPanel = ({
   const isWorkspaceAgent = !!agent?.workspaceId;
   const scope = isWorkspaceAgent ? 'workspace' : 'personal';
   const { canManageAgent } = useAgentManagementAccess(agentId);
-  const selectExecutionTarget = useSelectExecutionTarget(agentId);
+  const selectExecutionTarget = useSelectExecutionTarget(agentId, { scope: executionScope });
+  const offersThisComputer = isDesktop && executionScope !== 'workspace';
   const agentDefaultDeviceName = agent ? agentDisplayName(agent, '') || undefined : undefined;
   const createVisibility = resolveAgentManagedDeviceVisibility({
     agentVisibility: agent?.visibility,
     canManageAgent,
     isWorkspaceAgent,
+    scope: executionScope,
   });
   const supportsSandbox = isHeterogeneousSandboxExecutionAvailable(providerType);
   const builtin = !providerType;
@@ -307,12 +312,15 @@ const AgentEnvironmentPanel = ({
     setPreviewState(mode ? { key: targetKey, mode } : null);
   const activeMode = previewState?.key === targetKey ? previewState.mode : derivedMode;
 
-  const privateDeviceBlock = getPrivateDeviceBlock({
-    canManageAgent,
-    isWorkspaceAgent,
-    selectionPolicy: agent?.agencyConfig?.executionTargetSelectionPolicy,
-    visibility: agent?.visibility,
-  });
+  const privateDeviceBlock =
+    executionScope === 'self'
+      ? undefined
+      : getPrivateDeviceBlock({
+          canManageAgent,
+          isWorkspaceAgent,
+          selectionPolicy: agent?.agencyConfig?.executionTargetSelectionPolicy,
+          visibility: agent?.visibility,
+        });
   const privateDeviceBlockedReason = privateDeviceBlock
     ? t(
         privateDeviceBlock === 'fixed'
@@ -389,7 +397,7 @@ const AgentEnvironmentPanel = ({
     // mode === 'device'
     setPreviewMode('device');
     if (target !== 'local' && target !== 'auto' && !(target === 'device' && !selectedCloudDevice)) {
-      if (isDesktop) {
+      if (offersThisComputer) {
         setPreviewMode(null);
         void selectExecutionTarget('local');
       } else {
@@ -540,7 +548,7 @@ const AgentEnvironmentPanel = ({
 
   return (
     <Flexbox gap={16}>
-      {!isSelectable && (
+      {!executionScope && !isSelectable && (
         <Alert showIcon title={t('settingAgent.envPage.fixedNotice')} type={'info'} />
       )}
 
@@ -758,7 +766,7 @@ const AgentEnvironmentPanel = ({
           </Flexbox>
 
           <Flexbox gap={8} role={'radiogroup'}>
-            {isDesktop && (
+            {offersThisComputer && (
               <button
                 aria-checked={target === 'local'}
                 disabled={isPending || !isSelectable}

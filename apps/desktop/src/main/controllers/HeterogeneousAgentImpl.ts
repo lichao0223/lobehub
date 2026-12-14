@@ -97,6 +97,8 @@ import {
 } from '@lobechat/heterogeneous-agents/workingDirectory';
 import type {
   CodexCollaborationMode,
+  HeteroBuiltinTools,
+  HeteroCallerTool,
   HeterogeneousAgentModelCatalog,
   HeteroPermissionMode,
   ListHeterogeneousAgentModelsParams,
@@ -1836,7 +1838,6 @@ export default class HeterogeneousAgentCtr {
     return {
       ...this.codexAppServerHost(),
       buildSessionSpawnEnv: (session) => this.buildSessionSpawnEnv(session),
-      uploadImage: this.uploadResultImage,
     };
   }
 
@@ -1864,6 +1865,7 @@ export default class HeterogeneousAgentCtr {
       recordInflightRun: this.recordInflightRun.bind(this),
       resolveSessionCommand: this.resolveSessionCommand.bind(this),
       setupAcpInterventionForOp: this.setupAcpInterventionForOp.bind(this),
+      uploadImage: this.uploadResultImage,
       writeCliTraceFile: this.writeCliTraceFile.bind(this),
       writeCliTraceJson: this.writeCliTraceJson.bind(this),
     };
@@ -3211,6 +3213,8 @@ export default class HeterogeneousAgentCtr {
     assistantMessageId?: string;
     /** Resolved `lh hetero exec` wrapper args. */
     args?: string[];
+    builtinTools?: HeteroBuiltinTools;
+    callerTools?: HeteroCallerTool[];
     cwd?: string;
     denyToolPermissions?: boolean; // documented on `AgentRunRequestMessage`
     /** Image attachments (signed URLs) appended as image content blocks. */
@@ -3289,6 +3293,8 @@ export default class HeterogeneousAgentCtr {
     ];
 
     const stdinPayload = buildHeteroExecStdinPayload({
+      builtinTools: params.builtinTools,
+      callerTools: params.callerTools,
       collaborationMode: params.collaborationMode,
       denyToolPermissions: params.denyToolPermissions,
       imageList,

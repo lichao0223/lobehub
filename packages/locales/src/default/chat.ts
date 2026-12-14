@@ -1112,6 +1112,11 @@ export default {
   'heteroAgent.executionTarget.unselected': 'Not selected',
   'heteroAgent.executionTarget.sandboxUnsupported':
     '{{name}} currently runs only on a local or connected device',
+  'heteroAgent.executionTarget.scope.fixedNote': 'Admins fixed the environment for everyone.',
+  'heteroAgent.executionTarget.scope.ownPickNote':
+    'You use Only me, so this changes the default for others, not for you.',
+  'heteroAgent.executionTarget.scope.self': 'Only me',
+  'heteroAgent.executionTarget.scope.workspace': 'Workspace default',
   'heteroAgent.executionTarget.auto': 'Auto-select device',
   'heteroAgent.executionTarget.autoAgentPicks': 'Auto · Agent picks',
   'heteroAgent.executionTarget.autoDesc':
@@ -1136,6 +1141,8 @@ export default {
     'Let sandboxed commands reach package registries and source forges — npm, PyPI, crates.io, RubyGems, Go, GitHub, GitLab. Every other domain stays blocked; the sandbox cannot open the network entirely.',
   'heteroAgent.executionTarget.localSandboxUnavailable': 'Not available on this device: {{reason}}',
   'heteroAgent.executionTarget.manage': 'Manage',
+  'heteroAgent.executionTarget.onlyYou':
+    'Changes only your new topics. Others keep the workspace default.',
   'heteroAgent.executionTarget.noDevices':
     'No other devices yet. Run lh connect on another computer to add one.',
   'heteroAgent.executionTarget.noWorkspaceDevices':
@@ -1147,8 +1154,9 @@ export default {
   'heteroAgent.executionTarget.onlineConnections_other': 'Online · {{count}} connections',
   'heteroAgent.executionTarget.presenceChecking': 'Checking status…',
   'heteroAgent.executionTarget.sharedLocalUnavailable':
-    "Can't be shared with the workspace — publish this device to the workspace first",
-  'heteroAgent.executionTarget.sharedNotice': 'Switching here applies to everyone in the workspace',
+    'Only you can reach it. Pick it under Only me, or publish it to the workspace first',
+  'heteroAgent.executionTarget.sharedNotice':
+    'Changes the default for the workspace. Members who chose Only me keep their own.',
   'heteroAgent.executionTarget.switchProjectTopic.content':
     'This topic will run in the project directory "{{directory}}" on {{device}}. Its next turn starts a fresh session there.',
   'heteroAgent.executionTarget.reconnect': 'Reconnect',
@@ -1170,9 +1178,10 @@ export default {
   'heteroAgent.executionTarget.downloadDesktopDesc': 'Run agents with access to your computer',
   'heteroAgent.executionTarget.downloadDesktopTitle': 'Get the desktop app',
   'heteroAgent.executionTarget.title': 'Execution environment',
+  'heteroAgent.executionTarget.useWorkspaceDefault': 'Use workspace default',
   'heteroAgent.executionTarget.topicTag': 'This topic',
   'heteroAgent.executionTarget.switchTopic.content':
-    'This topic has been running on {{name}}, where its working directory and agent session are kept. After switching, its next turn starts a fresh session in the new environment. New topics will use this choice too.',
+    "This topic has been running on {{name}}, where its working directory and agent session are kept. After switching, the previous context is restored when you send the first message in the new environment, but the restore is lossy. The agent's context still refers to paths on {{name}}, so tell it the device and working directory have changed. New topics will use this choice too.",
   'heteroAgent.executionTarget.switchTopic.ok': 'Switch',
   'heteroAgent.executionTarget.switchTopic.title': 'Move this topic to another environment?',
   'heteroAgent.executionTarget.unknownDevice': 'Unknown device',
@@ -1897,6 +1906,12 @@ export default {
   'connectAgent.create.createFailed': 'Connect failed',
   'connectAgent.create.doneTitle': '{{name}} connected',
   'connectAgent.create.doneTitleMany': '{{total}} agents connected',
+  'connectAgent.create.syncHistory': 'Sync chat history',
+  'connectAgent.create.syncHistoryHint':
+    'Bring earlier local sessions into LobeHub as topics you can continue',
+  'connectAgent.create.syncHistoryNone': 'No local history to sync',
+  'connectAgent.create.syncHistoryResult': 'Synced {{sessions}} sessions · {{messages}} messages',
+  'connectAgent.create.syncHistoryFailed': ', {{count}} failed',
   'connectAgent.create.doneHint': 'All set — open one to give it its first task.',
   'connectAgent.create.openChat': 'Open chat',
   'connectAgent.create.done': 'Done',
@@ -2692,6 +2707,7 @@ export default {
   'taskDetail.status.completed': 'Completed',
   'taskDetail.status.failed': 'Failed',
   'taskDetail.status.paused': 'Pending review',
+  'taskDetail.status.pausedScheduled': 'Paused',
   'taskDetail.status.running': 'In progress',
   'taskDetail.status.scheduled': 'Scheduled',
   'taskDetail.statusCascade.applyFailed': 'Could not update the task status. Try again.',
@@ -3856,8 +3872,8 @@ export default {
   'taskList.scheduled.state.awaitingHuman': 'Waiting for your reply',
   'taskList.scheduled.state.awaitingHuman.hint':
     'Runs are skipped until you answer the question on this task',
-  'taskList.scheduled.state.awaitingReview': 'Pending review',
   'taskList.scheduled.state.awaitingReview.hint': 'Open the task to review its latest result',
+  'taskList.scheduled.state.paused': 'Paused',
   'taskList.scheduled.state.nextRunUnknown': 'Schedule can’t be read',
   'taskList.scheduled.state.overrun': 'Running for {{duration}}, not finished',
   'taskList.scheduled.state.overrun.hint': 'Later runs are skipped until this run ends',
@@ -3871,7 +3887,7 @@ export default {
     'Out of usage. Upgrade or top up, or wait for your usage to reset, then run it now',
   'taskList.scheduled.state.stopped.paidModelRequired.hint':
     'Its model is available on paid plans only. Upgrade, or switch to an available model, then run it now',
-  'taskList.scheduled.title': 'Scheduled tasks',
+  'taskList.scheduled.title': 'Scheduled',
   'taskList.subtaskProgress.loadFailed':
     "Couldn't load sub-tasks. Click the progress badge to retry.",
   'taskList.title': 'Tasks',

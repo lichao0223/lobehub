@@ -265,7 +265,7 @@ export default {
   'agentCronJobs.status.disabled': 'Disabled',
   'agentCronJobs.status.enabled': 'Enabled',
   'agentCronJobs.timeRange': 'Time range',
-  'agentCronJobs.title': 'Scheduled tasks',
+  'agentCronJobs.title': 'Scheduled',
   'agentCronJobs.unlimited': 'Unlimited',
   'agentCronJobs.unnamedTask': 'Unnamed task',
   'agentCronJobs.updateSuccess': 'Scheduled task updated successfully',
@@ -1394,7 +1394,7 @@ export default {
   'notification.category.billing.title': 'Billing',
   'notification.category.generation.title': 'Generation',
   'notification.category.mention.title': 'Mentions',
-  'notification.category.schedule.title': 'Scheduled tasks',
+  'notification.category.schedule.title': 'Scheduled',
   'notification.category.workspace.title': 'Workspace',
   'notification.item.agent_cron_job_completed': 'Scheduled task completed',
   'notification.item.agent_cron_job_failed': 'Scheduled task failed',
@@ -1544,9 +1544,9 @@ export default {
   'settingAgent.profile.activity.total': '{{count}} tokens in the past year',
   'settingAgent.profile.edit': 'Edit profile',
   'settingAgent.profile.noDescription': 'No description yet',
-  'settingAgent.profile.stats.avgDuration': 'Avg. task time',
   'settingAgent.profile.stats.avgTokens': 'Avg. tokens per task',
   'settingAgent.profile.stats.deliveredTasks': 'Tasks delivered',
+  'settingAgent.profile.stats.medianDuration': 'Median task time',
   'settingAgent.profile.stats.totalTokens': 'Total tokens',
   'settingAgent.prompt.desc':
     'Defines who this agent is, what it is responsible for, and how it works and responds. It serves as a core instruction in every conversation.',
@@ -1693,6 +1693,33 @@ export default {
   'settingAgent.envPage.device.manageDevices': 'Manage devices',
   'settingAgent.envPage.fixedNotice':
     'This environment is fixed by workspace policy. Members cannot switch it.',
+  'settingAgent.envScope.banner.managerFixed':
+    'Fixed for everyone: members can’t change it, and nobody can pick their own.',
+  'settingAgent.envScope.banner.memberFixed': 'Admins fixed this agent’s environment for everyone.',
+  'settingAgent.envScope.banner.self':
+    'Only your runs change. Everyone else stays on the workspace default ({{name}}).',
+  'settingAgent.envScope.banner.workspace':
+    'You’re editing the workspace default. It applies to every member who hasn’t picked Only me.',
+  'settingAgent.envScope.banner.workspaceOwnPick':
+    'You run on your own pick ({{name}}), so this change doesn’t affect your runs.',
+  'settingAgent.envScope.banner.workspaceReadOnly':
+    'Admins set this for everyone. Pick your own under Only me.',
+  'settingAgent.envScope.followDefault.desc':
+    'Now {{name}}. Follows the workspace default when it changes.',
+  'settingAgent.envScope.followDefault.title': 'Same as workspace default',
+  'settingAgent.envScope.memberPolicy.off':
+    'Everyone runs on the default and only admins can change it. Only me picks are paused and come back when you turn this on.',
+  'settingAgent.envScope.memberPolicy.on':
+    'Members can change the workspace default, or pick their own under Only me.',
+  'settingAgent.envScope.memberPolicy.title': 'Members can change the environment',
+  'settingAgent.envScope.privateOwner':
+    'Only you use this agent for now. Once it’s published, this becomes the workspace default. If you picked this computer, it stays your Only me choice.',
+  'settingAgent.envScope.runsOn': 'Your new topics run on',
+  'settingAgent.envScope.source.default': 'Workspace default',
+  'settingAgent.envScope.source.fixed': 'Fixed by admins',
+  'settingAgent.envScope.source.self': 'Only me',
+  'settingAgent.envScope.tab.self': 'Only me',
+  'settingAgent.envScope.tab.workspace': 'Workspace default',
   'settingAgent.readiness.localTitle': 'Running on personal device “{{name}}”',
   'settingAgent.readiness.localDesc':
     'If this computer sleeps or goes offline, triggered runs cannot use files or commands. Switch to a cloud machine for 24/7 availability.',
@@ -1743,7 +1770,7 @@ export default {
   'settingAgent.devicePolicy.privateDeviceFixed':
     'A fixed environment can only use public workspace devices',
   'settingAgent.devicePolicy.privateDevicePublicAgent':
-    'Private devices are for private agents only — other members cannot reach them',
+    'Private device: only you can reach it. Pick it under Only me',
   'settingAgent.devicePolicy.selectTarget': 'Select environment',
   'settingAgent.devicePolicy.title': 'Execution environment',
   'settingAgent.device.label': 'Device',
@@ -2535,7 +2562,7 @@ When I am ___, I need ___
   'systemAgent.userMemoryEmbedding.title': 'Memory embedding',
   'systemAgent.memoryAnalysisAgentConfig.label': 'Model',
   'systemAgent.memoryAnalysisAgentConfig.modelDesc':
-    'Model used to decide whether conversations contain memory and extract identities, preferences, contexts, activities, and experiences.',
+    'Model used to decide whether conversations contain memory and extract identities, preferences, contexts, and activities.',
   'systemAgent.memoryAnalysisAgentConfig.title': 'Memory analysis',
   'systemAgent.userMemoryPersonaWriter.label': 'Model',
   'systemAgent.userMemoryPersonaWriter.modelDesc':
@@ -4864,9 +4891,9 @@ When I am ___, I need ___
     'Create and manage persistent documents within conversation topics. Save notes, reports, articles, and markdown content that stays accessible across sessions.',
   'tools.builtins.lobe-notebook.title': 'Notebook',
   'tools.builtins.lobe-user-memory.description':
-    'Remember user preferences, activities, and experiences across conversations',
+    'Remember user preferences and activities across conversations',
   'tools.builtins.lobe-user-memory.readme':
-    'Build a personalized knowledge base about you. Remember preferences, track activities and experiences, store identity information, and recall relevant context in future conversations.',
+    'Build a personalized knowledge base about you. Remember preferences, track activities, store identity information, and recall relevant context in future conversations.',
   'tools.builtins.lobe-user-memory.title': 'Memory',
   // ===== Additional Builtin Tools =====
   'tools.builtins.lobe-activator.description': 'Discover and activate tools and skills',

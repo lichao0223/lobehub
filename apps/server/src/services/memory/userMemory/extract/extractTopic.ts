@@ -252,7 +252,6 @@ export async function extractTopic(ctx: MemoryExtractionExecutorContext, job: To
         let searchResult: UserMemoryHybridSearchAggregatedResult = {
           activities: [],
           contexts: [],
-          experiences: [],
           identities: [],
           meta: {
             appliedFilters: {},
@@ -260,7 +259,6 @@ export async function extractTopic(ctx: MemoryExtractionExecutorContext, job: To
             layers: {
               activities: { hasMore: false, returned: 0, total: 0 },
               contexts: { hasMore: false, returned: 0, total: 0 },
-              experiences: { hasMore: false, returned: 0, total: 0 },
               identities: { hasMore: false, returned: 0, total: 0 },
               preferences: { hasMore: false, returned: 0, total: 0 },
             },
@@ -297,7 +295,6 @@ export async function extractTopic(ctx: MemoryExtractionExecutorContext, job: To
           retrievedMemories: {
             activities: searchResult.activities,
             contexts: searchResult.contexts,
-            experiences: searchResult.experiences,
             preferences: searchResult.preferences,
           } as ConstructorParameters<
             typeof RetrievalUserMemoryContextProvider

@@ -20,8 +20,11 @@ export const resolveEnvironmentMode = ({
 }: {
   boundDevice?: DeviceListItem;
   cloudEnabled: boolean;
-  target: DeviceExecutionTarget;
-}): EnvironmentMode => {
+  target?: DeviceExecutionTarget;
+}): EnvironmentMode | null => {
+  // No target yet: the caller has not picked a scope, so no card is active.
+  if (!target) return null;
+
   if (target === 'device' && boundDevice && isManagedCloudDevice(boundDevice)) {
     return cloudEnabled ? 'cloud' : 'device';
   }

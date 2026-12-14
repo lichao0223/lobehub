@@ -2,6 +2,7 @@ import { BRANDING_PROVIDER } from '@lobechat/business-const';
 import { isLobeHubModelAvailable } from '@lobechat/business-model-bank/model-config';
 import { resolveBusinessModelMapping } from '@lobechat/business-model-runtime';
 import type { LobeChatDatabase } from '@lobechat/database';
+import type { MemoryExtractionLayer } from '@lobechat/memory-user-memory';
 import type { ModelRuntimeHooks } from '@lobechat/model-runtime';
 import { ModelRuntime } from '@lobechat/model-runtime';
 import type { AiProviderRuntimeState, UserServiceModelConfig } from '@lobechat/types';
@@ -20,7 +21,6 @@ import { KeyVaultsGateKeeper } from '@/server/modules/KeyVaultsEncrypt';
 import { createUserEndpointGuardedRuntime } from '@/server/modules/ModelRuntime/userEndpointGuard';
 import { getUserScopedAiProviderRuntimeState } from '@/server/services/aiProviderAccess';
 import type { GlobalMemoryLayer } from '@/types/serverConfig';
-import type { LayersEnum } from '@/types/userMemory';
 import { resolveEmbeddingTokenLimit } from '@/utils/tokenizer/embedding';
 
 import type { MemoryExtractionExecutorContext } from './context';
@@ -46,10 +46,9 @@ const extractCredentialsFromVault = (vault?: Record<string, unknown>) => {
 export const resolveLayerModels = (
   layers: Partial<Record<GlobalMemoryLayer, string>> | undefined,
   fallback: Record<GlobalMemoryLayer, string>,
-): Record<LayersEnum, string> => ({
+): Record<MemoryExtractionLayer, string> => ({
   activity: layers?.activity ?? fallback.activity,
   context: layers?.context ?? fallback.context,
-  experience: layers?.experience ?? fallback.experience,
   identity: layers?.identity ?? fallback.identity,
   preference: layers?.preference ?? fallback.preference,
 });
@@ -351,7 +350,6 @@ export function resolveUserMemoryServiceConfig(
     ? {
         activity: layerExtractor.model,
         context: layerExtractor.model,
-        experience: layerExtractor.model,
         identity: layerExtractor.model,
         preference: layerExtractor.model,
       }

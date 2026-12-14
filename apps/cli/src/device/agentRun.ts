@@ -29,6 +29,8 @@ import { resolveHeteroSpawnCwd } from '@lobechat/heterogeneous-agents/workingDir
 import type {
   AgentRunCredential,
   CodexCollaborationMode,
+  HeteroBuiltinTools,
+  HeteroCallerTool,
   HeteroPermissionMode,
 } from '@lobechat/types';
 
@@ -49,6 +51,8 @@ export interface SpawnHeteroAgentRunParams {
   /** Resolved `lh hetero exec` wrapper args. */
   args?: string[];
   assistantMessageId?: string;
+  builtinTools?: HeteroBuiltinTools;
+  callerTools?: HeteroCallerTool[];
   /** Claude Code account the server routed this run to. */
   claudeAccountRouting?: ClaudeCodeAccountRouting;
   claudeCodeEntrypoint?: string;
@@ -235,6 +239,8 @@ function startHeteroAgentRun(
   // the desktop path. `lh hetero exec` coerces both shapes via
   // coerceJsonPrompt.
   const stdinPayload = buildHeteroExecStdinPayload({
+    builtinTools: params.builtinTools,
+    callerTools: params.callerTools,
     collaborationMode: params.collaborationMode,
     denyToolPermissions: params.denyToolPermissions,
     imageList,
