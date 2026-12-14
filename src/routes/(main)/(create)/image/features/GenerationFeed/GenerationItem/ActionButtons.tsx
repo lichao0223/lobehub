@@ -2,7 +2,7 @@
 
 import { type ActionIconGroupProps, type ActionIconProps } from '@lobehub/ui';
 import { ActionIconGroup } from '@lobehub/ui';
-import { Dices, Download, Paintbrush, Share2, Trash2 } from 'lucide-react';
+import { Dices, Download, Layers, Paintbrush, Share2, Trash2 } from 'lucide-react';
 import { memo, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -17,6 +17,7 @@ export const ActionButtons = memo<ActionButtonsProps>(
   ({
     onDelete,
     onDownload,
+    onOpenLayers,
     onCopySeed,
     onShare,
     onContinueEdit,
@@ -47,6 +48,12 @@ export const ActionButtons = memo<ActionButtonsProps>(
                 label: t('generation.actions.download'),
                 onClick: onDownload,
               },
+              Boolean(onOpenLayers) && {
+                icon: Layers,
+                key: 'layers',
+                label: t('generation.actions.viewLayers'),
+                onClick: onOpenLayers,
+              },
               Boolean(onShare) && {
                 icon: Share2,
                 key: 'share',
@@ -70,6 +77,7 @@ export const ActionButtons = memo<ActionButtonsProps>(
           [
             showDownload,
             onDownload,
+            onOpenLayers,
             onShare,
             showCopySeed,
             onCopySeed,

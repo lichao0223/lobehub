@@ -165,6 +165,7 @@ export class DeviceModel {
       .where(
         and(
           eq(agents.workspaceId, this.workspaceId),
+          eq(agents.visibility, 'public'),
           sql`${agents.agencyConfig}->>'executionTargetSelectionPolicy' = 'fixed'`,
           sql`${agents.agencyConfig}->>'executionTarget' = 'device'`,
           sql`${agents.agencyConfig}->>'boundDeviceId' = ${deviceId}`,

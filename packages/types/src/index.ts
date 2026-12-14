@@ -11,6 +11,7 @@ export * from './agentHookResponse';
 export * from './agentMail';
 export * from './agentOperation';
 export * from './agentQuota';
+export * from './agentRunAccount';
 export * from './agentRunBoard';
 export * from './aiChat';
 export * from './aiProvider';

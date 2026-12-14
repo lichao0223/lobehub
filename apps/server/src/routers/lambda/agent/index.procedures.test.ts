@@ -63,6 +63,7 @@ function expected(): Array<
     ['transferAgent', 'mutation', 14],
     ['transferAgents', 'mutation', 14],
     ['updateAgentConfig', 'mutation', 14],
+    ['updateAgentExecutionTarget', 'mutation', 13],
     ['updateAgentPinned', 'mutation', 14],
     ['updateAgentSlug', 'mutation', 14],
   ];

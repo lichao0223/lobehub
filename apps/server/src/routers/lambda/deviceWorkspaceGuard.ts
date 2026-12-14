@@ -105,9 +105,9 @@ const deviceMemoryRoots = new Map<string, Map<string, DeviceMemoryRootGrant>>();
 
 export const registerDeviceMemoryRoot = (deviceId: string, grant: DeviceMemoryRootGrant) => {
   const { memoryDir, projectRoot } = grant;
-  // A memory directory that covers its own project (a repository setting
-  // pointing `autoMemoryDirectory` at `~` or `/`) would widen the project's
-  // grant to the whole tree.
+  // A memory directory that covers its own project (a setting pointing
+  // `autoMemoryDirectory` at `~` or `/`) would widen the project's grant to
+  // the whole tree.
   if (!memoryDir || !projectRoot || isPathWithinRoot(memoryDir, projectRoot)) return;
 
   const grants = deviceMemoryRoots.get(deviceId) ?? new Map<string, DeviceMemoryRootGrant>();
