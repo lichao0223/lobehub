@@ -22,6 +22,7 @@ import { useProjectDirectoryStore, useProjectEnvironments } from '@/store/projec
 
 import { openCreateProjectModal } from '../CreateProjectModal';
 import ProjectAvatar from '../ProjectAvatar';
+import { describeDirectoryError } from './directoryErrors';
 import { openEnvironmentModal } from './EnvironmentModal';
 import { useBindDirectory } from './useBindDirectory';
 
@@ -166,7 +167,7 @@ function BindDirectoryContent(options: BindDirectoryOptions) {
         {error ? (
           <Alert
             showIcon
-            description={error instanceof Error ? error.message : undefined}
+            description={describeDirectoryError(error)}
             title={t('directories.bindFailed')}
             type="error"
           />

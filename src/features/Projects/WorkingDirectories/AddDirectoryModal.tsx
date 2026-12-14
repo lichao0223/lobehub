@@ -20,6 +20,8 @@ import { RemoteDirectoryBrowser } from '@/features/WorkingDirectory/RemoteDirect
 import { deviceService } from '@/services/device';
 import { useProjectDirectoryStore, useProjectEnvironments } from '@/store/projectWorkingDirectory';
 
+import { describeDirectoryError } from './directoryErrors';
+
 interface AddDirectoryOptions {
   /** The machine to add it on, when the caller already knows it. */
   deviceId?: string;
@@ -86,7 +88,7 @@ function AddDirectoryContent({
       setPending(false);
     }
   };
-  const errorMessage = error instanceof Error ? error.message : undefined;
+  const errorMessage = describeDirectoryError(error);
   return (
     <Flexbox gap={16}>
       {!browsable && (
