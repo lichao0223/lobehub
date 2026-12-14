@@ -52,13 +52,21 @@ describe('TFS Git authorization and result boundary', () => {
     mocks.topic.mockResolvedValue({ metadata: { sandboxEnvironmentId: 'env' } });
     mocks.resolve.mockResolvedValue({ initialization, drive: 'personal', cwd: 'projects/p/env' });
     mocks.settings.mockResolvedValue({});
-    mocks.call.mockResolvedValue({ success: true, result: { stdout: 'fetched', stderr: '' } });
+    mocks.call.mockResolvedValue({
+      success: true,
+      result: { exitCode: 0, stdout: 'fetched', stderr: '' },
+    });
   });
 
   it('executes a permitted operation and returns output without exposing credentials', async () => {
     mocks.call.mockResolvedValue({
       success: true,
-      result: { stdout: 'fetched personal-secret', stderr: '', command: 'never return this' },
+      result: {
+        exitCode: 0,
+        stdout: 'fetched personal-secret',
+        stderr: '',
+        command: 'never return this',
+      },
     });
     expect(await runTfsGit(deps, input)).toEqual({
       success: true,
