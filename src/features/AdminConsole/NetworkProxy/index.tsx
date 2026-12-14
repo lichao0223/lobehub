@@ -1,23 +1,12 @@
 'use client';
 
-import {
-  Alert,
-  Button,
-  Center,
-  confirmModal,
-  Empty,
-  Flexbox,
-  Spin,
-  Text,
-  toast,
-} from '@lobehub/ui';
+import { Button, Center, confirmModal, Empty, Flexbox, Spin, Text, toast } from '@lobehub/ui';
 import { memo, useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import NavHeader from '@/features/NavHeader';
 import SettingContainer from '@/features/Setting/SettingContainer';
 import { useDensityTokens } from '@/styles/density';
-import { sx } from '@/styles/sx';
 
 import ProxyCard from './ProxyCard';
 import {
@@ -25,8 +14,6 @@ import {
   networkProxyService,
   type NetworkProxyTestResult,
 } from './service';
-import { styles } from './style';
-import TestCard from './TestCard';
 import {
   formatSavedAt,
   isDraftConfigured,
@@ -175,7 +162,28 @@ const NetworkProxy = memo(() => {
 
   return (
     <>
-      <NavHeader>
+      <NavHeader
+        right={
+          draft ? (
+            <Flexbox horizontal align={'center'} gap={8}>
+              <Button size={'small'} type={'text'} onClick={reset}>
+                {t('networkProxy.action.reset')}
+              </Button>
+              <Button
+                disabled={!canSave}
+                loading={saving}
+                size={'small'}
+                type={'primary'}
+                onClick={() => {
+                  void save();
+                }}
+              >
+                {t('networkProxy.action.save')}
+              </Button>
+            </Flexbox>
+          ) : null
+        }
+      >
         <Text weight={500}>{t('networkProxy.title')}</Text>
       </NavHeader>
 
@@ -204,51 +212,30 @@ const NetworkProxy = memo(() => {
           </Center>
         ) : (
           <Flexbox gap={tokens.sectionGap}>
-            <Text fontSize={13} lineHeight={1.6} type={'secondary'}>
-              {t('networkProxy.desc')}
-            </Text>
+            <Flexbox gap={4}>
+              <Text fontSize={12} lineHeight={1.6} type={'secondary'}>
+                {t('networkProxy.desc')}
+              </Text>
+              <Text fontSize={12} lineHeight={1.6} type={'secondary'}>
+                {t('networkProxy.hint.title')} · {t('networkProxy.hint.text')}
+              </Text>
+            </Flexbox>
 
             <ProxyCard
               config={config}
               draft={draft}
-              onChange={patch}
-              onClearCredential={clearCredential}
-            />
-
-            <TestCard
-              disabled={!isDraftConfigured(draft)}
               result={testResult}
               testing={testing}
+              onChange={patch}
+              onClearCredential={clearCredential}
               onTest={() => {
                 void runTest();
               }}
             />
 
-            <Alert
-              showIcon
-              description={t('networkProxy.hint.text')}
-              title={t('networkProxy.hint.title')}
-              type={'warning'}
-            />
-
-            <div {...sx(styles.saveBar)}>
-              <span {...sx(styles.footerHint)}>{hint}</span>
-              <div {...sx(styles.saveActions)}>
-                <Button disabled={saving} onClick={reset}>
-                  {t('networkProxy.action.reset')}
-                </Button>
-                <Button
-                  disabled={!canSave}
-                  loading={saving}
-                  type={'primary'}
-                  onClick={() => {
-                    void save();
-                  }}
-                >
-                  {t('networkProxy.action.save')}
-                </Button>
-              </div>
-            </div>
+            <Text fontSize={12} lineHeight={1.6} type={'secondary'}>
+              {hint}
+            </Text>
           </Flexbox>
         )}
       </SettingContainer>

@@ -4,13 +4,6 @@ import * as stylex from '@stylexjs/stylex';
 import { densityTokens } from '@/styles/density.stylex';
 
 export const styles = stylex.create({
-  actionRow: {
-    alignItems: 'center',
-    display: 'flex',
-    flexWrap: 'wrap',
-    gap: 8,
-    marginBlockStart: 10,
-  },
   card: {
     backgroundColor: cssVar.colorBgContainer,
     borderColor: cssVar.colorBorderSecondary,
@@ -29,10 +22,11 @@ export const styles = stylex.create({
   },
   cardHeader: {
     alignItems: 'flex-start',
+    columnGap: 16,
     display: 'flex',
     flexWrap: 'wrap',
-    gap: 16,
     justifyContent: 'space-between',
+    rowGap: 8,
   },
   cardHeaderText: {
     display: 'flex',
@@ -73,10 +67,9 @@ export const styles = stylex.create({
     color: cssVar.colorSuccess,
     flexShrink: 0,
   },
-  footerHint: {
+  meta: {
     color: cssVar.colorTextTertiary,
     fontSize: 12,
-    lineHeight: 1.6,
   },
   preview: {
     backgroundColor: cssVar.colorFillTertiary,
@@ -113,28 +106,6 @@ export const styles = stylex.create({
     color: cssVar.colorSuccessText,
     overflowWrap: 'anywhere',
   },
-  probe: {
-    alignItems: 'flex-start',
-    borderRadius: densityTokens['--lobe-density-radius'],
-    borderStyle: 'solid',
-    borderWidth: 1,
-    display: 'flex',
-    gap: 14,
-    paddingBlock: 14,
-    paddingInline: 16,
-  },
-  probeBody: {
-    display: 'flex',
-    flexDirection: 'column',
-    flexGrow: 1,
-    gap: 3,
-    minWidth: 0,
-  },
-  probeDesc: {
-    color: cssVar.colorTextSecondary,
-    fontSize: 12.5,
-    lineHeight: 1.6,
-  },
   probeError: {
     backgroundColor: cssVar.colorBgContainer,
     borderColor: cssVar.colorErrorBorder,
@@ -144,67 +115,17 @@ export const styles = stylex.create({
     color: cssVar.colorErrorText,
     fontFamily: cssVar.fontFamilyCode,
     fontSize: 12,
-    marginBlockStart: 8,
+    marginBlockStart: 4,
+    maxWidth: '100%',
     overflowWrap: 'anywhere',
     paddingBlock: 7,
     paddingInline: 10,
     whiteSpace: 'pre-wrap',
-  },
-  probeFailed: {
-    backgroundColor: cssVar.colorErrorBg,
-    borderColor: cssVar.colorErrorBorder,
-  },
-  probeIcon: {
-    alignItems: 'center',
-    backgroundColor: cssVar.colorBgContainer,
-    borderColor: cssVar.colorBorderSecondary,
-    borderRadius: densityTokens['--lobe-density-radius'],
-    borderStyle: 'solid',
-    borderWidth: 1,
-    display: 'flex',
-    flexShrink: 0,
-    height: 32,
-    justifyContent: 'center',
-    width: 32,
-  },
-  probeIdle: {
-    backgroundColor: cssVar.colorFillTertiary,
-    borderColor: cssVar.colorBorderSecondary,
   },
   probeMeta: {
     color: cssVar.colorTextTertiary,
     fontFamily: cssVar.fontFamilyCode,
     fontSize: 12,
     lineHeight: 1.6,
-  },
-  probeSuccess: {
-    backgroundColor: cssVar.colorSuccessBg,
-    borderColor: cssVar.colorSuccessBorder,
-  },
-  probeTitle: {
-    fontSize: 13,
-    fontWeight: 600,
-  },
-  probeTitleFailed: {
-    color: cssVar.colorErrorText,
-  },
-  probeTitleIdle: {
-    color: cssVar.colorTextSecondary,
-    fontWeight: 500,
-  },
-  probeTitleSuccess: {
-    color: cssVar.colorSuccessText,
-  },
-  saveBar: {
-    alignItems: 'center',
-    columnGap: 16,
-    display: 'flex',
-    flexWrap: 'wrap',
-    justifyContent: 'space-between',
-    rowGap: 8,
-  },
-  saveActions: {
-    display: 'flex',
-    gap: 8,
   },
 });
