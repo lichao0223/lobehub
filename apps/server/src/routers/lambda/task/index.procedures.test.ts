@@ -67,6 +67,7 @@ function expected(): Array<
     ['run', 'mutation', 14],
     ['runReadySubtasks', 'mutation', 14],
     ['runReview', 'mutation', 14],
+    ['skipRun', 'mutation', 14],
     ['synthesizeInstruction', 'mutation', 14],
     ['transferTask', 'mutation', 14],
     ['unpinDocument', 'mutation', 14],
