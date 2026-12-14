@@ -40,3 +40,33 @@ describe('normalizeSandboxCommandResult', () => {
     ).toMatchObject({ sessionExpiredAndRecreated: true, success });
   });
 });
+
+describe('normalizeSandboxCommandResult while a command is running', () => {
+  it('reports a command without an exit code as still running with its handle', async () => {
+    expect(
+      normalizeSandboxCommandResult({
+        result: { commandId: 'cmd-1', stdout: 'partial' },
+        success: true,
+      }),
+    ).toEqual({ output: 'partial', shellId: 'cmd-1', stderr: undefined, success: true });
+  });
+
+  it('keeps a poll that is still running from reading as exit 0', async () => {
+    const result = normalizeSandboxCommandResult({
+      result: { output: 'step 1', running: true, success: true },
+      success: true,
+    });
+
+    expect(result.exitCode).toBeUndefined();
+    expect(result.success).toBe(true);
+  });
+
+  it('treats a finished poll without an exit code as completed', async () => {
+    expect(
+      normalizeSandboxCommandResult({
+        result: { output: 'done', running: false, success: true },
+        success: true,
+      }),
+    ).toMatchObject({ exitCode: 0, output: 'done', success: true });
+  });
+});
