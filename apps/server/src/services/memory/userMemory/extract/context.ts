@@ -20,7 +20,6 @@ import type {
   buildBaseMetadata,
   persistActivityMemories,
   persistContextMemories,
-  persistExperienceMemories,
   persistIdentityMemories,
   persistPreferenceMemories,
 } from './persistLayers';
@@ -70,7 +69,6 @@ export interface MemoryExtractionExecutorContext {
   normalizeLayerError: typeof normalizeLayerError;
   persistActivityMemories: OmitContext<typeof persistActivityMemories>;
   persistContextMemories: OmitContext<typeof persistContextMemories>;
-  persistExperienceMemories: OmitContext<typeof persistExperienceMemories>;
   persistExtraction: OmitContext<typeof persistExtraction>;
   persistIdentityMemories: OmitContext<typeof persistIdentityMemories>;
   persistPreferenceMemories: OmitContext<typeof persistPreferenceMemories>;

@@ -259,7 +259,10 @@ const useConversationPlusMenuItems = ({
   const closeDropdown = useCallback(() => close(), [close]);
   const skillsMenuItem = useSkillsMenuItem(closeDropdown);
   const tfsScenarioMenuItem = useTfsScenarioMenuItem(closeDropdown);
-  const vaultMenuItem = useVaultMenuItem(closeDropdown);
+  const disabledCredentialKeys = useAgentStore(
+    (s) => s.agentMap[agentId]?.chatConfig?.disabledCredentialKeys,
+  );
+  const vaultMenuItem = useVaultMenuItem(closeDropdown, disabledCredentialKeys);
 
   const handleToggleParams = useCallback(() => {
     close();
