@@ -4,6 +4,7 @@ import { promptExpertise } from '@lobechat/prompts';
 import { RequestTrigger } from '@lobechat/types';
 import pMap from 'p-map';
 
+import { resolveEffectiveLabForPreference } from '@/business/server/adminConsole/labs';
 import { ExpertiseModel } from '@/database/models/expertise';
 import { UserModel } from '@/database/models/user';
 
@@ -130,7 +131,8 @@ export const buildHeteroExpertiseContext = async (
 
   try {
     const preference = await new UserModel(deps.db, deps.userId).getUserPreference();
-    if (preference?.lab?.enableSelfLearning !== true) return;
+    const lab = await resolveEffectiveLabForPreference(deps.db, preference);
+    if (lab?.enableSelfLearning !== true) return;
 
     const expertiseModel = new ExpertiseModel(deps.db, deps.userId, deps.workspaceId);
     const bindings = await expertiseModel.listDomainsForAgent(agentId);

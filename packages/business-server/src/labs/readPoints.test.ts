@@ -70,6 +70,10 @@ const READ_POINTS: Record<string, ReadPoint> = {
     reason: 'Codex collaboration mode requires the app-server lab',
     via: 'resolveEffectiveLabForPreference',
   },
+  'apps/server/src/services/aiAgent/pipeline/heteroDispatch/expertiseContext.ts': {
+    reason: 'hetero expertise injection follows the self-learning lab (same gate as runSettings)',
+    via: 'resolveEffectiveLabForPreference',
+  },
   'apps/server/src/services/aiAgent/pipeline/runSettings.ts': {
     reason: 'expertise injection follows the self-learning lab',
     via: 'resolveEffectiveLabForPreference',
