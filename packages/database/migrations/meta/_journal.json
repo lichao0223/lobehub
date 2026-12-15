@@ -1717,30 +1717,44 @@
       "breakpoints": true
     },
     {
+      "idx": 245,
+      "version": "7",
+      "when": 1797150000000,
+      "tag": "0245_device_exec_grants",
+      "breakpoints": true
+    },
+    {
+      "idx": 246,
+      "version": "7",
+      "when": 1797327056437,
+      "tag": "0246_query_lookup_indexes",
+      "breakpoints": true
+    },
+    {
       "idx": 9000,
       "version": "7",
-      "when": 1797146087430,
+      "when": 1797327056438,
       "tag": "9000_nosy_tag",
       "breakpoints": true
     },
     {
       "idx": 9001,
       "version": "7",
-      "when": 1797146087431,
+      "when": 1797327056439,
       "tag": "9001_admin_console_settings",
       "breakpoints": true
     },
     {
       "idx": 9002,
       "version": "7",
-      "when": 1797146087432,
+      "when": 1797327056440,
       "tag": "9002_device_admin_share",
       "breakpoints": true
     },
     {
       "idx": 9004,
       "version": "7",
-      "when": 1797146087433,
+      "when": 1797327056441,
       "tag": "9004_device_owner_personal_device_id",
       "breakpoints": true
     },
@@ -1749,7 +1763,7 @@
       "idx": 9005,
       "tag": "9005_onboarding_completed_for_existing_users",
       "version": "7",
-      "when": 1797146087434
+      "when": 1797327056442
     }
   ],
   "version": "6"

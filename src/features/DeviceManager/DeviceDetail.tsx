@@ -471,7 +471,12 @@ const DeviceDetail = memo<DeviceDetailProps>((props) => {
         )}
 
         {tab === 'overview' && (
-          <DeviceOverview canOperate={canOperate} device={device} isCurrent={isCurrent} />
+          <DeviceOverview
+            canEdit={canEdit}
+            canOperate={canOperate}
+            device={device}
+            isCurrent={isCurrent}
+          />
         )}
 
         {tab === 'agents' && <AgentRuntimes device={device} />}

@@ -31,6 +31,7 @@ export * from './contact';
 export * from './dashboard';
 export * from './deployResumeQueue';
 export * from './device';
+export * from './deviceExecGrant';
 export * from './documentComment';
 export * from './documentHistory';
 export * from './documentLike';

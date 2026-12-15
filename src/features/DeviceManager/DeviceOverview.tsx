@@ -26,6 +26,7 @@ import {
   GaugeIcon,
   HardDriveIcon,
   HeartPulseIcon,
+  KeyRoundIcon,
   LayersIcon,
   type LucideIcon,
   MemoryStickIcon,
@@ -63,6 +64,7 @@ import {
 import { usageTextColor, useDeviceMetricSeries } from './DeviceHealth/shared';
 import { UsageBar } from './DeviceHealth/UsageMeter';
 import { latestUsageView } from './DeviceHealth/viewState';
+import { ExecGrantList, GrantExecButton, showsExecGrants } from './ExecGrants';
 import { getDeviceIcon, getPlatformLabel } from './getDeviceIcon';
 import {
   getManagedDeviceStatus,
@@ -253,6 +255,8 @@ const StatCard = ({ detail, icon, loading, thresholds, title, value }: StatCardP
 );
 
 interface DeviceOverviewProps {
+  /** Editing the registration: the enroller, workspace owners, admins on a public device. */
+  canEdit?: boolean;
   /** Operating the device (client updates); public workspace devices allow any non-viewer member. */
   canOperate: boolean;
   device: DeviceListItem;
@@ -287,7 +291,12 @@ const KeepAwakeCard = () => {
  * Overview tab of the device detail page: runtime + spec cards, the current
  * CPU / memory / load readings, the health history, and the live connections.
  */
-const DeviceOverview = ({ canOperate, device, isCurrent }: DeviceOverviewProps) => {
+const DeviceOverview = ({
+  canEdit = false,
+  canOperate,
+  device,
+  isCurrent,
+}: DeviceOverviewProps) => {
   const { t } = useTranslation('setting');
   const { data, error } = useDeviceMetricSeries(device.deviceId, device.scope);
   const usage = latestUsageView({ data, error });
@@ -529,6 +538,17 @@ const DeviceOverview = ({ canOperate, device, isCurrent }: DeviceOverviewProps) 
       <DetailCard icon={CableIcon} title={t('devices.detail.connections')}>
         <Connections canEdit={canOperate} device={device} />
       </DetailCard>
+
+      {showsExecGrants(device, canEdit) && (
+        <DetailCard
+          extra={<GrantExecButton device={device} />}
+          icon={KeyRoundIcon}
+          padded={false}
+          title={t('devices.execGrants.title')}
+        >
+          <ExecGrantList deviceId={device.deviceId} />
+        </DetailCard>
+      )}
 
       {isDesktop && isCurrent && <KeepAwakeCard />}
 

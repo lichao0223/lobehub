@@ -39,6 +39,7 @@ import {
   buildTfsCloudAgentContext,
   usesTfsCloudAgentContext,
 } from '@/server/services/tfs/cloudAgentContext';
+import { recordTopicRunCredentials } from '@/server/services/topicCredential';
 
 import { supportsCloudHeterogeneousSandbox } from '../../helpers/heteroErrors';
 import type { ExecRunContext } from '../../types';
@@ -126,21 +127,30 @@ export const prepareHeteroRun = async (
     (ctx.trigger === RequestTrigger.Chat && !!ctx.userMessageId) ||
     ctx.trigger === RequestTrigger.Scheduled;
 
+  // A run the user sent also gets `goal:manage` so it can create the goal the
+  // agent supervises, and `vault:request` to ask for keys on a card; the server
+  // still derives the agent and topic from this operation, never from the CLI.
+  // A Task run also gets `acceptance:evidence` for its own verification round.
+  const capabilities = heteroOperationCapabilities(prompt, {
+    // Words another agent, a bot user or a provider event put in the owner's topic.
+    agentSent: !!(
+      userMessageMetadata?.agentSender ||
+      userMessageMetadata?.agentDispatch ||
+      userMessageMetadata?.botSender ||
+      userMessageMetadata?.externalOrigin
+    ),
+    channel: isChannelOperation,
+    shareVisitor: !!shareGate,
+    taskId: operationTaskId,
+    userTurn: isUserTurn,
+  });
+
   // Sign an operation-scoped JWT so the CLI can authenticate against
   // heteroIngest / heteroFinish without full user credentials.
   const signOperationJwt = async () => {
     try {
       return await signHeteroOperationJWT({
-        // A run the user sent also gets `goal:manage` so it can create
-        // the goal the agent supervises; the server still derives the agent and
-        // topic from this operation, never from the CLI. A Task run also gets
-        // `acceptance:evidence` for its own verification round.
-        capabilities: heteroOperationCapabilities(prompt, {
-          channel: isChannelOperation,
-          shareVisitor: !!shareGate,
-          taskId: operationTaskId,
-          userTurn: isUserTurn,
-        }),
+        capabilities,
         operationId,
         userId: deps.userId,
         workspaceId: deps.workspaceId,
@@ -224,6 +234,20 @@ export const prepareHeteroRun = async (
     traceHeteroStage('topic', () => deps.topicModel.findById(topicId)),
   ]);
   const topicRepos: string[] = topic?.metadata?.repos ?? [];
+  // The keys the person allowed this agent on a credential card here go into this run's
+  // environment: recorded on the operation before a device dispatch issues its credential
+  // ticket. Only a run that may ask for keys carries them, and nothing is read for a topic
+  // without allowances.
+  if (capabilities.includes('vault:request') && topic?.metadata?.credentialAllowances)
+    await traceHeteroStage('topic_credentials', () =>
+      recordTopicRunCredentials(deps.db, {
+        disabledKeys: agentConfig.chatConfig?.disabledCredentialKeys,
+        operationId,
+        topic,
+        userId: deps.userId,
+        workspaceId: deps.workspaceId,
+      }),
+    );
   const permissionMode = resolveDispatchPermissionMode({
     heteroType,
     topicMetadata: topic?.metadata,
@@ -504,6 +528,7 @@ export const prepareHeteroRun = async (
           : undefined
         : buildHeterogeneousSystemPrompt(heteroType, {
             builtinTools: callerToolPlan.builtinTools,
+            credentialRequests: capabilities.includes('vault:request'),
             systemRole: agentConfig.systemRole,
           }),
       callerToolPlan.systemPromptContext,

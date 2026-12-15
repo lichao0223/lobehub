@@ -32,6 +32,7 @@ interface MockGlobalConfigOptions {
   enablePageCollab?: boolean;
   enableWorkspacePageCollab?: boolean;
   filesConfigEnv?: string;
+  lobehubUrl?: string;
   /**
    * CUST-011-C fork switch. Defaults to the shipped value (`true`) so the suite
    * exercises what a deployment actually gets; pass `false` to assert the
@@ -67,6 +68,7 @@ const mockGlobalConfigDependencies = (
         : { AGENT_GATEWAY_PROTOCOL: options.agentGatewayProtocol }),
       ...(options.agentGatewayUrl ? { AGENT_GATEWAY_URL: options.agentGatewayUrl } : {}),
       ...(options.appUrl ? { APP_URL: options.appUrl } : {}),
+      ...(options.lobehubUrl ? { LOBEHUB_URL: options.lobehubUrl } : {}),
       ...(options.enableAgentGateway === undefined
         ? {}
         : { ENABLE_AGENT_GATEWAY: options.enableAgentGateway }),
@@ -428,6 +430,14 @@ describe('getServerGlobalConfig', () => {
 
     expect(config.systemAgent?.fileEmbedding).toBeUndefined();
   });
+
+  it('should expose the LOBEHUB_URL origin that file links are built on', async () => {
+    await expect(
+      loadServerConfig(false, { lobehubUrl: 'https://files.example.com/' }),
+    ).resolves.toHaveProperty('fileLinkOrigin', 'https://files.example.com');
+    await expect(loadServerConfig(false)).resolves.not.toHaveProperty('fileLinkOrigin');
+  });
+
 
   // CUST-011 §7.1: administrator defaults > SYSTEM_AGENT / DEFAULT_AGENT_CONFIG
   // > code default, per slot. A tier the administrator left empty keeps the env.

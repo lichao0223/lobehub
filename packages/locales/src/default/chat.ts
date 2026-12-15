@@ -505,6 +505,21 @@ export default {
   'confirmRemoveSessionItemAlertWithOthersCount_other':
     'This agent has {{count}} topics started by other members. Deleting the agent moves those topics and their comments to the trash too, not just your own. They can be restored within 30 days.',
   'confirmRemoveSessionSuccess': 'Agent removed successfully',
+  'credentialRequest.allow': 'Allow',
+  'credentialRequest.allowedHint':
+    'Allowed: the agent has these in its environment from its next run in this conversation.',
+  'credentialRequest.continueMessage': 'I allowed {{keys}}. Please continue.',
+  'credentialRequest.dismiss': 'Not now',
+  'credentialRequest.dismissedHint': 'Closed without allowing.',
+  'credentialRequest.failed': "Couldn't update this request. Try again",
+  'credentialRequest.hint':
+    'Save each key to your vault, then allow it. The agent never sees the values; they are in its environment from its next run here.',
+  'credentialRequest.reopen': 'Reopen',
+  'credentialRequest.revoke': 'Take back',
+  'credentialRequest.revokedHint': 'Taken back: the agent no longer gets these here.',
+  'credentialRequest.save': 'Save',
+  'credentialRequest.saved': 'Saved',
+  'credentialRequest.title': 'The agent needs keys',
   'defaultAgent': 'Default agent',
   'defaultGroupChat': 'Group',
   'defaultList': 'Default list',
@@ -865,41 +880,6 @@ export default {
   'heteroAgent.claudeQuota.manage.more': 'More',
   'heteroAgent.claudeQuota.manage.exhausted': 'Exhausted',
   'heteroAgent.claudeQuota.manage.modeAuto': 'Auto balance',
-  'heteroAgent.claudeQuota.manage.pool.label': 'Account pool',
-  'heteroAgent.claudeQuota.manage.pool.none': 'Not bound',
-  'heteroAgent.claudeQuota.manage.pool.missing': 'Deleted pool',
-  'heteroAgent.claudeQuota.manage.pool.envOverride':
-    "This agent's environment picks its own login (a config directory or API key), so its runs don't use the pool.",
-  'heteroAgent.claudeQuota.manage.pool.hint':
-    'Bind a pool to let each run pick an account with quota and a device signed in to it.',
-  'heteroAgent.claudeQuota.manage.pool.boundHint':
-    "A new conversation runs on the pool account with the most quota left, on a device signed in to it; later turns stay on that device until its accounts run out. The agent's own device and account choices are not used.",
-  'heteroAgent.claudeQuota.manage.pool.otherType': '{{name}} (another agent type)',
-  'heteroAgent.accountPool.error.title.empty': 'The account pool has no active account',
-  'heteroAgent.accountPool.error.title.error': "Couldn't read the account pool",
-  'heteroAgent.accountPool.error.title.exhausted': 'Every account in the pool is out of quota',
-  'heteroAgent.accountPool.error.title.not-found': 'The bound account pool no longer exists',
-  'heteroAgent.accountPool.error.title.offline': 'No device for the pool is online',
-  'heteroAgent.accountPool.error.title.outdated': 'The pool devices need an update',
-  'heteroAgent.accountPool.error.title.provider-mismatch':
-    'The account pool is for another agent type',
-  'heteroAgent.accountPool.error.desc.empty':
-    'Add an account to the pool or resume a paused one, then retry.',
-  'heteroAgent.accountPool.error.desc.error': 'Try again in a moment.',
-  'heteroAgent.accountPool.error.desc.exhausted':
-    'Retry once an account resets, or add accounts to the pool.',
-  'heteroAgent.accountPool.error.desc.exhaustedUntil':
-    'The first account comes back at {{time}}. Retry then, or add accounts to the pool.',
-  'heteroAgent.accountPool.error.desc.not-found':
-    'Bind the agent to another pool or a device in its environment settings.',
-  'heteroAgent.accountPool.error.desc.offline':
-    'Accounts with quota are signed in on devices that are offline. Bring one online, then retry.',
-  'heteroAgent.accountPool.error.desc.outdated':
-    'The online devices signed in to accounts with quota run a LobeHub CLI or desktop app too old to route Codex accounts. Update it on one of them, then retry.',
-  'heteroAgent.accountPool.error.desc.provider-mismatch':
-    'Bind the agent to a pool of its own type in its environment settings.',
-  'heteroAgent.accountPool.error.viewPool': 'View pool',
-  'heteroAgent.accountPool.error.retry': 'Retry',
   'heteroAgent.deviceRejected.fallback':
     'The device did not give a reason. Check its connection, then retry.',
   'heteroAgent.deviceRejected.title': 'The device declined this run',
@@ -910,7 +890,7 @@ export default {
   'heteroAgent.claudeQuota.manage.remove': 'Remove account',
   'heteroAgent.claudeQuota.manage.title': 'Claude Code accounts',
   'heteroAgent.claudeQuota.manage.use': 'Use',
-  'heteroAgent.claudeQuota.manage.weeklyLeft': '{{percent}}% weekly',
+  'heteroAgent.claudeQuota.manage.weeklyUsed': '{{percent}}% weekly used',
   'heteroAgent.claudeQuota.errorGeneric': "Couldn't reach the quota service. Tap refresh to retry.",
   'heteroAgent.claudeQuota.errorRateLimited':
     'Claude Code quota is temporarily rate limited. Please try again later.',
@@ -982,7 +962,6 @@ export default {
     'Kimi Code login has expired. Sign in with the kimi CLI again, then refresh.',
   'heteroAgent.kimiCodeQuota.unavailableNotFound':
     'No Kimi Code login found. Run kimi in a terminal to sign in first.',
-  'heteroAgent.quota.compactLeft': '{{percent}}%',
   'heteroAgent.quota.exhausted': 'Exhausted',
   'heteroAgent.quota.duration.day_one': '{{count}}d',
   'heteroAgent.quota.duration.day_other': '{{count}}d',
@@ -990,7 +969,7 @@ export default {
   'heteroAgent.quota.duration.hour_other': '{{count}}h',
   'heteroAgent.quota.duration.minute_one': '{{count}}m',
   'heteroAgent.quota.duration.minute_other': '{{count}}m',
-  'heteroAgent.quota.left': '{{percent}}% left',
+  'heteroAgent.quota.used': '{{percent}}% used',
   'heteroAgent.quota.noData': 'Quota is not available yet.',
   'heteroAgent.quota.refresh': 'Refresh quota',
   'heteroAgent.quota.refreshFailed': "Couldn't refresh quota. Showing the last available data.",
