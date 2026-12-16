@@ -1,7 +1,6 @@
 'use client';
 
 import { agentDisplayName } from '@lobechat/types';
-import { Github } from '@lobehub/icons';
 import {
   ActionIcon,
   Button,
@@ -10,7 +9,6 @@ import {
   createStaticStyles,
   cssVar,
   cx,
-  type DropdownItem,
   DropdownMenu,
   Empty,
   Flexbox,
@@ -25,7 +23,6 @@ import {
   ArrowDownIcon,
   ChevronDownIcon,
   FolderClosedIcon,
-  GitBranchIcon,
   GripVerticalIcon,
   ListIcon,
   type LucideIcon,
@@ -47,11 +44,10 @@ import { useAgentDisplayMeta } from '@/features/AgentTasks/shared/useAgentDispla
 import { useFavoriteToggle } from '@/features/Favorites';
 import NavHeader from '@/features/NavHeader';
 import SkeletonList from '@/features/NavPanel/components/SkeletonList';
-import { openCreateProjectFromGithubModal } from '@/features/Projects/CreateFromGithub';
-import { openCreateProjectModal } from '@/features/Projects/CreateProjectModal';
 import ProjectAvatar from '@/features/Projects/ProjectAvatar';
 import ProjectDisabled from '@/features/Projects/ProjectDisabled';
 import { useCanManageProject } from '@/features/Projects/useCanManageProject';
+import { useCreateProjectMenuItems } from '@/features/Projects/useCreateProjectMenuItems';
 import TopicCreatorAvatar from '@/features/TopicCreatorAvatar';
 import WideScreenContainer from '@/features/WideScreenContainer';
 import WorkspaceLink from '@/features/Workspace/WorkspaceLink';
@@ -496,33 +492,7 @@ const ProjectListPage = memo(() => {
     value: mode,
   }));
 
-  const createMenuItems = useMemo<DropdownItem[]>(
-    () => [
-      {
-        icon: PlusIcon,
-        key: 'blank',
-        label: t('create.blank'),
-        onClick: () => openCreateProjectModal(),
-      },
-      {
-        // A filled brand mark: as a component, the menu's Icon wrapper would paint it with
-        // `fill: transparent` (stroke-icon styling) and leave the slot empty.
-        icon: <Github aria-hidden size="1em" />,
-        key: 'github',
-        label: t('create.fromGithub'),
-        onClick: () => openCreateProjectFromGithubModal(),
-      },
-      {
-        // TFS is an enterprise Git server and carries no brand mark upstream, so it reuses
-        // the same branch glyph as the TFS integration instead of the generic plus.
-        icon: GitBranchIcon,
-        key: 'tfs',
-        label: t('create.fromTfs'),
-        onClick: () => openCreateProjectFromGithubModal('tfs'),
-      },
-    ],
-    [t],
-  );
+  const createMenuItems = useCreateProjectMenuItems();
 
   // A drop inside search results would reorder only the matches, so dragging
   // waits for the full list.

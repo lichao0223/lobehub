@@ -37,10 +37,10 @@ import SectionTitle, {
   useSectionTriggerStyle,
 } from '@/features/NavPanel/components/SectionTitle';
 import SkeletonList from '@/features/NavPanel/components/SkeletonList';
-import { openCreateProjectModal } from '@/features/Projects/CreateProjectModal';
 import { sortProjects } from '@/features/Projects/List/sortProjects';
 import { resolveProjectListState } from '@/features/Projects/projectListState';
 import { useCanManageProject } from '@/features/Projects/useCanManageProject';
+import { useCreateProjectMenuItems } from '@/features/Projects/useCreateProjectMenuItems';
 import { useWorkspaceAwareNavigate } from '@/features/Workspace/useWorkspaceAwareNavigate';
 import { useActiveLocation } from '@/hooks/useActiveLocation';
 import { useGlobalStore } from '@/store/global';
@@ -78,6 +78,7 @@ const Projects = memo<ProjectsProps>(({ itemKey }) => {
   const sortBy = useGlobalStore(systemStatusSelectors.projectListSortBy);
   const canManage = useCanManageProject();
   const sectionMenuItems = useSidebarSectionMenuItems(itemKey);
+  const createMenuItems = useCreateProjectMenuItems();
   const pageSize = useGlobalStore(systemStatusSelectors.sidebarProjectPageSize);
   const updateSystemStatus = useGlobalStore((s) => s.updateSystemStatus);
   const [expanded, setExpanded] = useState(false);
@@ -126,11 +127,6 @@ const Projects = memo<ProjectsProps>(({ itemKey }) => {
     [navigate],
   );
 
-  const handleCreate = useCallback((e: MouseEvent) => {
-    e.stopPropagation();
-    openCreateProjectModal();
-  }, []);
-
   if (!enabled) return null;
 
   const renderPanel = () => {
@@ -140,12 +136,14 @@ const Projects = memo<ProjectsProps>(({ itemKey }) => {
     // Without projects the panel would be blank; offer the first one instead.
     // Members who cannot create still see the row, disabled, so the state reads.
     if (sorted.length === 0)
-      return (
-        <EmptyNavItem
-          disabled={!canManage}
-          title={t('sidebar.emptyAction')}
-          onClick={() => openCreateProjectModal()}
-        />
+      return canManage ? (
+        <DropdownMenu items={createMenuItems} nativeButton={false}>
+          <div>
+            <EmptyNavItem title={t('sidebar.emptyAction')} />
+          </div>
+        </DropdownMenu>
+      ) : (
+        <EmptyNavItem disabled title={t('sidebar.emptyAction')} />
       );
 
     return (
@@ -204,12 +202,14 @@ const Projects = memo<ProjectsProps>(({ itemKey }) => {
               />
             </DropdownMenu>
             {canManage && (
-              <ActionIcon
-                icon={PlusIcon}
-                size={'small'}
-                title={t('create.action')}
-                onClick={handleCreate}
-              />
+              <DropdownMenu items={createMenuItems} placement={'bottomRight'}>
+                <ActionIcon
+                  aria-label={t('create.action')}
+                  icon={PlusIcon}
+                  size={'small'}
+                  title={t('create.action')}
+                />
+              </DropdownMenu>
             )}
           </Flexbox>
         </AccordionHeader>

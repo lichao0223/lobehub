@@ -7,6 +7,7 @@ import Projects from './index';
 const mocks = vi.hoisted(() => ({
   canManage: true,
   enableProjects: () => true,
+  openCreateProjectFromGithubModal: vi.fn(),
   openCreateProjectModal: vi.fn(),
   projects: [] as { id: string; name: string; slug?: string }[] | undefined,
 }));
@@ -21,6 +22,9 @@ vi.mock('@/features/Workspace/useWorkspaceAwareNavigate', () => ({
 }));
 vi.mock('@/features/Projects/CreateProjectModal', () => ({
   openCreateProjectModal: mocks.openCreateProjectModal,
+}));
+vi.mock('@/features/Projects/CreateFromGithub', () => ({
+  openCreateProjectFromGithubModal: mocks.openCreateProjectFromGithubModal,
 }));
 vi.mock('@/features/Projects/useCanManageProject', () => ({
   useCanManageProject: () => mocks.canManage,
@@ -63,13 +67,24 @@ describe('HomeSidebar Projects section', () => {
     mocks.canManage = true;
     mocks.projects = [];
     mocks.openCreateProjectModal.mockClear();
+    mocks.openCreateProjectFromGithubModal.mockClear();
   });
 
-  it('offers to create the first project instead of an empty panel', () => {
+  it('offers all three ways to create from the empty row', async () => {
     renderSection();
 
     fireEvent.click(screen.getByText('sidebar.emptyAction'));
-    expect(mocks.openCreateProjectModal).toHaveBeenCalledTimes(1);
+    fireEvent.click(await screen.findByText('create.fromGithub'));
+    expect(mocks.openCreateProjectFromGithubModal).toHaveBeenCalledTimes(1);
+  });
+
+  it('opens the same create options from the section header +', async () => {
+    mocks.projects = [{ id: 'p1', name: 'LobeHub' }];
+    renderSection();
+
+    fireEvent.click(screen.getByLabelText('create.action'));
+    fireEvent.click(await screen.findByText('create.fromTfs'));
+    expect(mocks.openCreateProjectFromGithubModal).toHaveBeenCalledWith('tfs');
   });
 
   it('keeps the empty row inert for members who cannot create projects', () => {
@@ -78,6 +93,7 @@ describe('HomeSidebar Projects section', () => {
 
     fireEvent.click(screen.getByText('sidebar.emptyAction'));
     expect(mocks.openCreateProjectModal).not.toHaveBeenCalled();
+    expect(screen.queryByText('create.blank')).toBeNull();
   });
 
   it('lists projects without the empty row once there are some', () => {
