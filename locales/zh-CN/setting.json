@@ -665,6 +665,7 @@
   "devices.connectWizard.cli.connectTitle": "启动守护进程",
   "devices.connectWizard.cli.installTitle": "安装 CLI",
   "devices.connectWizard.cli.loginDesc": "会打开浏览器确认。没有浏览器的机器，或想用一句 prompt 让 agent 自己登录时，可以改用一次性配对码。",
+  "devices.connectWizard.cli.loginServerHint": "登录的是当前这个部署（{{server}}），不是 LobeHub 官方云。lh 默认连官方云，所以 --server 参数不能删。",
   "devices.connectWizard.cli.loginTitle": "登录账号",
   "devices.connectWizard.cli.pairButton": "生成配对码",
   "devices.connectWizard.cli.pairDesc": "仅能使用一次，{{minutes}} 分钟后失效。执行它的人会以你的身份登录，只交给你信任的机器和 agent。",

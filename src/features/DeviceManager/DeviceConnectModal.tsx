@@ -1,6 +1,6 @@
 'use client';
 
-import { DOWNLOAD_URL } from '@lobechat/const';
+import { DOWNLOAD_URL, isOfficialCloudServer } from '@lobechat/const';
 import type { DeviceScope, DeviceVisibility } from '@lobechat/types';
 import { Button, createStaticStyles, cssVar, Flexbox, Icon, Tabs, Text } from '@lobehub/ui';
 import {
@@ -18,6 +18,8 @@ import CommandLine from '@/components/CommandLine';
 import ImperativeModal from '@/components/ImperativeModal';
 import { lambdaClient } from '@/libs/trpc/client';
 import { densityVars } from '@/styles/densityVars';
+
+import { buildLoginCommand } from './loginCommand';
 
 const styles = createStaticStyles(({ css }) => ({
   footer: css`
@@ -139,6 +141,10 @@ const DeviceConnectModal = memo<DeviceConnectModalProps>(
         } --daemon`
       : 'lh connect --daemon';
 
+    const origin = typeof window === 'undefined' ? undefined : window.location.origin;
+    const loginCommand = buildLoginCommand(origin, pairing?.code);
+    const isSelfHosted = !!origin && !isOfficialCloudServer(origin);
+
     const cliSteps = (
       <Flexbox>
         <Step index={1} title={t('devices.connectWizard.cli.installTitle')}>
@@ -150,7 +156,12 @@ const DeviceConnectModal = memo<DeviceConnectModalProps>(
           title={t('devices.connectWizard.cli.loginTitle')}
         >
           <Flexbox gap={8}>
-            <CommandLine command={pairing ? `lh login --pair ${pairing.code}` : 'lh login'} />
+            <CommandLine command={loginCommand} />
+            {isSelfHosted && (
+              <Text color={cssVar.colorTextTertiary} fontSize={12}>
+                {t('devices.connectWizard.cli.loginServerHint', { server: origin })}
+              </Text>
+            )}
             {pairing ? (
               <Text color={cssVar.colorTextTertiary} fontSize={12}>
                 {t('devices.connectWizard.cli.pairDesc', {

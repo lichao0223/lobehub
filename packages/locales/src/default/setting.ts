@@ -991,6 +991,8 @@ export default {
   'devices.connectWizard.cli.installTitle': 'Install the CLI',
   'devices.connectWizard.cli.loginDesc':
     'Opens a browser to confirm. On a machine without one, or to sign in an agent from a single prompt, use a one-time pairing code instead.',
+  'devices.connectWizard.cli.loginServerHint':
+    'Signs in to this deployment ({{server}}), not to LobeHub Cloud. The CLI defaults its server to LobeHub Cloud, so keep the --server flag.',
   'devices.connectWizard.cli.loginTitle': 'Sign in',
   'devices.connectWizard.cli.pairButton': 'Generate pairing code',
   'devices.connectWizard.cli.pairDesc':
