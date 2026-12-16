@@ -1,7 +1,9 @@
 import type { ScmRepositoryListItem } from '@lobechat/types';
 import debug from 'debug';
 import pMap from 'p-map';
+import { ProxyAgent } from 'undici';
 
+import { resolveGitProxy } from '@/business/server/adminConsole/networkProxy';
 import { ScmInstallationModel } from '@/database/models/scm';
 import type { LobeChatDatabase } from '@/database/type';
 import { scmEnv } from '@/envs/scm';
@@ -19,6 +21,26 @@ import {
 } from './github/pat';
 
 const log = debug('lobe-server:scm:repositories');
+
+// Keep the dispatcher scoped to one picker operation, including token minting and pagination.
+const withGitHubProxy = async <T>(
+  db: LobeChatDatabase,
+  run: (apiFetch?: typeof fetch) => Promise<T>,
+) => {
+  const proxy = await resolveGitProxy(db, { host: 'api.github.com' });
+  if (!proxy) return run();
+
+  // Undici sends hostnames to SOCKS5 but only recognizes the socks5: scheme.
+  const dispatcher = new ProxyAgent(proxy.proxyUrl.replace(/^socks5h:/, 'socks5:'));
+  try {
+    return await run((input, init) => {
+      const options = { ...init, dispatcher };
+      return fetch(input, options);
+    });
+  } finally {
+    await dispatcher.destroy();
+  }
+};
 
 interface ScmScope {
   userId: string;
@@ -95,7 +117,9 @@ export const listScopeGitHubRepositories = async (
       installations,
       async (item) => {
         try {
-          const value = await listGitHubInstallationRepositoryDetails(item.installationId);
+          const value = await withGitHubProxy(db, (apiFetch) =>
+            listGitHubInstallationRepositoryDetails(item.installationId, { apiFetch }),
+          );
           return { installationId: item.installationId, ok: true as const, value };
         } catch (error) {
           return { error, installationId: item.installationId, ok: false as const };
@@ -148,7 +172,9 @@ export const listScopeGitHubRepositories = async (
     };
   }
 
-  const listed = await listGitHubPatRepositories(pat.token);
+  const listed = await withGitHubProxy(db, (apiFetch) =>
+    listGitHubPatRepositories(pat.token, { apiFetch }),
+  );
   // A failed call is not an empty account: the picker must offer a retry, not
   // tell the person their token cannot see anything.
   if (!listed) {
@@ -198,11 +224,14 @@ export const listScopeGitHubRepositoryBranches = async (
     );
 
     if (installation) {
-      return listGitHubInstallationRepositoryBranches({
-        installationId: installation.installationId,
-        limit: params.limit,
-        repoFullName: params.repoFullName,
-      });
+      return withGitHubProxy(db, (apiFetch) =>
+        listGitHubInstallationRepositoryBranches({
+          apiFetch,
+          installationId: installation.installationId,
+          limit: params.limit,
+          repoFullName: params.repoFullName,
+        }),
+      );
     }
 
     log('no installation in scope grants %s', params.repoFullName);
@@ -214,8 +243,11 @@ export const listScopeGitHubRepositoryBranches = async (
     return null;
   }
 
-  return listGitHubPatRepositoryBranches(token, {
-    limit: params.limit,
-    repoFullName: params.repoFullName,
-  });
+  return withGitHubProxy(db, (apiFetch) =>
+    listGitHubPatRepositoryBranches(token, {
+      apiFetch,
+      limit: params.limit,
+      repoFullName: params.repoFullName,
+    }),
+  );
 };

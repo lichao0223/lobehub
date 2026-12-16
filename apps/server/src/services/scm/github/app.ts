@@ -18,13 +18,14 @@ let cachedApp: App | undefined;
  * caches installation tokens (1h TTL) in memory, so there is no token store
  * to manage here; a fresh process simply mints again.
  */
-export const getGitHubApp = (): App | null => {
-  if (cachedApp) return cachedApp;
+export const getGitHubApp = (apiFetch?: typeof fetch): App | null => {
+  if (!apiFetch && cachedApp) return cachedApp;
   if (!scmEnv.ENABLED_GITHUB_APP || !scmEnv.GITHUB_APP_ID || !scmEnv.GITHUB_APP_PRIVATE_KEY) {
     return null;
   }
 
-  cachedApp = new App({
+  const app = new App({
+    ...(apiFetch && { Octokit: Octokit.defaults({ request: { fetch: apiFetch } }) }),
     appId: scmEnv.GITHUB_APP_ID,
     oauth:
       scmEnv.GITHUB_APP_CLIENT_ID && scmEnv.GITHUB_APP_CLIENT_SECRET
@@ -32,7 +33,8 @@ export const getGitHubApp = (): App | null => {
         : undefined,
     privateKey: scmEnv.GITHUB_APP_PRIVATE_KEY,
   });
-  return cachedApp;
+  if (!apiFetch) cachedApp = app;
+  return app;
 };
 
 /** Test seam: drop the cached client so a test can rebuild with stubbed env. */
@@ -215,9 +217,9 @@ export const listGitHubInstallationRepositories = async (
  */
 export const listGitHubInstallationRepositoryDetails = async (
   installationId: string,
-  { limit = 500 }: { limit?: number } = {},
+  { apiFetch, limit = 500 }: { apiFetch?: typeof fetch; limit?: number } = {},
 ): Promise<{ repositories: ScmRepositoryListItem[]; truncated: boolean }> => {
-  const app = getGitHubApp();
+  const app = getGitHubApp(apiFetch);
   if (!app) throw new Error('GitHub App is not configured');
 
   const octokit = await app.getInstallationOctokit(Number(installationId));
@@ -250,11 +252,12 @@ export const listGitHubInstallationRepositoryDetails = async (
  * exactly `limit` back should treat the list as partial.
  */
 export const listGitHubInstallationRepositoryBranches = async (params: {
+  apiFetch?: typeof fetch;
   installationId: string;
   limit: number;
   repoFullName: string;
 }): Promise<string[]> => {
-  const app = getGitHubApp();
+  const app = getGitHubApp(params.apiFetch);
   if (!app) throw new Error('GitHub App is not configured');
 
   const { owner, repo } = parseRepo(params.repoFullName);

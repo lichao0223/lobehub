@@ -360,7 +360,7 @@ export const invalidateGitProxyCache = (): void => {
  * The proxy every git injection point calls (CUST-026).
  *
  * `null` when the feature is off, when the address is unusable, or when
- * `github.com` is in the bypass list — a caller that gets `null` must fall back
+ * the target host is in the bypass list — a caller that gets `null` must fall back
  * to "no proxy" rather than to an empty string, so a broken configuration never
  * silently routes traffic somewhere unintended. `proxyUrl` contains the
  * password: it is for an environment variable or a git config entry, never for
@@ -371,8 +371,17 @@ export const invalidateGitProxyCache = (): void => {
  */
 export const resolveGitProxy = async (
   db: LobeChatDatabase,
-  options: { now?: () => Date; ttlMs?: number } = {},
+  options: { host?: string; now?: () => Date; ttlMs?: number } = {},
 ): Promise<ResolvedGitProxy | null> => {
+  // Cache the configuration, not the bypass decision: git and API hosts differ.
+  const proxy = await cachedGitProxy(db, options);
+  return proxy && !isNoProxyHost(options.host ?? GITHUB_PROXY_HOST, proxy.noProxy) ? proxy : null;
+};
+
+const cachedGitProxy = async (
+  db: LobeChatDatabase,
+  options: { now?: () => Date; ttlMs?: number },
+) => {
   // `.getTime()`: `now` is a clock the tests hand in, and comparing a `Date`
   // against `expiresAt` (a number) is a comparison TypeScript refuses — the
   // dates would compare as strings and expire in the wrong order.
@@ -409,7 +418,6 @@ const loadGitProxy = async (db: LobeChatDatabase): Promise<ResolvedGitProxy | nu
   const stored = normalizeStoredProxy(row?.config?.networkProxy);
 
   if (!stored?.enabled) return null;
-  if (isNoProxyHost(GITHUB_PROXY_HOST, stored.noProxy)) return null;
 
   const credential = stored.credential
     ? await decryptStoredCredential(stored.credential)

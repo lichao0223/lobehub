@@ -186,6 +186,17 @@ describe('resolveGitProxy: the single method every injection point calls', () =>
     expect(await resolveGitProxy(serverDB)).toBeNull();
   });
 
+  it('applies bypass rules per target even when the other host populated the cache', async () => {
+    const api = { host: 'api.github.com' } as const;
+    await service().updateConfig({ ...savedConfig, noProxy: 'github.com' });
+    expect(await resolveGitProxy(serverDB)).toBeNull();
+    expect(await resolveGitProxy(serverDB, api)).not.toBeNull();
+
+    await service().updateConfig({ ...savedConfig, noProxy: 'api.github.com' });
+    expect(await resolveGitProxy(serverDB, api)).toBeNull();
+    expect(await resolveGitProxy(serverDB)).not.toBeNull();
+  });
+
   it('takes effect on the next read after a save clears the cache', async () => {
     expect(await resolveGitProxy(serverDB)).toBeNull();
 

@@ -285,7 +285,10 @@ const PAT_REPOSITORY_LIMIT = 500;
  */
 export const listGitHubPatRepositories = async (
   token: string,
-  { limit = PAT_REPOSITORY_LIMIT }: { limit?: number } = {},
+  {
+    apiFetch = fetch,
+    limit = PAT_REPOSITORY_LIMIT,
+  }: { apiFetch?: typeof fetch; limit?: number } = {},
 ): Promise<{ repositories: ScmRepositoryListItem[]; truncated: boolean } | null> => {
   const repositories: ScmRepositoryListItem[] = [];
   // One page past the ceiling is what proves a truncation, hence the `+ 1`.
@@ -301,7 +304,7 @@ export const listGitHubPatRepositories = async (
 
     let response: Response;
     try {
-      response = await fetch(url.toString(), {
+      response = await apiFetch(url.toString(), {
         headers: githubApiHeaders(token),
         method: 'GET',
       });
@@ -386,7 +389,7 @@ const PAT_BRANCH_PAGE_SIZE = 100;
  */
 export const listGitHubPatRepositoryBranches = async (
   token: string,
-  params: { limit: number; repoFullName: string },
+  params: { apiFetch?: typeof fetch; limit: number; repoFullName: string },
 ): Promise<string[] | null> => {
   const [owner, repo] = params.repoFullName.split('/');
   if (!owner || !repo) {
@@ -406,7 +409,7 @@ export const listGitHubPatRepositoryBranches = async (
 
     let response: Response;
     try {
-      response = await fetch(url.toString(), {
+      response = await (params.apiFetch ?? fetch)(url.toString(), {
         headers: githubApiHeaders(token),
         method: 'GET',
       });

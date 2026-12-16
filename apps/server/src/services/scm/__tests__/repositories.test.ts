@@ -1,19 +1,28 @@
 // @vitest-environment node
+import { generateKeyPairSync } from 'node:crypto';
+
 import { getTestDB } from '@lobechat/database/test-utils';
 import { eq } from 'drizzle-orm';
+import { ProxyAgent } from 'undici';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ScmIdentityModel, ScmInstallationModel } from '@/database/models/scm';
 import { scmIdentities, scmInstallations, users } from '@/database/schemas';
 import { KeyVaultsGateKeeper } from '@/server/modules/KeyVaultsEncrypt';
 
+import type * as GitHubApp from '../github/app';
+import type * as GitHubPat from '../github/pat';
 import {
   listScopeGitHubRepositories,
   listScopeGitHubRepositoryBranches,
   ScmRepositoriesUnavailableError,
 } from '../repositories';
 
-const scmEnv = vi.hoisted(() => ({ ENABLED_GITHUB_APP: true }));
+const scmEnv = vi.hoisted(() => ({
+  ENABLED_GITHUB_APP: true,
+  GITHUB_APP_ID: '',
+  GITHUB_APP_PRIVATE_KEY: '',
+}));
 const listBranches = vi.hoisted(() => vi.fn());
 const listInstallationRepositories = vi.hoisted(() => vi.fn());
 const listPatBranches = vi.hoisted(() => vi.fn());
@@ -108,6 +117,8 @@ afterEach(async () => {
   await serverDB.delete(scmIdentities).where(eq(scmIdentities.userId, userId));
   await serverDB.delete(users).where(eq(users.id, userId));
   vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+  resolveGitProxy.mockReset();
 });
 
 describe('listScopeGitHubRepositoryBranches', () => {
@@ -278,7 +289,7 @@ describe('listScopeGitHubRepositories', () => {
       'lobehub/lobe-ui',
       'octocat/old',
     ]);
-    expect(listPatRepositories).toHaveBeenCalledWith(patToken);
+    expect(listPatRepositories).toHaveBeenCalledWith(patToken, { apiFetch: undefined });
     expect(listInstallationRepositories).not.toHaveBeenCalled();
   });
 
@@ -364,5 +375,87 @@ describe('listScopeGitHubRepositories', () => {
       repositories: [],
       source: 'pat',
     });
+  });
+});
+
+const resolveGitProxy = vi.hoisted(() => vi.fn());
+vi.mock('@/business/server/adminConsole/networkProxy', () => ({ resolveGitProxy }));
+
+describe('GitHub picker proxy', () => {
+  it('routes PAT lists and branches through operation-local dispatchers', async () => {
+    await connectPat(patToken);
+    const pat = await vi.importActual<typeof GitHubPat>('../github/pat');
+    listPatRepositories.mockImplementation(pat.listGitHubPatRepositories);
+    listPatBranches.mockImplementation(pat.listGitHubPatRepositoryBranches);
+    resolveGitProxy.mockResolvedValue({ proxyUrl: 'socks5h://localhost:1080' });
+    const request = vi.fn(async (_url: string, _init: RequestInit & { dispatcher?: ProxyAgent }) =>
+      Response.json([]),
+    );
+    vi.stubGlobal('fetch', request);
+    await listScopeGitHubRepositories(serverDB, scope);
+    await branchesOf('acme/app');
+    expect(resolveGitProxy).toHaveBeenCalledWith(serverDB, { host: 'api.github.com' });
+    expect(request).toHaveBeenCalledTimes(2);
+    for (const [, init] of request.mock.calls) {
+      expect(init.dispatcher).toBeInstanceOf(ProxyAgent);
+      expect(init.dispatcher?.destroyed).toBe(true);
+    }
+    resolveGitProxy.mockResolvedValue(null);
+    await branchesOf('acme/app');
+    expect(request.mock.calls[2][1].dispatcher).toBeUndefined();
+  });
+
+  it('proxies App token minting and every page without replacing the direct client', async ({
+    onTestFinished,
+  }) => {
+    await install({ accountLogin: 'acme', installationId: '42', repositories: ['acme/app'] });
+    const app = await vi.importActual<typeof GitHubApp>('../github/app');
+    const original = {
+      GITHUB_APP_ID: scmEnv.GITHUB_APP_ID,
+      GITHUB_APP_PRIVATE_KEY: scmEnv.GITHUB_APP_PRIVATE_KEY,
+    };
+    onTestFinished(() => {
+      app.resetGitHubApp();
+      Object.assign(scmEnv, original);
+    });
+    Object.assign(scmEnv, {
+      GITHUB_APP_ID: '123',
+      GITHUB_APP_PRIVATE_KEY: generateKeyPairSync('rsa', { modulusLength: 2048 }).privateKey.export(
+        { format: 'pem', type: 'pkcs8' },
+      ),
+    });
+    listInstallationRepositories.mockImplementation(app.listGitHubInstallationRepositoryDetails);
+    listBranches.mockImplementation(app.listGitHubInstallationRepositoryBranches);
+    resolveGitProxy.mockResolvedValue({ proxyUrl: 'http://localhost:8080' });
+    const request = vi.fn(async (url: string, _init: RequestInit & { dispatcher?: ProxyAgent }) => {
+      if (url.endsWith('/access_tokens'))
+        return Response.json({
+          token: 'test',
+          expires_at: new Date(Date.now() + 3600000).toISOString(),
+        });
+      if (url.includes('/branches')) return Response.json([{ name: 'main' }]);
+      const response = Response.json(
+        { total_count: 0, repositories: [] },
+        {
+          headers: url.includes('page=2')
+            ? {}
+            : { link: '<https://api.github.com/installation/repositories?page=2>; rel="next"' },
+        },
+      );
+      return Object.defineProperty(response, 'url', { value: url });
+    });
+    vi.stubGlobal('fetch', request);
+    const direct = app.getGitHubApp();
+    await listScopeGitHubRepositories(serverDB, scope);
+    expect(await branchesOf('acme/app')).toEqual(['main']);
+    expect(request.mock.calls.map(([url]) => new URL(url).pathname)).toEqual([
+      '/app/installations/42/access_tokens',
+      '/installation/repositories',
+      '/installation/repositories',
+      '/app/installations/42/access_tokens',
+      '/repos/acme/app/branches',
+    ]);
+    for (const [, init] of request.mock.calls) expect(init.dispatcher).toBeInstanceOf(ProxyAgent);
+    expect(app.getGitHubApp()).toBe(direct);
   });
 });
