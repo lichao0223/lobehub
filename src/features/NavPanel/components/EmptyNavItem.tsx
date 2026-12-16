@@ -7,7 +7,7 @@ import { useNavItemMetrics } from '../density';
 interface EmptyStatusProps {
   className?: string;
   disabled?: boolean;
-  onClick: () => void;
+  onClick?: () => void;
   title: string;
 }
 
