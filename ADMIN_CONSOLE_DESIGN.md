@@ -845,6 +845,14 @@ P1 只交付用户管理：`/admin` 用户列表、搜索、详情、禁用 / �
 - **页面**：`src/features/AdminConsole/ModelService/index.tsx` 组合 Connection / Catalog / Defaults 三张卡片；路由 `src/routes/(main)/admin/model-service` 挂在既有 `adminConsoleRoute` 下，未改共享路由文件。保存、测试连接、目录搜索 / 类型筛选 / 开放开关、手工增删改、同步 diff 预览与应用都在同一页完成；乐观锁冲突弹「刷新」确认框。
 - **共享文件**：0 个。文案追加在 `packages/locales/src/default/setting.ts` 与 `locales/{en-US,zh-CN}/setting.json`。
 
+#### 编辑模型弹窗对齐自定义模型配置（2026-12-16）
+
+- **问题**：管理台的「编辑模型」是手写 `Flexbox` 表单（标签 13px、能力用一行 `CheckboxGroup`、上下文是一个裸 `InputNumber`），与个人端「自定义模型配置」弹窗（`@lobehub/ui/form` + `Form.Field`，标签在上、说明在下、能力逐条带解释）完全两套观感。
+- **改法**：`ModelEditModal` 换成同一个 `Form` / `Form.Field` 骨架，`layout={'vertical'}`；上下文用共享的 `MaxTokenSlider`（离散档位 + 数值输入）；三项能力拆成三条 `layout={'horizontal'}` 复选，直接复用 `modelProvider` 命名空间里已有的标题与说明文案；推理强度仍是共享 `ReasoningEffortSettingsField`；对全员开放改成带说明的同一行。弹窗宽度对齐 `min(90vw, 640px)`。
+- **状态留在组件本地**：切类型要一次改写能力 / 上下文 / 推理强度，`Form` 只提供字段节奏，不做双向受控（`useForm()` 空实例）。
+- **删掉的文案**：`modelService.edit.{context,contextPlaceholder,capabilities}` 三项不再使用，从 default /en-US/zh-CN 三处同步移除。
+- **测试**：`ModelService/ModelEditModal.test.tsx` 4 项（滑块、逐条能力 + 说明、生成类不显示聊天控件、勾选后保存带上能力）。
+
 #### P2-6 用户侧联调与真实验收（2026-11-24）
 
 环境：本地真实运行分支 `feat/admin-console-p2`（Next 16 + Vite SPA + Postgres/Redis + 本地 QStash），测试用户为新注册普通账号，Tellhow 上游是本地 OpenAI 兼容网关（`/v1/models` + `/v1/chat/completions`）。

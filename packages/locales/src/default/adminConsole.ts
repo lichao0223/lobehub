@@ -446,9 +446,6 @@ export default {
   'modelService.edit.name': 'Display name',
   'modelService.edit.namePlaceholder': 'The name users see in the list',
   'modelService.edit.type': 'Type',
-  'modelService.edit.context': 'Context (tokens)',
-  'modelService.edit.contextPlaceholder': 'e.g. 128000',
-  'modelService.edit.capabilities': 'Capabilities',
   'modelService.edit.template': 'Parameter template',
   'modelService.edit.templateDesc':
     'The template decides which controls the generation page shows. The schema is saved with the model; chat fields do not apply.',

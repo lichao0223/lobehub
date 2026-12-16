@@ -1,26 +1,24 @@
 'use client';
 
 import type { CompanyModel, CompanyModelCapability } from '@lobechat/types';
-import { COMPANY_MODEL_CAPABILITIES } from '@lobechat/types';
 import {
   Button,
-  CheckboxGroup,
+  Checkbox,
   confirmModal,
   createModal,
-  Flexbox,
   Input,
-  InputNumber,
   ModalFooter,
   Select,
   Switch,
-  Text,
   toast,
   useModalContext,
 } from '@lobehub/ui';
+import { Form, useForm } from '@lobehub/ui/form';
 import type { AiModelReasoningEffortSettings, AiModelType } from 'model-bank';
-import { type ReactNode, useId, useState } from 'react';
+import { type ReactNode, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import MaxTokenSlider from '@/components/MaxTokenSlider';
 import ReasoningEffortSettingsField from '@/components/ReasoningEffortSettingsField';
 
 import {
@@ -30,7 +28,7 @@ import {
   pickTemplates,
   stripTypeSpecificFields,
 } from './parameterTemplates';
-import { capabilityLabelKey, MODEL_TYPES, modelTypeLabelKey } from './utils';
+import { MODEL_TYPES, modelTypeLabelKey } from './utils';
 
 interface ModelFormOptions {
   /** Ids already in the catalog, used to reject a duplicate manual add. */
@@ -42,19 +40,20 @@ interface ModelFormOptions {
   onSave: (model: CompanyModel) => Promise<boolean>;
 }
 
-const ModelForm = ({ model, existingIds, onSave, onRemove }: ModelFormOptions) => {
-  const { t } = useTranslation('adminConsole');
+export const ModelForm = ({ model, existingIds, onSave, onRemove }: ModelFormOptions) => {
+  const { t } = useTranslation(['adminConsole', 'modelProvider']);
   const { close } = useModalContext();
-  const reasoningEffortLabelId = useId();
   const isEdit = Boolean(model);
 
   const [name, setName] = useState(model?.name ?? '');
   const [id, setId] = useState(model?.id ?? '');
   const [type, setType] = useState<AiModelType>(model?.type ?? 'chat');
-  const [contextWindowTokens, setContextWindowTokens] = useState<number | null>(
-    model?.contextWindowTokens ?? null,
+  const [contextWindowTokens, setContextWindowTokens] = useState<number | undefined>(
+    model?.contextWindowTokens,
   );
-  const [capabilities, setCapabilities] = useState<string[]>(model?.capabilities ?? []);
+  const [capabilities, setCapabilities] = useState<CompanyModelCapability[]>(
+    model?.capabilities ?? [],
+  );
   const [reasoningEffort, setReasoningEffort] = useState<
     AiModelReasoningEffortSettings | undefined
   >(model?.settings?.reasoningEffort);
@@ -66,6 +65,14 @@ const ModelForm = ({ model, existingIds, onSave, onRemove }: ModelFormOptions) =
   );
   const [open, setOpen] = useState(model?.open ?? false);
   const [saving, setSaving] = useState(false);
+
+  /**
+   * The console's draft state stays the source of truth here (a type switch
+   * rewrites several fields at once), so this instance only gives `Form.Field`
+   * its label / control / description rhythm — the same one the personal
+   * custom-model dialog uses.
+   */
+  const form = useForm();
 
   const generation = isGenerationType(type);
   const templates = pickTemplates(type);
@@ -85,8 +92,8 @@ const ModelForm = ({ model, existingIds, onSave, onRemove }: ModelFormOptions) =
     const current = templates.find((item) => item.id === selectedTemplateId);
     const stripped = stripTypeSpecificFields(
       {
-        capabilities: capabilities as CompanyModelCapability[],
-        contextWindowTokens: contextWindowTokens ?? undefined,
+        capabilities,
+        contextWindowTokens,
         id: id.trim(),
         name: name.trim(),
         open,
@@ -100,7 +107,7 @@ const ModelForm = ({ model, existingIds, onSave, onRemove }: ModelFormOptions) =
 
     setType(next);
     setCapabilities(stripped.capabilities ?? []);
-    setContextWindowTokens(stripped.contextWindowTokens ?? null);
+    setContextWindowTokens(stripped.contextWindowTokens);
     setReasoningEffort(stripped.settings?.reasoningEffort);
     setTemplateId(
       isGenerationType(next)
@@ -108,6 +115,11 @@ const ModelForm = ({ model, existingIds, onSave, onRemove }: ModelFormOptions) =
         : undefined,
     );
   };
+
+  const toggleCapability = (capability: CompanyModelCapability, checked: boolean) =>
+    setCapabilities((prev) =>
+      checked ? [...prev, capability] : prev.filter((item) => item !== capability),
+    );
 
   const save = async () => {
     if (invalid) {
@@ -121,7 +133,7 @@ const ModelForm = ({ model, existingIds, onSave, onRemove }: ModelFormOptions) =
 
     setSaving(true);
     const next: CompanyModel = {
-      ...(capabilities.length ? { capabilities: capabilities as CompanyModelCapability[] } : {}),
+      ...(capabilities.length ? { capabilities } : {}),
       ...(contextWindowTokens && contextWindowTokens > 0 ? { contextWindowTokens } : {}),
       id: id.trim(),
       name: name.trim(),
@@ -159,128 +171,126 @@ const ModelForm = ({ model, existingIds, onSave, onRemove }: ModelFormOptions) =
     });
   };
 
+  // An edited row cannot change its id, so the note explains that instead of
+  // repeating the duplicate warning.
+  const idNote = duplicate
+    ? t('modelService.edit.duplicateId')
+    : isEdit
+      ? t('providerModels.item.modelConfig.id.extra', { ns: 'modelProvider' })
+      : undefined;
+
   return (
     <>
-      <Flexbox gap={16} paddingBlock={8}>
-        <Flexbox gap={6}>
-          <Text fontSize={13} weight={500}>
-            {t('modelService.edit.id')}
-          </Text>
+      <Form form={form} layout={'vertical'} style={{ marginTop: 16 }}>
+        <Form.Field required extra={idNote} label={t('modelService.edit.id')}>
           <Input
             disabled={isEdit}
             placeholder={t('modelService.edit.idPlaceholder')}
             value={id}
             onChange={(event) => setId(event.target.value)}
           />
-          {duplicate && (
-            <Text fontSize={12} type={'danger'}>
-              {t('modelService.edit.duplicateId')}
-            </Text>
-          )}
-        </Flexbox>
+        </Form.Field>
 
-        <Flexbox gap={6}>
-          <Text fontSize={13} weight={500}>
-            {t('modelService.edit.name')}
-          </Text>
+        <Form.Field label={t('modelService.edit.name')}>
           <Input
             placeholder={t('modelService.edit.namePlaceholder')}
             value={name}
             onChange={(event) => setName(event.target.value)}
           />
-        </Flexbox>
+        </Form.Field>
 
-        <Flexbox horizontal gap={12}>
-          <Flexbox flex={1} gap={6}>
-            <Text fontSize={13} weight={500}>
-              {t('modelService.edit.type')}
-            </Text>
-            <Select
-              value={type}
-              options={MODEL_TYPES.map((item) => ({
-                label: t(modelTypeLabelKey(item)),
-                value: item,
-              }))}
-              onChange={(value) => changeType(value as AiModelType)}
-            />
-          </Flexbox>
-          {generation ? (
-            <Flexbox flex={1} gap={6}>
-              <Text fontSize={13} weight={500}>
-                {t('modelService.edit.template')}
-              </Text>
-              <Select
-                value={selectedTemplateId}
-                options={templates.map((item) => ({
-                  label: t(item.labelKey),
-                  value: item.id,
-                }))}
-                onChange={(value) => setTemplateId(value as string)}
-              />
-            </Flexbox>
-          ) : (
-            <Flexbox flex={1} gap={6}>
-              <Text fontSize={13} weight={500}>
-                {t('modelService.edit.context')}
-              </Text>
-              <InputNumber
-                controls={false}
-                min={0}
-                placeholder={t('modelService.edit.contextPlaceholder')}
-                style={{ width: '100%' }}
-                value={contextWindowTokens}
-                onChange={(value) => setContextWindowTokens(value)}
-              />
-            </Flexbox>
-          )}
-        </Flexbox>
+        <Form.Field label={t('modelService.edit.type')}>
+          <Select
+            value={type}
+            options={MODEL_TYPES.map((item) => ({
+              label: t(modelTypeLabelKey(item)),
+              value: item,
+            }))}
+            onChange={(value) => changeType(value as AiModelType)}
+          />
+        </Form.Field>
 
         {generation ? (
-          <Text fontSize={12} type={'secondary'}>
-            {t('modelService.edit.templateDesc')}
-          </Text>
-        ) : (
-          <Flexbox gap={6}>
-            <Text fontSize={13} weight={500}>
-              {t('modelService.edit.capabilities')}
-            </Text>
-            <CheckboxGroup
-              horizontal
-              gap={16}
-              value={capabilities}
-              options={COMPANY_MODEL_CAPABILITIES.map((capability) => ({
-                label: t(capabilityLabelKey(capability)),
-                value: capability,
+          <Form.Field
+            extra={t('modelService.edit.templateDesc')}
+            label={t('modelService.edit.template')}
+          >
+            <Select
+              value={selectedTemplateId}
+              options={templates.map((item) => ({
+                label: t(item.labelKey),
+                value: item.id,
               }))}
-              onChange={setCapabilities}
+              onChange={(value) => setTemplateId(value as string)}
             />
-          </Flexbox>
+          </Form.Field>
+        ) : (
+          <Form.Field
+            extra={t('providerModels.item.modelConfig.tokens.extra', { ns: 'modelProvider' })}
+            label={t('providerModels.item.modelConfig.tokens.title', { ns: 'modelProvider' })}
+          >
+            <MaxTokenSlider value={contextWindowTokens} onChange={setContextWindowTokens} />
+          </Form.Field>
+        )}
+
+        {!generation && (
+          <>
+            <Form.Field
+              layout={'horizontal'}
+              desc={t('providerModels.item.modelConfig.functionCall.extra', {
+                ns: 'modelProvider',
+              })}
+              label={t('providerModels.item.modelConfig.functionCall.title', {
+                ns: 'modelProvider',
+              })}
+            >
+              <Checkbox
+                checked={capabilities.includes('functionCall')}
+                onChange={(checked) => toggleCapability('functionCall', checked)}
+              />
+            </Form.Field>
+
+            <Form.Field
+              desc={t('providerModels.item.modelConfig.vision.extra', { ns: 'modelProvider' })}
+              label={t('providerModels.item.modelConfig.vision.title', { ns: 'modelProvider' })}
+              layout={'horizontal'}
+            >
+              <Checkbox
+                checked={capabilities.includes('vision')}
+                onChange={(checked) => toggleCapability('vision', checked)}
+              />
+            </Form.Field>
+
+            <Form.Field
+              desc={t('providerModels.item.modelConfig.reasoning.extra', { ns: 'modelProvider' })}
+              label={t('providerModels.item.modelConfig.reasoning.title', { ns: 'modelProvider' })}
+              layout={'horizontal'}
+            >
+              <Checkbox
+                checked={capabilities.includes('reasoning')}
+                onChange={(checked) => toggleCapability('reasoning', checked)}
+              />
+            </Form.Field>
+          </>
         )}
 
         {type === 'chat' && (
-          <Flexbox aria-labelledby={reasoningEffortLabelId} gap={6} role={'group'}>
-            <Text fontSize={13} id={reasoningEffortLabelId} weight={500}>
-              {t('modelService.edit.reasoningEffort')}
-            </Text>
-            <Text fontSize={12} type={'secondary'}>
-              {t('modelService.edit.reasoningEffortDesc')}
-            </Text>
+          <Form.Field
+            extra={t('modelService.edit.reasoningEffortDesc')}
+            label={t('modelService.edit.reasoningEffort')}
+          >
             <ReasoningEffortSettingsField value={reasoningEffort} onChange={setReasoningEffort} />
-          </Flexbox>
+          </Form.Field>
         )}
 
-        <Flexbox horizontal align={'center'} gap={12} justify={'space-between'}>
-          <Flexbox gap={2}>
-            <Text fontSize={13} weight={500}>
-              {t('modelService.edit.open')}
-            </Text>
-            <Text fontSize={12} type={'secondary'}>
-              {t('modelService.edit.openDesc')}
-            </Text>
-          </Flexbox>
-          <Switch checked={open} onChange={setOpen} />
-        </Flexbox>
-      </Flexbox>
+        <Form.Field
+          desc={t('modelService.edit.openDesc')}
+          label={t('modelService.edit.open')}
+          layout={'horizontal'}
+        >
+          <Switch checked={open} onChange={(checked) => setOpen(checked)} />
+        </Form.Field>
+      </Form>
 
       <ModalFooter>
         {isEdit && onRemove && (
@@ -315,5 +325,5 @@ export const openModelFormModal = ({ title, ...options }: OpenModelFormOptions) 
     content: <ModelForm {...options} />,
     footer: null,
     title,
-    width: 520,
+    width: 'min(90vw, 640px)',
   });
