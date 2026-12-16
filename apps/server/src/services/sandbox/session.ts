@@ -20,6 +20,7 @@ import { EnvironmentModel } from '@/database/models/environment';
 import { EnvironmentInstanceModel } from '@/database/models/environmentInstance';
 import { TopicModel } from '@/database/models/topic';
 import { ProjectEnvironmentRepository } from '@/database/repositories/projectEnvironment';
+import type { TopicItem } from '@/database/schemas';
 import {
   githubRepositoryOf,
   resolveScmCloneCredential,
@@ -150,6 +151,11 @@ interface SandboxSessionConfigInput {
    * "not entitled" — so the run stays ephemeral rather than half-configured.
    */
   serverDB?: LobeChatDatabase;
+  /**
+   * Optional shared read of the topic row. Callers that already hold one for
+   * the same request and scope pass it so this call does not read it again.
+   */
+  topic?: () => Promise<TopicItem | undefined>;
   topicId?: string;
   userId: string;
   workspaceId?: string | null;
@@ -178,14 +184,17 @@ interface SandboxSessionConfigInput {
  * Never throws; a failed lookup degrades to the ephemeral sandbox every session
  * uses today.
  */
-const resolvePlacement = async ({
-  instanceId: requestedInstanceId,
-  isShareVisitorRun,
-  serverDB,
-  topicId,
-  userId,
-  workspaceId,
-}: SandboxSessionConfigInput): Promise<SandboxSessionConfig> => {
+const resolvePlacement = async (
+  {
+    instanceId: requestedInstanceId,
+    isShareVisitorRun,
+    serverDB,
+    topicId,
+    userId,
+    workspaceId,
+  }: SandboxSessionConfigInput,
+  readTopic: () => Promise<TopicItem | undefined>,
+): Promise<SandboxSessionConfig> => {
   // A personal account has one drive, its own; a workspace run starts on the
   // public one until the topic says otherwise.
   const defaultDrive: SandboxDrive = workspaceId ? DEFAULT_SANDBOX_DRIVE : 'personal';
@@ -224,9 +233,7 @@ const resolvePlacement = async ({
     // Scoped to the workspace the run is in: without it the model reads the
     // personal scope (`workspace_id IS NULL`), a workspace topic never
     // resolves, and every workspace run silently loses its placement.
-    const topic = topicId
-      ? await new TopicModel(serverDB, userId, workspaceId ?? undefined).findById(topicId)
-      : undefined;
+    const topic = topicId ? await readTopic() : undefined;
     const instanceId = requestedInstanceId ?? topic?.metadata?.sandboxInstanceId;
     const folder = topic?.metadata?.sandboxWorkingDirectory;
     if (workspaceId && topic?.metadata?.sandboxDrive === 'personal') drive = 'personal';
@@ -455,6 +462,7 @@ const withInitializationProxy = async (
  */
 const resolveInitialization = async ({
   placement,
+  readTopic,
   serverDB,
   topicId,
   userId,
@@ -463,15 +471,14 @@ const resolveInitialization = async ({
   Pick<SandboxSessionConfigInput, 'userId' | 'workspaceId'> & {
     /** Where the run works, as {@link resolvePlacement} decided. */
     placement: Pick<SandboxSessionConfig, 'drive' | 'mode'>;
+    readTopic: () => Promise<TopicItem | undefined>;
   }): Promise<SandboxInitialization | undefined> => {
   try {
     // Every member can browse the workspace's public drive; a TFS checkout
     // carries the caller's own credential and must not land there.
     const sharedDrive = placement.mode === 'drive' && placement.drive === 'public';
 
-    const topic = await new TopicModel(serverDB, userId, workspaceId ?? undefined).findById(
-      topicId,
-    );
+    const topic = await readTopic();
     const environmentId = topic?.metadata?.sandboxEnvironmentId;
     if (!environmentId) return undefined;
     // A legacy environment directory runs as a plain folder, without any
@@ -666,17 +673,35 @@ export const resolveSandboxInitialization = async ({
 export const resolveSandboxSessionConfig = async (
   input: SandboxSessionConfigInput,
 ): Promise<SandboxSessionConfig> => {
-  const config = await resolvePlacement(input);
+  const { serverDB, topic } = input;
+  let topicPromise: Promise<TopicItem | undefined> | undefined;
+  const readTopic = () => {
+    if (!topicPromise) {
+      const topicId = input.topicId;
+      topicPromise =
+        serverDB && topicId
+          ? topic
+            ? topic()
+            : new TopicModel(serverDB, input.userId, input.workspaceId ?? undefined).findById(
+                topicId,
+              )
+          : Promise.resolve(undefined);
+    }
+    return topicPromise;
+  };
+
+  const config = await resolvePlacement(input, readTopic);
   if (config.executionBlocked) {
     if (input.forExecution) throw new SandboxExecutionBlockedError(config.executionBlocked);
     return config;
   }
-  const { serverDB, topicId } = input;
+  const { topicId } = input;
   if (!serverDB || !topicId) return config;
 
   const initialization = await resolveInitialization({
     ...input,
     placement: config,
+    readTopic,
     serverDB,
     topicId,
   });

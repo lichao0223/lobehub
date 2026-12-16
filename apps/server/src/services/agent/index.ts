@@ -49,6 +49,7 @@ import {
   RedisKeyNamespace,
   RedisKeys,
 } from '@/server/modules/Redis';
+import type { RunFacts } from '@/server/services/aiAgent/runFacts';
 import { assertCanPerformResourceAction } from '@/server/services/resourcePermission';
 import { merge } from '@/utils/merge';
 
@@ -340,10 +341,13 @@ export class AgentService {
    * 3. User's defaultAgentConfig (from user settings)
    * 4. The actual agent config from database
    */
-  async getAgentConfig(idOrSlug: string): Promise<AgentConfigWithId | null> {
+  async getAgentConfig(
+    idOrSlug: string,
+    runFacts?: Pick<RunFacts, 'userSettings'>,
+  ): Promise<AgentConfigWithId | null> {
     const [agent, defaultAgentConfig] = await Promise.all([
       this.agentModel.getAgentConfig(idOrSlug).then((row) => row && applyPlatformAgentOverlay(row)),
-      this.loadDefaultAgentConfig(),
+      this.loadDefaultAgentConfig(runFacts),
     ]);
 
     const config = this.mergeDefaultConfig(agent, defaultAgentConfig) as AgentConfigWithId | null;
@@ -472,15 +476,22 @@ export class AgentService {
   }
 
   /** The personal-scope default layers: account defaults and the user's own default Agent settings. */
-  private async loadDefaultAgentConfig(): Promise<DefaultAgentConfigLayers> {
+  private async loadDefaultAgentConfig(
+    runFacts?: Pick<RunFacts, 'userSettings'>,
+  ): Promise<DefaultAgentConfigLayers> {
     // The deployment layer applies to every scope, including workspaces, so it
     // is resolved before the workspace short-circuit below.
     const serverDefault = await getDeploymentDefaultAgentConfig();
 
     if (this.workspaceId) return { serverDefault };
 
+    // Inside a turn the fact reader already holds this user's settings row,
+    // so the default layer comes from there instead of a second read of it.
+    const readUserDefault = runFacts
+      ? runFacts.userSettings(this.userId).then((settings) => settings?.defaultAgent)
+      : this.userModel.getUserSettingsDefaultAgentConfig();
     const [userDefault, accountDefault] = await Promise.all([
-      this.userModel.getUserSettingsDefaultAgentConfig(),
+      readUserDefault,
       getPersonalAgentDefaults(this.userId),
     ]);
     return { accountDefault, serverDefault, userDefault };
