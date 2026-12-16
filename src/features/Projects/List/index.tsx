@@ -556,7 +556,9 @@ const ProjectListPage = memo(() => {
               onChange={(event) => setKeyword(event.target.value)}
             />
             <DropdownMenu items={createMenuItems} placement={'bottomRight'}>
-              <Button icon={PlusIcon} shape={'round'} type={'primary'}>
+              {/* `data-no-highlight` keeps the open-menu trigger highlight off the primary button,
+                  whose light label would vanish on the grey fill. */}
+              <Button data-no-highlight icon={PlusIcon} shape={'round'} type={'primary'}>
                 {t('create.action')}
               </Button>
             </DropdownMenu>
@@ -579,7 +581,7 @@ const ProjectListPage = memo(() => {
                 // A search miss is fixed by changing the search; an empty list by creating one.
                 keyword.trim() ? undefined : (
                   <DropdownMenu items={createMenuItems} placement={'bottom'}>
-                    <Button icon={PlusIcon} shape={'round'} type={'primary'}>
+                    <Button data-no-highlight icon={PlusIcon} shape={'round'} type={'primary'}>
                       {t('create.action')}
                     </Button>
                   </DropdownMenu>
