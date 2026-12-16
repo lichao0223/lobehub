@@ -1,8 +1,28 @@
 {
-  "id": "0abeac04-91ce-43b3-95e6-c5f6c94182a7",
-  "prevId": "fe107cbb-f808-411d-a7bf-cc94bcf54232",
-  "version": "7",
+  "_meta": {
+    "columns": {},
+    "schemas": {},
+    "tables": {}
+  },
   "dialect": "postgresql",
+  "enums": {},
+  "id": "d738ee6b-b8cf-4f47-9d5c-ff0af21345b1",
+  "policies": {},
+  "prevId": "77557550-d99d-46fd-9169-f048d7bf7dc0",
+  "roles": {},
+  "schemas": {},
+  "sequences": {
+    "public.fts_search_sync_revision_seq": {
+      "name": "fts_search_sync_revision_seq",
+      "schema": "public",
+      "increment": "1",
+      "startWith": "1",
+      "minValue": "1",
+      "maxValue": "9223372036854775807",
+      "cache": "1",
+      "cycle": false
+    }
+  },
   "tables": {
     "public.acceptance_comments": {
       "name": "acceptance_comments",
@@ -18128,6 +18148,130 @@
           ]
         }
       },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.channel_message_pins": {
+      "name": "channel_message_pins",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "channel_id": {
+          "name": "channel_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "message_id": {
+          "name": "message_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "pinned_by_member_id": {
+          "name": "pinned_by_member_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "pinned_at": {
+          "name": "pinned_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "channel_message_pins_channel_message_unique": {
+          "name": "channel_message_pins_channel_message_unique",
+          "columns": [
+            {
+              "expression": "channel_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "message_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "channel_message_pins_channel_id_idx": {
+          "name": "channel_message_pins_channel_id_idx",
+          "columns": [
+            {
+              "expression": "channel_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "channel_message_pins_channel_id_channels_id_fk": {
+          "name": "channel_message_pins_channel_id_channels_id_fk",
+          "tableFrom": "channel_message_pins",
+          "tableTo": "channels",
+          "columnsFrom": [
+            "channel_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "channel_message_pins_pinned_by_member_id_channel_members_id_fk": {
+          "name": "channel_message_pins_pinned_by_member_id_channel_members_id_fk",
+          "tableFrom": "channel_message_pins",
+          "tableTo": "channel_members",
+          "columnsFrom": [
+            "pinned_by_member_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "channel_message_pins_message_fk": {
+          "name": "channel_message_pins_message_fk",
+          "tableFrom": "channel_message_pins",
+          "tableTo": "channel_messages",
+          "columnsFrom": [
+            "channel_id",
+            "message_id"
+          ],
+          "columnsTo": [
+            "channel_id",
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
       "isRLSEnabled": false
@@ -60317,26 +60461,6 @@
       "isRLSEnabled": false
     }
   },
-  "enums": {},
-  "schemas": {},
-  "sequences": {
-    "public.fts_search_sync_revision_seq": {
-      "name": "fts_search_sync_revision_seq",
-      "schema": "public",
-      "increment": "1",
-      "startWith": "1",
-      "minValue": "1",
-      "maxValue": "9223372036854775807",
-      "cache": "1",
-      "cycle": false
-    }
-  },
-  "roles": {},
-  "policies": {},
-  "views": {},
-  "_meta": {
-    "columns": {},
-    "schemas": {},
-    "tables": {}
-  }
+  "version": "7",
+  "views": {}
 }

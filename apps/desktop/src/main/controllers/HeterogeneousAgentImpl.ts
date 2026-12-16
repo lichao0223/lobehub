@@ -3227,6 +3227,7 @@ export default class HeterogeneousAgentCtr {
     prompt: string;
     resumeFallbackSystemContext?: string;
     resumeSessionId?: string;
+    runtimePrompt?: 'none';
     serverUrl: string;
     systemContext?: string;
     /** See `AgentRunRequestMessage.systemPrompt`. */
@@ -3302,6 +3303,7 @@ export default class HeterogeneousAgentCtr {
       permissionMode: params.permissionMode,
       prompt,
       resumeFallbackSystemContext,
+      runtimePrompt: params.runtimePrompt,
       systemContext,
       systemPrompt: params.systemPrompt,
     });
