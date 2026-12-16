@@ -24,7 +24,7 @@ const created = {
   id: 9001,
   inherited: ['System.AreaPath'],
   submitted: [{ field: 'System.Title', value: 't' }],
-  url: 'https://tfs.example.com/Collection/RSMP/_workitems/edit/9001',
+  url: 'https://tfs.example.com/Collection/Contoso/_workitems/edit/9001',
 };
 
 const item = {
@@ -42,12 +42,12 @@ const pullRequest = {
   status: 'active',
   targetRefName: 'refs/heads/master',
   title: 'TFS 建 PR',
-  url: 'https://tfs.example.com/Collection/RSMP/_git/RSMP-web/pullrequest/807159',
+  url: 'https://tfs.example.com/Collection/Contoso/_git/Contoso-web/pullrequest/807159',
 };
 
 const prInput = {
-  project: 'RSMP',
-  repository: 'RSMP-web',
+  project: 'Contoso',
+  repository: 'Contoso-web',
   sourceBranch: 'fix/tfs-create-pr',
   targetBranch: 'master',
   title: 'TFS 建 PR',
@@ -69,14 +69,14 @@ describe('tfsErrorCode', () => {
 describe('TfsExecutionRuntime', () => {
   it('lists projects with their ids', async () => {
     const runtime = new TfsExecutionRuntime(
-      service({ listProjects: vi.fn().mockResolvedValue([{ id: 'p-1', name: 'RSMP' }]) }),
+      service({ listProjects: vi.fn().mockResolvedValue([{ id: 'p-1', name: 'Contoso' }]) }),
     );
 
     const result = await runtime.listProjects();
 
     expect(result.success).toBe(true);
-    expect(result.content).toContain('RSMP (p-1)');
-    expect(result.state).toEqual({ projects: [{ id: 'p-1', name: 'RSMP' }] });
+    expect(result.content).toContain('Contoso (p-1)');
+    expect(result.state).toEqual({ projects: [{ id: 'p-1', name: 'Contoso' }] });
   });
 
   it('requires `project` for listWorkItemTypes', async () => {
@@ -90,12 +90,60 @@ describe('TfsExecutionRuntime', () => {
     expect(listWorkItemTypes).not.toHaveBeenCalled();
   });
 
+  it('reads field metadata for a target type and keeps the plain list call', async () => {
+    const fields = [
+      { alwaysRequired: true, name: 'Title', referenceName: 'System.Title' },
+      { alwaysRequired: false, name: 'Description', referenceName: 'System.Description' },
+    ];
+    const listWorkItemTypes = vi
+      .fn()
+      .mockResolvedValueOnce([{ description: 'Bug description', name: 'Bug' }])
+      .mockResolvedValueOnce([{ description: '', fields, name: 'Bug' }]);
+    const runtime = new TfsExecutionRuntime(service({ listWorkItemTypes }));
+
+    const listed = await runtime.listWorkItemTypes({ project: 'Contoso' });
+    expect(listWorkItemTypes).toHaveBeenNthCalledWith(1, { project: 'Contoso' });
+    expect(listed.success).toBe(true);
+    expect(listed.content).toContain('Work item types in Contoso: 1');
+    expect(listed.content).toContain('Bug — Bug description');
+    expect(listed.state).toEqual({
+      workItemTypes: [{ description: 'Bug description', name: 'Bug' }],
+    });
+
+    const detailed = await runtime.listWorkItemTypes({ project: 'Contoso', type: 'Bug' });
+    expect(listWorkItemTypes).toHaveBeenNthCalledWith(2, { project: 'Contoso', type: 'Bug' });
+    expect(detailed.success).toBe(true);
+    expect(detailed.content).toContain('System.Title');
+    expect(detailed.content).toContain('alwaysRequired');
+    expect(detailed.content).toContain('Description (System.Description)');
+    expect(detailed.state).toEqual({
+      workItemTypes: [{ description: '', fields, name: 'Bug' }],
+    });
+  });
+
+  it('rejects a blank type and fails when type metadata carries no fields', async () => {
+    const listWorkItemTypes = vi
+      .fn()
+      .mockResolvedValue([{ description: '', fields: [], name: 'Bug' }]);
+    const runtime = new TfsExecutionRuntime(service({ listWorkItemTypes }));
+
+    const blank = await runtime.listWorkItemTypes({ project: 'Contoso', type: '  ' });
+    expect(blank.success).toBe(false);
+    expect(blank.error.code).toBe('INVALID_ARGUMENTS');
+    expect(listWorkItemTypes).not.toHaveBeenCalled();
+
+    const empty = await runtime.listWorkItemTypes({ project: 'Contoso', type: 'Bug' });
+    expect(empty.success).toBe(false);
+    expect(empty.error.code).toBe('TFS_REQUEST_FAILED');
+    expect(empty.content).toContain('TFS_METADATA_UNAVAILABLE');
+  });
+
   it('formats open work items and reports truncation', async () => {
     const runtime = new TfsExecutionRuntime(
       service({ listMyOpenItems: vi.fn().mockResolvedValue(list([item], true)) }),
     );
 
-    const result = await runtime.listMyOpenItems({ project: 'RSMP', top: 50 });
+    const result = await runtime.listMyOpenItems({ project: 'Contoso', top: 50 });
 
     expect(result.success).toBe(true);
     expect(result.content).toContain('#42 · Fix the pump · Bug · Active · 2026-01-02');
@@ -180,7 +228,7 @@ describe('TfsExecutionRuntime', () => {
     const createWorkItem = vi.fn();
     const runtime = new TfsExecutionRuntime(service({ createWorkItem }));
 
-    for (const args of [{}, { project: 'RSMP' }, { project: 'RSMP', type: '任务' }]) {
+    for (const args of [{}, { project: 'Contoso' }, { project: 'Contoso', type: '任务' }]) {
       const result = await runtime.createWorkItem(args as any);
       expect(result.success).toBe(false);
       expect(result.error.code).toBe('INVALID_ARGUMENTS');
@@ -198,7 +246,7 @@ describe('TfsExecutionRuntime', () => {
       service({ createWorkItem: vi.fn().mockResolvedValue({ missing }) }),
     );
 
-    const result = await runtime.createWorkItem({ project: 'RSMP', title: 't', type: '任务' });
+    const result = await runtime.createWorkItem({ project: 'Contoso', title: 't', type: '任务' });
 
     expect(result.success).toBe(false);
     expect(result.error.code).toBe('REQUIRED_FIELDS_MISSING');
@@ -211,7 +259,7 @@ describe('TfsExecutionRuntime', () => {
   it('reports the new id, browser link and the exact submitted fields', async () => {
     const runtime = new TfsExecutionRuntime(service());
 
-    const result = await runtime.createWorkItem({ project: 'RSMP', title: 't', type: '任务' });
+    const result = await runtime.createWorkItem({ project: 'Contoso', title: 't', type: '任务' });
 
     expect(result.success).toBe(true);
     expect(result.content).toContain('Work item created: #9001');
@@ -219,6 +267,44 @@ describe('TfsExecutionRuntime', () => {
     expect(result.content).toContain('Inherited from the parent: System.AreaPath');
     expect(result.content).toContain('System.Title: "t"');
     expect(result.state).toEqual({ createdWorkItem: created });
+  });
+
+  it('forwards the metadata-keyed fields map to createWorkItem', async () => {
+    const createWorkItem = vi.fn().mockResolvedValue({ created });
+    const runtime = new TfsExecutionRuntime(service({ createWorkItem }));
+    const fields = { 'Custom.Count': 0, 'Custom.Flag': false, 'System.Description': 'd' };
+
+    const result = await runtime.createWorkItem({
+      fields,
+      project: 'Contoso',
+      title: 't',
+      type: 'Bug',
+    });
+
+    expect(result.success).toBe(true);
+    expect(createWorkItem).toHaveBeenCalledWith({
+      fields,
+      project: 'Contoso',
+      title: 't',
+      type: 'Bug',
+    });
+  });
+
+  it('rejects a non-object fields argument before calling the service', async () => {
+    const createWorkItem = vi.fn();
+    const runtime = new TfsExecutionRuntime(service({ createWorkItem }));
+
+    for (const fields of ['x', 1, null, [] as any]) {
+      const result = await runtime.createWorkItem({
+        fields,
+        project: 'Contoso',
+        title: 't',
+        type: 'Bug',
+      } as any);
+      expect(result.success).toBe(false);
+      expect(result.error.code).toBe('INVALID_ARGUMENTS');
+    }
+    expect(createWorkItem).not.toHaveBeenCalled();
   });
 
   it('creates a pull request and reports the singular PR link', async () => {

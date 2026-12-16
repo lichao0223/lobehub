@@ -83,13 +83,28 @@ describe('TfsSkill', () => {
     expect(TfsSkill.content).toContain('codeReviewId');
   });
 
-  it('keeps the RSMP rules that used to live in the Python skill', () => {
-    const rsmp = TfsSkill.resources?.['references/rsmp.md']?.content ?? '';
+  it('stays generic: no project-specific files, references, examples or hard-coded required sets', () => {
+    const resourceEntries = Object.entries(TfsSkill.resources ?? {});
+    expect(resourceEntries.map(([path]) => path)).toEqual(['references/work-items.md']);
 
-    expect(rsmp).toContain('TF401320');
-    expect(rsmp).toContain('Microsoft.VSTS.Common.Activity');
-    expect(rsmp).toContain('Microsoft.VSTS.Scheduling.TargetDate');
-    expect(rsmp).toContain('System.LinkTypes.Hierarchy-Reverse');
-    expect(rsmp).toContain('System.IterationPath');
+    const texts = [
+      TfsSkill.content,
+      TfsSkill.description ?? '',
+      ...resourceEntries.map(([, resource]) => resource.content ?? ''),
+    ];
+    const all = [resourceEntries.map(([path]) => path).join('\n'), ...texts].join('\n');
+
+    const legacyProject = ['R', 'S', 'M', 'P'].join('');
+    expect(all).not.toMatch(new RegExp(legacyProject, 'i'));
+    // No private custom-field GUIDs baked into the guide as a required-field list.
+    expect(all).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i);
+
+    // Creation reads per-project / per-type metadata instead of a fixed list.
+    expect(TfsSkill.content).toContain('listWorkItemTypes');
+    expect(TfsSkill.content).toContain('alwaysRequired');
+    expect(TfsSkill.content).toContain('referenceName');
+    const reference = TfsSkill.resources?.['references/work-items.md']?.content ?? '';
+    expect(reference).toContain('alwaysRequired');
+    expect(reference).toContain('referenceName');
   });
 });

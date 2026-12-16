@@ -115,24 +115,26 @@ Docker 是 **LobeHub 服务怎么部署**；下表是 **Agent 运行时把代码
 
 ### 新增独立模块（合并时完整保留）
 
-| 路径                                                                                      | 职责                                                                     |
-| ----------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
-| `packages/utils/src/tfs.ts`                                                               | Collection / 仓库 URL 解析、分支前缀归一化与地址边界                     |
-| `packages/types/src/tfs.ts`                                                               | 跨端 TFS 类型，不包含服务端逻辑                                          |
-| `apps/server/src/services/tfs/transport.ts`                                               | curl NTLM/PAT 只读传输、超时、大小限制和错误脱敏                         |
-| `apps/server/src/services/tfs/client.ts`                                                  | REST 映射：身份、项目、仓库、分支、PR、构建、发布、TFVC                  |
-| `apps/server/src/services/tfs/connection.ts`                                              | 加密个人连接、稳定身份唯一性、解绑                                       |
-| `apps/server/src/services/tfs/{git,gitCommand,cliShim}.ts`                                | 后续受控 Git 操作、临时认证命令和随服务端交付的 CLI shim                 |
-| `apps/server/src/routers/lambda/tfsGit.ts`                                                | 登录态 / 活动 operation 的 TFS Git RPC                                   |
-| `apps/cli/src/commands/tfs.ts`                                                            | 原生 lh tfs git 命令                                                     |
-| `apps/server/src/services/tfs/source.ts`                                                  | 保存来源前的当前用户访问验证                                             |
-| `apps/server/src/routers/lambda/tfs.ts`                                                   | 登录态 RPC，只使用 ctx.userId，不接受客户端指定用户                      |
-| `src/services/tfs.ts`                                                                     | 客户端 RPC 入口                                                          |
-| `src/store/tfs/`                                                                          | local-replica 内存缓存，按已验证用户作用域与绑定版本隔离，不落盘         |
-| `src/features/Tfs/`                                                                       | TFS 仓库选择与 GitHub/TFS 来源选择                                       |
-| `src/features/Integrations/Tfs/`                                                          | 真实集成页中的个人绑定弹窗与资源浏览                                     |
-| `apps/server/src/services/tfs/{transport,client}.test.ts`、`__tests__/connection.test.ts` | 真实本机 HTTP 传输、REST 结果语义和真实测试数据库上的个人绑定 / 权限回归 |
-| `packages/utils/src/tfs.test.ts`                                                          | URL / Collection / 分支解析边界回归                                      |
+| 路径                                                                                      | 职责                                                                                                                |
+| ----------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `packages/utils/src/tfs.ts`                                                               | Collection / 仓库 URL 解析、分支前缀归一化与地址边界                                                                |
+| `packages/types/src/tfs.ts`                                                               | 跨端 TFS 类型，不包含服务端逻辑                                                                                     |
+| `apps/server/src/services/tfs/transport.ts`                                               | curl NTLM/PAT 只读传输、超时、大小限制和错误脱敏                                                                    |
+| `apps/server/src/services/tfs/client.ts`                                                  | REST 映射：身份、项目、仓库、分支、PR、构建、发布、TFVC                                                             |
+| `apps/server/src/services/tfs/connection.ts`                                              | 加密个人连接、稳定身份唯一性、解绑                                                                                  |
+| `apps/server/src/services/tfs/{git,gitCommand,cliShim}.ts`                                | 后续受控 Git 操作、临时认证命令和随服务端交付的 CLI shim                                                            |
+| `apps/server/src/routers/lambda/tfsGit.ts`                                                | 登录态 / 活动 operation 的 TFS Git RPC                                                                              |
+| `apps/cli/src/commands/tfs.ts`                                                            | 原生 lh tfs git 命令                                                                                                |
+| `apps/server/src/services/tfs/source.ts`                                                  | 保存来源前的当前用户访问验证                                                                                        |
+| `apps/server/src/routers/lambda/tfs.ts`                                                   | 登录态 RPC，只使用 ctx.userId，不接受客户端指定用户                                                                 |
+| `src/services/tfs.ts`                                                                     | 客户端 RPC 入口                                                                                                     |
+| `src/store/tfs/`                                                                          | local-replica 内存缓存，按已验证用户作用域与绑定版本隔离，不落盘                                                    |
+| `src/features/Tfs/`                                                                       | TFS 仓库选择与 GitHub/TFS 来源选择                                                                                  |
+| `src/features/Integrations/Tfs/`                                                          | 真实集成页中的个人绑定弹窗与资源浏览                                                                                |
+| `apps/server/src/services/tfs/{transport,client}.test.ts`、`__tests__/connection.test.ts` | 真实本机 HTTP 传输、REST 结果语义和真实测试数据库上的个人绑定 / 权限回归                                            |
+| `packages/builtin-tool-tfs/`、`packages/builtin-skills/src/tfs/`                          | 内置工具 manifest / 运行时 / 类型与通用 TFS 技能；技能不含项目专属参考，创建必填字段按项目 / 类型读取元数据         |
+| `apps/server/src/services/tfs/{workItems,workItemCreate,toolService}.ts`                  | 工作项查询与创建；`types(project, type?)` 读取类型字段元数据，创建按元数据动态安全提交并零写入拒绝缺项 / 元数据失败 |
+| `packages/utils/src/tfs.test.ts`                                                          | URL / Collection / 分支解析边界回归                                                                                 |
 
 后续认证接点：`apps/cli/src/program.ts` 注册 TFS 命令；`services/toolExecution/preprocessLhCommand.ts` 仅在 TFS 命令时加入独立派发；`services/heterogeneousAgent/sandboxRunner.ts` 仅为已授权 TFS 初始化套不含个人 TFS 凭据的 CLI wrapper；GitHub 的 setup、token 和默认命令分支保持原行为。`services/sandbox/commandResult.ts` 从原 service 模块原样提取进程结果解析，原 service 导出路径保持兼容。
 
@@ -191,10 +193,20 @@ Docker 是 **LobeHub 服务怎么部署**；下表是 **Agent 运行时把代码
 - TFS 授权失败不能静默降级成其他人的凭据或成功空初始化。
 - 未授权提示不能留下阻止恢复的永久 failed marker；绑定个人账号后应能在下一次初始化重试。真正执行 clone /bootstrap 失败仍沿用原来的失败记录语义，需要新工作目录或按现有产品流程重置。
 - PR 没有 checks 不等于通过策略；build completion 不等于成功；release 的每个环境独立展示。TFVC cutoff changeset 与文件最后修改版本可不同。
+- 创建工作项前必须读取目标项目与目标类型的字段元数据（`listWorkItemTypes({ project, type })` 返回 `referenceName` / `name` / `alwaysRequired` / `helpText`）；技能与服务端都不得写死项目名、类型名、必填清单或私有字段 GUID。`listWorkItemTypes` 不带 `type` 时保持原普通列表调用。
+- `createWorkItem` 只接受 `project` / `type` / `title`、按 `referenceName` 键的 `fields` 映射与可选 `parentId`。`fields` 只允许元数据定义的字段；拒绝任意 JSON Patch 路径、`__proto__` / `constructor` / `prototype`、系统托管只读字段与 `System.Title`；值仅字符串、有限数字或布尔值（保留 `false` 与 `0`）。
+- 创建链路必须先同源读取元数据，再按元数据定义的字段做父项继承（调用方值优先），再一次性返回全部必填缺口且零写入；元数据读取失败或字段列表为空时抛 `TFS_METADATA_UNAVAILABLE`（或原请求错误）并零写入，绝不能当作「无必填字段」或盲写。
 
 ## 6. 验证记录
 
 自动化检查与真实 TFS 读取分开记录。早期研究脚本 / 静态原型不作为本次实现的产品验收证据。
+
+### 创建必填元数据通用化（2026-12-16，T-368）
+
+- 内置技能 `packages/builtin-skills/src/tfs` 已删除项目专属参考文件，仅保留 `references/work-items.md`；`content.ts` 与参考文档改为通用 TFS 知识 + 元数据驱动创建流程，技能包内无项目关键词、专属示例或私有 GUID。
+- 服务端 `workItems.types(project, type?)` 支持读取 `GET /{project}/_apis/wit/workitemtypes/{type}` 的 `fields` / `fieldInstances`，归一化 `alwaysRequired` / `referenceName` / `name` / `helpText` 并去重；空字段列表抛 `TFS_METADATA_UNAVAILABLE`。
+- `workItemCreate.ts` 已去项目分支与固定清单，改为按元数据动态提交 `fields`；缺必填字段一次性返回全部缺口且不 POST，元数据为空 / 读取失败不 POST，非法路径与受保护字段在写入前拒绝。
+- 定向回归：`apps/server/src/services/tfs/{workItemCreate,workItems}.test.ts` 56 项、`packages/builtin-tool-tfs` 40 项、`packages/builtin-skills/src/tfs/index.test.ts` 10 项通过。未在真实 TFS 执行写入（需用户授权）。
 
 ### 当前实现验证结果（2026-11-16）
 

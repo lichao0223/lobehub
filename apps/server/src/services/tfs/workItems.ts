@@ -123,6 +123,52 @@ const workItemsResponse = z.object({
 const typesResponse = z.object({
   value: z.array(z.object({ description: z.string().optional(), name: z.string() })),
 });
+const typeFieldResponse = z
+  .object({
+    alwaysRequired: z.boolean().optional(),
+    helpText: z.string().optional(),
+    name: z.string().optional(),
+    referenceName: z.string().optional(),
+  })
+  .passthrough();
+const typeMetadataResponse = z.object({
+  description: z.string().optional(),
+  fieldInstances: z.array(typeFieldResponse).optional(),
+  fields: z.array(typeFieldResponse).optional(),
+  name: z.string().optional(),
+});
+
+export interface TfsWorkItemTypeFieldMetadata {
+  alwaysRequired: boolean;
+  helpText?: string;
+  name: string;
+  referenceName: string;
+}
+
+export interface TfsWorkItemTypeMetadata {
+  description: string;
+  fields?: TfsWorkItemTypeFieldMetadata[];
+  name: string;
+}
+
+const normalizeTypeFields = (
+  rows: z.infer<typeof typeFieldResponse>[] | undefined,
+): TfsWorkItemTypeFieldMetadata[] => {
+  const seen = new Set<string>();
+  const fields: TfsWorkItemTypeFieldMetadata[] = [];
+  for (const row of rows ?? []) {
+    const referenceName = row.referenceName?.trim();
+    if (!referenceName || seen.has(referenceName)) continue;
+    seen.add(referenceName);
+    fields.push({
+      alwaysRequired: row.alwaysRequired === true,
+      ...(row.helpText?.trim() && { helpText: row.helpText.trim() }),
+      name: row.name?.trim() || referenceName,
+      referenceName,
+    });
+  }
+  return fields;
+};
 
 /** Quote a WIQL literal: escapes quotes and refuses control characters or oversized values. */
 const text = (value: string) => {
@@ -326,16 +372,36 @@ export class TfsWorkItemsService {
     return { items, total: items.length, truncated: valid.length > unique.length };
   }
 
-  async types(project: string): Promise<TfsList<{ description: string; name: string }>> {
+  async types(project: string, type?: string): Promise<TfsList<TfsWorkItemTypeMetadata>> {
+    const projectSegment = encodeURIComponent(tfsSegment.parse(project));
+    if (!type || !type.trim()) {
+      const { data } = await this.client.read(
+        `/${projectSegment}/_apis/wit/workitemtypes`,
+        typesResponse,
+      );
+      const items = data.value.map((row) => ({
+        description: row.description ?? '',
+        name: row.name,
+      }));
+      return { items, total: items.length, truncated: false };
+    }
+
+    const typeName = tfsSegment.parse(type);
     const { data } = await this.client.read(
-      `/${encodeURIComponent(tfsSegment.parse(project))}/_apis/wit/workitemtypes`,
-      typesResponse,
+      `/${projectSegment}/_apis/wit/workitemtypes/${encodeURIComponent(typeName)}`,
+      typeMetadataResponse,
     );
-    const items = data.value.map((row) => ({
-      description: row.description ?? '',
-      name: row.name,
-    }));
-    return { items, total: items.length, truncated: false };
+    const fields = normalizeTypeFields(data.fields);
+    const resolvedFields = fields.length > 0 ? fields : normalizeTypeFields(data.fieldInstances);
+    if (resolvedFields.length === 0) {
+      throw new Error('TFS_METADATA_UNAVAILABLE');
+    }
+    const item: TfsWorkItemTypeMetadata = {
+      description: data.description ?? '',
+      fields: resolvedFields,
+      name: data.name?.trim() || typeName,
+    };
+    return { items: [item], total: 1, truncated: false };
   }
 
   private async run(

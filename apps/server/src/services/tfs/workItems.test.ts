@@ -216,6 +216,86 @@ describe('TfsWorkItemsService.types', () => {
     });
     expect(vi.mocked(requestTfs).mock.calls[0][2]).toBe('/Demand/_apis/wit/workitemtypes');
   });
+
+  it('reads one type field metadata when a type is given', async () => {
+    vi.mocked(requestTfs).mockResolvedValue(
+      json({
+        description: '用户情景描述',
+        fieldInstances: [],
+        fields: [
+          { alwaysRequired: true, helpText: '标题', name: '标题', referenceName: 'System.Title' },
+          { alwaysRequired: false, name: '自定义字段', referenceName: 'Custom.Flag' },
+        ],
+        name: '用户情景',
+      }),
+    );
+
+    const result = await service.types('Contoso', '用户情景');
+
+    expect(result).toEqual({
+      items: [
+        {
+          description: '用户情景描述',
+          fields: [
+            {
+              alwaysRequired: true,
+              helpText: '标题',
+              name: '标题',
+              referenceName: 'System.Title',
+            },
+            { alwaysRequired: false, name: '自定义字段', referenceName: 'Custom.Flag' },
+          ],
+          name: '用户情景',
+        },
+      ],
+      total: 1,
+      truncated: false,
+    });
+    expect(vi.mocked(requestTfs).mock.calls[0][2]).toBe(
+      `/Contoso/_apis/wit/workitemtypes/${encodeURIComponent('用户情景')}`,
+    );
+  });
+
+  it('falls back to fieldInstances and keeps one row per referenceName', async () => {
+    vi.mocked(requestTfs).mockResolvedValue(
+      json({
+        fieldInstances: [
+          {
+            alwaysRequired: true,
+            helpText: 'Owner',
+            name: 'Assigned To',
+            referenceName: 'System.AssignedTo',
+          },
+          { alwaysRequired: false, name: 'Assigned To', referenceName: 'System.AssignedTo' },
+          { name: 'Flag' },
+          { referenceName: 'Custom.Flag' },
+        ],
+        name: 'Bug',
+      }),
+    );
+
+    const result = await service.types('Contoso', 'Bug');
+
+    expect(result.items[0]).toMatchObject({
+      description: '',
+      name: 'Bug',
+    });
+    expect(result.items[0].fields).toEqual([
+      {
+        alwaysRequired: true,
+        helpText: 'Owner',
+        name: 'Assigned To',
+        referenceName: 'System.AssignedTo',
+      },
+      { alwaysRequired: false, name: 'Custom.Flag', referenceName: 'Custom.Flag' },
+    ]);
+  });
+
+  it('fails when the type definition carries no field metadata', async () => {
+    vi.mocked(requestTfs).mockResolvedValue(json({ fieldInstances: [], fields: [], name: 'Bug' }));
+
+    await expect(service.types('Contoso', 'Bug')).rejects.toThrow('TFS_METADATA_UNAVAILABLE');
+  });
 });
 
 describe('TfsWorkItemsService.resources', () => {
@@ -227,10 +307,10 @@ describe('TfsWorkItemsService.resources', () => {
         'System.WorkItemType': 'Bug',
       },
     });
-    const result = await service.resources({ project: 'RSMP', top: 20 });
+    const result = await service.resources({ project: 'Contoso', top: 20 });
 
     const { wiql, $top } = wiqlCalls[0];
-    expect(wiql).toContain("[System.TeamProject] = 'RSMP'");
+    expect(wiql).toContain("[System.TeamProject] = 'Contoso'");
     expect(wiql).toContain("[System.WorkItemType] IN ('用户情景', 'User Story', 'Bug')");
     expect(wiql).toContain('ORDER BY [System.ChangedDate] DESC');
     expect($top).toBe('21');
@@ -243,7 +323,7 @@ describe('TfsWorkItemsService.resources', () => {
 
   it('lists only the stories assigned to me and still open', async () => {
     mockTfs([]);
-    await service.resources({ project: 'RSMP' });
+    await service.resources({ project: 'Contoso' });
 
     const { wiql } = wiqlCalls[0];
     expect(wiql).toContain('[System.AssignedTo] = @Me');
@@ -255,7 +335,7 @@ describe('TfsWorkItemsService.resources', () => {
 
   it('asks for the acceptance criteria next to the description', async () => {
     mockTfs([12], { 12: { 'Microsoft.VSTS.Common.AcceptanceCriteria': '<p>可登录</p>' } });
-    const result = await service.resources({ project: 'RSMP' });
+    const result = await service.resources({ project: 'Contoso' });
 
     expect(fieldCalls[0]).toContain('Microsoft.VSTS.Common.AcceptanceCriteria');
     expect(result.items[0].fields['Microsoft.VSTS.Common.AcceptanceCriteria']).toBe(
@@ -265,16 +345,16 @@ describe('TfsWorkItemsService.resources', () => {
 
   it('narrows by title or ID when searching', async () => {
     mockTfs([]);
-    await service.resources({ project: 'RSMP', search: '登录' });
+    await service.resources({ project: 'Contoso', search: '登录' });
     expect(wiqlCalls[0].wiql).toContain("([System.Title] CONTAINS '登录' OR [System.Id] = 0)");
 
-    await service.resources({ project: 'RSMP', search: '1767579' });
+    await service.resources({ project: 'Contoso', search: '1767579' });
     expect(wiqlCalls[1].wiql).toContain('[System.Id] = 1767579');
   });
 
   it('pages below the $top this collection answers 404 above', async () => {
     mockTfs([]);
-    await service.resources({ project: 'RSMP' });
+    await service.resources({ project: 'Contoso' });
     expect(Number(wiqlCalls[0].$top)).toBeLessThanOrEqual(180);
   });
 

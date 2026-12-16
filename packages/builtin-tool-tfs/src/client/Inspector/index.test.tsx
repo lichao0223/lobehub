@@ -38,10 +38,10 @@ describe('TfsInspectors', () => {
   });
 
   it('shows the localized api name and the project being read', () => {
-    renderInspector('listWorkItemTypes', { args: { project: 'RSMP' } });
+    renderInspector('listWorkItemTypes', { args: { project: 'Contoso' } });
 
     expect(screen.getByText('listWorkItemTypes')).toBeTruthy();
-    expect(screen.getByText('RSMP')).toBeTruthy();
+    expect(screen.getByText('Contoso')).toBeTruthy();
   });
 
   it('summarises the ids a detail read asked for', () => {

@@ -25,8 +25,17 @@ export interface TfsProjectView {
   name: string;
 }
 
+export interface TfsWorkItemTypeFieldView {
+  alwaysRequired: boolean;
+  helpText?: string;
+  name: string;
+  referenceName: string;
+}
+
 export interface TfsWorkItemTypeView {
   description: string;
+  /** Present when the type was requested explicitly; the type's field metadata. */
+  fields?: TfsWorkItemTypeFieldView[];
   name: string;
 }
 
@@ -49,6 +58,8 @@ export interface TfsWorkItemList {
 
 export interface ListWorkItemTypesParams {
   project: string;
+  /** Optional type name; when set, also return that type's field metadata. */
+  type?: string;
 }
 
 export interface ListMyOpenItemsParams {
@@ -86,28 +97,13 @@ export interface TfsRequiredFieldView {
 }
 
 export interface CreateWorkItemParams {
-  acceptanceCriteria?: string;
-  activity?: string;
-  areaPath?: string;
-  assignedTo?: string;
-  description?: string;
-  iterationPath?: string;
-  /** Custom.e90d429f… 是否涉及重点模块. */
-  keyModule?: string;
-  originalEstimate?: number;
+  /** Field values keyed by TFS referenceName, limited to the type's metadata fields. */
+  fields?: Record<string, unknown>;
   /** Parent work item id; its area/iteration/assignee/target date fill unset fields. */
   parentId?: number;
-  /** Custom.33013e1b… 优先级别 — a picklist, not the numeric `Priority` field. */
-  priorityLevel?: string;
   project: string;
-  /** Custom.90c20a2f… 版本. */
-  releaseVersion?: string;
-  remainingWork?: number;
-  /** ISO date/time; ignored when the field is left to the parent. */
-  targetDate?: string;
   title: string;
   type: string;
-  valueArea?: string;
 }
 
 export interface CreatedWorkItemView {
