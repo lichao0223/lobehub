@@ -19,8 +19,8 @@ import { AgentModel } from '@/database/models/agent';
 import { EnvironmentModel } from '@/database/models/environment';
 import { EnvironmentInstanceModel } from '@/database/models/environmentInstance';
 import { TopicModel } from '@/database/models/topic';
-import type { TopicItem } from '@/database/schemas';
 import { ProjectEnvironmentRepository } from '@/database/repositories/projectEnvironment';
+import type { TopicItem } from '@/database/schemas';
 import {
   githubRepositoryOf,
   resolveScmCloneCredential,
