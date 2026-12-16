@@ -233,6 +233,15 @@ export const ModelForm = ({ model, existingIds, onSave, onRemove }: ModelFormOpt
           </Form.Field>
         )}
 
+        {type === 'chat' && (
+          <Form.Field
+            extra={t('modelService.edit.reasoningEffortDesc')}
+            label={t('modelService.edit.reasoningEffort')}
+          >
+            <ReasoningEffortSettingsField value={reasoningEffort} onChange={setReasoningEffort} />
+          </Form.Field>
+        )}
+
         {!generation && (
           <>
             <Form.Field
@@ -272,15 +281,6 @@ export const ModelForm = ({ model, existingIds, onSave, onRemove }: ModelFormOpt
               />
             </Form.Field>
           </>
-        )}
-
-        {type === 'chat' && (
-          <Form.Field
-            extra={t('modelService.edit.reasoningEffortDesc')}
-            label={t('modelService.edit.reasoningEffort')}
-          >
-            <ReasoningEffortSettingsField value={reasoningEffort} onChange={setReasoningEffort} />
-          </Form.Field>
         )}
 
         <Form.Field
