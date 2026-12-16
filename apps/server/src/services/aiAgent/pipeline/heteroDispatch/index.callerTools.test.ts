@@ -125,8 +125,10 @@ const createCtx = (agencyConfig: Record<string, unknown>): ExecRunContext =>
   ({
     agentConfig: { agencyConfig, id: 'agent-1', systemRole: 'You model parts.', userId: 'user-1' },
     assistantMessageId: 'asst-1',
+    autoSkillIds: [],
     canUseDevice: true,
     deviceAccessReason: 'first-party',
+    disabledPluginIds: [],
     model: 'model',
     parentMessageId: 'parent-1',
     persistAgentId: 'agent-1',
@@ -136,7 +138,7 @@ const createCtx = (agencyConfig: Record<string, unknown>): ExecRunContext =>
     runFacts: {} as any,
     topicId: 'topic-1',
     userMessageId: 'user-msg-1',
-  }) as ExecRunContext;
+  }) as unknown as ExecRunContext;
 
 const cadStep = {
   description: 'Run one CAD step.',

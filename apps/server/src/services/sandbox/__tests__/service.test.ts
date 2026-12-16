@@ -318,7 +318,7 @@ describe('SandboxMiddlewareService', () => {
       exportFileToUploadUrl: vi.fn(async () => ({ success: true })),
       kind: 'onlyboxes',
     } satisfies SandboxProvider;
-    const createPreSignedUpload = vi.fn(async () => ({
+    const createPreSignedUpload = vi.fn(async (_key: string) => ({
       headers: {},
       url: 'https://u.example/put',
     }));
@@ -464,7 +464,9 @@ describe('SandboxMiddlewareService readFile images', () => {
         success: true,
       });
       // Ordinary runs stamp no share provenance on the file record.
-      expect(fileService.createFileRecord.mock.calls[0][0]).not.toHaveProperty('metadata');
+      expect(vi.mocked(fileService.createFileRecord).mock.calls[0][0]).not.toHaveProperty(
+        'metadata',
+      );
     },
   );
 
