@@ -20,14 +20,47 @@ const userGateCache = new Map<string, { expiresAt: number; value: Promise<boolea
 /** Clears the per-process switch cache. Tests only. */
 export const resetAgentSignalUserGateCache = () => userGateCache.clear();
 
+/**
+ * Reads the Labs → Self-evolving switch out of a preference the caller already
+ * holds, resolved through the admin console (CUST-009: in admin-managed Labs
+ * mode the deployment flag replaces the user's own switch).
+ */
+export const isSelfLearningEnabledInPreference = async (
+  db: LobeChatDatabase,
+  preference: Pick<UserPreference, 'lab'> | null | undefined,
+): Promise<boolean> => {
+  try {
+    const lab = await resolveEffectiveLabForPreference(db, preference);
+
+    return lab?.enableSelfLearning === true;
+  } catch (error) {
+    console.error('[AgentSignal] Failed to read the Self-evolving Labs switch:', error);
+    return false;
+  }
+};
+
+/**
+ * Seeds the cache with a preference the caller already read this turn, so a
+ * later gate check in the same process reuses it like the read it replaces.
+ */
+export const primeAgentSignalUserGateCache = (
+  db: LobeChatDatabase,
+  userId: string,
+  preference: Pick<UserPreference, 'lab'> | null | undefined,
+) => {
+  if (userGateCache.size >= USER_GATE_CACHE_MAX_ENTRIES) userGateCache.clear();
+  userGateCache.set(userId, {
+    expiresAt: Date.now() + USER_GATE_CACHE_TTL_MS,
+    value: isSelfLearningEnabledInPreference(db, preference),
+  });
+};
+
 const readSelfLearningSwitch = async (db: LobeChatDatabase, userId: string) => {
   try {
     const preference = await new UserModel(db, userId).getUserPreference();
     // CUST-009: in admin-managed Labs mode the deployment flag replaces the
     // user's own switch, so background work follows the console too.
-    const lab = await resolveEffectiveLabForPreference(db, preference);
-
-    return lab?.enableSelfLearning === true;
+    return isSelfLearningEnabledInPreference(db, preference);
   } catch (error) {
     console.error('[AgentSignal] Failed to read the Self-evolving Labs switch:', error);
     return false;
@@ -57,8 +90,7 @@ export const isAgentSignalEnabledForUser = async (
   options: { preference?: Pick<UserPreference, 'lab'> | null } = {},
 ): Promise<boolean> => {
   if ('preference' in options) {
-    const lab = await resolveEffectiveLabForPreference(db, options.preference);
-    return lab?.enableSelfLearning === true;
+    return isSelfLearningEnabledInPreference(db, options.preference);
   }
 
   const now = Date.now();
