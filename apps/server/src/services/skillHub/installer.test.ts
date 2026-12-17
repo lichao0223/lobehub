@@ -53,7 +53,7 @@ const contents: Record<string, string> = { 'SKILL.md': SKILL_MD, 'scripts/run.py
 
 const client = (overrides?: {
   downloadFile?: (slug: string, path: string, version: string) => Promise<Buffer>;
-  files?: typeof files;
+  files?: { path: string; sha256?: string; size: number }[];
   version?: string;
 }) =>
   ({

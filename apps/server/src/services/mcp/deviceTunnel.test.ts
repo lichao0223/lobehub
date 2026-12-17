@@ -221,7 +221,7 @@ describe('listMcpToolsOnDevice with a bound device', () => {
    */
   it('addresses a shared device under its own pool on a personal-scope listing', async () => {
     vi.mocked(getScopedOnlineDevices).mockResolvedValue([
-      { ...device('shared-box', ['cli']), workspaceId: 'ws-shared' } as never,
+      Object.assign(device('shared-box', ['cli']), { workspaceId: 'ws-shared' }) as never,
     ]);
     vi.mocked(deviceGateway.readDeviceSystemInfo).mockResolvedValue({
       ok: true,

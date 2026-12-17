@@ -398,7 +398,8 @@ describe('GitHub picker proxy', () => {
     expect(request).toHaveBeenCalledTimes(2);
     for (const [, init] of request.mock.calls) {
       expect(init.dispatcher).toBeInstanceOf(ProxyAgent);
-      expect(init.dispatcher?.destroyed).toBe(true);
+      // `destroyed` exists on the runtime agent but is absent from undici's types.
+      expect((init.dispatcher as unknown as { destroyed?: boolean })?.destroyed).toBe(true);
     }
     resolveGitProxy.mockResolvedValue(null);
     await branchesOf('acme/app');

@@ -439,6 +439,7 @@ const member = (
     lastSeenAt: new Date(),
     online: 'unknown',
     ownerId,
+    platform: 'darwin',
     scope,
     visibility: null,
     workspaceId,

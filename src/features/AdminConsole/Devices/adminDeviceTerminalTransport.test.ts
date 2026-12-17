@@ -3,10 +3,12 @@ import { describe, expect, it, vi } from 'vitest';
 import { createAdminDeviceTerminalTransport } from './adminDeviceTerminalTransport';
 
 const mocks = vi.hoisted(() => ({
-  closeTerminal: vi.fn(async () => ({})),
+  closeTerminal: vi.fn(async (_input: Record<string, unknown>) => ({})),
   createTerminalSession: vi.fn(async () => ({ cwd: '/', id: 'term-1', pid: 1, shell: '/bin/sh' })),
   prepareCloseTerminalOnUnload: vi.fn(
-    async (target) => (input) => mocks.closeTerminal({ ...input, ...target }),
+    async (target: { deviceId: string; ownerId: string; workspaceId: string | null }) =>
+      (input: { id: string; client?: string }) =>
+        mocks.closeTerminal({ ...input, ...target }),
   ),
   readTerminal: vi.fn(async () => ({ chunk: '', exited: false, nextCursor: 0 })),
   resizeTerminal: vi.fn(async () => ({})),

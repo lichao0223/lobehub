@@ -29,7 +29,7 @@ const device: AdminDeviceDetail = {
   managedPhase: 'suspended',
   online: 'online',
   owner: {
-    avatar: undefined,
+    avatar: null,
     email: 'ada@example.com',
     fullName: 'Ada Lovelace',
     userId: 'user_1',

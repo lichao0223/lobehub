@@ -4,7 +4,7 @@ import { mergeMenuItems } from './mergeMenuItems';
 
 const row = (key: string) => ({ key, label: key });
 const keys = (groups: Parameters<typeof mergeMenuItems>[0]) =>
-  mergeMenuItems(groups).map((item) => ('key' in item ? item.key : undefined));
+  mergeMenuItems(groups).map((item) => (item && 'key' in item ? item.key : undefined));
 
 describe('mergeMenuItems', () => {
   // A host composer's row must land between the upload rows and the knowledge

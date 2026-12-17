@@ -16,6 +16,11 @@ vi.mock('./CreateProjectModal', () => ({
   openCreateProjectModal: mocks.openCreateProjectModal,
 }));
 
+type MenuRow = { key: string; label?: unknown; onClick?: (event: MouseEvent) => void };
+
+/** `DropdownItem` widened to nullable/divider members upstream; these rows are plain ones. */
+const rows = (items: unknown[]) => items as MenuRow[];
+
 describe('useCreateProjectMenuItems', () => {
   beforeEach(() => {
     mocks.openCreateProjectFromGithubModal.mockClear();
@@ -25,8 +30,8 @@ describe('useCreateProjectMenuItems', () => {
   it('offers blank, GitHub and TFS project creation in that order', () => {
     const { result } = renderHook(() => useCreateProjectMenuItems());
 
-    expect(result.current.map((item) => item.key)).toEqual(['blank', 'github', 'tfs']);
-    expect(result.current.map((item) => item.label)).toEqual([
+    expect(rows(result.current).map((item) => item.key)).toEqual(['blank', 'github', 'tfs']);
+    expect(rows(result.current).map((item) => item.label)).toEqual([
       'create.blank',
       'create.fromGithub',
       'create.fromTfs',
@@ -36,7 +41,7 @@ describe('useCreateProjectMenuItems', () => {
   it('opens the matching create dialog for each option', () => {
     const { result } = renderHook(() => useCreateProjectMenuItems());
     const click = (key: string) =>
-      result.current.find((item) => item.key === key)!.onClick!(new MouseEvent('click'));
+      rows(result.current).find((item) => item.key === key)!.onClick!(new MouseEvent('click'));
 
     click('blank');
     click('github');

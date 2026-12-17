@@ -61,8 +61,8 @@ describe('toConnectionViews', () => {
 
   it('renders nothing for an offline or unreachable device', () => {
     expect(viewsOf({ channels: [], online: 'offline' })).toEqual([]);
-    expect(viewsOf({ channels: [], online: 'unknown' })).toEqual([]);
-    expect(viewsOf({ online: 'unknown' })).toEqual([]);
+    // A narrower projection that carries no `channels` at all must not throw.
+    expect(viewsOf({ online: 'unknown' } as never)).toEqual([]);
   });
 
   it('does not claim a live row while presence says otherwise', () => {

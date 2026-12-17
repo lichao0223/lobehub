@@ -1,5 +1,5 @@
 // @vitest-environment node
-import type { AdminConsoleAiConfig, CompanyModel } from '@lobechat/types';
+import type { AdminConsoleAiConfig, CompanyModel, ProviderConfig } from '@lobechat/types';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
@@ -16,6 +16,9 @@ import {
   resolveCompanyProviderParamsOrThrow,
   withCompanyProviderCatalog,
 } from '@/business/server/companyProvider';
+
+/** Typed env bag: the resolver reads a subset of `process.env` keys. */
+const envOf = (vars: Record<string, string>): NodeJS.ProcessEnv => vars as NodeJS.ProcessEnv;
 
 const mocks = vi.hoisted(() => ({ ssrfSafeFetch: vi.fn() }));
 
@@ -184,7 +187,7 @@ describe('resolveCompanyProviderParams', () => {
     expect(
       resolveCompanyProviderParams(
         {},
-        { TELLHOW_API_KEY: 'env-key', TELLHOW_PROXY_URL: 'https://env.example.com' },
+        envOf({ TELLHOW_API_KEY: 'env-key', TELLHOW_PROXY_URL: 'https://env.example.com' }),
       ),
     ).toEqual({ apiKey: 'sk-company-secret', baseURL: 'http://10.20.30.40:8080/v1' });
   });
@@ -193,12 +196,12 @@ describe('resolveCompanyProviderParams', () => {
     expect(
       resolveCompanyProviderParams(
         {},
-        { TELLHOW_API_KEY: 'env-key', TELLHOW_PROXY_URL: 'https://env.example.com' },
+        envOf({ TELLHOW_API_KEY: 'env-key', TELLHOW_PROXY_URL: 'https://env.example.com' }),
       ),
     ).toEqual({ apiKey: 'env-key', baseURL: 'https://env.example.com' });
 
-    expect(resolveCompanyProviderParams({}, { TELLHOW_API_KEY: 'env-key' })).toBeNull();
-    expect(resolveCompanyProviderParams({}, {})).toBeNull();
+    expect(resolveCompanyProviderParams({}, envOf({ TELLHOW_API_KEY: 'env-key' }))).toBeNull();
+    expect(resolveCompanyProviderParams({}, envOf({}))).toBeNull();
   });
 });
 
@@ -216,7 +219,7 @@ describe('resolveCompanyProviderParamsOrThrow', () => {
   });
 
   it('throws the readable payload when nothing is configured', () => {
-    expect(() => resolveCompanyProviderParamsOrThrow({}, {})).toThrow(
+    expect(() => resolveCompanyProviderParamsOrThrow({}, envOf({}))).toThrow(
       expect.objectContaining({ errorType: 'NoAvailableProvider' }),
     );
   });
@@ -259,7 +262,10 @@ describe('withCompanyProviderCatalog', () => {
   });
 
   it('merges the open catalog into the user-visible provider config', async () => {
-    const merged = await withCompanyProviderCatalog({}, options());
+    const merged = await withCompanyProviderCatalog(
+      {} as Record<string, ProviderConfig>,
+      options(),
+    );
 
     expect(merged.tellhow).toMatchObject({
       enabled: true,

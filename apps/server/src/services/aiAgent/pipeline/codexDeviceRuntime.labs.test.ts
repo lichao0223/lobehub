@@ -21,7 +21,7 @@ vi.mock('@/business/server/adminConsole/labs', () => ({
 const dispatch = () =>
   selectCodexDeviceDispatch({
     db: {} as never,
-    heterogeneousProvider: { args: [], authMode: 'oauth', type: 'codex' },
+    heterogeneousProvider: { args: [], authMode: 'subscription', type: 'codex' },
     heteroType: 'codex',
     readSystemInfo: vi.fn().mockResolvedValue({
       ok: true,

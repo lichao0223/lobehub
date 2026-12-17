@@ -46,6 +46,10 @@ beforeEach(() => {
   vi.stubEnv('TELLHOW_PROXY_URL', '');
 });
 
+/** The runtime's private options bag, read through one typed accessor. */
+const runtimeOptions = (runtime: unknown): Record<string, unknown> =>
+  (runtime as { _runtime?: { _options?: Record<string, unknown> } })._runtime?._options ?? {};
+
 describe('initModelRuntimeWithUserPayload: tellhow', () => {
   it('injects the administrator-configured endpoint and key', async () => {
     await warmCompanyConfig();
@@ -53,7 +57,7 @@ describe('initModelRuntimeWithUserPayload: tellhow', () => {
     const runtime = initModelRuntimeWithUserPayload(ModelProvider.Tellhow, {});
 
     expect(runtime['_runtime'].baseURL).toBe('http://10.20.30.40:8080/v1');
-    expect(runtime['_runtime']['_options']).toMatchObject({
+    expect(runtimeOptions(runtime)).toMatchObject({
       apiKey: 'sk-company-secret',
       baseURL: 'http://10.20.30.40:8080/v1',
     });
@@ -96,7 +100,7 @@ describe('initModelRuntimeWithUserPayload: tellhow', () => {
       baseURL: 'https://user.example.com/v1',
     });
 
-    expect(runtime['_runtime']['_options']).toMatchObject({
+    expect(runtimeOptions(runtime)).toMatchObject({
       apiKey: 'user-key',
       baseURL: 'https://user.example.com/v1',
     });

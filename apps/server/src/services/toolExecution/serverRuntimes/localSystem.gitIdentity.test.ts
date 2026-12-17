@@ -31,6 +31,7 @@ const context = (userId: string) => ({
   executionTimeoutMs: 30_000,
   operationId: 'op-1',
   toolCallId: 'call-1',
+  toolManifestMap: {},
   userId,
   workingDirectory,
 });

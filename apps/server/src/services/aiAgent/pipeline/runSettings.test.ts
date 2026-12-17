@@ -15,6 +15,8 @@ const db = {} as RunFacts['db'];
 const createFacts = (lab: Record<string, boolean> | undefined): RunFacts => ({
   db,
   deviceSystemInfo: vi.fn(),
+  invalidateTopic: vi.fn(),
+  topic: vi.fn(),
   userPreference: vi.fn().mockResolvedValue(lab === undefined ? undefined : { lab }),
   userSettings: vi.fn().mockResolvedValue({}),
 });

@@ -11,7 +11,9 @@ describe('requiresIsolatedWorktree', () => {
   });
 
   it('leaves private enrollments and personal devices to the member preference', () => {
-    expect(requiresIsolatedWorktree({ visibility: 'private', workspaceId: 'ws-1' })).toBe(false);
+    // `workspaceId` is deliberately not part of the input: a workspace enrollment
+    // alone never forces isolation (see the rule on `requiresIsolatedWorktree`).
+    expect(requiresIsolatedWorktree({ visibility: 'private' })).toBe(false);
     expect(requiresIsolatedWorktree({ visibility: null })).toBe(false);
     expect(requiresIsolatedWorktree({})).toBe(false);
     expect(requiresIsolatedWorktree(undefined)).toBe(false);

@@ -272,7 +272,8 @@ describe('singleton slices', () => {
 describe('a stored set another build wrote', () => {
   it('throws instead of handing the page an unusable set', async () => {
     await serverDB.insert(adminConsoleSettings).values({
-      config: { taskTemplates: { enabled: true, items: [{ identifier: 'broken' }] } },
+      // Written as a deliberately malformed set (a build that no longer parses).
+      config: { taskTemplates: { enabled: true, items: [{ identifier: 'broken' }] } } as never,
       id: 'singleton',
       updatedBy: 'someone',
     });

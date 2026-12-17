@@ -25,7 +25,7 @@ vi.mock('react-i18next', () => ({
 }));
 
 vi.mock('@lobehub/ui', async (importOriginal) => {
-  const actual = await importOriginal<LobeUi>();
+  const actual = await importOriginal<typeof LobeUi>();
   return {
     ...actual,
     confirmModal: (config: { onOk: () => Promise<void> }) => {

@@ -145,6 +145,7 @@ describe('skillHub reads', () => {
 
     const page = await caller().listSkills({ label: '开发', limit: 1 });
 
+    if (!page) throw new Error('expected a page');
     expect(page.totalCount).toBe(62);
     expect(page.items[0]).toMatchObject({ slug: 'tfs-rsmp-ops', latestVersion: '1.0.0' });
     expect(page.items[0].stats).toEqual({ downloads: 14, installs: 3, stars: 0 });

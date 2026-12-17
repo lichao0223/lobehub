@@ -35,7 +35,6 @@ const member = (overrides: Partial<AdminDeviceGroupMember> = {}): AdminDeviceGro
   ownerUsername: 'ada',
   platform: 'darwin',
   scope: 'personal',
-  sharedFromDeviceId: null,
   visibility: null,
   workspaceId: null,
   workspaceName: null,
@@ -47,7 +46,6 @@ const workspaceMember = (overrides: Partial<AdminDeviceGroupMember> = {}) =>
     deviceId: 'workspace-device',
     online: 'offline',
     scope: 'workspace',
-    sharedFromDeviceId: 'personal-device',
     visibility: 'public',
     workspaceId: 'ws_1',
     workspaceName: 'Acme',
@@ -201,6 +199,7 @@ describe('DeviceGroupRow', () => {
         <DeviceGroupRow
           group={group({ groupKey: 'g:on', online: 'online' })}
           onOpenMember={vi.fn()}
+          onRemoveMember={vi.fn()}
         />
         <DeviceGroupRow
           group={group({ groupKey: 'g:off', online: 'offline' })}

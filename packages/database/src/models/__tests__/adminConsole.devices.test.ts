@@ -1,4 +1,5 @@
 // @vitest-environment node
+import type { AdminDeviceListResult } from '@lobechat/types';
 import { and, eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
@@ -213,7 +214,7 @@ afterEach(async () => {
   await serverDB.delete(users);
 });
 
-const groupOf = (result: { items: { members: { deviceId: string }[] }[] }, deviceId: string) => {
+const groupOf = (result: AdminDeviceListResult, deviceId: string) => {
   const group = result.items.find((item) =>
     item.members.some((member) => member.deviceId === deviceId),
   );

@@ -86,7 +86,7 @@ describe('operation-bound TFS Git endpoint', () => {
   it('requires an operation principal and a valid branch', async () => {
     await expect(
       tfsGitRouter
-        .createCaller({ ...context, heteroAuthKind: 'user' })
+        .createCaller({ ...context, heteroAuthKind: 'user' } as typeof context)
         .gitOperation({ operation: 'fetch' }),
     ).rejects.toThrow('active operation');
     await expect(

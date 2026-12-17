@@ -44,7 +44,7 @@ describe('admin Labs matrix', () => {
 
   it('lists selectors that have no Labs settings entry outside the matrix', () => {
     const matrixFlags = new Set<string>(getLabMatrixRows().map(({ flag }) => flag));
-    const flags = new Set(ALL_LAB_FEATURES.map(({ flag }) => flag));
+    const flags = new Set<string>(ALL_LAB_FEATURES.map(({ flag }) => flag));
     const expectedExtras = (Object.keys(labPreferSelectors) as string[])
       .filter((flag) => !flags.has(flag))
       .sort();

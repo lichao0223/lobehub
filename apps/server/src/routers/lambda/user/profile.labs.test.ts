@@ -118,7 +118,8 @@ describe('userRouter.getUserState with admin-managed Labs (CUST-009)', () => {
     const state = await readState();
 
     expect(state.preference.lab).toEqual(USER_LAB);
-    expect(state.preference.language).toBe('zh-CN');
+    // `language` rides on the state payload, not on the preference shape.
+    expect((state.preference as { language?: string }).language).toBe('zh-CN');
     expect(state.labsMode).toBe('user');
     expect(state.isAdmin).toBeUndefined();
     expect(mocks.getRole).not.toHaveBeenCalled();

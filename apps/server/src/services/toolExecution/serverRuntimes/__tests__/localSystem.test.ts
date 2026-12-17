@@ -591,9 +591,10 @@ describe('localSystemRuntime', () => {
     // upload, `lh doc`, `lh goal`, `lh notify`. The run's own token fixes it
     // without shipping the caller's login.
     it('sends the run token so the device lh can authenticate', async () => {
-      const savedJwks = authEnv.JWKS_KEY;
+      const mutableAuthEnv = authEnv as { JWKS_KEY?: string };
+      const savedJwks = mutableAuthEnv.JWKS_KEY;
       const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
-      authEnv.JWKS_KEY = JSON.stringify({
+      mutableAuthEnv.JWKS_KEY = JSON.stringify({
         keys: [{ ...privateKey.export({ format: 'jwk' }), alg: 'RS256', kid: 'fixture' }],
       });
 
@@ -603,7 +604,7 @@ describe('localSystemRuntime', () => {
         await proxy[LocalSystemApiName.runCommand]({ command: 'lh whoami' });
         token = parseArgs().env.LOBEHUB_JWT;
       } finally {
-        authEnv.JWKS_KEY = savedJwks;
+        mutableAuthEnv.JWKS_KEY = savedJwks;
       }
 
       const claims = decodeJwt(token);

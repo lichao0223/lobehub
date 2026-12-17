@@ -30,7 +30,7 @@ const repository = {
   description: 'A private repository',
   fullName: 'octocat/hello-world',
   htmlUrl: 'https://github.com/octocat/hello-world',
-  ownerAvatarUrl: null,
+  ownerAvatarUrl: null as string | null,
   private: true,
   pushedAt: '2026-12-01T00:00:00Z',
 };

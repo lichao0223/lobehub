@@ -134,10 +134,10 @@ describe('live chain: one stored PAT reaches both execution surfaces', () => {
     });
     expect(pat).toBe(TOKEN);
 
-    const env = {
+    const env: Record<string, string> = {
       ...GITHUB_PAT_GIT_ENV,
       ...gitConfigEnv(githubPatGitConfig()),
-      GITHUB_TOKEN: pat,
+      GITHUB_TOKEN: pat!,
     };
     expect(env.GIT_CONFIG_COUNT).toBe('2');
     expect(env.GIT_TERMINAL_PROMPT).toBe('0');

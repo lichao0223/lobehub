@@ -21,7 +21,7 @@ describe('buildWorkspaceMenuItems', () => {
   it('offers rename and delete for a workspace row', () => {
     const items = build();
 
-    expect(items.map((item) => ('key' in item ? item.key : item.type))).toEqual([
+    expect(items.map((item) => (item && 'key' in item ? item.key : item?.type))).toEqual([
       'rename',
       'divider',
       'delete',

@@ -26,9 +26,12 @@ vi.mock('@/database/core/db-adaptor', async () => {
 /** Records that a handler body ran — a refused call must never reach one. */
 const handled = vi.fn();
 
-const scopeHandler = ({ ctx }: { ctx: { workspaceId?: string; workspaceRole?: string } }) => {
+const scopeHandler = ({ ctx }: { ctx: Record<string, any> }) => {
   handled();
-  return { workspaceId: ctx.workspaceId, workspaceRole: ctx.workspaceRole };
+  return {
+    workspaceId: ctx.workspaceId as string | undefined,
+    workspaceRole: ctx.workspaceRole as string | undefined,
+  };
 };
 
 const testRouter = router({

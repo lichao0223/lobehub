@@ -44,6 +44,9 @@ beforeEach(async () => {
 
 afterEach(cleanup);
 
+/** Typed env bag for `getBootstrapAllowList` (it reads a subset of `process.env`). */
+const envOf = (vars: Record<string, string>): NodeJS.ProcessEnv => vars as NodeJS.ProcessEnv;
+
 describe('isAdminRole', () => {
   it.each([
     ['admin', true],
@@ -59,15 +62,19 @@ describe('isAdminRole', () => {
 
 describe('getBootstrapAllowList', () => {
   it('is unconfigured when both lists are empty', () => {
-    expect(getBootstrapAllowList({})).toMatchObject({ configured: false });
-    expect(getBootstrapAllowList({ ADMIN_CONSOLE_BOOTSTRAP_EMAILS: ' , ' }).configured).toBe(false);
+    expect(getBootstrapAllowList(envOf({}))).toMatchObject({ configured: false });
+    expect(getBootstrapAllowList(envOf({ ADMIN_CONSOLE_BOOTSTRAP_EMAILS: ' , ' })).configured).toBe(
+      false,
+    );
   });
 
   it('normalizes comma-separated identities and user ids', () => {
-    const list = getBootstrapAllowList({
-      ADMIN_CONSOLE_BOOTSTRAP_EMAILS: ' Admin@TellhowSoft.com , ops@tellhowsoft.com ',
-      ADMIN_CONSOLE_BOOTSTRAP_USER_IDS: 'USER-1, user-2',
-    });
+    const list = getBootstrapAllowList(
+      envOf({
+        ADMIN_CONSOLE_BOOTSTRAP_EMAILS: ' Admin@TellhowSoft.com , ops@tellhowsoft.com ',
+        ADMIN_CONSOLE_BOOTSTRAP_USER_IDS: 'USER-1, user-2',
+      }),
+    );
 
     expect(list.configured).toBe(true);
     expect([...list.identities].sort()).toEqual(['admin@tellhowsoft.com', 'ops@tellhowsoft.com']);
@@ -77,7 +84,7 @@ describe('getBootstrapAllowList', () => {
 
 describe('resolveAdminState bootstrap', () => {
   it('does nothing when no allow-list is configured', async () => {
-    const state = await resolveAdminState(serverDB, ids.configured, {});
+    const state = await resolveAdminState(serverDB, ids.configured, envOf({}));
 
     expect(state).toEqual({
       bootstrapConfigured: false,
@@ -88,9 +95,13 @@ describe('resolveAdminState bootstrap', () => {
   });
 
   it('promotes a matching email on first visit and records the bootstrap', async () => {
-    const state = await resolveAdminState(serverDB, ids.configured, {
-      ADMIN_CONSOLE_BOOTSTRAP_EMAILS: 'boss@tellhowsoft.com',
-    });
+    const state = await resolveAdminState(
+      serverDB,
+      ids.configured,
+      envOf({
+        ADMIN_CONSOLE_BOOTSTRAP_EMAILS: 'boss@tellhowsoft.com',
+      }),
+    );
 
     expect(state).toMatchObject({ canBootstrap: false, isAdmin: true, role: 'admin' });
 
@@ -108,18 +119,26 @@ describe('resolveAdminState bootstrap', () => {
   });
 
   it('matches a username and keeps the promotion after the list is removed', async () => {
-    await resolveAdminState(serverDB, ids.configured, {
-      ADMIN_CONSOLE_BOOTSTRAP_EMAILS: 'EMP-001',
-    });
+    await resolveAdminState(
+      serverDB,
+      ids.configured,
+      envOf({
+        ADMIN_CONSOLE_BOOTSTRAP_EMAILS: 'EMP-001',
+      }),
+    );
 
-    const afterRemoval = await resolveAdminState(serverDB, ids.configured, {});
+    const afterRemoval = await resolveAdminState(serverDB, ids.configured, envOf({}));
     expect(afterRemoval.isAdmin).toBe(true);
   });
 
   it('matches a user id from ADMIN_CONSOLE_BOOTSTRAP_USER_IDS', async () => {
-    const state = await resolveAdminState(serverDB, ids.configured, {
-      ADMIN_CONSOLE_BOOTSTRAP_USER_IDS: ids.configured,
-    });
+    const state = await resolveAdminState(
+      serverDB,
+      ids.configured,
+      envOf({
+        ADMIN_CONSOLE_BOOTSTRAP_USER_IDS: ids.configured,
+      }),
+    );
 
     expect(state.isAdmin).toBe(true);
   });
@@ -133,9 +152,13 @@ describe('resolveAdminState bootstrap', () => {
       updatedBy: ids.existingAdmin,
     });
 
-    const state = await resolveAdminState(serverDB, ids.configured, {
-      ADMIN_CONSOLE_BOOTSTRAP_EMAILS: 'boss@tellhowsoft.com',
-    });
+    const state = await resolveAdminState(
+      serverDB,
+      ids.configured,
+      envOf({
+        ADMIN_CONSOLE_BOOTSTRAP_EMAILS: 'boss@tellhowsoft.com',
+      }),
+    );
 
     expect(state).toMatchObject({ bootstrapConfigured: true, canBootstrap: false, isAdmin: false });
   });
@@ -148,17 +171,25 @@ describe('resolveAdminState bootstrap', () => {
     });
     await serverDB.update(users).set({ banned: true }).where(eq(users.id, ids.existingAdmin));
 
-    const state = await resolveAdminState(serverDB, ids.configured, {
-      ADMIN_CONSOLE_BOOTSTRAP_EMAILS: 'boss@tellhowsoft.com',
-    });
+    const state = await resolveAdminState(
+      serverDB,
+      ids.configured,
+      envOf({
+        ADMIN_CONSOLE_BOOTSTRAP_EMAILS: 'boss@tellhowsoft.com',
+      }),
+    );
 
     expect(state).toMatchObject({ isAdmin: true, role: 'admin' });
   });
 
   it('does not promote an account outside the list', async () => {
-    const state = await resolveAdminState(serverDB, ids.other, {
-      ADMIN_CONSOLE_BOOTSTRAP_EMAILS: 'boss@tellhowsoft.com',
-    });
+    const state = await resolveAdminState(
+      serverDB,
+      ids.other,
+      envOf({
+        ADMIN_CONSOLE_BOOTSTRAP_EMAILS: 'boss@tellhowsoft.com',
+      }),
+    );
 
     expect(state.isAdmin).toBe(false);
   });
@@ -205,6 +236,14 @@ describe('adminProcedure', () => {
 
 describe('adminConsole.whoami', () => {
   const whoamiCallerFor = (userId?: string) => adminConsoleRouter.createCaller({ userId } as never);
+
+  // `whoami` reads `process.env` itself, and a deployment `.env` carries a
+  // bootstrap list; stub it empty so these cases mean what their names say.
+  beforeEach(() => {
+    vi.stubEnv('ADMIN_CONSOLE_BOOTSTRAP_EMAILS', '');
+    vi.stubEnv('ADMIN_CONSOLE_BOOTSTRAP_USER_IDS', '');
+  });
+  afterEach(() => vi.unstubAllEnvs());
 
   it('rejects an anonymous call with 401', async () => {
     await expect(whoamiCallerFor().whoami()).rejects.toMatchObject({ code: 'UNAUTHORIZED' });

@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { MANAGED_CLOUD_DEVICE_IDENTITY_SOURCE } from '@lobechat/types';
+import { type DeviceMetricSample, MANAGED_CLOUD_DEVICE_IDENTITY_SOURCE } from '@lobechat/types';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { getTestDB } from '@/database/core/getTestDB';
@@ -42,7 +42,7 @@ const mocks = vi.hoisted(() => {
     getLocalFilePreview: vi.fn(),
     listProjectDirectory: vi.fn(),
     loadDeviceBoundAgents: vi.fn(async () => []),
-    queryDeviceMetrics: vi.fn(async () => []),
+    queryDeviceMetrics: vi.fn<() => Promise<DeviceMetricSample[]>>(async () => []),
     queryDeviceSystemInfo: vi.fn(),
     readTerminal: vi.fn(),
     resizeTerminal: vi.fn(),

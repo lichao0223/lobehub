@@ -150,7 +150,7 @@ describe('TFS Git authorization and result boundary', () => {
     mocks.call.mockRejectedValue(
       new Error('401 for Bearer eyJhbGciOi.eyJzdWIiOiIx.SflKxwRJSMeKKF2QT4 with personal-secret'),
     );
-    const error = await runTfsGit(deps, input).catch((error: unknown) => error as Error);
+    const error = (await runTfsGit(deps, input).catch((error: unknown) => error)) as Error;
     expect(error.message).toContain(
       'TFS Git operation failed. Check sandbox connectivity and repository permissions.',
     );

@@ -74,6 +74,10 @@ beforeEach(() => {
   vi.stubEnv('TELLHOW_PROXY_URL', '');
 });
 
+/** The runtime's private options bag, read through one typed accessor. */
+const runtimeOptions = (runtime: unknown): Record<string, unknown> =>
+  (runtime as { _runtime?: { _options?: Record<string, unknown> } })._runtime?._options ?? {};
+
 describe('CUST-011-C provider defaults: runtime initialisation is not gated by them', () => {
   it('ships the fork switch on (only the company provider is default-enabled)', () => {
     expect(DEFAULT_ONLY_COMPANY_PROVIDER_ENABLED).toBe(true);
@@ -88,7 +92,7 @@ describe('CUST-011-C provider defaults: runtime initialisation is not gated by t
     expect(runtime['_runtime']).toMatchObject({
       baseURL: 'http://10.20.30.40:8080/v1',
     });
-    expect(runtime['_runtime']['_options']).toMatchObject({
+    expect(runtimeOptions(runtime)).toMatchObject({
       apiKey: 'sk-company-secret',
       baseURL: 'http://10.20.30.40:8080/v1',
     });
@@ -104,7 +108,7 @@ describe('CUST-011-C provider defaults: runtime initialisation is not gated by t
 
       const runtime = await initModelRuntimeFromDB(db, 'user-1', provider);
 
-      expect(runtime['_runtime']['_options']).toMatchObject({ apiKey: 'sk-user-key' });
+      expect(runtimeOptions(runtime)).toMatchObject({ apiKey: 'sk-user-key' });
       // The user row is what the runtime reads — the server default never
       // reaches this function, so `enabled: false` cannot mean "forbidden".
       expect(getAiProviderById).toHaveBeenCalledWith(provider, expect.any(Function));
@@ -119,7 +123,7 @@ describe('CUST-011-C provider defaults: runtime initialisation is not gated by t
 
     const runtime = await initModelRuntimeFromDB(db, 'user-1', 'acme');
 
-    expect(runtime['_runtime']['_options']).toMatchObject({
+    expect(runtimeOptions(runtime)).toMatchObject({
       apiKey: 'sk-acme',
       baseURL: 'https://acme.example.com/v1',
     });

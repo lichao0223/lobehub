@@ -188,7 +188,7 @@ describe('parameter templates', () => {
     expect(matchTemplate('image', gptImage1Schema)?.id).toBe('openai-image');
     expect(matchTemplate('image', nanoBananaParameters)?.id).toBe('nano-banana');
     expect(matchTemplate('image', { prompt: { default: '' } })?.id).toBe('prompt-only');
-    expect(matchTemplate('image', { seed: { default: 1 } })).toBeUndefined();
+    expect(matchTemplate('image', { seed: { default: 1 } } as never)).toBeUndefined();
     expect(matchTemplate('image', undefined)).toBeUndefined();
   });
 });

@@ -149,6 +149,7 @@ describe('useDeviceCliStatus', () => {
     mockDevices([], [{ ...linuxDevice, deviceId: 'device-ws-1', scope: 'workspace' }]);
     vi.spyOn(deviceService, 'scanAgents').mockResolvedValue({
       agents: { 'claude-code': { available: true, version: '2.1.0' } },
+      externalAgents: [],
     });
 
     const { result } = renderHook(
