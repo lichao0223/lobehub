@@ -4,7 +4,6 @@ import {
   describeGatewayRequestFailure,
   type DeviceStatusResult,
   type DeviceSystemInfo,
-  type GatewayDevice,
   GatewayHttpClient,
 } from '@lobechat/device-gateway-client';
 import type { DeviceClient, DeviceMetricSample } from '@lobechat/types';
@@ -50,41 +49,6 @@ export type DeviceListRead =
 /** One extra attempt for a device read; see `readDevices`. */
 const DEVICE_READ_ATTEMPTS = 2;
 const DEVICE_READ_RETRY_DELAY_MS = 250;
-
-/**
- * Map the gateway's device pool onto the runtime shape.
- *
- * The gateway already dedupes to one entry per physical device, with its live
- * connections nested as `channels`; every returned device has at least one
- * channel, so it is online.
- */
-const toDeviceAttachments = (devices: GatewayDevice[]): DeviceAttachment[] =>
-  devices.map((d) => ({
-    // `channels` may be absent if the gateway worker deploy lags behind the
-    // server (separate Cloudflare deploy); tolerate the legacy flat shape.
-    //
-    // Sorted newest-first because every consumer reads `channels[0]` as
-    // "this device's current connection" — the settings row's
-    // "Connected {time}", a ghost row's `lastSeen`, its hostname/platform
-    // fallback — while `sortDevicesByActivity` ranks by the FRESHEST
-    // channel. The gateway promises no order, so leaving it raw lets a
-    // multi-channel device rank by one connection and get labelled with
-    // another. Normalising here (the single entry point both `listDevices`
-    // and `getScopedOnlineDevices` pull channels through) makes
-    // `channels[0]` mean the same thing everywhere.
-    channels: (d.channels ?? [])
-      .map((c) => ({
-        channel: c.channel,
-        connectedAt: new Date(c.connectedAt).toISOString(),
-        connectionId: c.connectionId,
-      }))
-      .sort((a, b) => Date.parse(b.connectedAt) - Date.parse(a.connectedAt)),
-    deviceId: d.deviceId,
-    hostname: d.hostname,
-    lastSeen: new Date(d.connectedAt).toISOString(),
-    online: true,
-    platform: d.platform,
-  }));
 
 /**
  * The gateway service. Device presence reads live here; every other device RPC
@@ -168,9 +132,46 @@ export class DeviceGateway {
     return this.readDevices(
       'queryDeviceList',
       { userId, workspaceId },
-      async () => toDeviceAttachments(await client.queryDeviceList(userId, workspaceId)),
+      () => this.fetchDeviceList(client, userId, workspaceId),
       [],
     );
+  }
+
+  private async fetchDeviceList(
+    client: GatewayHttpClient,
+    userId: string,
+    workspaceId?: string,
+  ): Promise<DeviceAttachment[]> {
+    const devices = await client.queryDeviceList(userId, workspaceId);
+    // The gateway already dedupes to one entry per physical device, with its
+    // live connections nested as `channels`. Map to the runtime shape; every
+    // returned device has at least one channel, so it's online.
+    return devices.map((d) => ({
+      // `channels` may be absent if the gateway worker deploy lags behind the
+      // server (separate Cloudflare deploy); tolerate the legacy flat shape.
+      //
+      // Sorted newest-first because every consumer reads `channels[0]` as
+      // "this device's current connection" — the settings row's
+      // "Connected {time}", a ghost row's `lastSeen`, its hostname/platform
+      // fallback — while `sortDevicesByActivity` ranks by the FRESHEST
+      // channel. The gateway promises no order, so leaving it raw lets a
+      // multi-channel device rank by one connection and get labelled with
+      // another. Normalising here (the single entry point both `listDevices`
+      // and `getScopedOnlineDevices` pull channels through) makes
+      // `channels[0]` mean the same thing everywhere.
+      channels: (d.channels ?? [])
+        .map((c) => ({
+          channel: c.channel,
+          connectedAt: new Date(c.connectedAt).toISOString(),
+          connectionId: c.connectionId,
+        }))
+        .sort((a, b) => Date.parse(b.connectedAt) - Date.parse(a.connectedAt)),
+      deviceId: d.deviceId,
+      hostname: d.hostname,
+      lastSeen: new Date(d.connectedAt).toISOString(),
+      online: true,
+      platform: d.platform,
+    }));
   }
 
   /**
@@ -190,7 +191,7 @@ export class DeviceGateway {
     for (let attempt = 1; attempt <= DEVICE_READ_ATTEMPTS; attempt++) {
       try {
         return {
-          devices: toDeviceAttachments(await client.queryDeviceList(userId, workspaceId)),
+          devices: await this.fetchDeviceList(client, userId, workspaceId),
           ok: true,
         };
       } catch (error) {
