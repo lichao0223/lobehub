@@ -15,13 +15,18 @@ export const TfsManifest: BuiltinToolManifest = {
     },
     {
       description:
-        'List the work item types a TFS project defines (需求 / 任务 / Bug …), with their descriptions.',
+        "List the work item types a TFS project defines (需求 / 任务 / Bug …), with their descriptions. Pass `type` to also read that type's field metadata for this project: each field's `referenceName`, `name`, `alwaysRequired` and `helpText`. Read the metadata before creating a work item of that type.",
       name: TfsApiName.listWorkItemTypes,
       parameters: {
         additionalProperties: false,
         properties: {
           project: {
             description: 'Team project name, as listProjects reports it.',
+            type: 'string',
+          },
+          type: {
+            description:
+              "Optional work item type name. When set, returns the field metadata of that type in this project (referenceName, name, alwaysRequired, helpText); omit it to list the project's work item types only.",
             type: 'string',
           },
         },
@@ -109,73 +114,24 @@ export const TfsManifest: BuiltinToolManifest = {
     },
     {
       description:
-        'Create ONE work item. Call it only after echoing the fields you are about to submit and the user confirmed them. When a field the project requires is missing, nothing is submitted and the gaps come back instead — ask the user for them; never invent a default. Batch creation and state transitions are out of scope.',
+        "Create ONE work item. First call listWorkItemTypes with this project and type to read the type's field metadata and collect every field marked alwaysRequired. Echo the exact fields you are about to submit and wait for the user to confirm. When a required field is missing, nothing is submitted and all gaps come back — ask the user for them; never invent a default. If the metadata cannot be read, nothing is submitted. Batch creation and state transitions are out of scope.",
       name: TfsApiName.createWorkItem,
       parameters: {
         additionalProperties: false,
         properties: {
-          acceptanceCriteria: {
+          fields: {
+            additionalProperties: true,
             description:
-              'Microsoft.VSTS.Common.AcceptanceCriteria. RSMP 用户情景 requires it; ask the user, never invent criteria.',
-            type: 'string',
-          },
-          activity: {
-            description:
-              'Microsoft.VSTS.Common.Activity. A project may require it (RSMP 任务: usually 开发 for code work).',
-            type: 'string',
-          },
-          areaPath: {
-            description:
-              'System.AreaPath. Omit to inherit it from parentId; a real value must come from the parent or the user.',
-            type: 'string',
-          },
-          assignedTo: {
-            description: 'System.AssignedTo. Omit to inherit it from parentId.',
-            type: 'string',
-          },
-          description: { description: 'System.Description.', type: 'string' },
-          iterationPath: {
-            description:
-              'System.IterationPath. Omit to inherit it from parentId; a real value must come from the parent or the user.',
-            type: 'string',
-          },
-          keyModule: {
-            description:
-              'Custom.e90d429f… 是否涉及重点模块 (picklist). RSMP 用户情景 requires it; only a value TFS accepts, confirmed by the user.',
-            type: 'string',
-          },
-          originalEstimate: {
-            description:
-              'Microsoft.VSTS.Scheduling.OriginalEstimate, in days. Required by some process templates; ask the user instead of guessing.',
-            type: 'number',
+              'Field values keyed by TFS referenceName from listWorkItemTypes metadata (e.g. `System.Description`). Only fields that metadata defines for this project and type are allowed; server-managed fields and `System.Title` (use `title`) are rejected. Values are a string, finite number or boolean.',
+            type: 'object',
           },
           parentId: {
             description:
-              'Parent work item id. Its area path, iteration path, assignee and target date fill the fields you left unset.',
+              'Parent work item id. When the type metadata defines them, its area path, iteration path, assignee and target date fill the fields you left unset.',
             type: 'number',
-          },
-          priorityLevel: {
-            description:
-              'Custom.33013e1b… 优先级别 (picklist, e.g. 1-高) — not the numeric Priority field. RSMP 用户情景 requires it.',
-            type: 'string',
           },
           project: {
             description: 'Team project name, as listProjects reports it.',
-            type: 'string',
-          },
-          releaseVersion: {
-            description:
-              'Custom.90c20a2f… 版本, the release the requirement belongs to. RSMP 用户情景 requires it; ask the user.',
-            type: 'string',
-          },
-          remainingWork: {
-            description:
-              'Microsoft.VSTS.Scheduling.RemainingWork, in days. Ask the user; do not copy originalEstimate yourself.',
-            type: 'number',
-          },
-          targetDate: {
-            description:
-              'Microsoft.VSTS.Scheduling.TargetDate as an ISO date/time. Omit to inherit it from parentId.',
             type: 'string',
           },
           title: {
@@ -184,11 +140,6 @@ export const TfsManifest: BuiltinToolManifest = {
           },
           type: {
             description: 'Work item type name as the project defines it (任务 / Bug / 需求 …).',
-            type: 'string',
-          },
-          valueArea: {
-            description:
-              'Microsoft.VSTS.Common.ValueArea (picklist, e.g. 业务). RSMP 用户情景 requires it; ask the user.',
             type: 'string',
           },
         },

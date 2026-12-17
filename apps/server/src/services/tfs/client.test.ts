@@ -94,8 +94,8 @@ const pr = (overrides: Record<string, unknown> = {}) => ({
 
 const input = {
   description: 'body',
-  project: 'RSMP',
-  repository: 'RSMP-web',
+  project: 'Contoso',
+  repository: 'Contoso-web',
   sourceBranch: 'fix/tfs-create-pr',
   targetBranch: 'master',
   title: 'TFS 建 PR',
@@ -131,7 +131,7 @@ describe('TfsClient.createPullRequest', () => {
       targetRefName: 'refs/heads/master',
     });
     expect(result.url).toBe(
-      'https://tfs.example.com/Collection/RSMP/_git/RSMP-web/pullrequest/807159',
+      'https://tfs.example.com/Collection/Contoso/_git/Contoso-web/pullrequest/807159',
     );
     expect(result.url).not.toContain('pullrequests/');
     expect(result.url).not.toContain('807100');

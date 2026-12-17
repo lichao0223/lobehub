@@ -111,9 +111,40 @@ export class TfsExecutionRuntime {
   async listWorkItemTypes(params: ListWorkItemTypesParams): Promise<BuiltinServerRuntimeOutput> {
     const project = typeof params?.project === 'string' ? params.project.trim() : '';
     if (!project) return invalid('`project` is required — call listProjects first.');
+    let type: string | undefined;
+    if (params?.type !== undefined) {
+      if (typeof params.type !== 'string') return invalid('`type` must be a work item type name.');
+      type = params.type.trim();
+      if (!type) return invalid('`type` must not be blank; omit it to list work item types.');
+    }
 
     try {
-      const types: TfsWorkItemTypeView[] = await this.service.listWorkItemTypes({ project });
+      const types: TfsWorkItemTypeView[] = await this.service.listWorkItemTypes({
+        project,
+        ...(type ? { type } : {}),
+      });
+      if (type) {
+        const fields = types.flatMap((item) => item.fields ?? []);
+        if (fields.length === 0) {
+          return failure(
+            new Error(`TFS_METADATA_UNAVAILABLE: ${project}/${type} returned no field metadata`),
+          );
+        }
+        return {
+          content: [
+            `Work item fields for ${type} in ${project}: ${fields.length}`,
+            ...types.flatMap((item) => [
+              `${item.name}${item.description ? ` — ${item.description}` : ''}`,
+              ...(item.fields ?? []).map(
+                (field) =>
+                  `- ${field.name} (${field.referenceName})${field.alwaysRequired ? ' [alwaysRequired]' : ''}${field.helpText ? ` — ${field.helpText}` : ''}`,
+              ),
+            ]),
+          ].join('\n'),
+          state: { workItemTypes: types },
+          success: true,
+        };
+      }
       return {
         content:
           types.length === 0
@@ -121,7 +152,7 @@ export class TfsExecutionRuntime {
             : [
                 `Work item types in ${project}: ${types.length}`,
                 ...types.map(
-                  (type) => `${type.name}${type.description ? ` — ${type.description}` : ''}`,
+                  (item) => `${item.name}${item.description ? ` — ${item.description}` : ''}`,
                 ),
               ].join('\n'),
         state: { workItemTypes: types },
@@ -241,9 +272,21 @@ export class TfsExecutionRuntime {
     if (!project) return invalid('`project` is required — call listProjects first.');
     if (!type) return invalid('`type` is required — call listWorkItemTypes to see the names.');
     if (!title) return invalid('`title` is required.');
+    if (
+      params.fields !== undefined &&
+      (params.fields === null || typeof params.fields !== 'object' || Array.isArray(params.fields))
+    ) {
+      return invalid('`fields` must be an object keyed by TFS referenceName.');
+    }
 
     try {
-      const result = await this.service.createWorkItem({ ...params, project, title, type });
+      const result = await this.service.createWorkItem({
+        ...(params.fields !== undefined ? { fields: params.fields } : {}),
+        ...(params.parentId !== undefined ? { parentId: params.parentId } : {}),
+        project,
+        title,
+        type,
+      });
       if (result.missing) {
         const message = [
           `REQUIRED_FIELDS_MISSING: ${project} 的「${type}」还需要 ${result.missing.length} 个字段，本次没有提交任何内容。`,

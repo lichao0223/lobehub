@@ -59,11 +59,14 @@ export const createTfsToolService = (
     // ponytail: first page only (100 projects); page with `next` if a collection ever exceeds it.
     listProjects: async () =>
       (await (await getClient()).projects()).items.map(({ id, name }) => ({ id, name })),
-    listWorkItemTypes: async ({ project }) =>
-      (await (await service).workItems.types(project)).items.map(({ description, name }) => ({
-        description,
-        name,
-      })),
+    listWorkItemTypes: async ({ project, type }) =>
+      (await (await service).workItems.types(project, type)).items.map(
+        ({ description, fields, name }) => ({
+          description,
+          ...(fields ? { fields } : {}),
+          name,
+        }),
+      ),
     queryWorkItems: async (params) => toList(await (await service).workItems.query(params)),
   };
 };
