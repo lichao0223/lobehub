@@ -155,12 +155,22 @@ describe('TfsRepositoryPicker', () => {
     const onChange = vi.fn();
     render(<MultipleHarness onChange={onChange} />);
 
+    expect(screen.getByText('tfs.repositoriesTitle')).toBeInTheDocument();
+    expect(screen.getByText('tfs.multipleTag')).toBeInTheDocument();
+    expect(screen.getByText('tfs.multipleHint')).toBeInTheDocument();
+    expect(screen.getByText('tfs.emptyPicked')).toBeInTheDocument();
+    expect(screen.getByText('tfs.pickedCount')).toBeInTheDocument();
+    expect(screen.getByText('tfs.verifyAndAdd')).toBeInTheDocument();
+
     choose('tfs.project', 'Proj');
+    expect(screen.getByText('tfs.repositoryMultiple')).toBeInTheDocument();
     choose('tfs.repository', 'repo-a');
 
     expect(onChange).toHaveBeenLastCalledWith([
       expect.objectContaining({ defaultBranch: 'main', fullName: 'Proj/RepoA' }),
     ]);
+    expect(screen.getByText('tfs.mainRepository')).toBeInTheDocument();
+    expect(screen.getByText('tfs.repositoryMore')).toBeInTheDocument();
 
     choose('tfs.repository', 'repo-b');
 
@@ -213,6 +223,9 @@ describe('TfsRepositoryPicker', () => {
     const onClear = vi.fn();
     const onSelect = vi.fn();
     render(<TfsRepositoryPicker onClear={onClear} onSelect={onSelect} />);
+
+    expect(screen.queryByText('tfs.multipleTag')).not.toBeInTheDocument();
+    expect(screen.getByText('tfs.verify')).toBeInTheDocument();
 
     choose('tfs.project', 'Proj');
     expect(onClear).toHaveBeenCalled();

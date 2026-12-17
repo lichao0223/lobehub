@@ -2,14 +2,15 @@
 
 import type { TfsRepository } from '@lobechat/types';
 import { parseTfsRepository } from '@lobechat/utils/tfs';
-import { ActionIcon, Button, Flexbox, Input, Text } from '@lobehub/ui';
-import { GitBranchIcon, XIcon } from 'lucide-react';
+import { ActionIcon, Button, Flexbox, Input, Tag, Text } from '@lobehub/ui';
+import { cssVar } from '@lobehub/ui/stylex/cssVar.stylex';
+import * as stylex from '@stylexjs/stylex';
+import { XIcon } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import AsyncError from '@/components/AsyncError';
 import { SearchableSelect } from '@/components/SearchableSelect';
-import { ICON_SIZE } from '@/const/iconSize';
 import {
   MAX_REPOSITORIES,
   type PickedRepository,
@@ -17,9 +18,34 @@ import {
 import { useWorkspaceAwareNavigate } from '@/features/Workspace/useWorkspaceAwareNavigate';
 import { tfsService } from '@/services/tfs';
 import { useTfsData } from '@/store/tfs/action';
+import { densityTokens } from '@/styles/density.stylex';
 
 import { useTfsConnection } from './useTfsConnection';
 import { useTfsPickerPages } from './useTfsPickerPages';
+
+const styles = stylex.create({
+  empty: {
+    borderColor: cssVar.colorBorderSecondary,
+    borderRadius: cssVar.borderRadius,
+    borderStyle: 'dashed',
+    borderWidth: 1,
+    paddingBlock: 12,
+    paddingInline: 12,
+    textAlign: 'center',
+  },
+  item: {
+    alignItems: 'center',
+    borderColor: cssVar.colorBorderSecondary,
+    borderRadius: cssVar.borderRadius,
+    borderStyle: 'solid',
+    borderWidth: 1,
+    display: 'flex',
+    gap: 8,
+    paddingBlock: 6,
+    paddingInlineEnd: 6,
+    paddingInlineStart: densityTokens['--lobe-density-content-gap'],
+  },
+});
 
 /** The same shape the GitHub picker fills; the first entry is the main repository. */
 export const toPickedRepository = (repository: TfsRepository): PickedRepository => ({
@@ -275,6 +301,19 @@ export const TfsRepositoryPicker = ({
         )
       ) : (
         <>
+          {multiple && (
+            <Flexbox gap={4}>
+              <Flexbox horizontal align={'center'} gap={6}>
+                <Text fontSize={13} weight={500}>
+                  {t('tfs.repositoriesTitle')}
+                </Text>
+                <Tag size={'small'}>{t('tfs.multipleTag')}</Tag>
+              </Flexbox>
+              <Text fontSize={12} type={'secondary'}>
+                {t('tfs.multipleHint', { count: max })}
+              </Text>
+            </Flexbox>
+          )}
           <SearchableSelect
             aria-label={t('tfs.project')}
             disabled={busy}
@@ -303,10 +342,16 @@ export const TfsRepositoryPicker = ({
               aria-label={t('tfs.repository')}
               disabled={busy || maxReached}
               loading={repos.isValidating}
-              placeholder={t('tfs.repository')}
               value={repository || undefined}
               options={
                 repos.data?.repositories?.items.map((r) => ({ label: r.name, value: r.id })) ?? []
+              }
+              placeholder={
+                multiple
+                  ? value.length > 0
+                    ? t('tfs.repositoryMore')
+                    : t('tfs.repositoryMultiple')
+                  : t('tfs.repository')
               }
               onChange={changeRepository}
             />
@@ -316,20 +361,37 @@ export const TfsRepositoryPicker = ({
               {t('tfs.maxRepositories', { count: max })}
             </Text>
           )}
-          {multiple ? (
-            value.length > 0 && (
-              <Flexbox gap={6}>
+          {multiple && (
+            <Flexbox gap={6}>
+              <Flexbox horizontal align={'center'} justify={'space-between'}>
                 <Text fontSize={13} weight={500}>
                   {t('tfs.pickedRepositories')}
                 </Text>
-                {value.map((item) => {
+                <Text fontSize={12} type={'secondary'}>
+                  {t('tfs.pickedCount', { count: value.length, max })}
+                </Text>
+              </Flexbox>
+              {value.length === 0 ? (
+                <div {...stylex.props(styles.empty)}>
+                  <Text fontSize={12} type={'secondary'}>
+                    {t('tfs.emptyPicked')}
+                  </Text>
+                </div>
+              ) : (
+                value.map((item, index) => {
                   const parts = splitFullName(item.fullName);
                   return (
-                    <Flexbox horizontal align="center" gap={8} key={item.fullName}>
-                      <GitBranchIcon size={ICON_SIZE.sm} />
-                      <Text ellipsis style={{ flex: 1 }} weight={500}>
-                        {item.fullName}
-                      </Text>
+                    <div key={item.fullName} {...stylex.props(styles.item)}>
+                      <Flexbox horizontal align={'center'} gap={6} style={{ flex: 1, minWidth: 0 }}>
+                        {index === 0 && (
+                          <Tag color={'primary'} size={'small'}>
+                            {t('tfs.mainRepository')}
+                          </Tag>
+                        )}
+                        <Text ellipsis weight={500}>
+                          {item.fullName}
+                        </Text>
+                      </Flexbox>
                       {parts && (
                         <BranchSelect
                           binding={binding}
@@ -346,12 +408,13 @@ export const TfsRepositoryPicker = ({
                         title={t('tfs.removeRepository')}
                         onClick={() => removeRepository(item.fullName)}
                       />
-                    </Flexbox>
+                    </div>
                   );
-                })}
-              </Flexbox>
-            )
-          ) : (
+                })
+              )}
+            </Flexbox>
+          )}
+          {!multiple && (
             <>
               {selected && (
                 <SearchableSelect
@@ -413,7 +476,7 @@ export const TfsRepositoryPicker = ({
               loading={busy}
               onClick={() => void resolve()}
             >
-              {t('tfs.verify')}
+              {multiple ? t('tfs.verifyAndAdd') : t('tfs.verify')}
             </Button>
           </Flexbox>
           {url && !parseTfsRepository(url, status.connection?.collectionUrl ?? undefined) && (
