@@ -9,6 +9,7 @@ import { useTranslation } from 'react-i18next';
 import AgentAvatar from '@/components/AgentAvatar';
 import { DEFAULT_INBOX_AVATAR, DEFAULT_INBOX_TITLE } from '@/const/meta';
 import { contextSelectors, useConversationStore } from '@/features/Conversation/store';
+import { useIsExternalAgent } from '@/features/ExternalAgent/useIsExternalAgent';
 import { useAgentStore } from '@/store/agent';
 import { agentByIdSelectors, agentSelectors, builtinAgentSelectors } from '@/store/agent/selectors';
 import { useUserStore } from '@/store/user';
@@ -33,6 +34,7 @@ const AgentInfo = memo(() => {
   const displayTitle = isInbox
     ? agentDisplayName(meta, DEFAULT_INBOX_TITLE)
     : agentDisplayName(meta, t('defaultSession', { ns: 'common' }));
+  const isExternal = useIsExternalAgent(agentId);
 
   const message = useMemo(() => {
     if (openingMessage) return openingMessage;
@@ -66,6 +68,11 @@ const AgentInfo = memo(() => {
       <Text fontSize={24} weight={'bold'}>
         {displayTitle}
       </Text>
+      {isExternal && (
+        <Text data-testid={'external-source-line'} fontSize={13} type={'secondary'}>
+          {t('external.sourceLine')}
+        </Text>
+      )}
       <Flexbox width={'min(100%, 640px)'}>
         <Markdown fontSize={fontSize} variant={'chat'}>
           {message}

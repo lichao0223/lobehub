@@ -41,6 +41,7 @@ import MarketAgentSkillPopoverContent from '@/features/ChatInput/ActionBar/Tools
 import ToolItem from '@/features/ChatInput/ActionBar/Tools/ToolItem';
 import ToolItemDetailPopover from '@/features/ChatInput/ActionBar/Tools/ToolItemDetailPopover';
 import { useConnectedCliConnectors } from '@/features/ChatInput/ActionBar/Tools/useCliConnectorItems';
+import { useIsExternalAgent } from '@/features/ExternalAgent/useIsExternalAgent';
 import { useResourceAccess } from '@/features/ResourcePermission/useResourceAccess';
 import { createSkillStoreModal } from '@/features/SkillStore';
 import {
@@ -143,9 +144,11 @@ const AgentTool = memo<AgentToolProps>(
     variant = 'chip',
   }) => {
     const { t } = useTranslation('setting');
-    const { allowed: canEdit } = usePermission('edit_own_content');
     const activeAgentId = useAgentStore((s) => s.activeAgentId);
     const effectiveAgentId = agentId || activeAgentId || '';
+    const isExternal = useIsExternalAgent(effectiveAgentId);
+    const { allowed: canEditPermission } = usePermission('edit_own_content');
+    const canEdit = canEditPermission && !isExternal;
     const config = useAgentStore(agentSelectors.getAgentConfigById(effectiveAgentId), isEqual);
     // Workspace General access on this agent. A private agent is creator-only and
     // has no shared access row, so skip the query for it (same shape as the

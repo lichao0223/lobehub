@@ -9,6 +9,7 @@ import { useTranslation } from 'react-i18next';
 import FileIcon from '@/components/FileIcon';
 import RepoIcon from '@/components/LibIcon';
 import { ICON_SIZE } from '@/const/iconSize';
+import { useIsExternalAgent } from '@/features/ExternalAgent/useIsExternalAgent';
 import { openAttachKnowledgeModal, type PickerKind } from '@/features/LibraryModal';
 import ItemRow from '@/features/ProfileEditor/ItemRow';
 import ToolListGroup from '@/features/ProfileEditor/ToolListGroup';
@@ -54,8 +55,10 @@ LibraryCount.displayName = 'LibraryCount';
  */
 const KnowledgeEditor = memo(() => {
   const { t } = useTranslation('setting');
-  const { allowed: canEdit } = usePermission('edit_own_content');
   const agentId = useAgentStore((s) => s.activeAgentId || '');
+  const isExternal = useIsExternalAgent(agentId);
+  const { allowed: hasEditPermission } = usePermission('edit_own_content');
+  const canEdit = hasEditPermission && !isExternal;
   const libraries = useAgentStore(
     (s) => agentByIdSelectors.getAgentKnowledgeBasesById(agentId)(s),
     isEqual,

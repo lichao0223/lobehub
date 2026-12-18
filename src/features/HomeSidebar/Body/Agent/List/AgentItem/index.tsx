@@ -13,6 +13,7 @@ import PrivateLockIcon from '@/components/PrivateLockIcon';
 import { useAgentAvatarActivity } from '@/features/AgentAvatarActivity/useAgentAvatarActivity';
 import AgentProfilePopup from '@/features/AgentProfileCard/AgentProfilePopup';
 import { useAgentVisibilityControl } from '@/features/AgentVisibility/useAgentVisibilityControl';
+import ExternalAgentLock from '@/features/ExternalAgent/ExternalAgentLock';
 import NavItem from '@/features/NavPanel/components/NavItem';
 import {
   type BuildMenuItems,
@@ -114,6 +115,7 @@ const AgentItemBody = memo<AgentItemBodyProps>(
       avatar,
       backgroundColor,
       description,
+      externalSource,
       name,
       pinned,
       slug,
@@ -293,6 +295,7 @@ const AgentItemBody = memo<AgentItemBodyProps>(
         {armed && (
           <MenuHost
             builderRef={builderRef}
+            externalSource={externalSource}
             group={undefined} // TODO: pass group from parent if needed
             id={id}
             name={name}
@@ -328,12 +331,16 @@ const AgentItemBody = memo<AgentItemBodyProps>(
               roleTag ? (
                 <>
                   {displayTitle}
+                  {externalSource && <ExternalAgentLock />}
                   <span style={{ fontSize: 12, marginInlineStart: 6, opacity: 0.6 }}>
                     {roleTag}
                   </span>
                 </>
               ) : (
-                displayTitle
+                <>
+                  {displayTitle}
+                  {externalSource && <ExternalAgentLock />}
+                </>
               )
             }
             onDoubleClick={handleDoubleClick}

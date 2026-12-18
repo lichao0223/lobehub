@@ -9,6 +9,7 @@ import { useTranslation } from 'react-i18next';
 import { createAgentIdentityModal } from '@/features/AgentIdentityModal';
 import { AgentProfileArtwork } from '@/features/AgentProfileArtwork';
 import AgentProfileStats from '@/features/AgentProfileStats';
+import { useIsExternalAgent } from '@/features/ExternalAgent/useIsExternalAgent';
 import { usePermission } from '@/hooks/usePermission';
 import { useAgentStore } from '@/store/agent';
 import { agentSelectors } from '@/store/agent/selectors';
@@ -62,8 +63,10 @@ ProfileSummary.displayName = 'ProfileSummary';
  */
 const ProfileEditor = memo(() => {
   const locale = useGlobalStore(globalGeneralSelectors.currentLanguage);
-  const { allowed: canEdit } = usePermission('edit_own_content');
   const agentId = useAgentStore((s) => s.activeAgentId || '');
+  const isExternal = useIsExternalAgent(agentId);
+  const { allowed: hasEditPermission } = usePermission('edit_own_content');
+  const canEdit = hasEditPermission && !isExternal;
   const meta = useAgentStore(agentSelectors.getAgentMetaById(agentId), isEqual);
   const config = useAgentStore(agentSelectors.getAgentConfigById(agentId), isEqual);
   /** Keeps the render-only fallback avatar out of generation references. */
