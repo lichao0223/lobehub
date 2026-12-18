@@ -12,6 +12,7 @@ import {
   wsCompatProcedure,
 } from '@/business/server/trpc-middlewares/workspaceAuth';
 import { AgentModel } from '@/database/models/agent';
+import { assertExternalAgentWritableByUser } from '@/database/models/agent/externalGuard';
 import {
   EvalConnectorUpdateError,
   withoutEvalConnectorMarker,
@@ -388,6 +389,7 @@ const connectorCoreRouter = router({
       if (!canEdit) {
         throw new TRPCError({ code: 'FORBIDDEN', message: 'Agent not found or not editable' });
       }
+      await assertExternalAgentWritableByUser(ctx, agentId);
     }
 
     const fields = {

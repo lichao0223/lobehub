@@ -10,6 +10,7 @@ import {
 import { isUserKnowledgeBase } from '../../utils/knowledgeBaseType';
 import { buildWorkspacePayload, buildWorkspaceWhere } from '../../utils/workspace';
 import { type AgentModelContext } from './context';
+import { assertExternalAgentWritable } from './externalGuard';
 
 export const getAgentAssignedKnowledge = async (ctx: AgentModelContext, id: string) => {
   // The junction tables carry the mount (created by whoever wired the agent
@@ -77,6 +78,7 @@ export const createAgentKnowledgeBase = async (
   knowledgeBaseId: string,
   enabled: boolean = true,
 ) => {
+  await assertExternalAgentWritable(ctx, agentId);
   const [dedicated] = await ctx.db
     .select({ id: knowledgeBases.id })
     .from(knowledgeBases)
@@ -104,6 +106,7 @@ export const deleteAgentKnowledgeBase = async (
   agentId: string,
   knowledgeBaseId: string,
 ) => {
+  await assertExternalAgentWritable(ctx, agentId);
   return ctx.db
     .delete(agentsKnowledgeBases)
     .where(
@@ -121,6 +124,7 @@ export const toggleKnowledgeBase = async (
   knowledgeBaseId: string,
   enabled?: boolean,
 ) => {
+  await assertExternalAgentWritable(ctx, agentId);
   return ctx.db
     .update(agentsKnowledgeBases)
     .set({ enabled })
@@ -140,6 +144,7 @@ export const createAgentFiles = async (
   enabled: boolean = true,
 ) => {
   // Exclude the fileIds that already exist in agentsFiles, and then insert them
+  await assertExternalAgentWritable(ctx, agentId);
   const existingFiles = await ctx.db
     .select({ id: agentsFiles.fileId })
     .from(agentsFiles)
@@ -170,6 +175,7 @@ export const createAgentFiles = async (
 };
 
 export const deleteAgentFile = async (ctx: AgentModelContext, agentId: string, fileId: string) => {
+  await assertExternalAgentWritable(ctx, agentId);
   return ctx.db
     .delete(agentsFiles)
     .where(
@@ -187,6 +193,7 @@ export const toggleFile = async (
   fileId: string,
   enabled?: boolean,
 ) => {
+  await assertExternalAgentWritable(ctx, agentId);
   return ctx.db
     .update(agentsFiles)
     .set({ enabled })

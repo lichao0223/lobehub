@@ -4,6 +4,7 @@ import { and, eq, inArray } from 'drizzle-orm';
 import { RESERVED_AGENT_SLUGS } from '../../models/agent/constants';
 import { type AgentModelContext, createAgentModelContext } from '../../models/agent/context';
 import { detachFromSurvivingTopics } from '../../models/agent/delete';
+import { assertExternalAgentsWritable } from '../../models/agent/externalGuard';
 import { AGENT_COPY_IN_PROGRESS, AgentCopyJobModel } from '../../models/agentCopyJob';
 import { AGENT_TRANSFER_IN_PROGRESS, AgentTransferJobModel } from '../../models/agentTransferJob';
 import type { FileItem } from '../../schemas';
@@ -24,6 +25,7 @@ const deleteAgent = async (
   agentId: string,
   options: Pick<AgentStorageReleaseOptions, 'removeGlobalFile'> = {},
 ): Promise<{ releasedFiles: FileItem[] }> => {
+  await assertExternalAgentsWritable(ctx, [agentId]);
   return ctx.db.transaction(async (trx) => {
     // Lock the agent row BEFORE consulting the pending-copy guard — same
     // lock-then-guard order as transferAgents. A concurrent copy enqueue
@@ -126,6 +128,7 @@ const batchDelete = async (
   options: Pick<AgentStorageReleaseOptions, 'removeGlobalFile'> = {},
 ): Promise<{ releasedFiles: FileItem[] }> => {
   if (agentIds.length === 0) return { releasedFiles: [] };
+  await assertExternalAgentsWritable(ctx, agentIds);
 
   return ctx.db.transaction(async (trx) => {
     const owned = await trx
