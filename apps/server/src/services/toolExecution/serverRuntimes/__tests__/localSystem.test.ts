@@ -603,7 +603,7 @@ describe('localSystemRuntime', () => {
       });
       await proxy[LocalSystemApiName.runCommand]({ command: 'adeck start --artifact doc/x' });
 
-      expect(parseArgs().env).toEqual({
+      expect(parseArgs().env).toMatchObject({
         LOBEHUB_AGENT_ID: 'agt-1',
         LOBEHUB_DEVICE_ID: 'device-1',
         LOBEHUB_MODEL: 'claude-sonnet-5-5',

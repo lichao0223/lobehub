@@ -292,6 +292,8 @@ describe('skillsRuntime execScript Local Sandbox fence (device path)', () => {
     expect(mocks.buildDeviceLhEnv).toHaveBeenCalledWith({
       agentId: 'agent-1',
       deviceId: 'device-1',
+      // Fork: the device command also carries the run-scoped LobeHub JWT (CUST-017/024).
+      jwt: expect.any(String),
       model: 'claude-sonnet-5-5',
       operationId: 'op-1',
       provider: 'anthropic',
