@@ -4,7 +4,7 @@ import {
   isManagedCloudDevice,
 } from '@lobechat/types';
 
-export type EnvironmentMode = 'cloud' | 'device' | 'none' | 'sandbox';
+export type EnvironmentMode = 'auto' | 'cloud' | 'device' | 'none' | 'sandbox';
 
 /**
  * The mode card the panel opens on.
@@ -29,6 +29,7 @@ export const resolveEnvironmentMode = ({
     return cloudEnabled ? 'cloud' : 'device';
   }
 
+  if (target === 'auto') return 'auto';
   if (target === 'sandbox') return 'sandbox';
   // Only a heterogeneous device-only provider still resolves `none`: its
   // pending selection, where no card is active until the user picks a device.

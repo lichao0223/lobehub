@@ -23,6 +23,12 @@ describe('resolveEnvironmentMode', () => {
     expect(resolveEnvironmentMode({ cloudEnabled: true, target: 'none' })).toBe('none');
   });
 
+  // Auto-select became its own run mode card upstream (2026-12-18); the panel
+  // must open on it instead of falling through to My Devices.
+  it('opens on Auto-select for an agent saved with that target', () => {
+    expect(resolveEnvironmentMode({ cloudEnabled: false, target: 'auto' })).toBe('auto');
+  });
+
   it('opens on Cloud Machine for a bound managed cloud device where the feature is enabled', () => {
     expect(
       resolveEnvironmentMode({
