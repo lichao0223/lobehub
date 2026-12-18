@@ -14,6 +14,7 @@ import CodeEditorPane from '@/components/CodeEditorPane';
 import AutoSaveHint from '@/components/Editor/AutoSaveHint';
 import { createChatInputRichPlugins } from '@/features/ChatInput/InputEditor/plugins';
 import { EditingIndicator } from '@/features/EditLock';
+import { useIsExternalAgent } from '@/features/ExternalAgent/useIsExternalAgent';
 import { useResourceAccess } from '@/features/ResourcePermission/useResourceAccess';
 import { useLocalStorageState } from '@/hooks/useLocalStorageState';
 import { usePermission } from '@/hooks/usePermission';
@@ -156,9 +157,11 @@ const AgentEditorCanvas = memo<AgentEditorCanvasProps>(({ agentId, description, 
     config?.visibility === 'private' ? undefined : agentId,
   );
   const canEdit = hasEditPermission && canEditResource;
+  const isExternal = useIsExternalAgent(agentId);
   // Read-only until the lock resolves, so the user can't start typing on an agent
-  // that turns out to be locked and get bounced mid-edit.
-  const editable = canEdit && !lockedByOther && !lockPending;
+  // that turns out to be locked and get bounced mid-edit. External agents are
+  // mirror records and can never be edited locally.
+  const editable = canEdit && !lockedByOther && !lockPending && !isExternal;
 
   const recordProgrammaticDocument = useCallback(
     (sourceEditor: IEditor, format: ProgrammaticDocument['format']) => {

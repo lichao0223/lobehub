@@ -753,6 +753,11 @@ export default {
   'extendParams.urlContext.desc':
     'When enabled, web links will be automatically parsed to retrieve the actual webpage context content',
   'extendParams.urlContext.title': 'Extract webpage link content',
+  'external.badge': 'External',
+  'external.duplicateAsMine': 'Copy as my agent',
+  'external.readonlyHint': 'Synced from an external platform; read-only',
+  'external.sourceLine': 'Source · Tellhow digital assistants · synced on each sign-in',
+  'external.tooltip': 'External · From Tellhow digital assistants',
   'group.desc': 'Move a task forward with multiple agents in one shared space.',
   'group.memberTooltip': 'There are {{count}} members in the group',
   'group.orchestratorThinking': 'Orchestrator is thinking...',

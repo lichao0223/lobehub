@@ -15,21 +15,24 @@ export const MARKET_MENTION_FETCH_SIZE = 12;
 const SEARCH_TIMEOUT_MS = 1500;
 const SEARCH_CACHE_SIZE = 50;
 
-export const mentionLabel = (title: string, secondary?: string): ReactNode =>
-  secondary ? (
+export const mentionLabel = (title: string, secondary?: string, badge?: ReactNode): ReactNode =>
+  secondary || badge ? (
     <Flexbox horizontal align={'center'} gap={8} style={{ minWidth: 0, overflow: 'hidden' }}>
       <span style={{ flex: 'none' }}>{title}</span>
-      <span
-        style={{
-          color: cssVar.colorTextDescription,
-          fontSize: 12,
-          overflow: 'hidden',
-          textOverflow: 'ellipsis',
-          whiteSpace: 'nowrap',
-        }}
-      >
-        {secondary}
-      </span>
+      {badge}
+      {secondary && (
+        <span
+          style={{
+            color: cssVar.colorTextDescription,
+            fontSize: 12,
+            overflow: 'hidden',
+            textOverflow: 'ellipsis',
+            whiteSpace: 'nowrap',
+          }}
+        >
+          {secondary}
+        </span>
+      )}
     </Flexbox>
   ) : (
     title

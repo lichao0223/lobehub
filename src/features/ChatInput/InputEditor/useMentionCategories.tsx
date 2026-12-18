@@ -8,6 +8,7 @@ import { useTranslation } from 'react-i18next';
 
 import Avatar from '@/components/Avatar';
 import type { SidebarAgentItem } from '@/database/repositories/home';
+import ExternalAgentMentionBadge from '@/features/ExternalAgent/ExternalAgentMentionBadge';
 import { usePermission } from '@/hooks/usePermission';
 import { agentOwnedSkillActions } from '@/store/agentOwnedSkill';
 import { useChatStore } from '@/store/chat';
@@ -191,7 +192,11 @@ export const useMentionCategories = (): MentionSource => {
           />
         ),
         key: `agent-${agent.id}`,
-        label: mentionLabel(displayName, secondary),
+        label: mentionLabel(
+          displayName,
+          secondary,
+          agent.externalSource ? <ExternalAgentMentionBadge /> : undefined,
+        ),
         metadata: {
           id: agent.id,
           // The rendered label is a ReactNode; keep the plain-text identity here

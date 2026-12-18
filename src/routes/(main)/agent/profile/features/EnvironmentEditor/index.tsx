@@ -14,6 +14,7 @@ import React, { memo } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import HeteroDeviceAccountField from '@/business/client/heteroQuota/HeteroDeviceAccountField';
+import { useIsExternalAgent } from '@/features/ExternalAgent/useIsExternalAgent';
 import AgentEnvironmentPanel from '@/features/HeterogeneousAgent/ExecutionEnvironment/AgentEnvironmentPanel';
 import { ApiAuthLocalOnlyNotice } from '@/features/HeterogeneousAgent/ExecutionEnvironment/ApiAuthLocalOnlyNotice';
 import { DeviceCliStatusCard } from '@/features/HeterogeneousAgent/ExecutionEnvironment/DeviceCliStatusCard';
@@ -35,8 +36,10 @@ import WorkspaceAgentDevicePolicy from '../ProfileEditor/WorkspaceAgentDevicePol
 
 const EnvironmentEditor = memo(() => {
   const { t } = useTranslation(['setting', 'agent']);
-  const { allowed: canEdit } = usePermission('edit_own_content');
   const agentId = useAgentStore((s) => s.activeAgentId || '');
+  const isExternal = useIsExternalAgent(agentId);
+  const { allowed: hasEditPermission } = usePermission('edit_own_content');
+  const canEdit = hasEditPermission && !isExternal;
   const config = useAgentStore(agentSelectors.getAgentConfigById(agentId), isEqual);
   const isWorkspaceAgent = useAgentStore(agentByIdSelectors.isWorkspaceAgentById(agentId));
   const updateAgentConfigById = useAgentStore((s) => s.updateAgentConfigById);
