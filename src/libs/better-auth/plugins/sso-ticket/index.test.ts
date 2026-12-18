@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { getSsoTicketConfig } from './config';
 import {
@@ -11,6 +11,21 @@ import {
   type SsoUserRecord,
 } from './index';
 import { SsoTicketError, type SsoTicketProfile } from './types';
+
+/**
+ * mock 掉真正的同步实现：它的默认路径会连数据库、连对端网关，登录回调的单测不该
+ * 拉起这些；这里只需要断言「被调用 / 没被等待 / 失败被吞掉」。
+ */
+const { triggerExternalAssistantSync } = vi.hoisted(() => ({
+  triggerExternalAssistantSync: vi.fn(async () => {}),
+}));
+
+vi.mock('@/server/services/externalAssistant/trigger', () => ({ triggerExternalAssistantSync }));
+
+beforeEach(() => {
+  triggerExternalAssistantSync.mockReset();
+  triggerExternalAssistantSync.mockImplementation(async () => {});
+});
 
 class RedirectSignal extends Error {
   readonly url: string;
@@ -486,5 +501,67 @@ describe('better-auth 1.7 compatibility', () => {
       expect.stringContaining('SSO_EXCHANGE_UNAVAILABLE'),
       expect.any(TypeError),
     );
+  });
+});
+
+/**
+ * CUST-029: 登录成功后异步触发御风数字助理同步。
+ *
+ * 触发点只在回调里加了一行 `void triggerExternalAssistantSync(...).catch(...)`，
+ * 所以这里断言的是三件事：确实被调用了（带对端 userId 与本地 userId）、**没有 await**
+ * （同步挂住时登录照样跳转）、失败被 catch 成日志而不影响登录结果。
+ */
+describe('runSsoTicketCallback — external assistant sync (CUST-029)', () => {
+  it('starts the sync with the platform user id and the local user id', async () => {
+    const adapter = createAdapter();
+    adapter.findOAuthUser.mockResolvedValue({ linkedAccount: {}, user: existingUser });
+    const { ctx } = createContext(adapter, { ticket: 'ST-1234' });
+
+    await runToRedirect(ctx, createRuntime());
+
+    // 默认实现在没配 TELLHOW_GATEWAY_URL 时静默跳过，因此断言「被调用」用 spy 更稳。
+    expect(triggerExternalAssistantSync).toHaveBeenCalledWith({
+      externalUserId: 'dev-user-001',
+      userId: 'user-1',
+    });
+  });
+
+  it('does not wait for the sync: a hanging sync still lets the login redirect', async () => {
+    triggerExternalAssistantSync.mockImplementation(() => new Promise<void>(() => {}));
+    const adapter = createAdapter();
+    adapter.findOAuthUser.mockResolvedValue({ linkedAccount: {}, user: existingUser });
+    const { ctx } = createContext(adapter, { ticket: 'ST-1234' });
+
+    const url = await runToRedirect(ctx, createRuntime());
+
+    expect(url).toBe('/');
+    expect(triggerExternalAssistantSync).toHaveBeenCalledTimes(1);
+  });
+
+  it('logs a failed sync instead of failing the login', async () => {
+    triggerExternalAssistantSync.mockRejectedValueOnce(new Error('gateway exploded'));
+    const adapter = createAdapter();
+    adapter.findOAuthUser.mockResolvedValue({ linkedAccount: {}, user: existingUser });
+    const { ctx, logger } = createContext(adapter, { ticket: 'ST-1234' });
+
+    const url = await runToRedirect(ctx, createRuntime());
+    // 让 .catch 回调先跑完。
+    await Promise.resolve();
+
+    expect(url).toBe('/');
+    expect(logger.error).toHaveBeenCalledWith(
+      '[sso-ticket] external sync failed',
+      expect.any(Error),
+    );
+  });
+
+  it('does not start a sync when the callback itself failed', async () => {
+    const adapter = createAdapter();
+    const { ctx } = createContext(adapter, {});
+
+    const url = await runToRedirect(ctx, createRuntime());
+
+    expect(url).toBe('/auth-error?error=SSO_TICKET_MISSING');
+    expect(triggerExternalAssistantSync).not.toHaveBeenCalled();
   });
 });
