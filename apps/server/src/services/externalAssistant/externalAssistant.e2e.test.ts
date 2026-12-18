@@ -4,9 +4,12 @@ import { drizzle } from 'drizzle-orm/node-postgres';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-// 类型导入在编译期被擦除，不会把被测模块提前求值（它们会在导入期读 env）。
-import type * as AgentMirrorModule from './agentMirror';
-import type * as ServiceModule from './index';
+// `import type` + `typeof` 都在编译期被擦除，不会把被测模块提前求值（它们会在导入期读 env）。
+import type * as AgentMirrorNamespace from './agentMirror';
+import type * as ServiceNamespace from './index';
+
+type AgentMirrorModule = typeof AgentMirrorNamespace;
+type ServiceModule = typeof ServiceNamespace;
 
 /**
  * 真实环境端到端验证（CUST-029）：真网关 + 真 Postgres + 真对象存储。

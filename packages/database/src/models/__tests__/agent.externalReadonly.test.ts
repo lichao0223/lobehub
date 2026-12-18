@@ -163,7 +163,9 @@ describe('外部助理的写路径被硬拦', () => {
 
   it('softDelete（回收站）抛 AGENT_EXTERNAL_READONLY 且行还在', async () => {
     const model = new AgentModel(serverDB, userId);
-    await expect(model.softDelete([EXTERNAL_ID], {})).rejects.toThrow(AgentExternalReadOnlyError);
+    await expect(model.softDelete([EXTERNAL_ID], { deletedAt: new Date() })).rejects.toThrow(
+      AgentExternalReadOnlyError,
+    );
     expect((await readAgent(EXTERNAL_ID))?.isDeleted).toBeFalsy();
   });
 
