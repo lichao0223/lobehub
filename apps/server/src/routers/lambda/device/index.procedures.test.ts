@@ -107,6 +107,7 @@ function expected(): Array<
     ['renameGitBranch', 'mutation', 13],
     ['renameProjectFile', 'mutation', 16],
     ['resizeTerminal', 'mutation', 13],
+    ['restartApp', 'mutation', 13],
     ['restartCli', 'mutation', 13],
     ['revertGitFile', 'mutation', 13],
     ['revokeDeviceExec', 'mutation', 14],

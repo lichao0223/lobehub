@@ -200,6 +200,8 @@ export const localSystemRuntime: ServerRuntimeRegistration = {
           };
           const contentWorkspaceId = await getContentWorkspaceId();
           const lhEnv = buildDeviceLhEnv({
+            agentId: context.agentId,
+            deviceId: context.activeDeviceId,
             // The run's own token, so this shell's `lh` authenticates as the
             // run rather than falling through to no sign-in at all. Minted per
             // command like the sandbox's, and only when a run and a user exist.
@@ -213,7 +215,10 @@ export const localSystemRuntime: ServerRuntimeRegistration = {
                     workspaceId: contentWorkspaceId,
                   })
                 : undefined,
+            model: context.model,
             operationId: context.operationId,
+            provider: context.provider,
+            topicId: context.topicId,
             workspaceId: contentWorkspaceId,
           });
           if (lhEnv) finalArgs = { ...finalArgs, env: { ...lhEnv, ...finalArgs.env } };

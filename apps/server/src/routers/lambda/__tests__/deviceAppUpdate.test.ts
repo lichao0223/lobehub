@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
   getAppUpdateState: vi.fn(),
   getCliUpdateState: vi.fn(),
   installAppUpdate: vi.fn(),
+  restartApp: vi.fn(),
   restartCli: vi.fn(),
 }));
 
@@ -45,6 +46,7 @@ vi.mock('@/server/services/deviceGateway', async (importOriginal) => ({
     getAppUpdateState: mocks.getAppUpdateState,
     getCliUpdateState: mocks.getCliUpdateState,
     installAppUpdate: mocks.installAppUpdate,
+    restartApp: mocks.restartApp,
     restartCli: mocks.restartCli,
   },
 }));
@@ -143,7 +145,19 @@ describe('remote app update', () => {
     ).resolves.toMatchObject({ status: 'ok' });
   });
 
-  it.each(['getAppUpdateState', 'checkAppUpdate', 'installAppUpdate'] as const)(
+  it('lets the enrolling member restart the app on a workspace device', async () => {
+    mocks.restartApp.mockResolvedValue({ status: 'ok' });
+    await expect(
+      workspaceCaller('enroller', 'member').restartApp({ deviceId: 'device' }),
+    ).resolves.toEqual({ status: 'ok' });
+    expect(mocks.restartApp).toHaveBeenCalledWith({
+      deviceId: 'device',
+      userId: 'enroller',
+      workspaceId: 'workspace',
+    });
+  });
+
+  it.each(['getAppUpdateState', 'checkAppUpdate', 'installAppUpdate', 'restartApp'] as const)(
     "rejects %s from a member on someone else's workspace device",
     async (procedure) => {
       const caller = workspaceCaller('member', 'member');

@@ -108,6 +108,8 @@ interface SkillDeviceExecution {
   localSandbox?: boolean;
   /** `context.localSandboxNetwork`; only meaningful with {@link localSandbox}. */
   localSandboxNetwork?: boolean;
+  /** The run's model and provider, exported to the command as `LOBEHUB_MODEL` / `LOBEHUB_PROVIDER`. */
+  model?: string;
   operationId?: string;
   /**
    * Filesystem skills already living on the device (project/device SKILL.md).
@@ -115,6 +117,7 @@ interface SkillDeviceExecution {
    * prepared-archive skills.
    */
   projectSkills?: { location: string; name: string }[];
+  provider?: string;
   /** Lazily resolved workspace principal — see `resolveRunWorkspaceId`. */
   resolveWorkspaceId: () => Promise<string | undefined>;
   /** `context.taskId`, so a Task run's device `lh` can file its own evidence. */
@@ -703,6 +706,8 @@ class SkillServerRuntimeService implements SkillRuntimeService {
       // workspace content.
       const contentWorkspaceId = await this.resolveWorkspaceId();
       const deviceLhEnv = buildDeviceLhEnv({
+        agentId: this.agentId,
+        deviceId: device.deviceId,
         jwt: device.operationId
           ? await mintDeviceRunJwt({
               deviceId: device.deviceId,
@@ -712,7 +717,10 @@ class SkillServerRuntimeService implements SkillRuntimeService {
               workspaceId: contentWorkspaceId,
             })
           : undefined,
+        model: device.model,
         operationId: device.operationId,
+        provider: device.provider,
+        topicId: this.topicId,
         workspaceId: contentWorkspaceId,
       });
       const response = await executeAuthorizedDeviceToolCall(
@@ -1097,8 +1105,10 @@ export const skillsRuntime: ServerRuntimeRegistration = {
           executionTimeoutMs: context.executionTimeoutMs,
           localSandbox: context.localSandbox,
           localSandboxNetwork: context.localSandboxNetwork,
+          model: context.model,
           operationId: context.operationId,
           projectSkills: resolvedProjectSkills,
+          provider: context.provider,
           // Same lazy workspace-principal recovery as the local-system runtime,
           // so workspace devices are addressed under the right gateway pool.
           resolveWorkspaceId: resolveDeviceWorkspaceId,
