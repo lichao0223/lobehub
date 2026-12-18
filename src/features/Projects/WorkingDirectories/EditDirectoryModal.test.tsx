@@ -160,6 +160,20 @@ describe('EditDirectoryContent', () => {
     expect(screen.queryByLabelText('directories.path')).toBeNull();
   });
 
+  it('should start the folder browser at home after switching to another device', () => {
+    mocks.devices = [{ deviceId: 'dev-other', online: true } as DeviceListItem, onlineDevice];
+    renderModal();
+
+    expect(screen.getByLabelText('workingDirectory.current')).toHaveValue('/projects/demo');
+
+    fireEvent.change(screen.getByLabelText('directories.device'), {
+      target: { value: 'dev-other' },
+    });
+
+    // The current folder belongs to the original device; the new one opens at its home.
+    expect(screen.getByLabelText('workingDirectory.current')).not.toHaveValue('/projects/demo');
+  });
+
   it('should fall back to the manual path input directly when the device is offline', () => {
     mocks.devices = [offlineDevice];
     renderModal({ ...directory, deviceId: 'dev-offline' } as ProjectDirectory);

@@ -90,8 +90,10 @@ export function EditDirectoryContent({
       {browsable ? (
         <>
           <RemoteDirectoryBrowser
-            defaultPath={directory.path}
+            // The original device opens at the current folder; another device starts at home.
+            defaultPath={deviceId === directory.deviceId ? directory.path : undefined}
             deviceId={deviceId}
+            key={deviceId}
             loading={pending}
             onCancel={close}
             onSelect={(picked) => void relocateTo(picked)}
