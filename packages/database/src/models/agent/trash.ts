@@ -10,6 +10,7 @@ import {
   trashStamp,
 } from '../../utils/softDelete';
 import { type AgentModelContext } from './context';
+import { assertExternalAgentsWritable } from './externalGuard';
 
 /**
  * Move agents to the recycle bin. Only the `agents` rows are stamped here —
@@ -22,6 +23,7 @@ export const softDelete = async (
   options: SoftDeleteOptions,
 ): Promise<AgentItem[]> => {
   if (agentIds.length === 0) return [];
+  await assertExternalAgentsWritable(ctx, agentIds);
   return ctx.db
     .update(agents)
     .set(trashStamp(options.deletedAt))
@@ -37,6 +39,7 @@ export const softDelete = async (
 
 export const restore = async (ctx: AgentModelContext, agentIds: string[]): Promise<AgentItem[]> => {
   if (agentIds.length === 0) return [];
+  await assertExternalAgentsWritable(ctx, agentIds);
   return ctx.db
     .update(agents)
     .set(restoreStamp())
@@ -82,6 +85,7 @@ export const lockTrashedForPurge = async (
  */
 export const purge = async (ctx: AgentModelContext, agentIds: string[]): Promise<string[]> => {
   if (agentIds.length === 0) return [];
+  await assertExternalAgentsWritable(ctx, agentIds);
   await ctx.db
     .delete(agentsToSessions)
     .where(and(inArray(agentsToSessions.agentId, agentIds), ctx.agentsToSessionsOwnership()));

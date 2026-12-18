@@ -5,6 +5,7 @@ import type { LobeChatDatabase, Transaction } from '../../type';
 import { AGENT_COPY_IN_PROGRESS, AgentCopyJobModel } from '../agentCopyJob';
 import { AGENT_TRANSFER_IN_PROGRESS, AgentTransferJobModel } from '../agentTransferJob';
 import { type AgentModelContext } from './context';
+import { assertExternalAgentsWritable } from './externalGuard';
 
 // **************** Recycle bin *************** //
 
@@ -20,6 +21,7 @@ export const assertDeletable = async (
   trx?: Transaction,
 ) => {
   if (agentIds.length === 0) return;
+  await assertExternalAgentsWritable(ctx, agentIds);
   const run = async (tx: Transaction | LobeChatDatabase) => {
     await tx
       .select({ id: agents.id })

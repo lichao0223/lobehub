@@ -2,6 +2,7 @@ import { TRPCError } from '@trpc/server';
 import { z } from 'zod';
 
 import { AgentModel } from '@/database/models/agent';
+import { assertExternalAgentWritableByUser } from '@/database/models/agent/externalGuard';
 import { router } from '@/libs/trpc/lambda';
 
 import { assertConnectorCredentialsManageable } from '../_helpers/connectorManagePolicy';
@@ -30,6 +31,7 @@ export const connectorAgentScopeRouter = router({
       if (!(await agentModel.existsOwnedById(input.agentId))) {
         throw new TRPCError({ code: 'FORBIDDEN', message: 'Agent not found or not editable' });
       }
+      await assertExternalAgentWritableByUser(ctx, input.agentId);
 
       const connector = await ctx.connectorModel.findById(input.connectorId);
       if (!connector) throw new TRPCError({ code: 'NOT_FOUND', message: 'Connector not found' });
@@ -94,6 +96,7 @@ export const connectorAgentScopeRouter = router({
       if (!(await agentModel.existsOwnedById(input.agentId))) {
         throw new TRPCError({ code: 'FORBIDDEN', message: 'Agent not found or not editable' });
       }
+      await assertExternalAgentWritableByUser(ctx, input.agentId);
 
       const source = await ctx.connectorModel.findById(input.connectorId);
       if (!source) throw new TRPCError({ code: 'NOT_FOUND', message: 'Connector not found' });
@@ -131,6 +134,7 @@ export const connectorAgentScopeRouter = router({
       if (!(await agentModel.existsOwnedById(input.agentId))) {
         throw new TRPCError({ code: 'FORBIDDEN', message: 'Agent not found or not editable' });
       }
+      await assertExternalAgentWritableByUser(ctx, input.agentId);
 
       const connector = await ctx.connectorModel.findById(input.connectorId);
       if (!connector) throw new TRPCError({ code: 'NOT_FOUND', message: 'Connector not found' });
