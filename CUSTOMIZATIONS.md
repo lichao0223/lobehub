@@ -34,6 +34,8 @@
 | CUST-025 | 图像生成：结果一键作为下一轮参考图                                             | 图像页生成结果悬浮操作新增「以此图继续修改」：点击后当前图进入提示词输入框的参考图槽位，可直接在上一次结果上改图，无需下载再上传；目标模型不支持参考图（`canDropImage` 为 false）时不显示该动作                                                                                                                                      | `src/routes/(main)/(create)/image/features/GenerationFeed/GenerationItem/{index.tsx,ActionButtons.tsx,SuccessState.tsx,types.ts,ActionButtons.test.tsx}`、`packages/locales/src/default/image.ts` + `locales/{en-US,zh-CN}/image.json`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | 本次新增（2026-12-11）。复用上游既有的 `useImageReferenceUpload`（`PromptInput/useImageReferenceUpload.ts`）与 `imageUrl`/`imageUrls` 参数槽，无新增 store 状态、无后端字段、无迁移；上游文件只加了并列的可选属性与一个动作项                                                                                                                                                                                                                                                                                                                                                                                     |
 | CUST-026 | 全局 GitHub 网络代理（管理台一份配置，全站 git 出口及新建项目 GitHub API）     | 管理控制台 → 网络代理（`/admin/network-proxy`）：配置 socks5 /socks5h /http/https（含认证），一份配置作用于全站所有 GitHub 项目的 clone /fetch/pull/push/ls-remote/submodule 及新建项目仓库、分支列表；TFS 内网不被代理拦截；密码加密存储、永不回显                                                                                  | `packages/business-server/src/adminConsole/{networkProxy,networkProxyUrl,networkProxyProbe}.ts`、`apps/server/src/services/networkProxy/{resolve,gitEnv}.ts`、`packages/local-file-shell/src/git/childEnv.ts`、`apps/server/src/routers/lambda/adminConsole/networkProxy.ts`、`src/features/AdminConsole/NetworkProxy/**`、`src/routes/(main)/admin/network-proxy/index.tsx`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | 本次新增（2026-12-14）；零迁移（复用管理台设置 + 加密凭据）；代理键严格 host 限定 `http.https://github.com.*`，**不用全局 `http.proxy`**，否则 TFS 内网立即失败（已实测）；密码走 `GIT_CONFIG_VALUE_n` 环境槽，不进 argv。详见 §CUST-026                                                                                                                                                                                                                                                                                                                                                                          |
 | CUST-027 | 连接设备向导的 `lh login` 带上本部署地址（自部署不再误连官方云）               | 「设置 → 设备 → 通过 CLI」第 2 步的命令在非官方域名下渲染为 `lh login --server <当前 origin>`（配对码时同样带上），并在命令下加一行说明：登录的是当前部署，不是 LobeHub 官方云，`--server` 不能删。官方云下命令与界面保持不变                                                                                                        | `src/features/DeviceManager/{DeviceConnectModal.tsx,loginCommand.ts,loginCommand.test.ts}`、`packages/locales/src/default/setting.ts` + `locales/{en-US,zh-CN}/setting.json`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | 本次新增（2026-12-16）。`lh login` 的 `--server` 默认 `https://api.lobehub.com`（`apps/cli/src/commands/login.ts:66`），而 `connect` 没有 `--server`、只认 `lh login` 存下的 `settings.json.serverUrl`，所以登录指错时后续 connect 会连官方网关。详见 §CUST-027                                                                                                                                                                                                                                                                                                                                                   |
+| CUST-028 | 御风网关统一派生（`TELLHOW_GATEWAY_URL`）                                      | 一处 env 供所有御风接口使用：只配 `TELLHOW_GATEWAY_URL`（如 `http://192.168.63.22:9999`）即可跑通 SSO ticket 兑换与后续「外部数字助理」全量同步；旧的 `AUTH_SSO_TICKET_EXCHANGE_URL` / `AUTH_SSO_TICKET_CREATE_URL` 仍可逐项覆盖                                                                                                     | `packages/env/src/tellhowGateway.ts`、`packages/env/src/__tests__/tellhowGateway.test.ts`、`src/libs/better-auth/plugins/sso-ticket/{config.ts,config.test.ts}`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | 本次新增（2026-12-18）；零迁移、零 UI。路径常量与派生规则集中在一个纯函数里，`app.ts` / `auth.ts` 一行未动（CUST-007 约定）。详见 §CUST-028                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| CUST-029 | 御风数字助理镜像同步（SSO 登录后异步全量）                                     | 每次 SSO 登录成功后异步拉取该用户在对端的「数字助理」列表，镜像成自己的 agent（标注 `metadata.externalSource='tellhow'`）并把助理的 skills ZIP 拆包建为 **agent 自有技能**；对端异常一律不动本地。对端无 → 本地删；两边都有 → 覆盖。不做定时对账 / 轮询。手工触发见 `scripts/syncExternalAssistants`                                 | 独立 `apps/server/src/services/externalAssistant/`（新目录，含 6 个测试文件）、`scripts/syncExternalAssistants/index.ts`；上游只改 `src/libs/better-auth/plugins/sso-ticket/index.ts` 一处触发 + `profile` 提到 try 外                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | 本次新增（2026-12-18）；真网关 + 真库实测：2 助理 / 10+16 技能全部落库，二次同步 0 新建 0 删除，对端不可达时本地零改动。加了 `ponytail:` 过渡重试（网关 50% 404）。详见 §CUST-029                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 
 ## CUST-001：自定义镜像
 
@@ -1480,3 +1482,92 @@ T-100 修复（2026-11-26，分支 `feat/cust011-f-session-default-model`，提�
 - 回归：`src/features/DeviceManager/loginCommand.test.ts` 守住三种情形（自部署、官方云、无 origin）。
 - 合并上游检查点：`DeviceConnectModal.tsx` 是上游活跃文件。合并后确认第 2 步仍引用 `buildLoginCommand`，且 `connectCommand` 没被改成带 `--server`（`lh connect` 不支持该选项）。
 - 2026-12-16 起 `lh login` 的 `--server <url>` 选项（`apps/cli/src/commands/login.ts`）在 CLI 命令标准化（上游 #25223）之后仍在；合并 CLI 改名后先跑 `src/features/DeviceManager/loginCommand.test.ts` 三态。
+
+## CUST-028：御风网关统一派生（`TELLHOW_GATEWAY_URL`）
+
+- 现象：御风平台的所有对外接口（SSO ticket 兑换 / 申请、数字员工列表）都挂在同一个网关上，但此前每个消费方各自读一个 env、各自拼路径。换一个网关地址要改多处 env，且路径写散在调用点里，对端改前缀时容易漏。
+
+- 做法：新模块 `packages/env/src/tellhowGateway.ts` 成为御风接口地址的唯一事实源。
+  - `TELLHOW_GATEWAY_PATHS` 集中列出路径：`digitalEmployees`（`/dev-platform/dev/de/digital-employees`）、`ssoTicketCreate`、`ssoTicketExchange`。
+  - `resolveTellhowGateway(baseUrl?)` 是**纯函数**：`trim` + 去尾斜杠；空值 / 未配置返回 `{}`；否则派生 `{ baseUrl, digitalEmployeeBaseUrl, ssoTicketCreateUrl, ssoTicketExchangeUrl }`。不读 env、不抛错，测试与运行期共用同一份规则。
+  - `tellhowGateway` 是用 `process.env.TELLHOW_GATEWAY_URL` 求值的进程级常量；不新增 zod 校验、不改 `app.ts` / `auth.ts`，避免与上游高频文件冲突。
+
+- 第一条消费方（CUST-007 的 SSO ticket）：`getSsoTicketConfig()` 里显式 `AUTH_SSO_TICKET_EXCHANGE_URL` / `AUTH_SSO_TICKET_CREATE_URL` 优先，缺了才回落到网关派生值。`missing` 判定同样用**派生后**的地址，所以只配 `TELLHOW_GATEWAY_URL` 时 SSO 也能启用，不必再写那两项。
+
+- 向后兼容：显式 URL 语义不变（仍然优先）；两个都没配时的报错项不变（仍是 `AUTH_SSO_TICKET_EXCHANGE_URL`）。
+
+- 配置示例：
+
+  ```env
+  # 御风网关根地址，一处配齐所有御风接口
+  TELLHOW_GATEWAY_URL=http://192.168.63.22:9999
+  # 可选：逐项覆盖（对端路径临时不同、或网关分片部署时）
+  # AUTH_SSO_TICKET_EXCHANGE_URL=https://other-host/auth/sso/ticket/exchange
+  # AUTH_SSO_TICKET_CREATE_URL=https://other-host/auth/sso/ticket/create
+  ```
+
+- 回归：`packages/env/src/__tests__/tellhowGateway.test.ts`（空值、尾斜杠、子路径、路径常量）；`src/libs/better-auth/plugins/sso-ticket/config.test.ts` 的 `CUST-028 tellhow gateway fallback` 组（只配网关可派生、两者都设时显式优先、都不配时仍报缺、无网关时 token 流程保持关闭）。
+
+- 合并上游检查点：`packages/env/src/*` 是上游活跃目录，但本次只**新增文件**，不改 `index.ts`、不导出聚合入口；`sso-ticket/config.ts` 是 fork 自有文件，改动点在 `getSsoTicketConfig` 顶部三行。合并后跑上述两个测试文件即可确认派生仍在。
+
+- 后续（T-373）：外部数字助理全量同步直接用 `tellhowGateway.digitalEmployeeBaseUrl`，不再自己拼 `/dev-platform/...`；网关 9999 的 `/dev-platform` 目前约 50% 返回 404，过渡期由同步服务内部重试 3 次（直连 `.22:14010` 稳定），重试策略不进本模块。
+
+## CUST-029：御风数字助理镜像同步（SSO 登录后异步全量）
+
+- 现象：御风平台的「数字助理 / 数字员工」是用户在该平台配置的一组助理，每个助理自带一批 skills。用御风 Hub 的人希望登录后就能直接看到、用到这些助理，而不用在两边各维护一份。
+
+- 做法：SSO 登录成功后，按**外部用户 id** 拉取该用户的对端助理列表，镜像成本地 agent + agent 自有技能。全部逻辑在新目录 `apps/server/src/services/externalAssistant/`，上游文件只加一处触发。
+
+- 接口（都走 CUST-028 的 `tellhowGateway.digitalEmployeeBaseUrl`）：
+  - `GET {base}/user-assistants/by-user/{externalUserId}` → `{ code: 0, data: [...] }`
+  - `GET {base}/{assistantId}/skills-zip-public` → ZIP（一个助理一个包，内含多个技能目录）
+
+- 覆盖语义（三态）：对端有本地无 → 建；两边都有 → 按对端覆盖 `title` / `description` / `systemRole`；本地有对端无 → 删。模型与头像保持部署默认，不改。
+
+- 字段映射：`title` ← `name`；`description` ← `description`；`systemRole` ← `[personality, '## 约束', constraints]` 拼接（`constraints` 是对端的正则文本，原样拼，不做转义）。外部身份写 `agents.metadata`：`externalAssistantId` / `externalSource='tellhow'` / `skillsFingerprint` / `externalSyncedAt`。
+
+- 技能：不是库技能，也不 bind。走 `AgentSkillRegistryModel.createOwned({ ownerAgentId: agentId, ... })` 建为该 agent 的自有技能。
+  - 幂等键是 **`manifest.name`**，不是 ZIP 里的目录名。实测 10 个技能里有 4 个两者不一致（`architecture-diagram`→`架构图生成器`、`tfs-create-task`→`tfs-git-task-creator`、`tfs-management-skill`→`tfs-management`、`generate-ppt`→`ppt-workflow`），另有 1 个没有 frontmatter（`tfs-rsmp-ops`）。库里存的是 `manifest.name`，目录名一个都不出现。
+  - 指纹（`skills[].id + name` 排序后 hash）没变时**不下载 ZIP**：一次登录 2 个助理、26 个技能，重下 240KB 包是纯浪费。
+
+- 安全底线（设计文档 §3.4）：只有 `200 && code === 0 && Array.isArray(data)` 才算「对端可信」。超时 / 非 200 / `code !== 0` / `data` 不是数组 / JSON 解析失败，一律整轮放弃，本地 agent 与技能一条都不动，只记日志。技能的边界更细：单个助理的 ZIP 失败只跳过它自己；单个技能失败只跳过它自己。
+
+- **`{"code":0,"data":[]}` 是合法的「对端为空」，不是错误**：未知用户会返回它，此时会真的删掉本地对应助理。这与「对端不可用」（不删）是两条不同的路径，测试里分开覆盖。
+
+- 触发点：`src/libs/better-auth/plugins/sso-ticket/index.ts` 的 `runSsoTicketCallback`，在 `await runtime.setSessionCookie(...)` 之后 `void triggerExternalAssistantSync(...).catch(log)`。**不 await**—— 同步失败不能让用户登不进来。`profile` 原本声明在 `try` 块内，为在 `try` 里引用而提到了块外（唯一的额外交动）。
+
+- 为什么不能走公开 REST：`POST /api/v1/agents` 不接受 `metadata`（外部标识就写不进去）；skills import 走 `parseZipPackage` 只取第一个 `SKILL.md`（一个助理 10\~16 个技能只剩 1 个）。所以必须在服务层直接落库。
+
+- 并发：幂等即可，不加锁。同一个人两个浏览器同时登录会撞唯一索引 `(owner_agent_id, name)`，捕获 `23505` 当作 `unchanged`；`publishVersion` 撞 stale 也当作 `unchanged`。
+
+- 手工触发（给验收用，必须 `--key=value` 形式）：
+
+  ```bash
+  export TELLHOW_GATEWAY_URL=http://192.168.63.22:9999
+  export DATABASE_URL=postgresql://...
+
+  # 只验证对端可见性，不落库
+  bun scripts/syncExternalAssistants/index.ts \
+    --user-id=user_xxx --external-user-id=30505607882985485e17 --dry-run
+
+  # 真正同步（--email 可替代 --user-id）
+  bun scripts/syncExternalAssistants/index.ts \
+    --user-id=user_xxx --external-user-id=30505607882985485e17 --verbose
+  ```
+
+  用 `bun` 而不是 `tsx`：`packages/agent-templates` 里有 `import './AGENTS.md'`，`tsx`
+  会把它当 JS 解析而报 `SyntaxError`（仓库基线问题，与本功能无关）。
+
+- 测试：
+  - 单测 `client.test.ts` / `agentMirror.test.ts` / `index.test.ts` / `skillMirror.test.ts` / `skillMirror.realArchive.test.ts` 共 55 例。覆盖：对端 404 与超时不删本地、`code !== 0` 不删本地、`data` 不是数组不删本地、指纹命中不下载 ZIP、目录名≠`manifest.name` 时以 `manifest.name` 为键、跨助理同名技能各自 own。
+  - 真实档案回归 `skillMirror.realArchive.test.ts`：用对端真实 ZIP 的 10 技能断言拆包结果。
+  - 真实环境 E2E `externalAssistant.e2e.test.ts`（默认跳过，需 `EXTERNAL_ASSISTANT_E2E=1` + `EXTERNAL_ASSISTANT_E2E_DATABASE_URL`）：真网关 + 真 Postgres + 真对象存储。
+
+- 2026-12-18 实测（T-373）：对端 `30505607882985485e17` → 2 个助理；首轮 `created=2`，技能 `10 + 16` 全部成功、`failed=0`；二次同步 `created=0 / deleted=0 / updated=2` 且不重下 ZIP；把网关指向不可达地址 → `status=failed`、`deleted=0`、本地 26 个技能与 2 个 agent 全部保留。
+
+- 合并上游检查点：
+  1. `src/libs/better-auth/plugins/sso-ticket/index.ts` 是 fork 自有插件（CUST-007），改动只有一处 `void trigger...` 与 `profile` 声明位置。合并后确认 `triggerExternalAssistantSync` 仍在 `setSessionCookie` 之后、且没有被 `await`。
+  2. `agents.metadata` 上没有索引（本次约束「不加数据库索引」）——`listLocalExternalAgents` 里留了 `TODO`：单用户 agent 数上千时再评估表达式索引 `(user_id, (metadata->>'externalAssistantId'))`。
+  3. `AgentSkillRegistryModel.createOwned` 依赖 `agent_skills.owner_agent_id` / `latest_version` / `visibility` 与 `agent_skill_versions` 表。库没跑迁移时（`agent_skills` 缺这几列）**技能会全部失败**，同步会记 `skills failed` 而不是静默成功 —— 部署前必须跑 `scripts/migrateServerDB`。
+  4. `client.ts` 里的 3 次重试标了 `ponytail:`：网关 9999 的 `/dev-platform` 目前约 50% 返回 404，对端摘掉旧实例后应删掉这段。
+  5. `S3_INTERNAL_ENDPOINT` 若指向 docker 服务名（如 `rustfs`），在宿主机上不可解析，`storeZip` 会失败。E2E 测试里把它对齐到 `S3_ENDPOINT` 处理，部署时两者都要能被服务端解析。

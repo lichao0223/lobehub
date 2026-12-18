@@ -4,6 +4,8 @@
  * 刻意不扩展 `packages/env/src/auth.ts`（上游高频改动文件），改为在本模块内直接读取
  * `process.env` 并自行校验，减少合并冲突。缺配置时不在导入期抛错，避免整站启动失败。
  */
+import { resolveTellhowGateway } from '@/envs/tellhowGateway';
+
 import {
   SSO_TICKET_DEFAULT_EMAIL_DOMAIN,
   SSO_TICKET_DEFAULT_REDIRECT,
@@ -30,19 +32,23 @@ export function getSsoTicketConfig(env: EnvSource = process.env): SsoTicketConfi
   const requested = read(env, 'AUTH_SSO_TICKET_ENABLED') === '1';
   const clientId = read(env, 'AUTH_SSO_TICKET_CLIENT_ID');
   const clientSecret = read(env, 'AUTH_SSO_TICKET_CLIENT_SECRET');
-  const exchangeUrl = read(env, 'AUTH_SSO_TICKET_EXCHANGE_URL');
+  // CUST-028：显式 URL 优先，没配时从 TELLHOW_GATEWAY_URL 派生，两者都行都能跑。
+  const gateway = resolveTellhowGateway(read(env, 'TELLHOW_GATEWAY_URL'));
+  const exchangeUrl = read(env, 'AUTH_SSO_TICKET_EXCHANGE_URL') ?? gateway.ssoTicketExchangeUrl;
+  const createUrl = read(env, 'AUTH_SSO_TICKET_CREATE_URL') ?? gateway.ssoTicketCreateUrl;
 
   const missing: string[] = [];
   if (requested) {
     if (!clientId) missing.push('AUTH_SSO_TICKET_CLIENT_ID');
     if (!clientSecret) missing.push('AUTH_SSO_TICKET_CLIENT_SECRET');
+    // 判定用派生后的地址：只配 TELLHOW_GATEWAY_URL 也算配好了 exchange。
     if (!exchangeUrl) missing.push('AUTH_SSO_TICKET_EXCHANGE_URL');
   }
 
   return {
     clientId,
     clientSecret,
-    createUrl: read(env, 'AUTH_SSO_TICKET_CREATE_URL'),
+    createUrl,
     defaultRedirect: read(env, 'AUTH_SSO_TICKET_DEFAULT_REDIRECT') ?? SSO_TICKET_DEFAULT_REDIRECT,
     emailDomain: read(env, 'AUTH_SSO_TICKET_EMAIL_DOMAIN') ?? SSO_TICKET_DEFAULT_EMAIL_DOMAIN,
     enabled: requested && missing.length === 0,

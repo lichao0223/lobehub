@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
-import { describeSsoTicketMisconfiguration, getSsoTicketConfig } from './config';
+import {
+  describeSsoTicketMisconfiguration,
+  getSsoTicketConfig,
+  isSsoTicketTokenFlowConfigured,
+} from './config';
 
 const enabledEnv = {
   AUTH_SSO_TICKET_CLIENT_ID: 'lobehub',
@@ -83,9 +87,9 @@ describe('getSsoTicketConfig', () => {
   });
 
   it('ignores invalid timeout values', () => {
-    expect(
-      getSsoTicketConfig({ ...enabledEnv, AUTH_SSO_TICKET_TIMEOUT_MS: 'abc' }).timeoutMs,
-    ).toBe(5000);
+    expect(getSsoTicketConfig({ ...enabledEnv, AUTH_SSO_TICKET_TIMEOUT_MS: 'abc' }).timeoutMs).toBe(
+      5000,
+    );
     expect(getSsoTicketConfig({ ...enabledEnv, AUTH_SSO_TICKET_TIMEOUT_MS: '-1' }).timeoutMs).toBe(
       5000,
     );
@@ -100,6 +104,56 @@ describe('getSsoTicketConfig', () => {
 
     expect(config.createUrl).toBe('https://sso.example.com/auth/sso/ticket/create');
     expect(config.redirectUri).toBe('https://lobehub.example.com/api/auth/sso-ticket/callback');
+  });
+});
+
+describe('CUST-028 tellhow gateway fallback', () => {
+  // 只留客户端凭据，其余 URL 全部交给 TELLHOW_GATEWAY_URL 派生。
+  const gatewayOnlyEnv = {
+    AUTH_SSO_TICKET_CLIENT_ID: 'lobehub',
+    AUTH_SSO_TICKET_CLIENT_SECRET: 'secret-value',
+    AUTH_SSO_TICKET_ENABLED: '1',
+    TELLHOW_GATEWAY_URL: 'http://192.168.63.22:9999',
+  };
+
+  it('derives exchange and create URLs from the gateway when no explicit URL is set', () => {
+    const config = getSsoTicketConfig(gatewayOnlyEnv);
+
+    expect(config.exchangeUrl).toBe('http://192.168.63.22:9999/auth/sso/ticket/exchange');
+    expect(config.createUrl).toBe('http://192.168.63.22:9999/auth/sso/ticket/create');
+    // 只配网关也算配齐，不必再写 AUTH_SSO_TICKET_EXCHANGE_URL。
+    expect(config.missing).toEqual([]);
+    expect(config.enabled).toBe(true);
+  });
+
+  it('prefers explicit URLs over the gateway when both are set', () => {
+    const config = getSsoTicketConfig({
+      ...gatewayOnlyEnv,
+      AUTH_SSO_TICKET_CREATE_URL: 'https://sso.example.com/auth/sso/ticket/create',
+      AUTH_SSO_TICKET_EXCHANGE_URL: 'https://sso.example.com/auth/sso/ticket/exchange',
+    });
+
+    expect(config.exchangeUrl).toBe('https://sso.example.com/auth/sso/ticket/exchange');
+    expect(config.createUrl).toBe('https://sso.example.com/auth/sso/ticket/create');
+  });
+
+  it('still reports the missing exchange URL when neither source is set', () => {
+    const config = getSsoTicketConfig({
+      ...gatewayOnlyEnv,
+      TELLHOW_GATEWAY_URL: undefined,
+    });
+
+    expect(config.exchangeUrl).toBeUndefined();
+    expect(config.missing).toEqual(['AUTH_SSO_TICKET_EXCHANGE_URL']);
+    expect(config.enabled).toBe(false);
+  });
+
+  it('leaves createUrl undefined without a gateway, so the token flow stays off', () => {
+    // 对照组：createUrl 派生不到时 isSsoTicketTokenFlowConfigured 必须仍为 false。
+    const config = getSsoTicketConfig({ ...enabledEnv, AUTH_SSO_TICKET_REDIRECT_URI: 'https://x' });
+
+    expect(config.createUrl).toBeUndefined();
+    expect(isSsoTicketTokenFlowConfigured(config)).toBe(false);
   });
 });
 

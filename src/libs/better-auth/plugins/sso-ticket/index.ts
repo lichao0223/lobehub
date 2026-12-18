@@ -11,6 +11,8 @@ import { setSessionCookie } from 'better-auth/cookies';
 import { type BetterAuthPlugin } from 'better-auth/types';
 import { z } from 'zod';
 
+import { triggerExternalAssistantSync } from '@/server/services/externalAssistant/trigger';
+
 import { describeSsoTicketMisconfiguration, getSsoTicketConfig } from './config';
 import { exchangeTicket } from './exchange';
 import { resolveSafeRedirect } from './redirect';
@@ -222,6 +224,9 @@ export async function runSsoTicketCallback(
   const redirectTarget = resolveSafeRedirect(ctx.query.redirect, runtime.config.defaultRedirect);
 
   let failure: SsoTicketErrorCode | undefined;
+  // CUST-029: 登录后要拿 profile 里的外部用户 id 去同步御风数字助理，因此 profile
+  // 声明在 try 外——同步发生在 setSessionCookie 之后、try 内，需要读完还能引用。
+  let profile: SsoTicketProfile | undefined;
 
   try {
     let ticket = ctx.query.ticket?.trim();
@@ -234,7 +239,7 @@ export async function runSsoTicketCallback(
       ticket = await runtime.requestTicket(token, runtime.config);
     }
 
-    const profile = await runtime.exchange(ticket, runtime.config);
+    profile = await runtime.exchange(ticket, runtime.config);
     const { session, user } = await resolveSsoUser(
       ctx.context.internalAdapter,
       profile,
@@ -242,6 +247,13 @@ export async function runSsoTicketCallback(
     );
 
     await runtime.setSessionCookie(ctx, { session, user });
+
+    // CUST-029: 登录成功后异步全量同步御风数字助理（agents + skills）。刻意不 await：
+    // 同步要拉列表和技能 ZIP，再慢也不能挂住登录跳转；失败只记日志，本地镜像保持
+    // 原样（对端不可用绝不等于「对端为空」，见 §3.4）。
+    void triggerExternalAssistantSync({ externalUserId: profile.userId, userId: user.id }).catch(
+      (error) => ctx.context.logger.error('[sso-ticket] external sync failed', error),
+    );
   } catch (error) {
     failure = error instanceof SsoTicketError ? error.code : 'SSO_EXCHANGE_UNAVAILABLE';
 
