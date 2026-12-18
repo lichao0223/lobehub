@@ -9,6 +9,7 @@ import {
   buildDeviceLhEnv,
   isDirectLhInvocation,
   isLhCommand,
+  LH_CLI_PACKAGE,
   preprocessLhCommand,
 } from '../preprocessLhCommand';
 
@@ -35,7 +36,7 @@ const wrap = (command: string, extraEnv = '') =>
   [
     `__lobehub_lh_bin=$(mktemp -d) && trap '[ -s "$__lobehub_lh_bin"/.jobs ] || rm -rf "$__lobehub_lh_bin"' EXIT && trap 'exit 129' HUP && trap 'exit 130' INT && trap 'exit 143' TERM && cat > "$__lobehub_lh_bin"/lh <<'__LOBEHUB_LH_SHIM__' && chmod 700 "$__lobehub_lh_bin"/lh && export PATH="$__lobehub_lh_bin":"$PATH" || { echo 'lh: could not set up LobeHub CLI credentials' >&2; exit 1; }`,
     '#!/bin/sh',
-    `${CREDS}${extraEnv} exec npx -y @lobehub/cli "$@"`,
+    `${CREDS}${extraEnv} exec npx -y @lichao0223/lobehub-cli "$@"`,
     '__LOBEHUB_LH_SHIM__',
     '(',
     `trap 'jobs -l > "$__lobehub_lh_bin"/.jobs; sed -n "s/^[[][0-9]*[]][ +-]*//; s/^ *\\([0-9][0-9]*\\).*/\\1/p" "$__lobehub_lh_bin"/.jobs > "$__lobehub_lh_bin"/.pids; mv "$__lobehub_lh_bin"/.pids "$__lobehub_lh_bin"/.jobs; if [ -s "$__lobehub_lh_bin"/.jobs ]; then (n=0; while read -r p; do while [ "$n" -lt 300 ] && kill -0 "$p" 2>/dev/null; do case "$(cat /proc/"$p"/stat 2>/dev/null)" in *") Z "*) break ;; esac; sleep 1; n=$((n + 1)); done; done < "$__lobehub_lh_bin"/.jobs; rm -rf "$__lobehub_lh_bin") >/dev/null 2>&1 </dev/null & fi' EXIT`,
@@ -118,7 +119,11 @@ describe('preprocessLhCommand', () => {
     // `npx` — so it scopes to that one process and nothing else inherits it.
     const tokenLines = lines.filter((line) => line.includes('mock-jwt-token'));
     expect(tokenLines).toHaveLength(1);
-    expect(tokenLines[0]).toMatch(/^LOBEHUB_JWT='mock-jwt-token'.* exec npx -y @lobehub\/cli/);
+    expect(tokenLines[0]).toMatch(
+      new RegExp(
+        `^LOBEHUB_JWT='mock-jwt-token'.* exec npx -y ${LH_CLI_PACKAGE.replaceAll('/', '\\/')}`,
+      ),
+    );
   });
 
   it('should shell-escape values containing quotes', async () => {
@@ -433,8 +438,19 @@ describe('buildDeviceLhEnv', () => {
     expect(buildDeviceLhEnv({ workspaceId: 'ws-1' })).toEqual({ LOBEHUB_WORKSPACE_ID: 'ws-1' });
   });
 
-  it('never ships the caller JWT onto the device', () => {
-    expect(buildDeviceLhEnv({ workspaceId: 'ws-1' })).not.toHaveProperty('LOBEHUB_JWT');
+  // Regression: shipping the caller's LOGIN onto a device is the leak; shipping
+  // the run's own token is not. The CLI refuses the stored login as soon as it
+  // sees LOBEHUB_OPERATION_ID, so a device `lh` with no token at all failed
+  // every command ("this run passed no LobeHub sign-in").
+  it('ships the run token, not the caller login, when one was minted', () => {
+    expect(buildDeviceLhEnv({ jwt: 'run-token', operationId: 'op-1' })).toEqual({
+      LOBEHUB_JWT: 'run-token',
+      LOBEHUB_OPERATION_ID: 'op-1',
+    });
+  });
+
+  it('omits the token when none could be minted, instead of failing the call', () => {
+    expect(buildDeviceLhEnv({ operationId: 'op-1' })).not.toHaveProperty('LOBEHUB_JWT');
   });
 
   it('returns undefined when there is neither a workspace nor a run id', () => {

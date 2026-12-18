@@ -8,6 +8,7 @@ import { taskDetailPath } from '@/features/AgentTasks/shared/taskDetailPath';
 import type { ChatInputEditor } from '@/features/ChatInput';
 import { saveDraft } from '@/features/ChatInput/draftStorage';
 import type { SendButtonHandler } from '@/features/ChatInput/store/initialState';
+import { buildMessageContextSelections } from '@/features/ChatInput/utils/contextSelections';
 import { appendTaskAttachments } from '@/features/Home/InputArea/taskAttachments';
 import { taskNameFromMessage } from '@/features/Home/InputArea/taskName';
 import { getProjectTopicPath } from '@/features/Projects/Layout/navigation';
@@ -132,6 +133,7 @@ export const useProjectComposer = (
   const createTask = useTaskStore((s) => s.createTask);
   const sendMessage = useChatStore((s) => s.sendMessage);
   const clearChatUploadFileList = useFileStore((s) => s.clearChatUploadFileList);
+  const clearChatContextSelections = useFileStore((s) => s.clearChatContextSelections);
   const [sending, setSending] = useState(false);
 
   /** Rejects when nothing left the composer, so the caller can report it. */
@@ -139,12 +141,19 @@ export const useProjectComposer = (
     const message = getMarkdownContent().trim();
     const composerKey = getProjectComposerContextKey(project.id);
     const files = fileChatSelectors.chatUploadFileList(composerKey)(useFileStore.getState());
-    if ((!message && files.length === 0) || sending) return;
+    const contextList = fileChatSelectors.chatContextSelections(composerKey)(
+      useFileStore.getState(),
+    );
+    if ((!message && files.length === 0 && contextList.length === 0) || sending) return;
     if (files.some((file) => file.status !== 'success' || !file.fileUrl))
       throw new AttachmentsNotReadyError();
 
+    const { contextSelections, pageSelections } = buildMessageContextSelections(contextList);
     const editorData = getEditorData();
-    const title = toConversationTitle(message || files[0].file.name);
+    // A context-only send has no text and no file to name the conversation after.
+    const title = toConversationTitle(
+      message || files[0]?.file.name || contextList[0]?.preview || contextList[0]?.title || '',
+    );
 
     setSending(true);
     try {
@@ -152,7 +161,11 @@ export const useProjectComposer = (
         const task = await createTask({
           assigneeAgentId: agentId,
           editorData: appendTaskAttachments(editorData, message, files),
-          instruction: message || title,
+          // A task has no context-selection channel: the picked context (a TFS
+          // story, a skill) travels as instruction text or not at all.
+          instruction: [message, ...contextList.map((item) => item.content)]
+            .filter(Boolean)
+            .join('\n\n'),
           name: taskNameFromMessage(message || title),
           projectId: project.id,
         });
@@ -161,6 +174,7 @@ export const useProjectComposer = (
           composerKey,
           files.map((file) => file.id),
         );
+        clearChatContextSelections(composerKey);
         if (task) navigate(taskDetailPath(task.identifier, undefined, task.name));
         return;
       }
@@ -193,6 +207,7 @@ export const useProjectComposer = (
       // refused send puts it back there rather than here.
       clearContent();
       clearChatUploadFileList(composerKey);
+      clearChatContextSelections(composerKey);
       navigate(getProjectTopicPath(project.slug ?? project.id, topic.id));
 
       const conversation = createConversationComposer({ agentId, topicId: topic.id });
@@ -203,9 +218,11 @@ export const useProjectComposer = (
         useFileStore
           .getState()
           .restoreChatUploadFileList(messageMapKey({ agentId, topicId: topic.id }), files);
+        useFileStore.getState().restoreChatContextSelections(composerKey, contextList);
       };
       sendMessage({
         context: { agentId, topicId: topic.id, ...(workspaceSlug ? { workspaceSlug } : {}) },
+        ...(contextSelections.length ? { contextSelections } : undefined),
         editorData,
         files,
         inputEditor: conversation.editor,
@@ -214,6 +231,7 @@ export const useProjectComposer = (
           accepted = true;
         },
         onPreflightFailure: restoreFiles,
+        ...(pageSelections.length ? { pageSelections } : undefined),
       }).catch((error) => {
         console.error('[ProjectComposer] send failed', error);
         if (accepted || isAbort(error)) return;

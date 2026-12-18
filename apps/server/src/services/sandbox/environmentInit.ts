@@ -1,5 +1,14 @@
-import type { EnvironmentConfiguration } from '@lobechat/types';
-import { layoutRepositorySources, withRepositorySetup } from '@lobechat/types';
+import {
+  type EnvironmentConfiguration,
+  layoutRepositorySources,
+  type TfsCredentials,
+  withRepositorySetup,
+} from '@lobechat/types';
+
+import type { ResolvedGitProxy } from '@/business/server/adminConsole/networkProxy';
+import { gitConfigCountOf, gitProxyShellExports } from '@/server/services/networkProxy/gitEnv';
+import type { ScmCloneCredential } from '@/server/services/scm/cloneCredential';
+import { tfsGitCredentialConfig } from '@/server/services/tfs/gitCommand';
 
 /** Long enough for a shallow clone and a dependency install. */
 export const SANDBOX_ENVIRONMENT_INIT_TIMEOUT_MS = 600_000;
@@ -20,18 +29,30 @@ export const SANDBOX_ENVIRONMENT_RAN_LINE = '__lobe_environment_ran';
  * the database or in the folder.
  */
 export interface SandboxInitialization {
+  /** Failed personal authorization must stop checkout instead of using ambient credentials. */
+  authorizationError?: 'sharedDrive' | 'unavailable';
   bootstrapCommand?: string;
   /**
    * A header git sends for one URL prefix, so a private repository clones: a
    * short-lived, repository-scoped token from the GitHub App installation, as
    * a build used to get. Resolved per run and never stored.
    */
-  cloneCredential?: { header: string; urlPrefix: string };
+  cloneCredential?: ScmCloneCredential | { tfs: TfsCredentials; urlPrefix: string };
   /** One per repository when the environment checks out several GitHub repositories. */
   cloneCredentials?: { header: string; urlPrefix: string }[];
   env?: Record<string, string>;
   environmentId: string;
   name: string;
+  /**
+   * The deployment's git proxy, when one is configured. Exported for the
+   * clones below and — this is the part the credential does NOT get — left
+   * standing after them, because the checkout it produced is pushed to hours
+   * later and would fail from a machine that cannot reach github.com directly.
+   *
+   * Set by the caller that resolved it: this module builds a string and reads
+   * no database.
+   */
+  proxy?: ResolvedGitProxy;
   sources: { path?: string; ref?: string; url: string }[];
 }
 
@@ -98,16 +119,22 @@ const toExports = (env: Record<string, string> | undefined): string[] =>
  * each command rather than set once: a value exported by the initializer, or
  * by an earlier call, is gone by the next one. In front, so the command can
  * still override one for itself. The command is unchanged when the
- * environment declares none.
+ * environment declares none and no proxy is configured.
+ *
+ * The proxy is in front too, and that is the point of it being here: the
+ * checkout the initializer produced is pushed to much later, from a command
+ * with no relationship to that first shell.
  */
 export const withEnvironmentVariables = (
   command: string,
   env: Record<string, string> | undefined,
+  proxy?: ResolvedGitProxy,
 ): string => {
+  const proxyBlock = proxy ? gitProxyShellExports(proxy, gitConfigCountOf(env)) : undefined;
   const exports = toExports(env);
-  if (exports.length === 0) return command;
+  if (!proxyBlock && exports.length === 0) return command;
 
-  return `${exports.join('\n')}\n${command}`;
+  return `${[...exports, ...(proxyBlock?.exports ?? [])].join('\n')}\n${command}`;
 };
 
 /** A destination inside the working directory, or `undefined` for a path that would leave it. */
@@ -139,14 +166,37 @@ const safeDestination = (path: string | undefined): string | undefined => {
  * {@link withEnvironmentVariables}, not from this shell.
  */
 export const buildSandboxEnvironmentInitCommand = (init: SandboxInitialization): string => {
+  if (init.authorizationError) {
+    const message =
+      init.authorizationError === 'sharedDrive'
+        ? 'Choose a personal working directory to check out this TFS repository.'
+        : 'TFS authorization unavailable. Connect your personal TFS account in Settings > Integrations.';
+    return `echo ${SANDBOX_ENVIRONMENT_RAN_LINE}\necho ${shellQuote(message)}`;
+  }
   const label = shellQuote(init.name);
 
-  const exports = toExports(init.env);
+  // The environment's own variables first — they may themselves spend
+  // `GIT_CONFIG_*` slots — and the proxy after them, so its `GIT_CONFIG_COUNT`
+  // is the one that stands. It is also what the clone credential below numbers
+  // from: git reads a single count, so two independently numbered blocks would
+  // silently drop whichever came first.
+  const proxyBlock = init.proxy
+    ? gitProxyShellExports(init.proxy, gitConfigCountOf(init.env))
+    : undefined;
+  const exports = [...toExports(init.env), ...(proxyBlock?.exports ?? [])];
 
+  // Each repository fills a destination of its own, and only when that one is
+  // still empty. A repository left at the top of the working directory keeps
+  // the old rule — the folder itself must be empty, so a folder that already
+  // holds someone's work is left alone — while side-by-side checkouts fill in
+  // the ones that are missing and leave the rest untouched.
   const clones = init.sources.map((source, index) => {
     const destination = safeDestination(source.path);
     if (!destination)
-      return `echo ${shellQuote(`Skipped a repository with an unusable path: ${source.path}`)}`;
+      return {
+        needs: '__lobe_needs=1',
+        step: `echo ${shellQuote(`Skipped a repository with an unusable path: ${source.path}`)}`,
+      };
 
     const branch = source.ref ? ` --branch ${shellQuote(source.ref)}` : '';
     const url = shellQuote(source.url);
@@ -154,36 +204,75 @@ export const buildSandboxEnvironmentInitCommand = (init: SandboxInitialization):
     // land in a sub-path of a directory the first one already filled; the
     // checkout's own `.git` comes along.
     const staging = `"$__lobe_tmp/${index}"`;
+    const target = shellQuote(destination);
+    const isEmpty = `[ -z "$(ls -A ${target} 2>/dev/null)" ]`;
 
-    return [
-      `git clone --depth 1${branch} ${url} ${staging}`,
-      `mkdir -p ${shellQuote(destination)}`,
-      `cp -a ${staging}/. ${shellQuote(destination)}/`,
-    ].join(' && ');
+    return {
+      needs: `if ${isEmpty}; then __lobe_needs=1; fi`,
+      step: [
+        `if ${isEmpty}; then`,
+        `  ${[
+          `git clone --depth 1${branch} ${url} ${staging}`,
+          `mkdir -p ${target}`,
+          `cp -a ${staging}/. ${target}/`,
+          `__lobe_cloned=1`,
+        ].join(' && ')}`,
+        `fi`,
+      ].join('\n'),
+    };
   });
 
   // Given to git through its environment for the clones alone, and unset
   // before setup runs: nothing writes it to disk or into the checkout's
   // `.git/config`, and setup — or a command after it — cannot read it back.
   // One entry per repository when there are several, each scoped to its url.
+  //
+  // The proxy is the exception to "unset before setup": it keeps standing,
+  // because setup installs and the checkout is pushed to long after this shell
+  // is gone. So the credential is numbered ABOVE the proxy's slots
+  // (`credentialBase`) and its teardown restores the count instead of clearing
+  // it. Numbering both blocks from 0 is what would break: git reads one
+  // `GIT_CONFIG_COUNT`, so the second block's pairs would land on top of the
+  // first's.
   const cloneCredentials = [
     ...(init.cloneCredentials ?? []),
-    ...(init.cloneCredential ? [init.cloneCredential] : []),
+    ...(init.cloneCredential && !('tfs' in init.cloneCredential) ? [init.cloneCredential] : []),
   ];
+  const tfsCredential =
+    init.cloneCredential && 'tfs' in init.cloneCredential ? init.cloneCredential : undefined;
+  const config = tfsCredential ? tfsGitCredentialConfig(tfsCredential) : undefined;
+  const credentialBase = gitConfigCountOf(init.env) + (proxyBlock?.count ?? 0);
+  const credentialPairs =
+    config ??
+    cloneCredentials.map((item): [string, string] => [
+      `http.${item.urlPrefix}.extraHeader`,
+      item.header,
+    ]);
   const credential =
-    cloneCredentials.length > 0 && clones.length > 0
+    (cloneCredentials.length > 0 || !!config) && clones.length > 0
       ? {
           set: [
-            `export GIT_CONFIG_COUNT=${cloneCredentials.length}`,
-            ...cloneCredentials.flatMap((item, index) => [
-              `export GIT_CONFIG_KEY_${index}=${shellQuote(`http.${item.urlPrefix}.extraHeader`)}`,
-              `export GIT_CONFIG_VALUE_${index}=${shellQuote(item.header)}`,
+            ...(config ? [`export GIT_TERMINAL_PROMPT=0`] : []),
+            ...credentialPairs.flatMap(([key, value], offset) => [
+              `export GIT_CONFIG_KEY_${credentialBase + offset}=${shellQuote(key)}`,
+              `export GIT_CONFIG_VALUE_${credentialBase + offset}=${shellQuote(value)}`,
             ]),
+            `export GIT_CONFIG_COUNT=${credentialBase + credentialPairs.length}`,
           ],
+          // Restore the proxy's count, or drop the variable when there was
+          // nothing below the credential to keep — an empty `GIT_CONFIG_COUNT`
+          // is not "no extra config", git refuses to parse it.
           unset: [
-            `unset GIT_CONFIG_COUNT ${cloneCredentials
-              .map((_, index) => `GIT_CONFIG_KEY_${index} GIT_CONFIG_VALUE_${index}`)
-              .join(' ')}`,
+            [
+              `unset GIT_TERMINAL_PROMPT`,
+              ...credentialPairs.map(
+                (_, offset) =>
+                  `GIT_CONFIG_KEY_${credentialBase + offset} GIT_CONFIG_VALUE_${credentialBase + offset}`,
+              ),
+            ].join(' '),
+            credentialBase > 0
+              ? `export GIT_CONFIG_COUNT=${credentialBase}`
+              : `unset GIT_CONFIG_COUNT`,
           ],
         }
       : { set: [], unset: [] };
@@ -195,16 +284,36 @@ export const buildSandboxEnvironmentInitCommand = (init: SandboxInitialization):
     clones.length > 0 ? [`__lobe_tmp="$(mktemp -d)"`, `trap 'rm -rf "$__lobe_tmp"' EXIT`] : [];
 
   const steps = [
+    // Nothing secret is echoed by a caller that turned tracing on. The proxy
+    // URL carries the password, so it belongs on this side of the line too.
+    ...(tfsCredential || proxyBlock ? ['set +x'] : []),
+    // The environment's own variables and the proxy, both before the credential
+    // and both numbered above it — see `credentialBase`. They used to be
+    // emitted after the clone when a TFS credential was involved, because the
+    // credential numbered from 0 and would have overwritten them; with the
+    // numbering fixed there is nothing left to defer.
     ...exports,
     ...staging,
     ...credential.set,
-    ...clones,
+    ...clones.map((clone) => clone.step),
     ...credential.unset,
-    ...(init.bootstrapCommand ? [init.bootstrapCommand] : []),
+    // Setup follows a clone, or the first run of an environment that clones
+    // nothing. It does not rerun just because one missing checkout was filled
+    // in later.
+    ...(init.bootstrapCommand
+      ? [
+          [
+            `if [ "\${__lobe_cloned:-0}" = 1 ] || [ ! -e "$__lobe_state" ]; then`,
+            init.bootstrapCommand,
+            `fi`,
+          ].join('\n'),
+        ]
+      : []),
   ];
 
-  // Joined with `&&` inside one subshell, so the first failure stops what
-  // follows and its status is the subshell's.
+  // Chained with `&&` inside one subshell — a subshell used as an `if`
+  // condition, so `set -e` alone would let a failure through. The first
+  // failure stops what follows and becomes the subshell's status.
   const body = `( set -e; ${steps.join(' && ')} )`;
 
   const record = `"\${HOME:-/tmp}/${SANDBOX_ENVIRONMENT_STATE_DIR}"`;
@@ -216,12 +325,19 @@ export const buildSandboxEnvironmentInitCommand = (init: SandboxInitialization):
   // the sandbox lived on. That folder is initialized again. A failed run's
   // record still holds, so a broken clone is not retried on every call, and a
   // setup with nothing to clone keeps relying on its record alone.
-  const staleWhenEmpty =
-    clones.length > 0 ? ` || [ "$(cat "$__lobe_state" 2>/dev/null)" = done ]` : '';
+  const staleWhenEmpty = tfsCredential
+    ? ' || true'
+    : init.sources.length > 0
+      ? ` || [ "$(cat "$__lobe_state" 2>/dev/null)" = done ]`
+      : '';
 
   return [
     `__lobe_state=${record}/${key}`,
-    `if [ -z "$(ls -A . 2>/dev/null)" ] && { [ ! -e "$__lobe_state" ]${staleWhenEmpty}; }; then`,
+    '__lobe_needs=0',
+    ...(init.sources.length > 0
+      ? clones.map((clone) => clone.needs)
+      : ['if [ -z "$(ls -A . 2>/dev/null)" ]; then __lobe_needs=1; fi']),
+    `if [ "$__lobe_needs" = 1 ] && { [ ! -e "$__lobe_state" ]${staleWhenEmpty}; }; then`,
     `  echo ${SANDBOX_ENVIRONMENT_RAN_LINE}`,
     `  mkdir -p ${record}`,
     `  if ${body}; then`,

@@ -212,6 +212,8 @@ export type DeviceVisibility = 'private' | 'public';
  * workspace's scope.
  */
 export interface DeviceWorkspaceShare {
+  /** Created by the admin console: public-only, revocable only from there. */
+  adminShared?: boolean;
   deviceId: string;
   visibility: DeviceVisibility;
   workspaceId: string;
@@ -314,8 +316,12 @@ export interface DeviceListItem {
   ownedByCaller?: boolean;
   platform: string | null;
   registered: boolean;
-  /** Personal (own) vs. workspace-enrolled device — drives picker grouping. */
   scope: DeviceScope;
+  /**
+   * Workspace-scope rows only: the row was created by the admin console, so
+   * members (including the workspace owner) cannot remove or hide it.
+   */
+  sharedByAdmin?: boolean;
   /**
    * Workspace rows only: true when this enrollment was shared from a member's
    * personal device (`shared_from_device_id` set) rather than enrolled directly
@@ -335,6 +341,35 @@ export interface DeviceListItem {
    */
   visibility: DeviceVisibility | null;
   workingDirs: WorkingDirEntry[];
+  /** Present when a personal-management query aggregates workspace rows. */
+  workspaceId?: string;
+  /** Present when a personal-management query aggregates workspace rows. */
+  workspaceName?: string;
+}
+
+/** A workspace one aggregated device is visible in. */
+export interface AggregateDeviceWorkspace {
+  id: string;
+  name: string | null;
+}
+
+/**
+ * A device row of the personal-scope aggregate list (`device.listAllDevices`):
+ * the personal device plus every workspace device the caller may see, one entry
+ * per `deviceId`. The remaining fields are the {@link DeviceListItem} contract;
+ * `sharedWorkspaces` replaces its personal-share map with the workspaces this
+ * machine is visible in (empty for a device that only exists personally).
+ */
+export interface AggregateDeviceListItem extends Omit<DeviceListItem, 'sharedWorkspaces'> {
+  /**
+   * Workspace rows only: the personal `deviceId` this enrollment was shared
+   * from, when the member shared a machine from their personal list. A
+   * personal surface folds such a workspace twin into the personal row's one
+   * card — the two rows are the same physical machine under different
+   * identities.
+   */
+  sharedFromDeviceId?: string;
+  sharedWorkspaces: AggregateDeviceWorkspace[];
 }
 
 export interface DeviceDirectoryBrowseEntry {

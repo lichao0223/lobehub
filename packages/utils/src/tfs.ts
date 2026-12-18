@@ -1,0 +1,140 @@
+const hasControlCharacter = (value: string) => [...value].some((char) => char.codePointAt(0)! < 32);
+
+/** Canonical collection identity. Credentials and query strings never belong in persisted URLs. */
+export const normalizeTfsCollection = (value: string): string => {
+  const url = new URL(value.trim());
+  if (
+    !['http:', 'https:'].includes(url.protocol) ||
+    url.username ||
+    url.password ||
+    url.search ||
+    url.hash ||
+    url.pathname.includes('//')
+  )
+    throw new Error('Invalid TFS collection URL');
+  return url.href.replace(/\/$/, '');
+};
+
+export const parseTfsRepository = (value: string, collection?: string) => {
+  try {
+    const raw = value.trim();
+    if (/(?:^|\/)\.{1,2}(?:\/|$)|%2e|%2f|%5c/i.test(raw)) return null;
+    const url = new URL(raw);
+    if (
+      !['http:', 'https:'].includes(url.protocol) ||
+      url.username ||
+      url.password ||
+      url.search ||
+      url.hash
+    )
+      return null;
+    const match = /^(.*)\/([^/]+)\/_git\/([^/]+)\/?$/.exec(url.pathname);
+    if (!match) return null;
+    const [, prefix, rawProject, rawRepository] = match;
+    const project = decodeURIComponent(rawProject);
+    const name = decodeURIComponent(rawRepository);
+    if (
+      [project, name].some(
+        (segment) =>
+          !segment ||
+          segment.includes('\\') ||
+          segment.includes('/') ||
+          hasControlCharacter(segment) ||
+          ['.', '..'].includes(segment),
+      )
+    )
+      return null;
+    const collectionUrl = normalizeTfsCollection(`${url.origin}${prefix}`);
+    if (collection && collectionUrl !== normalizeTfsCollection(collection)) return null;
+    return {
+      collectionUrl,
+      fullName: `${project}/${name}`,
+      name,
+      project,
+      url: `${collectionUrl}/${encodeURIComponent(project)}/_git/${encodeURIComponent(name)}`,
+    };
+  } catch {
+    return null;
+  }
+};
+
+/**
+ * One TFS path segment — a project, team or iteration level — escaped for a URL.
+ * `undefined` for anything that is not one segment, so a caller never builds a
+ * link that addresses a different project or escapes the collection.
+ */
+const tfsPathSegment = (value: string): string | undefined => {
+  const name = value.trim();
+  if (
+    !name ||
+    name.includes('\\') ||
+    name.includes('/') ||
+    hasControlCharacter(name) ||
+    ['.', '..'].includes(name)
+  )
+    return undefined;
+  return encodeURIComponent(name);
+};
+
+/**
+ * Browser link to one work item — the page a person opens to read a User Story.
+ * The collection URL carries no credentials, so the link is safe to hand out.
+ * Returns `undefined` for an id or project this build cannot address, so the
+ * caller simply renders no link instead of a broken one.
+ */
+export const tfsWorkItemUrl = (
+  collection: string,
+  project: string,
+  id: number,
+): string | undefined => {
+  if (!Number.isSafeInteger(id) || id <= 0) return undefined;
+  const name = tfsPathSegment(project);
+  if (!name) return undefined;
+  try {
+    return `${normalizeTfsCollection(collection)}/${name}/_workitems/edit/${id}`;
+  } catch {
+    return undefined;
+  }
+};
+
+/**
+ * Browser link to one work item on its sprint taskboard, with that card opened:
+ * the page a person reads a User Story on, in the sprint it is planned for.
+ *
+ * TFS addresses the board by project, team, iteration path and then the work
+ * item. The team is the one this collection names after the project (the board
+ * the sprint view links to); the iteration arrives as a `\` path and is escaped
+ * one segment per level. Anything that cannot address a board — no iteration,
+ * an iteration carrying a `.` level, a project that is not one segment — yields
+ * `undefined`, and the caller opens the work item page instead.
+ */
+export const tfsTaskboardUrl = (
+  collection: string,
+  project: string,
+  iterationPath: string,
+  id: number,
+): string | undefined => {
+  if (!Number.isSafeInteger(id) || id <= 0) return undefined;
+  const name = tfsPathSegment(project);
+  if (!name) return undefined;
+  const levels = iterationPath.split('\\').map(tfsPathSegment);
+  if (levels.length === 0 || levels.some((level) => !level)) return undefined;
+  try {
+    return `${normalizeTfsCollection(collection)}/${name}/_sprints/taskboard/${name}/${levels.join('/')}?workitem=${id}`;
+  } catch {
+    return undefined;
+  }
+};
+
+export const shortTfsBranch = (ref?: string | null) =>
+  ref?.replace(/^refs\/heads\//, '') || undefined;
+
+/** TFS source metadata may be shared; its checkout always belongs to the caller. */
+export const hasTfsGitSource = (
+  configuration?: {
+    sources?: { kind: string; url?: string }[];
+  } | null,
+) =>
+  configuration?.sources?.some(
+    (source) => source.kind === 'git' && !!source.url && !!parseTfsRepository(source.url),
+  ) ?? false;

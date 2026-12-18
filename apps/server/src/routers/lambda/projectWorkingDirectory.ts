@@ -20,7 +20,9 @@ import {
   resolvePrecreatedTopicSnapshot,
 } from '@/server/services/aiAgent/pipeline/precreatedTopic';
 import { deviceGateway } from '@/server/services/deviceGateway';
+import { resolveDevicePrincipalWorkspaceId } from '@/server/services/deviceGateway/devicePrincipal';
 import { resolveProjectTopicSandbox } from '@/server/services/sandbox/projectPlacement';
+import { validateTfsSources } from '@/server/services/tfs/source';
 
 import {
   assertCanUseConversationTargets,
@@ -33,8 +35,17 @@ import { configurationSchema } from './_schema/environment';
 
 const procedure = wsCompatProcedure.use(serverDatabase).use(async (opts) => {
   const { serverDB, userId, workspaceId } = opts.ctx;
+  // A personal-context call may name a machine shared to one of the caller's
+  // workspaces; the gateway only reaches it through `workspace:<id>`, so the
+  // device's principal is resolved per deviceId instead of taking the call's
+  // own scope. In a workspace context this keeps `workspaceId` unchanged.
+  const devicePrincipalWorkspaceId = (deviceId: string) =>
+    workspaceId
+      ? Promise.resolve(workspaceId)
+      : resolveDevicePrincipalWorkspaceId({ db: serverDB, deviceId, userId });
   return opts.next({
     ctx: {
+      devicePrincipalWorkspaceId,
       directoryModel: new ProjectWorkingDirectoryModel(serverDB, userId, workspaceId ?? undefined),
       directoryRepo: new ProjectDirectoryRepository(serverDB, userId, workspaceId ?? undefined),
       environmentModel: new EnvironmentModel(serverDB, userId, workspaceId ?? undefined),
@@ -222,10 +233,14 @@ export const projectWorkingDirectoryRouter = router({
         projectId: z.string(),
       }),
     )
-    .mutation(async ({ ctx, input: { projectId, ...patch } }) => ({
-      data: await ctx.environmentRepo.update(projectId, patch).catch(notFound),
-      success: true,
-    })),
+    .mutation(async ({ ctx, input: { projectId, ...patch } }) => {
+      if (patch.configuration?.sources)
+        await validateTfsSources(ctx.serverDB, ctx.userId, patch.configuration.sources);
+      return {
+        data: await ctx.environmentRepo.update(projectId, patch).catch(notFound),
+        success: true,
+      };
+    }),
   /**
    * Compatibility for clients built before a project had exactly one
    * environment (a tab left open across the deploy, a released desktop app).
@@ -261,6 +276,7 @@ export const projectWorkingDirectoryRouter = router({
       });
       if (!parsed.success)
         throw new TRPCError({ code: 'BAD_REQUEST', message: 'Unsupported repository URL' });
+      await validateTfsSources(ctx.serverDB, ctx.userId, parsed.data.sources);
       return {
         data: await ctx.environmentRepo.addRepositories(projectId, [parsed.data]).catch(notFound),
         success: true,
@@ -271,6 +287,7 @@ export const projectWorkingDirectoryRouter = router({
     .mutation(async ({ ctx, input }) => {
       const source = await ctx.environmentModel.findById(input.environmentId);
       if (!source) throw new TRPCError({ code: 'NOT_FOUND', message: 'Environment not found' });
+      await validateTfsSources(ctx.serverDB, ctx.userId, source.configuration.sources);
       return {
         data: await ctx.environmentRepo
           .addRepositories(input.projectId, [source.configuration])
@@ -336,7 +353,7 @@ export const projectWorkingDirectoryRouter = router({
         deviceId: input.deviceId,
         path: input.path,
         userId: ctx.userId,
-        workspaceId: ctx.workspaceId ?? undefined,
+        workspaceId: await ctx.devicePrincipalWorkspaceId(input.deviceId),
       });
       if (stat && (!stat.exists || !stat.isDirectory))
         throw new TRPCError({
@@ -401,7 +418,7 @@ export const projectWorkingDirectoryRouter = router({
         deviceId: directory.deviceId,
         path: directory.path,
         userId: ctx.userId,
-        workspaceId: ctx.workspaceId ?? undefined,
+        workspaceId: await ctx.devicePrincipalWorkspaceId(directory.deviceId),
       });
       if (!stat?.exists || !stat.isDirectory)
         throw new TRPCError({
@@ -429,7 +446,7 @@ export const projectWorkingDirectoryRouter = router({
         deviceId: input.deviceId,
         path: input.path,
         userId: ctx.userId,
-        workspaceId: ctx.workspaceId ?? undefined,
+        workspaceId: await ctx.devicePrincipalWorkspaceId(input.deviceId),
       });
       if (!stat?.exists || !stat.isDirectory)
         throw new TRPCError({
@@ -490,7 +507,7 @@ export const projectWorkingDirectoryRouter = router({
         deviceId: directory.deviceId,
         path: directory.path,
         userId: ctx.userId,
-        workspaceId: ctx.workspaceId ?? undefined,
+        workspaceId: await ctx.devicePrincipalWorkspaceId(directory.deviceId),
       });
       if (!stat?.exists || !stat.isDirectory)
         throw new TRPCError({

@@ -19,6 +19,9 @@ const mockQueryWorkspaceHiddenDeviceIds = vi.fn();
 vi.mock('@/database/models/device', () => ({
   DeviceModel: vi.fn().mockImplementation(function () {
     return {
+      // The personal-scope pool reads every visible row in one query; these
+      // tests only seed personal rows, so the same stub feeds it.
+      queryVisibleDevicesAcrossWorkspaces: mockQueryPersonal,
       queryPersonal: mockQueryPersonal,
       queryWorkspaceDevices: mockQueryWorkspaceDevices,
       queryWorkspaceHiddenDeviceIds: mockQueryWorkspaceHiddenDeviceIds,

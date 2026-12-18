@@ -7,6 +7,7 @@ import type {
   BriefDecision,
   TaskCalendarRun,
   TaskRecentRun,
+  TaskRunTrigger,
   TaskTopicHandoff,
 } from '@lobechat/types';
 import { TASK_RUN_SKIPPED_STATUS } from '@lobechat/types';
@@ -124,7 +125,7 @@ export class TaskTopicModel {
     params: {
       operationId?: string;
       seq: number;
-      trigger?: 'manual' | 'schedule' | 'heartbeat' | 'goal';
+      trigger?: TaskRunTrigger;
     },
   ): Promise<void> {
     const visibility = await this.getTaskVisibility(taskId);
@@ -520,9 +521,12 @@ export class TaskTopicModel {
   async countByTask(
     taskId: string,
     options?: {
+      // Upstream: leaves `skipped` runs out of the quota count.
       excludeSkipped?: boolean;
       since?: Date;
-      triggers?: Array<'manual' | 'schedule' | 'heartbeat' | 'goal'>;
+      // Fork: `TaskRunTrigger` adds `deploy-resume` (a deploy restarting a run
+      // does not spend the schedule quota).
+      triggers?: TaskRunTrigger[];
     },
   ): Promise<number> {
     const conditions = [eq(taskTopics.taskId, taskId), this.ownership()];

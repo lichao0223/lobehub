@@ -159,6 +159,7 @@ import {
   TaskManifest,
   TaskRenders,
 } from '@lobechat/builtin-tool-task/client';
+import { TfsInspectors, TfsManifest } from '@lobechat/builtin-tool-tfs/client';
 import {
   UserInteractionIdentifier,
   UserInteractionInspectors,
@@ -431,6 +432,7 @@ export const registerBuiltinToolSurfaces = (): void => {
     // Dashboard tool calls persisted before the rename to `builtin-dashboard`.
     [LegacyDashboardIdentifier]: DashboardInspectors as Record<string, BuiltinInspector>,
     [TaskManifest.identifier]: TaskInspectors as Record<string, BuiltinInspector>,
+    [TfsManifest.identifier]: TfsInspectors,
     [UserInteractionIdentifier]: UserInteractionInspectors as Record<string, BuiltinInspector>,
     [WebBrowsingManifest.identifier]: WebBrowsingInspectors as Record<string, BuiltinInspector>,
     [OPENCODE_IDENTIFIER]: {

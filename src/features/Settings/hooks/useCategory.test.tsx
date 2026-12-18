@@ -82,6 +82,7 @@ describe('settings useCategory', () => {
       [SettingsGroupKey.Subscription, 'space'],
       [SettingsGroupKey.Agent, 'space'],
       [SettingsGroupKey.Resource, 'space'],
+      // Fork-only: the TFS tab is unconditional, so the group always exists.
       [SettingsGroupKey.Connection, 'space'],
       [SettingsGroupKey.Data, 'space'],
       // Low-frequency, so it closes the personal sidebar's one list.
@@ -107,8 +108,9 @@ describe('settings useCategory', () => {
       SettingsTabs.Usage,
       SettingsTabs.Billing,
     ]);
-    // Connection keeps the MCP shortcut even when webhook-gated entries are hidden.
-    expect(groupKeys(SettingsGroupKey.Connection)).toEqual([SettingsTabs.Mcp]);
+    // Connection keeps the MCP shortcut even when webhook-gated entries are hidden;
+    // the fork's TFS tab is unconditional, so it closes the group.
+    expect(groupKeys(SettingsGroupKey.Connection)).toEqual([SettingsTabs.Mcp, SettingsTabs.Tfs]);
     expect(groupKeys(SettingsGroupKey.Data)).toEqual([
       SettingsTabs.Stats,
       SettingsTabs.Storage,
@@ -310,11 +312,17 @@ describe('settings useCategory automations', () => {
     expect(connectionKeys(false) ?? []).not.toContain(SettingsTabs.Automations);
   });
 
+  it('keeps the fork TFS tab even while MCP Events is off', () => {
+    // Upstream's MCP shortcut is not webhook-gated, so it stays next to TFS.
+    expect(connectionKeys(false)).toEqual([SettingsTabs.Mcp, SettingsTabs.Tfs]);
+  });
+
   it('keeps Automations and Webhooks now that connectors live in the Marketplace', () => {
     const keys = connectionKeys(true) ?? [];
 
     expect(keys).not.toContain(SettingsTabs.Connector);
     expect(keys).not.toContain('integrations');
     expect(keys.indexOf(SettingsTabs.Webhooks)).toBe(keys.indexOf(SettingsTabs.Automations) + 1);
+    expect(keys.at(-1)).toBe(SettingsTabs.Tfs);
   });
 });

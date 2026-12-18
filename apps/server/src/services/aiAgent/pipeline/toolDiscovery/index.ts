@@ -45,7 +45,7 @@ import {
 } from '@lobechat/types';
 import debug from 'debug';
 
-import { loadModels } from '@/business/client/model-bank/loadModels';
+import { loadServerModelsWithCompanyCatalog } from '@/business/server/companyProvider';
 import { type ExecutionPlan, executionPlanToManifestExecutionEnv } from '@/helpers/executionTarget';
 import { buildConnectorManifests } from '@/libs/mcp/buildConnectorManifests';
 import { getServerFeatureFlagsStateFromRuntimeConfig } from '@/server/featureFlags';
@@ -173,6 +173,7 @@ export const discoverTools = async (
   let selectablePersonalDevices: DeviceAttachment[] = [];
   let activeDeviceId: string | undefined;
   let activeDeviceScope: 'personal' | 'workspace' | undefined;
+  let activeDeviceWorkspaceId: string | undefined;
   let executionPlan: ExecutionPlan | undefined;
   let hasAgentDocuments = false;
   let hasEnabledKnowledgeBases = false;
@@ -319,7 +320,7 @@ export const discoverTools = async (
     : undefined;
 
   // Model metadata is needed both for tool support checks and agent-management context.
-  const builtinModels = await loadModels();
+  const builtinModels = await loadServerModelsWithCompanyCatalog();
   // Started, not awaited: the tool reads below hit other backends entirely, so
   // this round trip overlaps them instead of gating them.
   const modelMetadataTask = startModelMetadataRead(deps, model, provider);
@@ -626,6 +627,7 @@ export const discoverTools = async (
     executionPlan = devicePlan.executionPlan;
     activeDeviceId = devicePlan.activeDeviceId;
     activeDeviceScope = devicePlan.activeDeviceScope;
+    activeDeviceWorkspaceId = devicePlan.activeDeviceWorkspaceId;
     const { deviceCapable, deviceLocked, supportedDeviceTools } = devicePlan;
 
     const group = await resolveOperationGroup(deps, ctx, botContext);
@@ -672,7 +674,11 @@ export const discoverTools = async (
     // the bot is not a chat member and has no regular channel tools.
     // The discovery pool below resolves with the same context, so a tool
     // activated mid-run carries the trimmed manifest too.
+    // Read in the same wave as the other facts; absent when the read failed,
+    // which keeps `lobe-tfs` (resolver: `context.tfs`) out of this run.
+    const tfsAvailability = await toolReads.tfsAvailability;
     const manifestContext: BuiltinToolResolveContext = {
+      ...(tfsAvailability && { tfs: tfsAvailability }),
       ...(botContext?.platform && {
         botPlatform: {
           id: botContext.platform,
@@ -956,6 +962,7 @@ export const discoverTools = async (
   return {
     activeDeviceId,
     activeDeviceScope,
+    activeDeviceWorkspaceId,
     agentPlugins,
     builtinModels,
     composioManifests,

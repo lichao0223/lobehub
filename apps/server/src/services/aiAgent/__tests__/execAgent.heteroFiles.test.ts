@@ -9,6 +9,8 @@ import { AiAgentService } from '../index';
 
 const {
   mockDeviceFindByDeviceId,
+  mockDeviceFindEnrollmentsWithCallerRole,
+  mockDeviceFindResolvableByDeviceId,
   mockDeviceFindWorkspaceDeviceById,
   mockCreateOperationMetadata,
   mockDispatchAgentRun,
@@ -26,6 +28,8 @@ const {
 } = vi.hoisted(() => ({
   mockCreateOperationMetadata: vi.fn().mockResolvedValue(undefined),
   mockDeviceFindByDeviceId: vi.fn(),
+  mockDeviceFindEnrollmentsWithCallerRole: vi.fn().mockResolvedValue([]),
+  mockDeviceFindResolvableByDeviceId: vi.fn().mockResolvedValue(undefined),
   mockDeviceFindWorkspaceDeviceById: vi.fn(),
   mockDispatchAgentRun: vi.fn().mockResolvedValue({ success: true }),
   mockExecuteToolCall: vi.fn().mockResolvedValue({ success: true }),
@@ -128,6 +132,8 @@ vi.mock('@/database/models/device', () => ({
   DeviceModel: vi.fn().mockImplementation(function () {
     return {
       findByDeviceId: mockDeviceFindByDeviceId,
+      findEnrollmentsWithCallerRole: mockDeviceFindEnrollmentsWithCallerRole,
+      findResolvableByDeviceId: mockDeviceFindResolvableByDeviceId,
       findWorkspaceDeviceById: mockDeviceFindWorkspaceDeviceById,
     };
   }),
@@ -1000,7 +1006,11 @@ describe('AiAgentService.execAgent - hetero early-exit file attachments', () => 
       expect.objectContaining({
         resumeFallbackSystemContext: undefined,
         resumeSessionId: 'amp-thread-existing',
-        systemContext: expect.stringMatching(/^<sent_at [^>]+ \/>$/),
+        // The turn's send time first, then the fork's note that this device run
+        // has no folder to work in (the test device has no cwd).
+        systemContext: expect.stringMatching(
+          /^<sent_at [^>]+ \/>\n\nWorking directory: this run has no working folder on the device,/,
+        ),
       }),
     );
   });

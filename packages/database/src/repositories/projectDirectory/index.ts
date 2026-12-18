@@ -20,6 +20,7 @@ import {
   topics,
 } from '../../schemas';
 import type { LobeChatDatabase } from '../../type';
+import { deviceScopeWhere } from '../../utils/deviceScope';
 import { joinTopicAgentsToProjects } from '../../utils/projectTopicAgents';
 import { buildWorkspaceWhere } from '../../utils/workspace';
 import { mergeRepositories, ProjectEnvironmentRepository } from '../projectEnvironment';
@@ -134,12 +135,16 @@ export class ProjectDirectoryRepository {
       const instanceModel = new EnvironmentInstanceModel(db, this.userId, this.workspaceId);
       const directoryModel = new ProjectWorkingDirectoryModel(db, this.userId, this.workspaceId);
       // Serialize bindings of the same device, including bindings from different projects.
+      //
+      // Resolved with the device scope, not the content scope: a machine shared
+      // to one of the caller's workspaces is bindable from a personal project,
+      // which is the same device the gateway routes by
+      // (`resolveWorkspaceDeviceScope`). The directory row still belongs to the
+      // project's own scope (`workspaceId: this.workspaceId` below).
       const [device] = await db
         .select()
         .from(devices)
-        .where(
-          and(eq(devices.deviceId, input.deviceId), buildWorkspaceWhere(this.scope(), devices)),
-        )
+        .where(deviceScopeWhere(this.scope(), input.deviceId))
         .for('update');
       if (!device)
         throw new ProjectDirectoryError('NOT_FOUND', 'Device not found or access denied');

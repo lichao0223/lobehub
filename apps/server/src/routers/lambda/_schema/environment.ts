@@ -1,3 +1,4 @@
+import { parseTfsRepository } from '@lobechat/utils/tfs';
 import { z } from 'zod';
 
 import { relativePathSchema } from '../sandboxStorage/schemas';
@@ -44,22 +45,23 @@ const environmentSourceSchema = z.object({
           return false;
         }
 
-        // Credentials, a query or a fragment would be stored and shown back
-        // as is (the CLI and the agent tool both print the URL), so a token
-        // pasted into a clone URL is refused rather than persisted.
         return (
-          parsed.protocol === 'https:' &&
-          ALLOWED_SOURCE_HOSTS.has(parsed.hostname) &&
-          !parsed.username &&
-          !parsed.password &&
-          !parsed.search &&
-          !parsed.hash
+          // Credentials, a query or a fragment would be stored and shown back
+          // as is (the CLI and the agent tool both print the URL), so a token
+          // pasted into a clone URL is refused rather than persisted.
+          (parsed.protocol === 'https:' &&
+            ALLOWED_SOURCE_HOSTS.has(parsed.hostname) &&
+            !parsed.username &&
+            !parsed.password &&
+            !parsed.search &&
+            !parsed.hash) ||
+          Boolean(
+            process.env.TFS_COLLECTION_URL &&
+            parseTfsRepository(value, process.env.TFS_COLLECTION_URL),
+          )
         );
       },
-      {
-        message:
-          'Only https:// github.com git URLs without credentials, a query or a fragment are supported',
-      },
+      { message: 'Use a GitHub URL or a repository in the configured TFS collection' },
     ),
 });
 

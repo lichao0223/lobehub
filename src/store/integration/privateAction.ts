@@ -1,9 +1,12 @@
 import { createReplicaSlice, recordLens } from '@/libs/replica';
+import { githubPatService } from '@/services/githubPat';
 import { scmService } from '@/services/scm';
 import type { StoreSetter } from '@/store/types';
 
 import type { IntegrationState } from './initialState';
 import {
+  githubPatResource,
+  type GithubPatStatus,
   type ScmConfig,
   scmConfigResource,
   type ScmIdentityEntry,
@@ -15,11 +18,20 @@ import {
 type Setter = StoreSetter<IntegrationState>;
 
 export class IntegrationPrivateAction {
+  readonly githubPat;
   readonly scmConfig;
   readonly scmIdentity;
   readonly scmInstallations;
 
   constructor(set: Setter, get: () => IntegrationState) {
+    this.githubPat = createReplicaSlice(githubPatResource, {
+      actionPrefix: 'integration/githubPat',
+      fetcher: () => githubPatService.status(),
+      get,
+      set,
+      stateKey: 'githubPatReplica',
+      view: recordLens<IntegrationState, GithubPatStatus>('githubPatMap'),
+    });
     this.scmConfig = createReplicaSlice(scmConfigResource, {
       actionPrefix: 'integration/scmConfig',
       fetcher: () => scmService.getConfig(),

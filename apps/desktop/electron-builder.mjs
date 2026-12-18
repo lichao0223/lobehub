@@ -23,6 +23,7 @@ import {
 } from './scripts/computerUseHelper.mjs';
 import { notarizeMacApp } from './scripts/notarizeMacApp.mjs';
 import { packBuiltinCore } from './scripts/packBuiltinCore.mjs';
+import { writeShellBranding } from './scripts/shellBranding.mjs';
 import { toSparkleBuildVersion } from './scripts/sparkleBuildVersion.mjs';
 import { resolveSparklePackaging } from './scripts/sparklePackaging.mjs';
 import { verifyFontListSignature } from './scripts/verifyFontListSigning.mjs';
@@ -235,22 +236,10 @@ const config = {
     console.info('📦 Building CLI for embedding...');
     execSync('npm run build:cli', { stdio: 'inherit', cwd: __dirname });
 
-    // The shell window has no React/i18next runtime. Bundle only its translated strings.
-    const updateStrings = {};
-    for (const locale of ['en-US', 'zh-CN']) {
-      const messages = JSON.parse(
-        await fs.readFile(path.join(__dirname, '../../locales', locale, 'electron.json'), 'utf8'),
-      );
-      updateStrings[locale] = Object.fromEntries(
-        Object.entries(messages)
-          .filter(([key]) => key.startsWith('startupUpdate.'))
-          .map(([key, value]) => [key.slice('startupUpdate.'.length), value]),
-      );
-    }
-    await fs.writeFile(
-      path.join(__dirname, 'shell/update/strings.json'),
-      JSON.stringify(updateStrings, null, 2) + '\n',
-    );
+    // The shell has no React/i18next runtime. Materialize its translated update
+    // strings and brand name from the locale files and brand constants; both go
+    // through the same rewrite rule the runtime post-processor applies.
+    await writeShellBranding({ localesDir: path.join(__dirname, '../../locales') });
 
     execSync('node scripts/shellAbi.mjs --write', { stdio: 'inherit', cwd: __dirname });
     const { shellAbi } = JSON.parse(

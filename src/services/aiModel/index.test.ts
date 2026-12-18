@@ -2,6 +2,7 @@ import { DEFAULT_PROVIDER } from '@lobechat/business-const';
 import { DEFAULT_SETTINGS } from '@lobechat/config';
 import { DEFAULT_MINI_MODEL, DEFAULT_MODEL } from '@lobechat/const';
 import { LOBE_DEFAULT_MODEL_LIST } from 'model-bank';
+import { ModelProvider } from 'model-bank/modelProvider';
 import { getDefaultModelProviderList } from 'model-bank/modelProviders';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -65,7 +66,7 @@ describe('AiModelService', () => {
 });
 
 describe('Default model configuration', () => {
-  it('DEFAULT_PROVIDER should be enabled in getDefaultModelProviderList', () => {
+  it('DEFAULT_PROVIDER should be listed in getDefaultModelProviderList', () => {
     const match = getDefaultModelProviderList().find(
       (provider) => provider.id === DEFAULT_PROVIDER,
     );
@@ -73,7 +74,18 @@ describe('Default model configuration', () => {
       match,
       `DEFAULT_PROVIDER "${DEFAULT_PROVIDER}" not found in getDefaultModelProviderList`,
     ).toBeDefined();
-    expect(match!.enabled, `DEFAULT_PROVIDER "${DEFAULT_PROVIDER}" is not enabled`).toBe(true);
+  });
+
+  // Fork (CUST-013): upstream keeps DEFAULT_PROVIDER on by default. This deployment
+  // ships its own built-in provider, so the card-level default is Tellhow and the
+  // server decides the real default in `getAiProviderSpecificConfig()` (CUST-011-C).
+  it('enables the fork built-in provider by default', () => {
+    const enabled = getDefaultModelProviderList()
+      .filter((provider) => provider.enabled)
+      .map((provider) => provider.id);
+
+    expect(enabled).toContain(ModelProvider.Tellhow);
+    expect(enabled).not.toContain(ModelProvider.LobeBase);
   });
 
   it('DEFAULT_PROVIDER should be enabled in DEFAULT_SETTINGS language model config', () => {

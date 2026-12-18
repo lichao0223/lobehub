@@ -37,6 +37,7 @@ import {
 import { isWebhookEnabled } from '@/server/services/inboundWebhook/featureGate';
 import { listCredentialFacts } from '@/server/services/market/listCredentialFacts';
 import { isMcpAppsEnabled } from '@/server/services/mcp/featureGate';
+import { TfsConnectionService } from '@/server/services/tfs/connection';
 
 import type { ExecRunContext } from '../../types';
 import { markDegradedStage, traceDiscoveryStage } from '../discoveryTracing';
@@ -504,8 +505,11 @@ const readDevicePool = async (
       const personalPool = await getScopedOnlineDevices(deps.db, deps.userId).catch(
         () => [] as DeviceAttachment[],
       );
+      // The personal-scope pool also lists workspace devices the caller may
+      // see; this union is for the caller's OWN machines only (the workspace
+      // pool never contains them), so keep personal-scope entries.
       const personalMatches = personalPool.filter(
-        (d) => d.online && personalCandidateIds.includes(d.deviceId),
+        (d) => d.scope === 'personal' && d.online && personalCandidateIds.includes(d.deviceId),
       );
       if (personalMatches.length > 0) {
         devices = [...devices, ...personalMatches];
@@ -615,6 +619,22 @@ const readHasMailAccount = async (
 };
 
 /**
+ * Whether the user bound a TFS account for the deployment's configured
+ * collection. Both facts gate the `lobe-tfs` tool: `configured` is deployment
+ * state (`TFS_COLLECTION_URL`), `hasBinding` is this user's own identity row —
+ * read without decrypting it (`status()` is a light lookup). Non-critical: a
+ * failed read hides the tool rather than failing a run that would otherwise
+ * work.
+ */
+const readTfsAvailability = async (
+  deps: ToolDiscoveryDeps,
+): Promise<{ configured: boolean; hasBinding: boolean }> => {
+  const session = new TfsConnectionService(deps.db, deps.userId);
+  const { configured, hasBinding } = await session.status();
+  return { configured, hasBinding };
+};
+
+/**
  * Every other read this send needs, started together. They hit different
  * backends — Postgres rows, the Market's live skill discovery, the device
  * gateway. Connector visibility uses the same installed-plugin snapshot; the
@@ -706,6 +726,8 @@ export const startToolReads = (deps: ToolDiscoveryDeps, ctx: ToolReadsContext) =
     installedPlugins,
     lobehubSkillManifests: started(readLobehubSkillManifests(deps, ctx)),
     projectScope: started(readProjectToolScope(deps, ctx)), // degrades to no project
+    // Non-critical: without an answer `lobe-tfs` stays out of the pool.
+    tfsAvailability: started(readTfsAvailability(deps).catch(() => undefined)),
   };
 };
 

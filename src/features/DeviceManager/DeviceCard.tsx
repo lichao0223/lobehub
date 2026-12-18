@@ -48,6 +48,7 @@ import {
 import { useDeviceMetricSeries } from './DeviceHealth/shared';
 import UsageMeter, { UsageMeterGroup, UsageMeterSkeleton } from './DeviceHealth/UsageMeter';
 import { latestUsageView } from './DeviceHealth/viewState';
+import { deviceShareSourceNames } from './deviceShareSources';
 import { runUnlessPinnedByFixedAgents } from './fixedAgentGuard';
 import { openFixedAgentsBlockModal } from './FixedAgentsBlockModal';
 import { getDeviceIcon, getPlatformLabel } from './getDeviceIcon';
@@ -162,279 +163,315 @@ interface DeviceCardProps {
   isCurrent?: boolean;
   /** Open this device's detail page. */
   onOpen: () => void;
+  /**
+   * The page runs inside an active workspace, where a workspace row's rename /
+   * visibility / remove (workspace-scoped writes) are available. False on the
+   * personal aggregate page, which has no workspace context.
+   */
+  workspaceContext: boolean;
 }
 
-const DeviceCard = memo<DeviceCardProps>(({ device, idFragment, isCurrent, onOpen }) => {
-  // Cards are not virtualized; only cards on screen keep their usage meters polling.
-  const cardRef = useRef<HTMLDivElement>(null);
-  const [inViewport] = useInViewport(cardRef);
-  const { data, error } = useDeviceMetricSeries(device.deviceId, device.scope, !!inViewport);
-  const { t } = useTranslation('setting');
-  const { t: tCommon } = useTranslation('common');
-  const { t: tDevice } = useTranslation('device');
-  const canEdit = useCanEditDevice()(device);
-  const currentUserId = useUserStore(userProfileSelectors.userId);
+const DeviceCard = memo<DeviceCardProps>(
+  ({ device, idFragment, isCurrent, workspaceContext, onOpen }) => {
+    // Cards are not virtualized; only cards on screen keep their usage meters polling.
+    const cardRef = useRef<HTMLDivElement>(null);
+    const [inViewport] = useInViewport(cardRef);
+    const { data, error } = useDeviceMetricSeries(device.deviceId, device.scope, !!inViewport);
+    const { t } = useTranslation('setting');
+    const { t: tCommon } = useTranslation('common');
+    const { t: tDevice } = useTranslation('device');
+    const canEdit = useCanEditDevice()(device) && (device.scope === 'personal' || workspaceContext);
+    const currentUserId = useUserStore(userProfileSelectors.userId);
 
-  const { removeDevice, setVisibility } = useDeviceCardMutations(device.scope);
+    const { removeDevice, setVisibility } = useDeviceCardMutations(device.scope);
 
-  const isFallback = device.identitySource === 'fallback';
-  const isManaged = isManagedCloudDevice(device);
-  const managedStatus = getManagedDeviceStatus(device);
-  // Online when the device has at least one live connection in `device.channels`.
-  const channels = device.channels ?? [];
-  const online = channels.length > 0;
-  const usage = latestUsageView({ data, error });
-  const { displayName, hasDistinctHostname, healthVariant, runningTopicsReachable } =
-    getDeviceCardViewState({
-      device,
-      managedStatus,
-      online,
-      usageLoading: usage.loading,
-    });
-  // Rendered inline (not as a dot tooltip): "when was this machine last
-  // reachable" is the answer needed to pick between rows, and hover can't
-  // answer it for a whole list at once — nor at all on touch.
-  const activityText = useDeviceActivityText(device);
+    const isFallback = device.identitySource === 'fallback';
+    const isManaged = isManagedCloudDevice(device);
+    const managedStatus = getManagedDeviceStatus(device);
+    // Online when the device has at least one live connection in `device.channels`.
+    const channels = device.channels ?? [];
+    const online = channels.length > 0;
+    const usage = latestUsageView({ data, error });
+    const { displayName, hasDistinctHostname, healthVariant, runningTopicsReachable } =
+      getDeviceCardViewState({
+        device,
+        managedStatus,
+        online,
+        usageLoading: usage.loading,
+      });
+    // Rendered inline (not as a dot tooltip): "when was this machine last
+    // reachable" is the answer needed to pick between rows, and hover can't
+    // answer it for a whole list at once — nor at all on touch.
+    const activityText = useDeviceActivityText(device);
 
-  // Publish / make-private for workspace enrollments. Reuses the
-  // shared visibility-confirm body so the consequences copy matches agents /
-  // files.
+    // Publish / make-private for workspace enrollments. Reuses the
+    // shared visibility-confirm body so the consequences copy matches agents /
+    // files.
 
-  const handlePublish = () =>
-    confirmModal({
-      content: <VisibilityConfirmContent variant={'publish'} />,
-      okText: t('devices.visibility.publish'),
-      onOk: async () => {
-        await setVisibility.mutateAsync({ deviceId: device.deviceId, visibility: 'public' });
-      },
-      title: t('devices.visibility.publishConfirmTitle'),
-    });
+    const handlePublish = () =>
+      confirmModal({
+        content: <VisibilityConfirmContent variant={'publish'} />,
+        okText: t('devices.visibility.publish'),
+        onOk: async () => {
+          await setVisibility.mutateAsync({ deviceId: device.deviceId, visibility: 'public' });
+        },
+        title: t('devices.visibility.publishConfirmTitle'),
+      });
 
-  // A workspace agent pinning this device as its fixed run device blocks both
-  // making it private and removing it. Look that up before the confirm, so
-  // the dialog names the agents to change instead of failing on confirm.
-  const unlessPinnedByFixedAgents = (blockedTitle: string, proceed: () => void) =>
-    runUnlessPinnedByFixedAgents({
-      device,
-      fetchBindings: (deviceId) => deviceService.getFixedAgentBindings(deviceId),
-      onBlocked: (bindings) => openFixedAgentsBlockModal({ bindings, title: blockedTitle }),
-      proceed,
-    });
+    // A workspace agent pinning this device as its fixed run device blocks both
+    // making it private and removing it. Look that up before the confirm, so
+    // the dialog names the agents to change instead of failing on confirm.
+    const unlessPinnedByFixedAgents = (blockedTitle: string, proceed: () => void) =>
+      runUnlessPinnedByFixedAgents({
+        device,
+        fetchBindings: (deviceId) => deviceService.getFixedAgentBindings(deviceId),
+        onBlocked: (bindings) => openFixedAgentsBlockModal({ bindings, title: blockedTitle }),
+        proceed,
+      });
 
-  const confirmMakePrivate = () =>
-    confirmModal({
-      content: <VisibilityConfirmContent variant={'makePrivate'} />,
-      okButtonProps: { danger: true },
-      okText: tCommon('makePrivate.confirm.ok'),
-      onOk: async () => {
-        await setVisibility.mutateAsync({ deviceId: device.deviceId, visibility: 'private' });
-      },
-      title: tCommon('makePrivate.confirm.title'),
-    });
+    const confirmMakePrivate = () =>
+      confirmModal({
+        content: <VisibilityConfirmContent variant={'makePrivate'} />,
+        okButtonProps: { danger: true },
+        okText: tCommon('makePrivate.confirm.ok'),
+        onOk: async () => {
+          await setVisibility.mutateAsync({ deviceId: device.deviceId, visibility: 'private' });
+        },
+        title: tCommon('makePrivate.confirm.title'),
+      });
 
-  const handleMakePrivate = () =>
-    unlessPinnedByFixedAgents(t('devices.visibility.makePrivateBlockedTitle'), confirmMakePrivate);
+    const handleMakePrivate = () =>
+      unlessPinnedByFixedAgents(
+        t('devices.visibility.makePrivateBlockedTitle'),
+        confirmMakePrivate,
+      );
 
-  // Only persisted workspace rows carry a visibility to toggle — ghosts
-  // (unregistered) and personal devices don't. The enroller may toggle both
-  // ways; a workspace owner / admin manages a PUBLIC device with the enroller's
-  // rights (`canEdit`), so they may pull it back to private — it returns to
-  // the enroller's private list. The server enforces the same rule.
-  const isEnroller = !!currentUserId && device.enroller?.userId === currentUserId;
-  const canToggleVisibility = isEnroller || (device.visibility === 'public' && canEdit);
-  const visibilityItems =
-    device.scope === 'workspace' && device.registered && canToggleVisibility
-      ? device.visibility === 'private'
-        ? [
-            {
-              icon: <Icon icon={GlobeIcon} />,
-              key: 'publish',
-              label: t('devices.visibility.publish'),
-              onClick: handlePublish,
-            },
-          ]
-        : [
-            {
-              icon: <Icon icon={EyeOffIcon} />,
-              key: 'makePrivate',
-              label: tCommon('makePrivate'),
-              onClick: handleMakePrivate,
-            },
-          ]
+    // Only persisted workspace rows carry a visibility to toggle — ghosts
+    // (unregistered) and personal devices don't. The enroller may toggle both
+    // ways; a workspace owner / admin manages a PUBLIC device with the enroller's
+    // rights (`canEdit`), so they may pull it back to private — it returns to
+    // the enroller's private list. The server enforces the same rule.
+    const isEnroller = !!currentUserId && device.enroller?.userId === currentUserId;
+    const canToggleVisibility = isEnroller || (device.visibility === 'public' && canEdit);
+    const visibilityItems =
+      device.scope === 'workspace' && device.registered && canToggleVisibility
+        ? device.visibility === 'private'
+          ? [
+              {
+                icon: <Icon icon={GlobeIcon} />,
+                key: 'publish',
+                label: t('devices.visibility.publish'),
+                onClick: handlePublish,
+              },
+            ]
+          : [
+              {
+                icon: <Icon icon={EyeOffIcon} />,
+                key: 'makePrivate',
+                label: tCommon('makePrivate'),
+                onClick: handleMakePrivate,
+              },
+            ]
+        : [];
+
+    // Share-to-workspace entry for personal enrollments. The share
+    // handshake needs a live connection to mint the workspace identity, so the
+    // item stays disabled (with an explanatory desc) while the device is offline.
+    const shareItems = canOfferDeviceShare(device)
+      ? [
+          {
+            desc: online ? undefined : t('devices.share.offlineDesc'),
+            disabled: !online,
+            icon: <Icon icon={Share2Icon} />,
+            key: 'share',
+            label: t('devices.share.menu'),
+            onClick: () => openShareDeviceModal(device),
+          },
+        ]
       : [];
 
-  // Share-to-workspace entry for personal enrollments. The share
-  // handshake needs a live connection to mint the workspace identity, so the
-  // item stays disabled (with an explanatory desc) while the device is offline.
-  const shareItems = canOfferDeviceShare(device)
-    ? [
-        {
-          desc: online ? undefined : t('devices.share.offlineDesc'),
-          disabled: !online,
-          icon: <Icon icon={Share2Icon} />,
-          key: 'share',
-          label: t('devices.share.menu'),
-          onClick: () => openShareDeviceModal(device),
+    const remoteView = useRemoteView(device);
+    const remoteViewItems = remoteView.visible
+      ? [
+          {
+            icon: <Icon icon={ScreenShareIcon} />,
+            key: 'remoteView',
+            label: tDevice('streaming.remoteView'),
+            onClick: () => void remoteView.open(),
+          },
+        ]
+      : [];
+
+    const confirmRemove = () =>
+      confirmModal({
+        content: isCurrent
+          ? `${t(removeConfirmDescKey(device))}\n\n${t('devices.remove.currentSessionWarning')}`
+          : t(removeConfirmDescKey(device)),
+        okButtonProps: { danger: true },
+        okText: t('devices.actions.remove'),
+        onOk: async () => {
+          await removeDevice.mutateAsync({ deviceId: device.deviceId });
         },
-      ]
-    : [];
+        title: t('devices.remove.confirm'),
+      });
 
-  const remoteView = useRemoteView(device);
-  const remoteViewItems = remoteView.visible
-    ? [
-        {
-          icon: <Icon icon={ScreenShareIcon} />,
-          key: 'remoteView',
-          label: tDevice('streaming.remoteView'),
-          onClick: () => void remoteView.open(),
-        },
-      ]
-    : [];
+    const handleRemove = () =>
+      unlessPinnedByFixedAgents(t('devices.remove.blockedTitle'), confirmRemove);
 
-  const confirmRemove = () =>
-    confirmModal({
-      content: isCurrent
-        ? `${t(removeConfirmDescKey(device))}\n\n${t('devices.remove.currentSessionWarning')}`
-        : t(removeConfirmDescKey(device)),
-      okButtonProps: { danger: true },
-      okText: t('devices.actions.remove'),
-      onOk: async () => {
-        await removeDevice.mutateAsync({ deviceId: device.deviceId });
-      },
-      title: t('devices.remove.confirm'),
-    });
+    const enrollerName =
+      device.enroller?.fullName ||
+      device.enroller?.username ||
+      t('workspaceSetting.devices.unknownEnroller');
+    const platformLabel = getPlatformLabel(device.platform, device.architecture, device.metadata);
+    const shareSourceNames = deviceShareSourceNames(device);
 
-  const handleRemove = () =>
-    unlessPinnedByFixedAgents(t('devices.remove.blockedTitle'), confirmRemove);
-
-  const enrollerName =
-    device.enroller?.fullName ||
-    device.enroller?.username ||
-    t('workspaceSetting.devices.unknownEnroller');
-  const platformLabel = getPlatformLabel(device.platform, device.architecture, device.metadata);
-
-  return (
-    <div
-      className={styles.card}
-      ref={cardRef}
-      role={'link'}
-      tabIndex={0}
-      onClick={onOpen}
-      onKeyDown={(e) => {
-        // Native link keyboard semantics for the div-as-link card. Only the
-        // card itself — keys inside the action menu stay with the menu.
-        if (e.key === 'Enter' && e.target === e.currentTarget) {
-          e.preventDefault();
-          onOpen();
-        }
-      }}
-    >
-      <Flexbox className={styles.body} gap={20}>
-        <Flexbox horizontal align={'flex-start'} gap={16}>
-          <div className={styles.iconTile}>
-            {isManaged ? (
-              <Icon icon={CloudIcon} size={ICON_SIZE.xl} />
-            ) : (
-              getDeviceIcon(device.platform, ICON_SIZE.xl)
-            )}
-          </div>
-
-          <Flexbox flex={1} gap={4} style={{ minWidth: 0 }}>
-            <Flexbox horizontal align={'center'} gap={6} style={{ minWidth: 0 }}>
-              <Text ellipsis fontSize={16} weight={600}>
-                {displayName}
-              </Text>
-              {device.scope === 'workspace' && device.visibility === 'private' && (
-                <PrivateLockIcon />
+    return (
+      <div
+        className={styles.card}
+        ref={cardRef}
+        role={'link'}
+        tabIndex={0}
+        onClick={onOpen}
+        onKeyDown={(e) => {
+          // Native link keyboard semantics for the div-as-link card. Only the
+          // card itself — keys inside the action menu stay with the menu.
+          if (e.key === 'Enter' && e.target === e.currentTarget) {
+            e.preventDefault();
+            onOpen();
+          }
+        }}
+      >
+        <Flexbox className={styles.body} gap={20}>
+          <Flexbox horizontal align={'flex-start'} gap={16}>
+            <div className={styles.iconTile}>
+              {isManaged ? (
+                <Icon icon={CloudIcon} size={ICON_SIZE.xl} />
+              ) : (
+                getDeviceIcon(device.platform, ICON_SIZE.xl)
               )}
-            </Flexbox>
-            <Flexbox horizontal align={'center'} gap={6} wrap={'wrap'}>
-              {platformLabel && (
-                <Text fontSize={13} type={'secondary'}>
-                  {platformLabel}
+            </div>
+
+            <Flexbox flex={1} gap={4} style={{ minWidth: 0 }}>
+              <Flexbox horizontal align={'center'} gap={6} style={{ minWidth: 0 }}>
+                <Text ellipsis fontSize={16} weight={600}>
+                  {displayName}
                 </Text>
-              )}
-              {deviceClientKinds(device).map((kind) => (
-                <Tag key={kind} size={'small'}>
-                  {kind}
-                </Tag>
-              ))}
-              {idFragment && (
-                <Text fontSize={12} type={'secondary'}>
-                  #{idFragment}
-                </Text>
-              )}
-              {isCurrent && <Tag size={'small'}>{t('devices.currentBadge')}</Tag>}
-              {device.scope === 'workspace' && device.sharedFromPersonal && (
-                // Member-shared machine (vs directly enrolled infra) — mirrors the
-                // "Shared by {name}" tag on workspace connectors/credentials.
-                <Tag size={'small'}>{t('devices.share.sharedByTag', { name: enrollerName })}</Tag>
-              )}
-              {device.scope === 'personal' && !!device.sharedWorkspaces?.length && (
-                // At-a-glance "this machine also lives in N workspaces" marker;
-                // the per-workspace list (and revoke) sits on the detail page.
-                <Tag size={'small'}>
-                  {t('devices.share.badge', { count: device.sharedWorkspaces.length })}
-                </Tag>
-              )}
-              {isFallback && (
-                <Tooltip title={t('devices.fallbackTooltip')}>
-                  <Tag icon={<Icon icon={TriangleAlertIcon} />} size={'small'}>
-                    {t('devices.fallbackBadge')}
+                {device.scope === 'workspace' && device.visibility === 'private' && (
+                  <PrivateLockIcon />
+                )}
+              </Flexbox>
+              <Flexbox horizontal align={'center'} gap={6} wrap={'wrap'}>
+                {platformLabel && (
+                  <Text fontSize={13} type={'secondary'}>
+                    {platformLabel}
+                  </Text>
+                )}
+                {deviceClientKinds(device).map((kind) => (
+                  <Tag key={kind} size={'small'}>
+                    {kind}
                   </Tag>
+                ))}
+                {idFragment && (
+                  <Text fontSize={12} type={'secondary'}>
+                    #{idFragment}
+                  </Text>
+                )}
+                {isCurrent && <Tag size={'small'}>{t('devices.currentBadge')}</Tag>}
+                {device.scope === 'workspace' && device.sharedByAdmin && (
+                  // Console-created share: the tag answers "why is this here and
+                  // why can't I remove it", so the read-only boundary is not a
+                  // surprise when the card has no actions menu.
+                  <Tooltip title={t('devices.share.adminReadonlyHint')}>
+                    <Tag color={'gold'} size={'small'}>
+                      {t('devices.share.adminShared')}
+                    </Tag>
+                  </Tooltip>
+                )}
+                {device.scope === 'workspace' && device.sharedFromPersonal && (
+                  // Member-shared machine (vs directly enrolled infra) — mirrors the
+                  // "Shared by {name}" tag on workspace connectors/credentials.
+                  <Tag size={'small'}>{t('devices.share.sharedByTag', { name: enrollerName })}</Tag>
+                )}
+                {shareSourceNames.length > 0 && (
+                  // At-a-glance "this machine also lives in these workspaces"
+                  // marker; the per-workspace list (and revoke) sits on the
+                  // detail page. The aggregate page shows one card per
+                  // `deviceId`, so every source is named here.
+                  <Tag size={'small'}>
+                    {t('devices.share.sourceTag', {
+                      names: shareSourceNames.join(t('devices.share.sourceSeparator')),
+                    })}
+                  </Tag>
+                )}
+                {isFallback && (
+                  <Tooltip title={t('devices.fallbackTooltip')}>
+                    <Tag icon={<Icon icon={TriangleAlertIcon} />} size={'small'}>
+                      {t('devices.fallbackBadge')}
+                    </Tag>
+                  </Tooltip>
+                )}
+              </Flexbox>
+            </Flexbox>
+
+            <Flexbox
+              horizontal
+              align={'center'}
+              gap={8}
+              style={{ flex: 'none' }}
+              onClick={(e) => e.stopPropagation()}
+            >
+              {device.scope === 'workspace' && device.enroller && (
+                // Enroller avatar — the at-a-glance "who put this here" answer for
+                // shared workspace pools. Hidden in personal scope (always the
+                // caller) and for ghost rows (no row yet).
+                <Tooltip title={t('workspaceSetting.devices.enrolledBy', { name: enrollerName })}>
+                  <UserAvatar avatar={device.enroller.avatar} name={enrollerName} size={20} />
                 </Tooltip>
               )}
+              {canEdit && (
+                <DropdownMenu
+                  placement={'bottomRight'}
+                  items={[
+                    ...remoteViewItems,
+                    ...visibilityItems,
+                    ...shareItems,
+                    {
+                      danger: true,
+                      icon: <Icon icon={Trash2Icon} />,
+                      key: 'remove',
+                      label: t('devices.actions.remove'),
+                      onClick: handleRemove,
+                    },
+                  ]}
+                >
+                  <ActionIcon icon={MoreVerticalIcon} size={'small'} title={tCommon('more')} />
+                </DropdownMenu>
+              )}
             </Flexbox>
           </Flexbox>
 
-          <Flexbox
-            horizontal
-            align={'center'}
-            gap={8}
-            style={{ flex: 'none' }}
-            onClick={(e) => e.stopPropagation()}
-          >
-            {device.scope === 'workspace' && device.enroller && (
-              // Enroller avatar — the at-a-glance "who put this here" answer for
-              // shared workspace pools. Hidden in personal scope (always the
-              // caller) and for ghost rows (no row yet).
-              <Tooltip title={t('workspaceSetting.devices.enrolledBy', { name: enrollerName })}>
-                <UserAvatar avatar={device.enroller.avatar} name={enrollerName} size={20} />
-              </Tooltip>
-            )}
-            {canEdit && (
-              <DropdownMenu
-                placement={'bottomRight'}
-                items={[
-                  ...remoteViewItems,
-                  ...visibilityItems,
-                  ...shareItems,
-                  {
-                    danger: true,
-                    icon: <Icon icon={Trash2Icon} />,
-                    key: 'remove',
-                    label: t('devices.actions.remove'),
-                    onClick: handleRemove,
-                  },
-                ]}
-              >
-                <ActionIcon icon={MoreVerticalIcon} size={'small'} title={tCommon('more')} />
-              </DropdownMenu>
-            )}
-          </Flexbox>
-        </Flexbox>
-
-        {hasDistinctHostname ? (
-          <div className={styles.infoGrid}>
-            <Flexbox gap={4} style={{ minWidth: 0 }}>
-              <Text fontSize={13} type={'secondary'}>
-                {t('devices.card.hostname')}
-              </Text>
-              <span className={styles.code} title={device.hostname ?? undefined}>
-                {device.hostname || '--'}
-              </span>
-            </Flexbox>
-            <Flexbox gap={4} style={{ minWidth: 0 }}>
+          {hasDistinctHostname ? (
+            <div className={styles.infoGrid}>
+              <Flexbox gap={4} style={{ minWidth: 0 }}>
+                <Text fontSize={13} type={'secondary'}>
+                  {t('devices.card.hostname')}
+                </Text>
+                <span className={styles.code} title={device.hostname ?? undefined}>
+                  {device.hostname || '--'}
+                </span>
+              </Flexbox>
+              <Flexbox gap={4} style={{ minWidth: 0 }}>
+                <Text fontSize={13} type={'secondary'}>
+                  {t('devices.card.runningTopics')}
+                </Text>
+                <DeviceRunningSummaryValue
+                  deviceId={device.deviceId}
+                  online={runningTopicsReachable}
+                />
+              </Flexbox>
+            </div>
+          ) : (
+            <div className={styles.infoRow}>
               <Text fontSize={13} type={'secondary'}>
                 {t('devices.card.runningTopics')}
               </Text>
@@ -442,69 +479,65 @@ const DeviceCard = memo<DeviceCardProps>(({ device, idFragment, isCurrent, onOpe
                 deviceId={device.deviceId}
                 online={runningTopicsReachable}
               />
-            </Flexbox>
-          </div>
-        ) : (
-          <div className={styles.infoRow}>
-            <Text fontSize={13} type={'secondary'}>
-              {t('devices.card.runningTopics')}
-            </Text>
-            <DeviceRunningSummaryValue deviceId={device.deviceId} online={runningTopicsReachable} />
-          </div>
-        )}
+            </div>
+          )}
 
-        {healthVariant === 'sleeping' ? (
-          <div className={styles.statusNotice}>
-            <Text fontSize={13} weight={500}>
-              {t('devices.card.sleepingTitle')}
-            </Text>
-            <Text color={cssVar.colorTextTertiary} fontSize={12}>
-              {t('devices.card.sleepingDesc')}
-            </Text>
-          </div>
-        ) : healthVariant === 'offline' ? (
-          <div className={styles.statusNotice}>
-            <Text fontSize={13} type={'secondary'} weight={500}>
-              {t('devices.card.offlineTitle')}
-            </Text>
-            <Text color={cssVar.colorTextTertiary} fontSize={12}>
-              {t('devices.card.offlineDesc')}
-            </Text>
-          </div>
-        ) : usage.loading || healthVariant === 'loading' ? (
-          <UsageMeterGroup loading>
-            <UsageMeterSkeleton />
-            <UsageMeterSkeleton />
-          </UsageMeterGroup>
-        ) : (
-          <UsageMeterGroup>
-            <UsageMeter label={t('devices.card.cpuUsage')} value={usage.latest?.cpuPercent} />
-            <UsageMeter label={t('devices.card.memoryUsage')} value={usage.latest?.memoryPercent} />
-            {usage.reportsDisk && (
-              <UsageMeter label={t('devices.card.diskUsage')} value={usage.latest?.diskPercent} />
-            )}
-          </UsageMeterGroup>
-        )}
-      </Flexbox>
+          {healthVariant === 'sleeping' ? (
+            <div className={styles.statusNotice}>
+              <Text fontSize={13} weight={500}>
+                {t('devices.card.sleepingTitle')}
+              </Text>
+              <Text color={cssVar.colorTextTertiary} fontSize={12}>
+                {t('devices.card.sleepingDesc')}
+              </Text>
+            </div>
+          ) : healthVariant === 'offline' ? (
+            <div className={styles.statusNotice}>
+              <Text fontSize={13} type={'secondary'} weight={500}>
+                {t('devices.card.offlineTitle')}
+              </Text>
+              <Text color={cssVar.colorTextTertiary} fontSize={12}>
+                {t('devices.card.offlineDesc')}
+              </Text>
+            </div>
+          ) : usage.loading || healthVariant === 'loading' ? (
+            <UsageMeterGroup loading>
+              <UsageMeterSkeleton />
+              <UsageMeterSkeleton />
+            </UsageMeterGroup>
+          ) : (
+            <UsageMeterGroup>
+              <UsageMeter label={t('devices.card.cpuUsage')} value={usage.latest?.cpuPercent} />
+              <UsageMeter
+                label={t('devices.card.memoryUsage')}
+                value={usage.latest?.memoryPercent}
+              />
+              {usage.reportsDisk && (
+                <UsageMeter label={t('devices.card.diskUsage')} value={usage.latest?.diskPercent} />
+              )}
+            </UsageMeterGroup>
+          )}
+        </Flexbox>
 
-      <Flexbox horizontal align={'center'} className={styles.footer} gap={8}>
-        <span
-          aria-hidden
-          className={styles.presence}
-          style={{ background: presenceDotColor(managedStatus, online) }}
-        />
-        <Text
-          ellipsis
-          fontSize={13}
-          style={{ minWidth: 0 }}
-          type={managedStatus === 'failed' ? 'danger' : 'secondary'}
-        >
-          {activityText}
-        </Text>
-      </Flexbox>
-    </div>
-  );
-});
+        <Flexbox horizontal align={'center'} className={styles.footer} gap={8}>
+          <span
+            aria-hidden
+            className={styles.presence}
+            style={{ background: presenceDotColor(managedStatus, online) }}
+          />
+          <Text
+            ellipsis
+            fontSize={13}
+            style={{ minWidth: 0 }}
+            type={managedStatus === 'failed' ? 'danger' : 'secondary'}
+          >
+            {activityText}
+          </Text>
+        </Flexbox>
+      </div>
+    );
+  },
+);
 
 DeviceCard.displayName = 'DeviceCard';
 

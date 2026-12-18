@@ -37,10 +37,13 @@ export interface RunFactsSource {
  * that failed keeps failing for the turn rather than passing as an empty row.
  */
 export interface RunFacts {
+  /** The run's database, so a gate can resolve deployment-level config (CUST-009). */
+  db: LobeChatDatabase;
   /** System info of a device routed for this run; one RPC per device and scope. */
   deviceSystemInfo: (
     deviceId: string,
     scope?: 'personal' | 'workspace',
+    deviceWorkspaceId?: string,
   ) => Promise<DeviceSystemInfo | undefined>;
   /** Forget a topic row so the next `topic` read for it reads again. */
   invalidateTopic: (topicId: string) => void;
@@ -101,14 +104,16 @@ export const createRunFacts = ({
   workspaceId,
 }: RunFactsSource): RunFacts => {
   const readDeviceSystemInfo = memoize(async (key: string) => {
-    const [deviceId, scope] = key.split(KEY_SEPARATOR);
+    const [deviceId, scope, deviceWorkspaceId] = key.split(KEY_SEPARATOR);
     // Workspace devices need the workspace id to resolve their connection;
     // personal ones (including a workspace run routed to the caller's own
-    // machine) must not receive it.
+    // machine) must not receive it. The routed device's own workspace wins:
+    // a personal run can reach a workspace device, and its run workspace id is
+    // empty there.
     return deviceGateway.queryDeviceSystemInfo(
       userId,
       deviceId,
-      scope === 'workspace' ? workspaceId : undefined,
+      scope === 'workspace' ? deviceWorkspaceId || workspaceId : undefined,
       { maxAgeMs: DEVICE_SYSTEM_INFO_MAX_AGE_MS },
     );
   });
@@ -156,8 +161,11 @@ export const createRunFacts = ({
   };
 
   return {
-    deviceSystemInfo: (deviceId, scope) =>
-      readDeviceSystemInfo([deviceId, scope ?? 'personal'].join(KEY_SEPARATOR)),
+    db,
+    deviceSystemInfo: (deviceId, scope, deviceWorkspaceId) =>
+      readDeviceSystemInfo(
+        [deviceId, scope ?? 'personal', deviceWorkspaceId ?? ''].join(KEY_SEPARATOR),
+      ),
     invalidateTopic: (topicId) => {
       topics.delete(topicId);
     },

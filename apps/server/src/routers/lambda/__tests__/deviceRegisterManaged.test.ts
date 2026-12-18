@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
   assertNoCrossUserPrivateConflict: vi.fn(),
   enrollWorkspace: vi.fn(),
   findByDeviceId: vi.fn(),
+  findEnrollmentsWithCallerRole: vi.fn(),
   findWorkspaceDeviceById: vi.fn(),
   overwriteSharedWorkspaceDevice: vi.fn(),
   register: vi.fn(),
@@ -17,12 +18,31 @@ const mocks = vi.hoisted(() => ({
   unenrollWorkspace: vi.fn(),
 }));
 
+// These tests drive the device router with a synthetic workspace context; workspace
+// membership itself is covered by the device workspace-scope regression test, so the
+// workspace builders are plain procedures here and the file keeps testing the device
+// behaviour it owns.
+vi.mock('@/business/server/trpc-middlewares/workspaceAuth', async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
+  const { trpc } = await vi.importActual<{ trpc: any }>('@/libs/trpc/lambda/init');
+  const passThrough = trpc.middleware(async (opts: any) => opts.next());
+
+  return {
+    ...actual,
+    lobeWorkspaceAuth: passThrough,
+    requireWorkspaceRole: () => passThrough,
+    wsCompatProcedure: trpc.procedure,
+    wsProcedure: trpc.procedure,
+  };
+});
+
 vi.mock('@/database/core/db-adaptor', () => ({ getServerDB: vi.fn() }));
 vi.mock('@/database/models/device', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   DeviceModel: class {
     assertNoCrossUserPrivateConflict = mocks.assertNoCrossUserPrivateConflict;
     findByDeviceId = mocks.findByDeviceId;
+    findEnrollmentsWithCallerRole = mocks.findEnrollmentsWithCallerRole;
     findWorkspaceDeviceById = mocks.findWorkspaceDeviceById;
     overwriteSharedWorkspaceDevice = mocks.overwriteSharedWorkspaceDevice;
     register = mocks.register;
@@ -53,6 +73,7 @@ const workspaceCaller = () =>
 describe('registering a managed cloud device id', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.findEnrollmentsWithCallerRole.mockResolvedValue([]);
     mocks.findWorkspaceDeviceById.mockResolvedValue(undefined);
   });
 

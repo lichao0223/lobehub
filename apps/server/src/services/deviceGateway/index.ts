@@ -39,6 +39,13 @@ export type { DeviceAttachment, DeviceStatusResult, DeviceSystemInfo };
 export type DeviceSystemInfoRead =
   { ok: true; systemInfo: DeviceSystemInfo } | { ok: false; reason: string };
 
+/**
+ * Outcome of a device-list read. Same shape as {@link DeviceSystemInfoRead}:
+ * a failed read says why instead of answering an empty list.
+ */
+export type DeviceListRead =
+  { ok: true; devices: DeviceAttachment[] } | { ok: false; reason: string };
+
 /** One extra attempt for a device read; see `readDevices`. */
 const DEVICE_READ_ATTEMPTS = 2;
 const DEVICE_READ_RETRY_DELAY_MS = 250;
@@ -130,18 +137,6 @@ export class DeviceGateway {
     );
   }
 
-  async readDeviceList(userId: string, workspaceId?: string): Promise<DeviceAttachment[] | null> {
-    const client = this.getClient();
-    if (!client) return null;
-
-    return this.readDevices<DeviceAttachment[] | null>(
-      'readDeviceList',
-      { userId, workspaceId },
-      () => this.fetchDeviceList(client, userId, workspaceId),
-      null,
-    );
-  }
-
   private async fetchDeviceList(
     client: GatewayHttpClient,
     userId: string,
@@ -177,6 +172,46 @@ export class DeviceGateway {
       online: true,
       platform: d.platform,
     }));
+  }
+
+  /**
+   * The device pool with the failure spelled out: `ok: false` means the gateway
+   * did not answer, which is NOT the same as "this principal has no devices".
+   *
+   * {@link queryDeviceList} stays as it is — every caller of it treats the
+   * online set as a hint and already accepts `[]` on failure. A caller that
+   * must tell "nothing is online" from "we could not ask" (the admin device
+   * overview renders the latter as `unknown`, never as `offline`) reads through
+   * here instead.
+   */
+  async readDeviceList(userId: string, workspaceId?: string): Promise<DeviceListRead> {
+    const client = this.getClient();
+    if (!client) return { ok: false, reason: 'GATEWAY_NOT_CONFIGURED' };
+
+    for (let attempt = 1; attempt <= DEVICE_READ_ATTEMPTS; attempt++) {
+      try {
+        return {
+          devices: await this.fetchDeviceList(client, userId, workspaceId),
+          ok: true,
+        };
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        if (attempt < DEVICE_READ_ATTEMPTS) {
+          await new Promise((resolve) => setTimeout(resolve, DEVICE_READ_RETRY_DELAY_MS));
+          continue;
+        }
+        console.warn('[DeviceGateway] readDeviceList failed; reporting an unreadable pool', {
+          attempts: attempt,
+          error: message,
+          userId,
+          workspaceId,
+        });
+        return { ok: false, reason: describeGatewayRequestFailure(error, 'RPC call').code };
+      }
+    }
+
+    // Unreachable: the loop returns on success or on its last failed attempt.
+    return { ok: false, reason: 'GATEWAY_ERROR' };
   }
 
   /**

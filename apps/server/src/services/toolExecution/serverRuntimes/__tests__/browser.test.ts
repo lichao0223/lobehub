@@ -10,13 +10,47 @@ vi.mock('@/server/services/deviceGateway/authorizedToolCall', () => ({
 }));
 
 const mockQueryDeviceList = vi.fn();
-const mockReadDeviceSystemInfo = vi.fn();
 vi.mock('@/server/services/deviceGateway', () => ({
   deviceGateway: {
     queryDeviceList: (...args: unknown[]) => mockQueryDeviceList(...args),
     readDeviceSystemInfo: (...args: unknown[]) => mockReadDeviceSystemInfo(...args),
   },
 }));
+
+/**
+ * The runtime asks the channel layer twice for one device: what kind of client
+ * it has, and (for a CLI) whether that client serves the browser tool. Both
+ * answers are keyed off the pool the runtime resolved, so the mocks are stubs
+ * here and the assertions stay about what the runtime asks FOR.
+ */
+const { mockReadDeviceSystemInfo, mockResolveDevicePool } = vi.hoisted(() => ({
+  mockReadDeviceSystemInfo: vi.fn(),
+  mockResolveDevicePool: vi.fn(),
+}));
+vi.mock('@/server/services/deviceGateway/deviceChannels', async (importOriginal) => {
+  const actual = (await importOriginal<Record<string, unknown>>()) as any;
+  return {
+    ...actual,
+    // The real helper, so the address the runtime derived is exactly what
+    // reaches the gateway mock — that address is the point of the regression.
+    readDeviceClientSystemInfo: (userId: string, deviceId: string, pool: any, options: unknown) =>
+      mockReadDeviceSystemInfo(userId, deviceId, pool?.workspaceId, options),
+    // Classification itself is covered in deviceChannels.test.ts; here it only
+    // has to read the presence this test stubbed.
+    resolveDeviceClientKind: async (userId: string, deviceId: string, workspaceId?: string) => {
+      try {
+        const devices = await mockQueryDeviceList(userId, workspaceId);
+        const device = (devices ?? []).find((item: any) => item.deviceId === deviceId);
+        return actual.clientKindFromChannels(device?.channels);
+      } catch {
+        // A gateway that did not answer is `unknown`, never a claim about what
+        // the device runs — same contract the real resolver has.
+        return 'unknown';
+      }
+    },
+    resolveDevicePool: (...args: unknown[]) => mockResolveDevicePool(...args),
+  };
+});
 
 const mockUploadBase64 = vi.fn();
 vi.mock('@/server/services/file', () => ({
@@ -42,6 +76,10 @@ describe('browserRuntime', () => {
     vi.clearAllMocks();
     mockQueryDeviceList.mockResolvedValue([]);
     mockReadDeviceSystemInfo.mockResolvedValue({ ok: true, systemInfo: {} });
+    mockResolveDevicePool.mockImplementation(async (params: any) => ({
+      resolved: true,
+      workspaceId: params.workspaceId,
+    }));
   });
 
   describe('device client kind', () => {

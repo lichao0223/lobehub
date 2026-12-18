@@ -24,6 +24,7 @@ export const SuccessState = memo<SuccessStateProps>(
     onOpenLayers,
     onCopySeed,
     onShare,
+    onContinueEdit,
     seedTooltip,
   }) => {
     const { t } = useTranslation('image');
@@ -60,6 +61,7 @@ export const SuccessState = memo<SuccessStateProps>(
           showDownload
           seedTooltip={seedTooltip}
           showCopySeed={!!generation.seed}
+          onContinueEdit={onContinueEdit}
           onCopySeed={onCopySeed}
           onDelete={onDelete}
           onDownload={onDownload}

@@ -4,9 +4,12 @@ import { BRANDING_NAME } from '@lobechat/business-const';
 import type { DeviceClient } from '@lobechat/types';
 import debug from 'debug';
 
-import { deviceGateway } from '@/server/services/deviceGateway';
 import { executeAuthorizedDeviceToolCall } from '@/server/services/deviceGateway/authorizedToolCall';
-import { resolveDeviceClientKind } from '@/server/services/deviceGateway/deviceChannels';
+import {
+  readDeviceClientSystemInfo,
+  resolveDeviceClientKind,
+  resolveDevicePool,
+} from '@/server/services/deviceGateway/deviceChannels';
 import { FileService } from '@/server/services/file';
 
 import { buildNoActiveDeviceResult, REMOTE_DEVICE_TOOL_IDENTIFIER } from './noActiveDevice';
@@ -200,20 +203,30 @@ export const browserRuntime: ServerRuntimeRegistration = {
     let targetPromise: Promise<BrowserTarget> | undefined;
     const resolveTarget = async (): Promise<BrowserTarget> => {
       const workspaceId = await getDeviceWorkspaceId();
+      // One pool for both reads. A personal run carries no workspaceId, and a
+      // machine shared into a workspace keeps no personal connection, so the
+      // database has to name the device's principal — otherwise presence asks
+      // the personal pool, finds nothing, and the device reads as `unknown`
+      // (T-360). The CLI capability read must then ask the SAME principal, or
+      // it answers nothing and reads as a CLI that lacks the browser tool.
+      const pool = await resolveDevicePool({
+        db: context.serverDB,
+        deviceId: context.activeDeviceId!,
+        userId: context.userId!,
+        workspaceId,
+      });
       const clientKind = await resolveDeviceClientKind(
         context.userId!,
         context.activeDeviceId!,
         workspaceId,
+        { pool },
       );
       // `unknown` keeps the desktop dispatch this runtime always made.
       if (clientKind !== 'cli-only') return ['desktop'];
 
-      const cli = await deviceGateway.readDeviceSystemInfo(
-        context.userId!,
-        context.activeDeviceId!,
-        workspaceId,
-        { clientKinds: ['cli'] },
-      );
+      const cli = await readDeviceClientSystemInfo(context.userId!, context.activeDeviceId!, pool, {
+        clientKinds: ['cli'],
+      });
       if (!cli.ok) return { unverified: cli.reason };
       if (cli.systemInfo.supportedTools?.includes(BrowserIdentifier)) return ['cli'];
       log('cli-only device %s does not offer the browser tool', context.activeDeviceId);

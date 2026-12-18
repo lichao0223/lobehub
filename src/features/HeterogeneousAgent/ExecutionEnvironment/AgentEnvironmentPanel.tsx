@@ -40,26 +40,21 @@ import {
 } from '@/features/DeviceManager/devicePicker';
 import { OfflineDevicesToggle } from '@/features/DeviceManager/OfflineDevicesToggle';
 import { PrivateDeviceBlockPopover } from '@/features/DeviceManager/PrivateDeviceBlock';
-import {
-  devicePoolForAgent,
-  ExecutionTargetDeviceStatus,
-  ExecutionTargetIcon,
-} from '@/features/ExecutionTargetPicker';
+import { useScopedDeviceList } from '@/features/DeviceManager/useScopedDeviceList';
+import { ExecutionTargetDeviceStatus, ExecutionTargetIcon } from '@/features/ExecutionTargetPicker';
 import { getPrivateDeviceBlock } from '@/features/HeterogeneousAgent/ExecutionEnvironment/heteroTargetSelection';
 import { useAgentManagementAccess } from '@/features/ResourcePermission/useAgentManagementAccess';
 import { useWorkspaceAwareNavigate } from '@/features/Workspace/useWorkspaceAwareNavigate';
 import { isHeterogeneousSandboxExecutionAvailable } from '@/helpers/executionTarget';
 import { useAgentStore } from '@/store/agent';
-import { useDeviceList } from '@/store/device';
 import { serverConfigSelectors, useServerConfigStore } from '@/store/serverConfig';
 import { useUserStore } from '@/store/user';
 import { userProfileSelectors } from '@/store/user/selectors';
 import { densityTokens } from '@/styles/density.stylex';
 
 import CloudMachineSummaryCard from './CloudMachineSummaryCard';
+import { type EnvironmentMode, resolveEnvironmentMode } from './environmentMode';
 import type { ExecutionScope } from './executionScope';
-
-type EnvironmentMode = 'cloud' | 'device' | 'none' | 'sandbox';
 
 const styles = stylex.create({
   card: {
@@ -176,6 +171,14 @@ const styles = stylex.create({
     cursor: 'not-allowed',
     opacity: 0.55,
   },
+  modeGrid2: {
+    display: 'grid',
+    gap: 10,
+    gridTemplateColumns: {
+      '@container (max-width: 420px)': 'minmax(0, 1fr)',
+      'default': 'repeat(2, minmax(0, 1fr))',
+    },
+  },
   modeGrid3: {
     display: 'grid',
     gap: 10,
@@ -249,27 +252,11 @@ interface AgentEnvironmentPanelProps {
   target?: DeviceExecutionTarget;
 }
 
-const resolveInitialMode = ({
-  boundDevice,
-  target,
-}: {
-  boundDevice?: DeviceListItem;
-  target?: DeviceExecutionTarget;
-}): EnvironmentMode | null => {
-  if (!target) return null;
-  if (target === 'device' && boundDevice && isManagedCloudDevice(boundDevice)) return 'cloud';
-  if (target === 'sandbox') return 'sandbox';
-  // Only a heterogeneous device-only provider still resolves `none`: its
-  // pending selection, where no card is active until the user picks a device.
-  if (target === 'none') return 'none';
-  return 'device';
-};
-
 /**
  * Full-page visual execution-environment selector for an Agent:
- * lays out Cloud Machine, Cloud Sandbox, and My Devices as scannable
- * decision cards, followed by the contextual configuration / summary panel for
- * the selected mode.
+ * lays out Cloud Sandbox and My Devices as scannable decision cards — plus Cloud
+ * Machine where the deployment enables managed cloud devices — followed by the
+ * contextual configuration / summary panel for the selected mode.
  */
 const AgentEnvironmentPanel = ({
   agentId,
@@ -300,19 +287,23 @@ const AgentEnvironmentPanel = ({
   });
   const supportsSandbox = isHeterogeneousSandboxExecutionAvailable(providerType);
   const builtin = !providerType;
-  const showManagedDeviceCreate = useServerConfigStore(
-    serverConfigSelectors.enableManagedCloudDevice,
-  );
-  const canCreateAndBindCloudDevice = showManagedDeviceCreate && isSelectable;
+  const cloudMachineEnabled = useServerConfigStore(serverConfigSelectors.enableManagedCloudDevice);
+  const canCreateAndBindCloudDevice = cloudMachineEnabled && isSelectable;
   const managedDeviceFeatured = useManagedDeviceFeatured(scope);
 
-  const { data: devices, error, isConfirmed, mutate } = useDeviceList();
-  const pool = devicePoolForAgent(devices, isWorkspaceAgent);
+  // A workspace agent lists the active workspace; a personal agent reads the
+  // cross-workspace aggregate, so a machine shared to one of their workspaces is
+  // pickable here — the server routes a personal run by the device's workspace.
+  const { error, isConfirmed, mutate, pool } = useScopedDeviceList(scope);
   const cloudDevices = pool.filter(isManagedCloudDevice);
   const connectedDevices = pool.filter((d) => !isManagedCloudDevice(d));
   const boundDevice = target === 'device' ? pool.find((d) => d.deviceId === deviceId) : undefined;
 
-  const derivedMode = resolveInitialMode({ boundDevice, target });
+  const derivedMode = resolveEnvironmentMode({
+    boundDevice,
+    cloudEnabled: cloudMachineEnabled,
+    target,
+  });
   const targetKey = `${target}:${deviceId ?? ''}`;
   const [previewState, setPreviewState] = useState<{ key: string; mode: EnvironmentMode } | null>(
     null,
@@ -427,6 +418,23 @@ const AgentEnvironmentPanel = ({
     key: EnvironmentMode;
     title: string;
   }[] = [
+    // Cloud Machine only exists where managed cloud devices are enabled; elsewhere the card
+    // (and the cloud context panel below) has no reachable entry and must not render.
+    ...(cloudMachineEnabled
+      ? [
+          {
+            badge: (
+              <Tag color={'info'} size={'small'} style={{ flex: 'none' }}>
+                {t('settingAgent.envPage.modes.cloud.badge')}
+              </Tag>
+            ),
+            desc: t('settingAgent.envPage.modes.cloud.desc'),
+            icon: <Icon icon={CloudIcon} size={ICON_SIZE.md} />,
+            key: 'cloud' as const,
+            title: t('settingAgent.envPage.modes.cloud.title'),
+          },
+        ]
+      : []),
     {
       badge: (
         <Tag color={'info'} size={'small'} style={{ flex: 'none' }}>
@@ -551,7 +559,13 @@ const AgentEnvironmentPanel = ({
         <div
           aria-label={t('settingAgent.envPage.modeTitle')}
           role={'radiogroup'}
-          {...stylex.props(modes.length === 4 ? styles.modeGrid4 : styles.modeGrid3)}
+          {...stylex.props(
+            modes.length >= 4
+              ? styles.modeGrid4
+              : modes.length === 3
+                ? styles.modeGrid3
+                : styles.modeGrid2,
+          )}
         >
           {modes.map((mode) => {
             const active = activeMode === mode.key;
@@ -602,7 +616,7 @@ const AgentEnvironmentPanel = ({
       {error ? <AsyncError error={error} variant={'inline'} onRetry={() => void mutate()} /> : null}
 
       {/* ─── Contextual panel for the active mode ─── */}
-      {activeMode === 'cloud' && (
+      {cloudMachineEnabled && activeMode === 'cloud' && (
         <Flexbox gap={12}>
           {cloudDevices.length > 0 ? (
             selectedCloudDevice ? (
@@ -611,6 +625,7 @@ const AgentEnvironmentPanel = ({
                 devices={cloudDevices}
                 isDeviceDisabled={() => isPending || !isSelectable || !isConfirmed}
                 isDeviceLocked={isDeviceBlocked}
+                refreshDevices={mutate}
                 renderLockedDevice={renderBlockedDevice}
                 createAction={
                   canCreateAndBindCloudDevice ? (

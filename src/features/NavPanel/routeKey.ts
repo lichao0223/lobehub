@@ -19,11 +19,15 @@ export const resolveNavPanelKey = (
   }
 
   switch (rootSegment) {
+    // Fork: the admin console owns its own sidebar instead of inheriting home.
+    case 'admin': {
+      return 'admin';
+    }
+
     // An artboard's own page is a canvas: it takes the whole window.
     case 'artboards': {
       return childSegment ? FULLSCREEN_NAV_KEY : 'home';
     }
-
     case 'agent': {
       return grandchildSegment === 'docs' ? 'agent-docs' : 'agent';
     }

@@ -18,6 +18,7 @@ import {
   FlaskConical,
   GaugeIcon,
   Gift,
+  GitBranchIcon,
   Info,
   KeyboardIcon,
   KeyIcon,
@@ -38,6 +39,7 @@ import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { useCodingPlansTab } from '@/business/client/hooks/useCodingPlansTab';
+import { useLabsSettingsVisible } from '@/features/AdminConsole/Labs/visibility';
 import {
   MARKETPLACE_INSTALLED_MCP_PATH,
   MARKETPLACE_INSTALLED_SKILLS_PATH,
@@ -107,6 +109,8 @@ export const useCategory = () => {
     return avatar;
   }, [avatar, remoteServerUrl]);
   const enableBusinessFeatures = useServerConfigStore(serverConfigSelectors.enableBusinessFeatures);
+  // CUST-009: admin-managed Labs hides the per-user page from normal users.
+  const showLabs = useLabsSettingsVisible();
   const codingPlansTab = useCodingPlansTab();
   const categoryGroups: CategoryGroup[] = useMemo(() => {
     const groups: CategoryGroup[] = [];
@@ -282,9 +286,17 @@ export const useCategory = () => {
         key: SettingsTabs.Webhooks,
         label: t('tab.webhooks'),
       },
+      // Fork-only: the member's own TFS / Azure DevOps account. The page itself
+      // explains when the deployment has no TFS collection configured.
+      {
+        icon: GitBranchIcon,
+        key: SettingsTabs.Tfs,
+        label: t('tab.tfs'),
+      },
     ].filter(Boolean) as CategoryItem[];
 
-    // Every entry is conditional, so a self-hosted deployment may have none.
+    // TFS is always offered; the others depend on features this deployment
+    // turned on, so the group itself can never be empty.
     if (connectionItems.length > 0)
       groups.push({
         items: connectionItems,
@@ -351,7 +363,8 @@ export const useCategory = () => {
         key: SettingsTabs.OAuthApps,
         label: tAuth('tab.oauthApps'),
       },
-      {
+      // CUST-009: admin-managed Labs hides the per-user page from normal users.
+      showLabs && {
         icon: FlaskConical,
         key: SettingsTabs.Labs,
         label: tLabs('title'),
@@ -385,6 +398,7 @@ export const useCategory = () => {
     showProvider,
     enableOAuthApps,
     enableWebhook,
+    showLabs,
     avatarUrl,
     username,
   ]);

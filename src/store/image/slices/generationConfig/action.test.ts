@@ -128,6 +128,12 @@ const mockProviders = [
     name: 'Size Only Provider',
     children: [testImageModels[3]],
   },
+  {
+    id: 'no-schema-provider',
+    name: 'No Schema Provider',
+    // Custom providers may register an image model without a parameter schema
+    children: [{ displayName: 'No Schema Model', id: 'no-schema-model', type: 'image' }],
+  },
 ];
 
 // Mock external dependencies
@@ -294,6 +300,19 @@ describe('GenerationConfigAction', () => {
         imageUrls: ['custom-image-1.png'],
       });
       expect(result.current.parameters?.steps).toBe(customModelDefaultValues.steps);
+    });
+
+    it('should fall back to a prompt-only schema when the model declares none', () => {
+      const { result } = renderHook(() => useImageStore());
+
+      act(() => {
+        result.current.setParamOnInput('prompt', 'keep me');
+        result.current.setModelAndProviderOnSelect('no-schema-model', 'no-schema-provider');
+      });
+
+      expect(result.current.model).toBe('no-schema-model');
+      expect(result.current.parametersSchema).toEqual({ prompt: { default: '' } });
+      expect(result.current.parameters).toEqual({ prompt: 'keep me' });
     });
 
     it('should convert imageUrls[0] to imageUrl when switching to single-image model', () => {

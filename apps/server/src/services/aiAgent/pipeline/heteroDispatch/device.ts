@@ -27,6 +27,7 @@ import {
 } from '@/server/services/deviceGateway/managedDeviceWake';
 import { buildRemoteDeviceHeteroContext } from '@/server/services/heterogeneousAgent/remoteDeviceHeteroContext';
 import { issueRunCredentialTicket } from '@/server/services/managedDeviceCredential/run';
+import { initializeTfsDeviceCheckout } from '@/server/services/tfs/deviceCheckout';
 import { restoreOwnedWorktreeBeforeServerRun } from '@/server/services/worktreeCleanup';
 import { afterUnscoped } from '@/server/utils/scheduleAfterResponse';
 
@@ -36,6 +37,7 @@ import {
   resolveHeteroDispatchErrorType,
   supportsCloudHeterogeneousSandbox,
 } from '../../helpers/heteroErrors';
+import { loadProjectDirectoryCandidates } from '../../projectDirectoryCandidates';
 import { resolveDeviceWorkingDirectoryConfig } from '../../resolveDeviceWorkingDirectory';
 import type { ExecRunContext } from '../../types';
 import { selectCodexDeviceDispatch } from '../codexDeviceRuntime';
@@ -198,8 +200,9 @@ export const dispatchToCliDevice = async (
   // them are reads: a rejected Codex runtime below still leaves nothing written.
   // The device row lives in the DB (the gateway only knows live connections),
   // so read it directly rather than via deviceGateway. The bound device may be
-  // personal (userId-scoped) or a workspace device (workspace-scoped) — look
-  // up both so its defaultCwd resolves.
+  // personal (userId-scoped), a member's own workspace enrollment, or — from a
+  // personal run — a machine one of the caller's workspaces shared; all three
+  // must resolve so its defaultCwd and row id are available.
   const deviceModelForCwd = new DeviceModel(deps.db, deps.userId, deps.workspaceId);
   const [codexRuntime, boundDevice, devicePlan, denySupport, callerToolsSupport] =
     await settleInOrder([
@@ -219,11 +222,11 @@ export const dispatchToCliDevice = async (
           userId: deps.userId,
         }),
       ),
-      traceHeteroStage(
-        'device bound_device',
-        async () =>
-          (await deviceModelForCwd.findByDeviceId(dispatchDeviceId)) ??
-          (await deviceModelForCwd.findWorkspaceDeviceById(dispatchDeviceId)),
+      // CUST-024: one resolver covers personal, own workspace enrollment and a
+      // machine a workspace shared with the caller; the plain two-step lookup
+      // misses the third and leaves defaultCwd/row id unknown.
+      traceHeteroStage('device bound_device', async () =>
+        deviceModelForCwd.findResolvableByDeviceId(dispatchDeviceId),
       ),
       traceHeteroStage('device account_routing', () =>
         resolveClaudeAccountPlan(deps, {
@@ -336,6 +339,19 @@ export const dispatchToCliDevice = async (
   // Resolve the working directory for the run: a topic-level override
   // wins, else the device's user-configured defaultCwd.
   const dispatchWorkspaceId = cliDeviceWorkspaceId;
+  // Last resort before "no cwd at all": the project's own directory on this
+  // machine. A project that registered `<device>:/repo` as a runner expects its
+  // runs to start there, and without it every cwd-gated step (TFS checkout and
+  // the push credentials it injects) is silently skipped.
+  const projectDirectories = await traceHeteroStage('device project_directories', () =>
+    loadProjectDirectoryCandidates({
+      db: deps.db,
+      deviceRowId: boundDevice?.id,
+      projectId: appContext?.projectId ?? topic?.projectId,
+      userId: deps.userId,
+      workspaceId: deps.workspaceId,
+    }),
+  );
   // Resolve via the shared precedence helper so dispatch, workspace-init,
   // and the new-topic backfill below all agree on the cwd.
   const deviceCwdConfig = resolveDeviceWorkingDirectoryConfig({
@@ -344,6 +360,7 @@ export const dispatchToCliDevice = async (
     devicePlatform: boundDevice?.platform,
     initialWorkingDirectory: appContext?.initialTopicMetadata?.workingDirectory,
     initialWorkingDirectoryConfig: appContext?.initialTopicMetadata?.workingDirectoryConfig,
+    projectDirectories,
     // The run's repos, so a directory that IS one of them is skipped: this
     // device cannot have it (`owner/repo` is a cloud repo identifier).
     repos: topicRepos,
@@ -360,6 +377,7 @@ export const dispatchToCliDevice = async (
   // A worktree the app created on the first send is where the session starts
   // (`getWorkingDirSessionPath`), so it needs no description.
   const deviceCwd = getWorkingDirSessionPath(deviceCwdConfig);
+  let tfsGitConfig: [string, string][] | undefined;
   const worktreePath = deviceCwdConfig?.git?.activeWorktree;
   const worktreeContext =
     worktreePath && worktreePath !== deviceCwd
@@ -394,6 +412,32 @@ export const dispatchToCliDevice = async (
     ),
   ]);
 
+  const checkoutReport =
+    !authorizationError && deviceCwd
+      ? await initializeTfsDeviceCheckout({
+          cwd: deviceCwd,
+          db: deps.db,
+          deviceId: dispatchDeviceId,
+          deviceWorkspaceId: dispatchWorkspaceId,
+          onCredential: (config) => {
+            tfsGitConfig = config;
+          },
+          operationId,
+          topicId,
+          userId: deps.userId,
+          workspaceId: deps.workspaceId,
+        })
+      : undefined;
+  // No cwd means no base folder for commands and no place to inject TFS push
+  // credentials. Say so up front instead of letting the run discover it at
+  // `git push`.
+  const workingDirectoryNotice = deviceCwd
+    ? undefined
+    : 'Working directory: this run has no working folder on the device, so commands have no base folder and TFS push credentials are not available. Pick a folder in the execution device switcher, or register this project folder on this device under the project runners.';
+  const initializedSystemContext = [agentSystemContext, workingDirectoryNotice, checkoutReport]
+    .filter(Boolean)
+    .join('\n\n');
+
   // Build only device-relevant context instead of reusing the cloud-sandbox one
   // (which describes an ephemeral /workspace + pre-cloned repos and would mislead
   // the agent). The spawned CLI already receives deviceCwd as its actual cwd.
@@ -424,7 +468,7 @@ export const dispatchToCliDevice = async (
   const deviceSystemContext = buildRemoteDeviceHeteroContext({
     ...deviceWorktreeContext,
     ...uncommittedContext,
-    agentSystemContext,
+    agentSystemContext: initializedSystemContext,
     conversationHistory: resumeSessionId ? undefined : conversationHistory,
     // Fresh sessions only; see `prepareHeteroRun`.
     expertiseContext: resumeSessionId ? undefined : expertiseContext,
@@ -436,7 +480,7 @@ export const dispatchToCliDevice = async (
       ? buildRemoteDeviceHeteroContext({
           ...deviceWorktreeContext,
           ...uncommittedContext,
-          agentSystemContext,
+          agentSystemContext: initializedSystemContext,
           conversationHistory,
           expertiseContext,
           repos: bareRuntime ? undefined : topicRepos,
@@ -545,6 +589,7 @@ export const dispatchToCliDevice = async (
           ...(credentialTicket && { credentialTicket }),
           cwd: deviceCwd,
           deviceId: dispatchDeviceId,
+          tfsGitConfig,
           resumeFallbackSystemContext: deviceResumeFallbackSystemContext,
           ...(runCredential && { runCredential }),
           systemContext: deviceSystemContext,
@@ -554,7 +599,12 @@ export const dispatchToCliDevice = async (
           // Topic scope for device-side heteroIngest/heteroFinish. Distinct
           // from the routing workspace above: a workspace topic on a personal
           // device still has to write back under `deps.workspaceId`.
-          ingestWorkspaceId: deps.workspaceId,
+          //
+          // `null` when the run is personal: it may still be routed through a
+          // workspace the device is shared to (the routing id above), but the
+          // topic belongs to no workspace, so a device falling back to that id
+          // writes back outside the caller's scope and the ingest is refused.
+          ingestWorkspaceId: deps.workspaceId ?? null,
         }),
       );
   await runAccountRecorded;

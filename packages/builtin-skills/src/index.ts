@@ -3,10 +3,12 @@ import type { BuiltinSkill } from '@lobechat/types';
 import { AgentBrowserSkill } from './agent-browser';
 import { ArtifactsSkill } from './artifacts';
 import { LobeHubSkill } from './lobehub';
+import { TfsSkill } from './tfs';
 
 export { AgentBrowserIdentifier } from './agent-browser';
 export { ArtifactsIdentifier } from './artifacts';
 export { LobeHubIdentifier } from './lobehub';
+export { TfsIdentifier } from './tfs';
 export {
   buildReactArtifactProject,
   REACT_ARTIFACT_APP_PATH,
@@ -29,5 +31,6 @@ export const builtinSkills: BuiltinSkill[] = [
   AgentBrowserSkill,
   ArtifactsSkill,
   LobeHubSkill,
+  TfsSkill,
   // FindSkillsSkill
 ];

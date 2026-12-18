@@ -1,7 +1,6 @@
 'use client';
 
 import { agentDisplayName } from '@lobechat/types';
-import { Github } from '@lobehub/icons';
 import {
   ActionIcon,
   Button,
@@ -10,7 +9,6 @@ import {
   createStaticStyles,
   cssVar,
   cx,
-  type DropdownItem,
   DropdownMenu,
   Empty,
   Flexbox,
@@ -46,11 +44,10 @@ import { useAgentDisplayMeta } from '@/features/AgentTasks/shared/useAgentDispla
 import { useFavoriteToggle } from '@/features/Favorites';
 import NavHeader from '@/features/NavHeader';
 import SkeletonList from '@/features/NavPanel/components/SkeletonList';
-import { openCreateProjectFromGithubModal } from '@/features/Projects/CreateFromGithub';
-import { openCreateProjectModal } from '@/features/Projects/CreateProjectModal';
 import ProjectAvatar from '@/features/Projects/ProjectAvatar';
 import ProjectDisabled from '@/features/Projects/ProjectDisabled';
 import { useCanManageProject } from '@/features/Projects/useCanManageProject';
+import { useCreateProjectMenuItems } from '@/features/Projects/useCreateProjectMenuItems';
 import TopicCreatorAvatar from '@/features/TopicCreatorAvatar';
 import WideScreenContainer from '@/features/WideScreenContainer';
 import WorkspaceLink from '@/features/Workspace/WorkspaceLink';
@@ -495,25 +492,7 @@ const ProjectListPage = memo(() => {
     value: mode,
   }));
 
-  const createMenuItems = useMemo<DropdownItem[]>(
-    () => [
-      {
-        icon: PlusIcon,
-        key: 'blank',
-        label: t('create.blank'),
-        onClick: () => openCreateProjectModal(),
-      },
-      {
-        // A filled brand mark: as a component, the menu's Icon wrapper would paint it with
-        // `fill: transparent` (stroke-icon styling) and leave the slot empty.
-        icon: <Github aria-hidden size="1em" />,
-        key: 'github',
-        label: t('create.fromGithub'),
-        onClick: () => openCreateProjectFromGithubModal(),
-      },
-    ],
-    [t],
-  );
+  const createMenuItems = useCreateProjectMenuItems();
 
   // A drop inside search results would reorder only the matches, so dragging
   // waits for the full list.
@@ -577,7 +556,9 @@ const ProjectListPage = memo(() => {
               onChange={(event) => setKeyword(event.target.value)}
             />
             <DropdownMenu items={createMenuItems} placement={'bottomRight'}>
-              <Button icon={PlusIcon} shape={'round'} type={'primary'}>
+              {/* `data-no-highlight` keeps the open-menu trigger highlight off the primary button,
+                  whose light label would vanish on the grey fill. */}
+              <Button data-no-highlight icon={PlusIcon} shape={'round'} type={'primary'}>
                 {t('create.action')}
               </Button>
             </DropdownMenu>
@@ -600,7 +581,7 @@ const ProjectListPage = memo(() => {
                 // A search miss is fixed by changing the search; an empty list by creating one.
                 keyword.trim() ? undefined : (
                   <DropdownMenu items={createMenuItems} placement={'bottom'}>
-                    <Button icon={PlusIcon} shape={'round'} type={'primary'}>
+                    <Button data-no-highlight icon={PlusIcon} shape={'round'} type={'primary'}>
                       {t('create.action')}
                     </Button>
                   </DropdownMenu>

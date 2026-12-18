@@ -59,5 +59,86 @@ describe('AiInfraRepos', () => {
         ),
       );
     });
+
+    // A vendor without a mark in `@lobehub/icons` ships its own logo on the
+    // built-in card; the repo must pass it through, otherwise every client
+    // surface (settings card, provider menu) loses the vendor's name too.
+    it('should pass the built-in card logo through to the merged list', async () => {
+      vi.spyOn(repo.aiProviderModel, 'getAiProviderList').mockResolvedValue([]);
+
+      const result = await repo.getAiProviderList();
+
+      expect(result.find((provider) => provider.id === 'tellhow')).toMatchObject({
+        logo: '/avatars/tellhow-ai.png',
+        name: 'Tellhow AI',
+        source: 'builtin',
+      });
+      // Vendors that do have a mark in `@lobehub/icons` stay logo-less so the
+      // UI keeps rendering their wordmark instead of a placeholder image.
+      expect(result.find((provider) => provider.id === 'openai')?.logo).toBeUndefined();
+    });
+
+    it('should expose the logo on the enabled provider list used by chat', async () => {
+      const forkRepo = new AiInfraRepos(serverDB, userId, { tellhow: { enabled: true } });
+      vi.spyOn(forkRepo.aiProviderModel, 'getAiProviderList').mockResolvedValue([]);
+
+      const enabled = await forkRepo.getUserEnabledProviderList();
+
+      expect(enabled.find((provider) => provider.id === 'tellhow')).toMatchObject({
+        logo: '/avatars/tellhow-ai.png',
+        name: 'Tellhow AI',
+      });
+    });
+
+    // CUST-011-C: `getAiProviderSpecificConfig()` ships
+    // `{ tellhow: enabled, ...everyoneElse: disabled }`. These three cases are
+    // the whole contract of that default: it seeds a new user's switches, the
+    // user's own row ORs over it, and the admin console still decides whether
+    // Tellhow exists at all.
+    describe('CUST-011-C defaults (default-off is not forbidden)', () => {
+      const forkProviderConfigs = {
+        deepseek: { enabled: false },
+        openai: { enabled: false },
+        tellhow: { enabled: true },
+      };
+
+      it('should leave only Tellhow enabled for a user who never touched a provider', async () => {
+        const forkRepo = new AiInfraRepos(serverDB, userId, forkProviderConfigs);
+        vi.spyOn(forkRepo.aiProviderModel, 'getAiProviderList').mockResolvedValue([]);
+
+        const result = await forkRepo.getAiProviderList();
+
+        expect(
+          result.filter((provider) => provider.enabled).map((provider) => provider.id),
+        ).toEqual(['tellhow']);
+      });
+
+      it('should keep a provider the user switched on even though its default is off', async () => {
+        const forkRepo = new AiInfraRepos(serverDB, userId, forkProviderConfigs);
+        vi.spyOn(forkRepo.aiProviderModel, 'getAiProviderList').mockResolvedValue([
+          { enabled: true, id: 'openai', name: 'OpenAI' } as AiProviderListItem,
+        ]);
+
+        const result = await forkRepo.getAiProviderList();
+
+        expect(result.find((provider) => provider.id === 'openai')).toMatchObject({
+          enabled: true,
+        });
+      });
+
+      it('should make Tellhow invisible when the administrator turned it off', async () => {
+        const forkRepo = new AiInfraRepos(serverDB, userId, {
+          ...forkProviderConfigs,
+          tellhow: { enabled: false },
+        });
+        vi.spyOn(forkRepo.aiProviderModel, 'getAiProviderList').mockResolvedValue([]);
+
+        const result = await forkRepo.getAiProviderList();
+
+        expect(result.find((provider) => provider.id === 'tellhow')).toMatchObject({
+          enabled: false,
+        });
+      });
+    });
   });
 });

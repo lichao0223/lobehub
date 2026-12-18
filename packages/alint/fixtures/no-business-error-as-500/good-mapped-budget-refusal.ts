@@ -7,8 +7,8 @@ import { TRPCError } from '@trpc/server';
 import { DEFAULT_MINI_MODEL, DEFAULT_MINI_PROVIDER } from '@/const/settings';
 import { initModelRuntimeFromDB } from '@/server/modules/ModelRuntime';
 
+import { buildSummaryPrompt, SUMMARY_SCHEMA } from './prompt';
 import { getTRPCErrorCodeFromStatus } from './status';
-import { SUMMARY_SCHEMA, buildSummaryPrompt } from './prompt';
 
 /** Summarizes a document for the reader who asked (`document.summarize`), on their quota. */
 export const summarizeDocument = async (

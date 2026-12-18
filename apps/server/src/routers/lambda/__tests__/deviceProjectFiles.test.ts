@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   createProjectDirectory: vi.fn(),
   createProjectFile: vi.fn(),
   findByDeviceId: vi.fn(),
+  findEnrollmentsWithCallerRole: vi.fn(),
   findTopic: vi.fn(),
   getLocalFilePreview: vi.fn(),
   getAgentAgencyConfig: vi.fn(),
@@ -44,6 +45,7 @@ vi.mock('@/database/models/agent', () => ({
 vi.mock('@/database/models/device', () => ({
   DeviceModel: class {
     findByDeviceId = mocks.findByDeviceId;
+    findEnrollmentsWithCallerRole = mocks.findEnrollmentsWithCallerRole;
   },
 }));
 vi.mock('@/database/models/topic', () => ({
@@ -80,6 +82,7 @@ const routes = [
 describe('device project file mutations', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.findEnrollmentsWithCallerRole.mockResolvedValue([]);
     mocks.findByDeviceId.mockResolvedValue({ workingDirs: [{ path: '/Users/me/proj' }] });
     for (const [route] of routes) mocks[route].mockResolvedValue({ success: true });
   });
@@ -213,6 +216,7 @@ describe('device listClaudeCodeMemory', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.findEnrollmentsWithCallerRole.mockResolvedValue([]);
     mocks.findByDeviceId.mockResolvedValue({ workingDirs: [{ path: '/Users/me/proj' }] });
     mocks.writeProjectFile.mockResolvedValue({ success: true });
   });

@@ -1,8 +1,14 @@
-import type { DeviceListItem, DeviceMetricSeries, DeviceScope } from '@lobechat/types';
+import type {
+  AggregateDeviceListItem,
+  DeviceListItem,
+  DeviceMetricSeries,
+  DeviceScope,
+} from '@lobechat/types';
 
 import {
   AppLocalStorage,
   defineReplica,
+  identityOnlyScope,
   REPLICA_INDEX_KEY,
   type ReplicaStorage,
 } from '@/libs/replica';
@@ -60,6 +66,26 @@ export const deviceListResource = defineReplica<DeviceListParams, DeviceListItem
   key: () => DEVICE_LIST_KEY,
   name: 'deviceList',
   storage: createDeviceListStorage('replica:deviceList:v1'),
+  version: 1,
+});
+
+/**
+ * The personal-scope aggregate (`device.listAllDevices`): the caller's devices
+ * plus every workspace device they can see, deduped by the server and annotated
+ * with the source workspaces.
+ *
+ * It gets its own partition, keyed by identity only, because these rows answer
+ * the same in every workspace — sharing the `${user}:${workspace}` partition
+ * would either serve another workspace's stale copy or let an aggregate answer
+ * overwrite the personal / workspace pool that {@link deviceListResource}
+ * owns. Nothing is persisted: presence and source workspaces are live facts, so
+ * a stored copy could only paint stale labels.
+ */
+export const deviceAllDevicesResource = defineReplica<DeviceListParams, AggregateDeviceListItem[]>({
+  key: () => DEVICE_LIST_KEY,
+  name: 'deviceAllDevices',
+  scope: identityOnlyScope,
+  storage: 'memory',
   version: 1,
 });
 

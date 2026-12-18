@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { generationBatchRouter } from '../../../../../../apps/server/src/routers/lambda/generationBatch';
@@ -17,6 +17,7 @@ import {
   knowledgeBases,
   resourcePermissions,
   users,
+  workspaceMembers,
   workspaces,
 } from '../../../schemas';
 import { GenerationDeletionRepo } from '../index';
@@ -51,6 +52,14 @@ beforeEach(async () => {
       slug: id,
     })),
   );
+  // The routers run the real `wsCompatProcedure`, which proves `X-Workspace-Id`
+  // against `workspace_members`; without these rows every call is refused
+  // before the row-level check this file is about.
+  await db.insert(workspaceMembers).values([
+    { role: 'owner', userId: curatorId, workspaceId },
+    { role: 'member', userId: ownerId, workspaceId },
+    { role: 'member', userId: memberId, workspaceId },
+  ]);
 });
 
 afterEach(async () => {
@@ -116,11 +125,20 @@ describe.each(['batch', 'topic'] as const)('workspace %s deletion', (kind) => {
     "rejects another creator's deletion as %s",
     async (role) => {
       const item = await seed();
+      const callerId = kind === 'batch' ? ownerId : memberId;
+      // Keep the stored membership in step with the role under test, so the real
+      // middleware verifies the same role the case is named after.
+      await db
+        .update(workspaceMembers)
+        .set({ role })
+        .where(
+          and(eq(workspaceMembers.workspaceId, workspaceId), eq(workspaceMembers.userId, callerId)),
+        );
       const ctx = {
-        userId: kind === 'batch' ? ownerId : memberId,
+        userId: callerId,
         workspaceId,
         workspaceRole: role,
-      };
+      } as never;
       const operation =
         kind === 'batch'
           ? generationBatchRouter
@@ -137,7 +155,7 @@ describe.each(['batch', 'topic'] as const)('workspace %s deletion', (kind) => {
 
   it("lets a workspace owner delete another creator's public aggregate", async () => {
     const item = await seed();
-    const ctx = { userId: curatorId, workspaceId, workspaceRole: 'owner' };
+    const ctx = { userId: curatorId, workspaceId, workspaceRole: 'owner' } as never;
     const result =
       kind === 'batch'
         ? await generationBatchRouter
@@ -176,7 +194,7 @@ describe.each(['batch', 'topic'] as const)('workspace %s deletion', (kind) => {
     // The contributor can delete their batch, while the topic creator can delete the topic.
     const callerId = kind === 'batch' ? memberId : ownerId;
 
-    const ctx = { userId: callerId, workspaceId, workspaceRole: 'member' };
+    const ctx = { userId: callerId, workspaceId, workspaceRole: 'member' } as never;
     const result =
       kind === 'batch'
         ? await generationBatchRouter

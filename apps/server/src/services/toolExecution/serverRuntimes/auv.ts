@@ -2,11 +2,12 @@ import { AuvApiName, AuvIdentifier } from '@lobechat/builtin-tool-auv';
 import { BRANDING_NAME } from '@lobechat/business-const';
 import type { DeviceClient } from '@lobechat/types';
 
-import { deviceGateway } from '@/server/services/deviceGateway';
 import { executeAuthorizedDeviceToolCall } from '@/server/services/deviceGateway/authorizedToolCall';
 import {
   type DeviceClientKind,
+  readDeviceClientSystemInfo,
   resolveDeviceClientKind,
+  resolveDevicePool,
 } from '@/server/services/deviceGateway/deviceChannels';
 
 import { resolveRunWorkspaceId } from './resolveWorkspaceScope';
@@ -68,15 +69,15 @@ export const auvRuntime: ServerRuntimeRegistration = {
        *
        * `BuiltinToolsExecutor.execute`
        *   -> `lobe-computer-use/runCommand`
-       *     -> {@link deviceGateway.executeToolCall}
+       *     -> `deviceGateway.executeToolCall`
        *
        * Upstream:
        * - Server-side builtin tool execution for `lobe-computer-use/runCommand`
        *
        * Downstream:
-       * - {@link deviceGateway.readDeviceSystemInfo}, per client kind
+       * - `readDeviceClientSystemInfo`, per client kind
        * - {@link resolveDeviceClientKind} when the desktop app does not answer that read
-       * - {@link deviceGateway.executeToolCall}, constrained to the chosen client kind
+       * - `deviceGateway.executeToolCall`, constrained to the chosen client kind
        */
       runCommand: async (args: unknown) => {
         const workspaceId = await getDeviceWorkspaceId();
@@ -99,16 +100,23 @@ export const auvRuntime: ServerRuntimeRegistration = {
               context.executionTimeoutMs,
             ),
           );
+        // One pool for every read below: a personal run carries no workspaceId,
+        // so only the database can name a shared device's principal. Probing
+        // the personal pool would answer nothing on such a machine and read as
+        // an old client (T-360).
+        const pool = await resolveDevicePool({
+          db: context.serverDB,
+          deviceId: context.activeDeviceId!,
+          userId: context.userId!,
+          workspaceId,
+        });
         // Ask each client separately: one device can hold the desktop app and
         // `lh connect` at once, and only a client that lists the capability can
         // serve the call. A gateway that predates `clientKinds` ignores it.
         const readFrom = (kind: DeviceClient) =>
-          deviceGateway.readDeviceSystemInfo(
-            context.userId!,
-            context.activeDeviceId!,
-            workspaceId,
-            { clientKinds: [kind] },
-          );
+          readDeviceClientSystemInfo(context.userId!, context.activeDeviceId!, pool, {
+            clientKinds: [kind],
+          });
 
         // The desktop app comes first: it owns its daemon and the OS permissions.
         const desktop = await readFrom('desktop');
@@ -135,6 +143,7 @@ export const auvRuntime: ServerRuntimeRegistration = {
           context.userId!,
           context.activeDeviceId!,
           workspaceId,
+          { pool },
         );
         if (clientKind === 'desktop') return dispatch(['desktop']);
 

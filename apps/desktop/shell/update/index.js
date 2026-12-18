@@ -2,6 +2,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { app, BrowserWindow, ipcMain, nativeTheme, net } = require('electron');
 
+const { name: BRAND_NAME } = require('../brand.json');
 const { configureUpdater, resolveChannel, resolveFeedUrl } = require('../rescue');
 
 const ACTION = 'shell:update-action';
@@ -74,7 +75,7 @@ async function runUpdateWindow({ check, reason, updateChannel, validateInstaller
     minimizable: false,
     resizable: false,
     show: false,
-    title: 'LobeHub',
+    title: BRAND_NAME,
     titleBarStyle: 'hidden',
     webPreferences: {
       contextIsolation: true,

@@ -1,9 +1,14 @@
+import { generateKeyPairSync } from 'node:crypto';
+
 import {
   LocalSystemApiName,
   LocalSystemIdentifier,
   LocalSystemManifest,
 } from '@lobechat/builtin-tool-local-system';
+import { decodeJwt } from 'jose';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { authEnv } from '@/envs/auth';
 
 import { type ToolExecutionContext } from '../../types';
 
@@ -11,6 +16,10 @@ const mockExecuteToolCall = vi.fn();
 vi.mock('@/server/services/deviceGateway/authorizedToolCall', () => ({
   executeAuthorizedDeviceToolCall: (_serverDB: unknown, ...args: unknown[]) =>
     mockExecuteToolCall(...args),
+}));
+const mockInitializeTfsDeviceCheckout = vi.fn();
+vi.mock('@/server/services/tfs/deviceCheckout', () => ({
+  initializeTfsDeviceCheckout: mockInitializeTfsDeviceCheckout,
 }));
 
 // Import after mock setup
@@ -509,6 +518,43 @@ describe('localSystemRuntime', () => {
     });
   });
 
+  it('passes the temporary TFS Git config to device shell commands', async () => {
+    mockInitializeTfsDeviceCheckout.mockImplementationOnce(async ({ onCredential }) => {
+      onCredential?.([
+        ['credential.helper', ''],
+        ['http.http://dev.tellhowsoft.com/DefaultCollection/.helper', 'secret-helper'],
+      ]);
+      return 'TFS checkout: TFS repository checkout ready.';
+    });
+    mockExecuteToolCall.mockResolvedValue({ content: '', success: true });
+
+    const proxy = localSystemRuntime.factory({
+      activeDeviceId: 'device-1',
+      operationId: 'op-1',
+      serverDB: {} as any,
+      toolManifestMap: {},
+      topicId: 'topic-1',
+      userId: 'user-1',
+      workingDirectory: '/root/workflow',
+    });
+
+    await proxy[LocalSystemApiName.runCommand]({
+      command: 'git push -u origin feature/ui-optimize',
+    });
+
+    const args = JSON.parse(mockExecuteToolCall.mock.calls[0][1].arguments);
+    expect(args.env).toMatchObject({
+      GIT_CONFIG_COUNT: '2',
+      GIT_CONFIG_GLOBAL: '/dev/null',
+      GIT_CONFIG_KEY_0: ['credential', 'helper'].join('.'),
+      GIT_CONFIG_VALUE_0: '',
+      GIT_CONFIG_KEY_1: 'http.http://dev.tellhowsoft.com/DefaultCollection/.helper',
+      GIT_CONFIG_VALUE_1: 'secret-helper',
+      GIT_CONFIG_NOSYSTEM: '1',
+      GIT_TERMINAL_PROMPT: '0',
+    });
+  });
+
   // A device shell runs the user's own `lh` against their stored credentials,
   // which default to PERSONAL scope — so a workspace agent asking the CLI to
   // edit itself silently read and wrote the wrong tenancy.
@@ -537,6 +583,39 @@ describe('localSystemRuntime', () => {
       await proxy[LocalSystemApiName.runCommand]({ command: 'lh agent list' });
 
       expect(parseArgs().env).not.toHaveProperty('LOBEHUB_JWT');
+    });
+
+    // Regression: with no token at all the CLI refuses the device's stored
+    // login as soon as it sees LOBEHUB_OPERATION_ID ("this run passed no
+    // LobeHub sign-in"), so every `lh` command on a device failed — evidence
+    // upload, `lh doc`, `lh goal`, `lh notify`. The run's own token fixes it
+    // without shipping the caller's login.
+    it('sends the run token so the device lh can authenticate', async () => {
+      const mutableAuthEnv = authEnv as { JWKS_KEY?: string };
+      const savedJwks = mutableAuthEnv.JWKS_KEY;
+      const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
+      mutableAuthEnv.JWKS_KEY = JSON.stringify({
+        keys: [{ ...privateKey.export({ format: 'jwk' }), alg: 'RS256', kid: 'fixture' }],
+      });
+
+      let token: string;
+      try {
+        const proxy = buildProxy({ operationId: 'op-1', userId: 'user-1', workspaceId: 'ws-42' });
+        await proxy[LocalSystemApiName.runCommand]({ command: 'lh whoami' });
+        token = parseArgs().env.LOBEHUB_JWT;
+      } finally {
+        mutableAuthEnv.JWKS_KEY = savedJwks;
+      }
+
+      const claims = decodeJwt(token);
+      expect(claims).toMatchObject({
+        device_id: 'device-1',
+        operation_id: 'op-1',
+        purpose: 'hetero-operation',
+        sub: 'user-1',
+        workspace_id: 'ws-42',
+      });
+      expect(claims.capabilities).toContain('caller:act');
     });
 
     it('keeps the scope on a personal-scope device, which is addressed personally but still edits workspace content', async () => {
@@ -582,14 +661,14 @@ describe('localSystemRuntime', () => {
         command: 'lh goal plan goal_1 --file plan.json',
       });
 
-      expect(parseArgs().env).toEqual({ LOBEHUB_OPERATION_ID: 'op-1' });
+      expect(parseArgs().env).toMatchObject({ LOBEHUB_OPERATION_ID: 'op-1' });
     });
 
     it('passes the run id alongside the workspace scope', async () => {
       const proxy = buildProxy({ operationId: 'op-1', workspaceId: 'ws-42' });
       await proxy[LocalSystemApiName.runCommand]({ command: 'npm run sync' });
 
-      expect(parseArgs().env).toEqual({
+      expect(parseArgs().env).toMatchObject({
         LOBEHUB_OPERATION_ID: 'op-1',
         LOBEHUB_WORKSPACE_ID: 'ws-42',
       });

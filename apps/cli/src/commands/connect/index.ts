@@ -62,6 +62,7 @@ import {
   registerDevice,
   registerWorkspaceDevice,
   resolveDeviceIdentity,
+  resolveOwnerPersonalDeviceId,
   resolveWorkspaceDeviceIdentity,
 } from '../../device/register';
 import { probeNativeRuntimes } from '../../device/systemInfo';
@@ -881,7 +882,20 @@ async function runConnect(options: ConnectOptions, isDaemonChild: boolean) {
     });
 
     workspaceConnections.set(wsId, entry);
-    await wsClient.connect();
+    try {
+      // Do not report the enroll RPC as successful until the workspace socket
+      // has actually authenticated; otherwise the server stores a share whose
+      // device can never be reached.
+      await wsClient.connectAndWaitForAuth();
+    } catch (err) {
+      workspaceConnections.delete(wsId);
+      entry.cancelRefresh?.();
+      wsClient.disconnect();
+      throw new Error(
+        `Workspace ${wsId} connection was not established: ${(err as Error).message}`,
+        { cause: err },
+      );
+    }
     return wsIdentity;
   };
 
@@ -962,7 +976,13 @@ async function runConnect(options: ConnectOptions, isDaemonChild: boolean) {
         // The workspace row copied platform / metadata from the personal row at
         // share time and nothing else refreshes it (e.g. an Android device shared
         // while it still registered as `linux`). Best-effort: never block restore.
-        await registerWorkspaceDevice(auth, wsIdentity, wsId).catch((err) =>
+        await registerWorkspaceDevice(
+          auth,
+          wsIdentity,
+          wsId,
+          undefined,
+          resolveOwnerPersonalDeviceId(auth.userId),
+        ).catch((err) =>
           error(`Failed to refresh workspace device info for ${wsId}: ${(err as Error).message}`),
         );
         const minted = await mintWorkspaceConnectToken(auth, wsId);
@@ -1152,6 +1172,7 @@ async function runConnect(options: ConnectOptions, isDaemonChild: boolean) {
           identity,
           workspaceId,
           options.public ? 'public' : undefined,
+          resolveOwnerPersonalDeviceId(auth.userId, options.deviceId),
         );
       else await registerDevice(auth, identity);
     } catch (err) {

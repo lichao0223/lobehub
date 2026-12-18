@@ -49,6 +49,7 @@ import { registerSkillCommand } from './commands/skill';
 import { registerStatusCommand } from './commands/status';
 import { registerTaskCommand } from './commands/task';
 import { registerTermCommand } from './commands/term';
+import { registerTfsCommand } from './commands/tfs';
 import { registerThreadCommand } from './commands/thread';
 import { registerTopicCommand } from './commands/topic';
 import { registerTraceCommand } from './commands/trace';
@@ -121,6 +122,7 @@ export function createProgram() {
   registerTaskCommand(program);
   registerTermCommand(program);
   registerThreadCommand(program);
+  registerTfsCommand(program);
   registerTopicCommand(program);
   registerWorkCommand(program);
   registerTraceCommand(program);

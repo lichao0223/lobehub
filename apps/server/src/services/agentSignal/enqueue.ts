@@ -116,9 +116,11 @@ export const enqueueAgentSignalSourceEvent = async <TSourceType extends AgentSig
   const knownPreference = options.userPreference
     ? await options.userPreference.catch(() => undefined)
     : undefined;
-  if (options.userPreference) primeAgentSignalUserGateCache(context.userId, knownPreference);
+  if (options.userPreference) {
+    primeAgentSignalUserGateCache(db, context.userId, knownPreference);
+  }
   const selfIterationEnabled = options.userPreference
-    ? isSelfLearningEnabledInPreference(knownPreference)
+    ? await isSelfLearningEnabledInPreference(db, knownPreference)
     : await isAgentSignalScenarioEnabled('self-iteration', { db, userId: context.userId });
   if (!selfIterationEnabled) {
     return {

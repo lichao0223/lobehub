@@ -29,6 +29,7 @@ import { publicProcedure, router } from '@/libs/trpc/lambda';
 import { a2uiRouter } from './a2ui';
 import { acceptanceRouter } from './acceptance';
 import { acceptanceCommentRouter } from './acceptanceComment';
+import { adminConsoleRouter } from './adminConsole';
 import { agentRouter } from './agent';
 import { agentAccountRouter } from './agentAccount';
 import { agentAvailabilityRouter } from './agentAvailability';
@@ -80,6 +81,7 @@ import { followUpActionRouter } from './followUpAction';
 import { generationRouter } from './generation';
 import { generationBatchRouter } from './generationBatch';
 import { generationTopicRouter } from './generationTopic';
+import { githubPatRouter } from './githubPat';
 import { goalRouter } from './goal';
 import { goalShareRouter } from './goalShare';
 import { homeRouter } from './home';
@@ -119,8 +121,10 @@ import { searchRouter } from './search';
 import { sessionRouter } from './session';
 import { sessionGroupRouter } from './sessionGroup';
 import { shareRouter } from './share';
+import { skillHubRouter } from './skillHub';
 import { taskRouter } from './task';
 import { taskLabelRouter } from './taskLabel';
+import { tfsRouter } from './tfs';
 import { threadRouter } from './thread';
 import { topicRouter } from './topic';
 import { topicCommentRouter } from './topicComment';
@@ -142,7 +146,9 @@ import { workspaceUserSettingsRouter } from './workspaceUserSettings';
 
 export const lambdaRouter = router({
   mcpElicitation: mcpElicitationRouter,
+  tfs: tfsRouter,
   acceptance: acceptanceRouter,
+  adminConsole: adminConsoleRouter,
   acceptanceComment: acceptanceCommentRouter,
   agent: agentRouter,
   agentAccount: agentAccountRouter,
@@ -231,6 +237,7 @@ export const lambdaRouter = router({
   projectReview: projectReviewRouter,
   projectWorkingDirectory: projectWorkingDirectoryRouter,
   pushToken: pushTokenRouter,
+  githubPat: githubPatRouter,
   ragEval: ragEvalRouter,
   recent: recentRouter,
   resourcePermission: resourcePermissionRouter,
@@ -241,6 +248,7 @@ export const lambdaRouter = router({
   sessionGroup: sessionGroupRouter,
   share: shareRouter,
   shareChat: shareChatRouter,
+  skillHub: skillHubRouter,
   task: taskRouter,
   taskLabel: taskLabelRouter,
   thread: threadRouter,

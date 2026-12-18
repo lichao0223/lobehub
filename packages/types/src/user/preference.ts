@@ -458,6 +458,11 @@ export interface UserPreference {
    * Empty or whitespace-only values fall back to the application code font.
    */
   terminalFontFamily?: string;
+  /**
+   * Last TFS project picked in the composer's scenario dialog, filled back in
+   * the next time it opens. The User Story always starts empty.
+   */
+  tfsScenario?: { project?: string };
   topicGroupMode?: TopicGroupMode;
   /**
    * whether to include completed topics in the topic list
@@ -499,9 +504,21 @@ export interface UserInitializationState {
   fullName?: string;
   hasConversation?: boolean;
   interests?: string[];
+  /**
+   * Whether the caller is an administrator (CUST-009). Only populated so the
+   * client can keep admin-only surfaces (the Labs settings page) visible while
+   * the deployment runs in admin-managed Labs mode.
+   */
+  isAdmin?: boolean;
   isFreePlan?: boolean;
   /** @deprecated Use onboarding field instead */
   isOnboard?: boolean;
+  /**
+   * Who owns `preference.lab` for this deployment (CUST-009). The server
+   * already applied the effective flags to `preference.lab`; this only tells
+   * the client whether the per-user Labs page is still meaningful.
+   */
+  labsMode?: 'admin' | 'user';
   lastName?: string;
   onboarding?: UserOnboarding;
   preference: UserPreference;
@@ -549,6 +566,8 @@ export const UserPreferenceSchema = z
     sidebarHiddenGroupIds: z.array(z.string()).optional(),
     terminalFontFamily: z.string().optional(),
     telemetry: z.boolean().nullable(),
+    /** Last TFS project picked in the composer's scenario dialog. */
+    tfsScenario: z.object({ project: z.string().optional() }).optional(),
     topicGroupMode: z
       .enum(['byTime', 'byProject', 'flat', 'byStatus', 'byAgent', 'byDevice'])
       .optional(),

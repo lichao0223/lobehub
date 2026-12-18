@@ -113,8 +113,13 @@ vi.mock('@/business/server/trpc-middlewares/workspaceAuth', async (importOrigina
   const actual = await importOriginal<Record<string, unknown>>();
   const { TRPCError } = await import('@trpc/server');
   const { trpc } = await import('@/libs/trpc/lambda/init');
+  const { authedProcedure } = await import('@/libs/trpc/lambda');
   return {
     ...actual,
+    // The compat builder verifies `X-Workspace-Id` against `workspace_members`;
+    // this suite drives the ctx by hand, so it keeps the pre-verification
+    // builder and asserts the router's own behavior.
+    lobeWorkspaceAuth: trpc.middleware(async (opts) => opts.next()),
     requireWorkspaceRoleWhenScoped: (minRole: string) =>
       trpc.middleware(async (opts) => {
         const rank = ['viewer', 'member', 'admin', 'owner'];
@@ -124,6 +129,7 @@ vi.mock('@/business/server/trpc-middlewares/workspaceAuth', async (importOrigina
         }
         return opts.next();
       }),
+    wsCompatProcedure: authedProcedure,
   };
 });
 
@@ -222,7 +228,7 @@ describe('tools marketRouter', () => {
     } as any);
     mockPreprocessLhCommand.mockResolvedValue({
       command:
-        'lh() { LOBEHUB_WORKSPACE_ID=\'workspace-1\' npx -y @lobehub/cli "$@"; }\nlh agent view agt_1',
+        'lh() { LOBEHUB_WORKSPACE_ID=\'workspace-1\' npx -y @lichao0223/lobehub-cli "$@"; }\nlh agent view agt_1',
       isLhCommand: true,
       skipSkillLookup: true,
     });
@@ -241,7 +247,7 @@ describe('tools marketRouter', () => {
     );
     expect(mockSandboxCallTool).toHaveBeenCalledWith('runCommand', {
       command:
-        'lh() { LOBEHUB_WORKSPACE_ID=\'workspace-1\' npx -y @lobehub/cli "$@"; }\nlh agent view agt_1',
+        'lh() { LOBEHUB_WORKSPACE_ID=\'workspace-1\' npx -y @lichao0223/lobehub-cli "$@"; }\nlh agent view agt_1',
     });
   });
 

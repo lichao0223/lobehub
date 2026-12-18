@@ -3,11 +3,15 @@ import debug from 'debug';
 
 import { appEnv } from '@/envs/app';
 import { signUserJWT } from '@/libs/trpc/utils/internalJwt';
+import { buildTfsCliDispatch } from '@/server/services/tfs/cliShim';
 import { isDev } from '@/utils/env';
 
 import { buildCliShimCommand, shellSingleQuote } from './cliShim';
 
 const log = debug('lobe-server:lh-command');
+
+/** npm package the `lh` shim runs. Fork publishes its own build. */
+export const LH_CLI_PACKAGE = '@lichao0223/lobehub-cli';
 
 /** Error surfaced when an Agent Share visitor's sandbox command tries to invoke the `lh` CLI. */
 export const SHARE_VISITOR_LH_BLOCKED_MESSAGE =
@@ -83,22 +87,32 @@ export const isDirectLhInvocation = (command: string): boolean =>
  * non-secret ids that only the LobeHub CLI reads, so setting them on a command
  * that never calls `lh` costs nothing.
  *
- * `LOBEHUB_JWT` is deliberately NOT sent: on a personal device the stored
- * credentials already are the caller's, so it buys nothing, while a workspace
- * device belongs to another member and shipping the caller's token onto their
- * machine would be a real credential leak. Auth stays with the device; only the
- * scope and the run id travel. A device owner who is not a member of that
- * workspace now gets an explicit error rather than a silent personal-scope
- * write.
+ * `LOBEHUB_JWT` never carries the caller's own login: on a personal device the
+ * stored credentials already are the caller's, while a workspace device belongs
+ * to another member and shipping a user session onto their machine would be a
+ * real credential leak. What travels instead is the RUN's token — a
+ * `hetero-operation` JWT minted for this one operation (`caller:act`, re-checked
+ * against the run row on every request). It names no human login, dies with the
+ * run, and is issued identically whether the device belongs to the caller or to
+ * a colleague, which is what makes an `lh` command work the same way on both.
+ *
+ * Without it the CLI has no usable identity here at all: `LH_REFRESH` refuses
+ * the stored login as soon as it sees `LOBEHUB_OPERATION_ID` ("this run passed
+ * no LobeHub sign-in"), so every `lh` call on a device failed — acceptance
+ * evidence upload, `lh doc`, `lh goal`, `lh notify`, `lh topic send`.
  */
 export const buildDeviceLhEnv = ({
+  jwt,
   operationId,
   workspaceId,
 }: {
+  /** The run's own `hetero-operation` token; omitted when none could be minted. */
+  jwt?: string;
   operationId?: string;
   workspaceId?: string;
 }): Record<string, string> | undefined => {
   const env: Record<string, string> = {
+    ...(jwt && { LOBEHUB_JWT: jwt }),
     ...(workspaceId && { LOBEHUB_WORKSPACE_ID: workspaceId }),
     ...(operationId && { LOBEHUB_OPERATION_ID: operationId }),
   };
@@ -127,7 +141,7 @@ const LH_WRAPPER_MAX_SECONDS = 5 * 60;
  * ```sh
  * __lobehub_lh_bin=$(mktemp -d) && trap 'rm -rf …' EXIT && … && cat > …/lh <<'…' && chmod 700 … && export PATH=…
  * #!/bin/sh
- * LOBEHUB_JWT='…' LOBEHUB_SERVER='…' LOBEHUB_WORKSPACE_ID='…' exec npx -y @lobehub/cli "$@"
+ * LOBEHUB_JWT='…' LOBEHUB_SERVER='…' LOBEHUB_WORKSPACE_ID='…' exec npx -y @lichao0223/lobehub-cli "$@"
  * …
  * (
  * <original command>
@@ -222,17 +236,21 @@ export const preprocessLhCommand = async (
       ...(operationId ? [`LOBEHUB_OPERATION_ID=${shellSingleQuote(operationId)}`] : []),
     ].join(' ');
 
+    // Upstream factored the shim builder out of this file; the fork's `lh tfs git`
+    // dispatch rides in as the wrapper's pre-`exec` preamble, so a command that
+    // mentions tfs still gets it and everything else is unchanged.
     const finalCommand = buildCliShimCommand({
       command,
       dirVar: LH_SHIM_DIR_VAR,
       eofMarker: LH_SHIM_EOF,
       failureMessage: 'lh: could not set up LobeHub CLI credentials',
-      // Functions resolve before PATH, so an inline `PATH=… lh` still reaches
-      // the wrapper; everything run as a program finds it on PATH instead.
       functionShim: true,
       maxWrapperSeconds: LH_WRAPPER_MAX_SECONDS,
       name: 'lh',
-      wrapperBody: `${envAssignments} exec npx -y @lobehub/cli "$@"`,
+      wrapperBody: [
+        ...(/\btfs\b/.test(command) ? [buildTfsCliDispatch(envAssignments)] : []),
+        `${envAssignments} exec npx -y ${LH_CLI_PACKAGE} "$@"`,
+      ].join('\n'),
     });
 
     log(

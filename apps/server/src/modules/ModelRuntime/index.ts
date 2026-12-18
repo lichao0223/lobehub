@@ -34,6 +34,7 @@ import { isAiModelVisible, ModelProvider } from 'model-bank';
 import { AiProviderBaseURLSchema } from 'model-bank/aiProvider';
 import { getDefaultModelProviderList } from 'model-bank/modelProviders';
 
+import * as companyProvider from '@/business/server/companyProvider';
 import { getBusinessModelRuntimeHooks } from '@/business/server/model-runtime';
 import { AiProviderModel } from '@/database/models/aiProvider';
 import { type LobeChatDatabase } from '@/database/type';
@@ -234,6 +235,15 @@ const getParamsFromPayload = (provider: string, payload: ClientSecretPayload) =>
   const llmConfig = (useServerConfig ? getLLMConfig() : {}) as Record<string, any>;
   const runtimeProvider = payload.runtimeProvider ?? provider;
 
+  // CUST-008: tellhow is identified by the provider, not the SDK type. The
+  // provider card declares `sdkType: 'openai'`, so a payload can carry
+  // `runtimeProvider: 'openai'`; keying the branch off the SDK type would fall
+  // through to the generic path and surface `InvalidProviderAPIKey` instead of
+  // the readable "service is not available" message.
+  if (provider === ModelProvider.Tellhow) {
+    return companyProvider.resolveCompanyProviderParamsOrThrow(payload);
+  }
+
   switch (runtimeProvider) {
     case ModelProvider.LobeHub: {
       return { apikey: payload.apiKey, baseURL: payload.baseURL, ...payload };
@@ -241,6 +251,11 @@ const getParamsFromPayload = (provider: string, payload: ClientSecretPayload) =>
 
     case ModelProvider.VertexAI: {
       return {};
+    }
+
+    // CUST-008: the admin console owns endpoint + key; closed → readable error.
+    case ModelProvider.Tellhow: {
+      return companyProvider.resolveCompanyProviderParamsOrThrow(payload);
     }
 
     default: {
@@ -590,6 +605,7 @@ export const initModelRuntimeFromDB = async (
 ): Promise<ModelRuntime> => {
   // 1. Get user's provider configuration from database, or use the caller's
   // shared read of the same provider row.
+  await companyProvider.ensureCompanyProviderReady(provider, db);
   const aiProviderModel = new AiProviderModel(db, userId, workspaceId);
 
   let sdkType: string | undefined;

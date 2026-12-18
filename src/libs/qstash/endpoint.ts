@@ -19,6 +19,4 @@
  * workflow clients are usually unit-tested with a partial `vi.mock('@/libs/qstash')`, and a
  * zero-dependency constant keeps those mocks from having to enumerate it.
  */
-export const qstashEndpoint = process.env.QSTASH_URL
-  ? { baseUrl: process.env.QSTASH_URL }
-  : {};
+export const qstashEndpoint = process.env.QSTASH_URL ? { baseUrl: process.env.QSTASH_URL } : {};

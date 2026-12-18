@@ -47,7 +47,10 @@ export function getModelAndDefaults(model: string, provider: string) {
     );
   }
 
-  const parametersSchema = activeModel.parameters as ModelParamsSchema;
+  // A custom image model without a declared schema still takes a prompt
+  const parametersSchema = (activeModel.parameters ?? {
+    prompt: { default: '' },
+  }) as ModelParamsSchema;
   const defaultValues = extractDefaultValues(parametersSchema);
 
   return { defaultValues, activeModel, parametersSchema };

@@ -97,6 +97,23 @@ describe('settings search index', () => {
     }
   });
 
+  it('hides every lab feature from non-admins when the console owns the flags', () => {
+    // CUST-009: the per-user toggles are dead UI in admin mode.
+    const labsItems = SETTINGS_SEARCH_ITEMS.filter((item) => item.tab === SettingsTabs.Labs);
+
+    for (const item of labsItems) {
+      expect(
+        item.visible?.({ ...webContext, labsVisibility: { isAdmin: false, labsMode: 'admin' } }),
+      ).toBe(false);
+    }
+    for (const item of labsItems) {
+      expect(
+        item.visible?.({ ...webContext, labsVisibility: { isAdmin: true, labsMode: 'admin' } }) ??
+          true,
+      ).toBe(item.visible?.(webContext) ?? true);
+    }
+  });
+
   it('indexes the inbox notification channel', () => {
     expect(SETTINGS_SEARCH_ITEMS.some((item) => item.anchor === 'notification-inbox')).toBe(true);
   });
@@ -142,5 +159,15 @@ describe('settings search after the Marketplace migration', () => {
     expect(TAB_SEARCH_EN_KEYWORDS[SettingsTabs.Connector]).toBeUndefined();
     expect(TAB_SEARCH_KEYWORDS_KEYS[SettingsTabs.Connector]).toBeUndefined();
     expect(SETTINGS_SEARCH_ITEMS.some((item) => item.tab === SettingsTabs.Connector)).toBe(false);
+  });
+});
+
+describe('settings search for the hidden profile rows', () => {
+  // Username / interests / password rows are hidden on the profile page, so a
+  // search hit must not offer an anchor that no longer exists.
+  it('indexes no profile username, interests or password entry', () => {
+    for (const anchor of ['profile-username', 'profile-interests', 'profile-password']) {
+      expect(SETTINGS_SEARCH_ITEMS.some((item) => item.anchor === anchor)).toBe(false);
+    }
   });
 });

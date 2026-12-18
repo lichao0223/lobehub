@@ -1,9 +1,7 @@
 'use client';
 
-import { SOCIAL_URL } from '@lobechat/business-const';
 import { type DropdownItem } from '@lobehub/ui';
 import { ActionIcon, DropdownMenu, Flexbox, Icon } from '@lobehub/ui';
-import { DiscordIcon, GithubIcon } from '@lobehub/ui/icons';
 import {
   Book,
   CircleHelp,
@@ -21,7 +19,7 @@ import { useTranslation } from 'react-i18next';
 import { useHelpMenuBugReportItem } from '@/business/client/hooks/useHelpMenuBugReportItem';
 import { openChangelogModal } from '@/components/ChangelogModal';
 import { openFeedbackModal } from '@/components/FeedbackModal';
-import { DOCUMENTS_REFER_URL, GITHUB } from '@/const/url';
+import { DOCUMENTS_REFER_URL } from '@/const/url';
 import Billboard from '@/features/Billboard';
 import { useBillboardMenuItems } from '@/features/Billboard/MenuItems';
 import { useActiveNavKey } from '@/features/NavPanel/useActiveNavKey';
@@ -185,38 +183,8 @@ const Footer = memo(() => {
           ]
         : []),
     ];
-    const communityGroup: FooterMenuItems = [
-      {
-        icon: <Icon icon={DiscordIcon} />,
-        key: 'discord',
-        label: (
-          <a href={SOCIAL_URL.discord} rel="noopener noreferrer" target="_blank">
-            {t('userPanel.discord')}
-          </a>
-        ),
-      },
-      ...(footer.layout === 'compact' && !footer.hideGitHub
-        ? [
-            {
-              icon: <Icon icon={GithubIcon} />,
-              key: 'github',
-              label: (
-                <a href={GITHUB} rel="noopener noreferrer" target="_blank">
-                  GitHub
-                </a>
-              ),
-            },
-          ]
-        : []),
-    ];
     // A divider only between groups that have items, never at an edge or doubled.
-    const ownItems: FooterMenuItems = [
-      settingsGroup,
-      inviteGroup,
-      helpGroup,
-      productGroup,
-      communityGroup,
-    ]
+    const ownItems: FooterMenuItems = [settingsGroup, inviteGroup, helpGroup, productGroup]
       .filter((group) => group.length > 0)
       .flatMap((group, index) => (index === 0 ? group : [{ type: 'divider' as const }, ...group]));
 
@@ -233,7 +201,6 @@ const Footer = memo(() => {
     trackMenuClick,
     footer.showSettingsEntry,
     footer.layout,
-    footer.hideGitHub,
     footer.showEvalEntry,
     enableBusinessFeatures,
     enableBugReport,
@@ -277,11 +244,6 @@ const Footer = memo(() => {
                 size={FOOTER_ICON_SIZE}
               />
             </DropdownMenu>
-            {!footer.hideGitHub && (
-              <a aria-label={'GitHub'} href={GITHUB} rel="noopener noreferrer" target={'_blank'}>
-                <ActionIcon icon={GithubIcon} size={FOOTER_ICON_SIZE} title={'GitHub'} />
-              </a>
-            )}
             <WorkspaceLink to="/eval">
               <ActionIcon icon={FlaskConical} size={FOOTER_ICON_SIZE} title="Evaluation Lab" />
             </WorkspaceLink>

@@ -566,6 +566,8 @@
   "upgradeVersion.serverVersion": "Server: {{version}}",
   "userPanel.accountSetting": "Account settings",
   "userPanel.anonymousNickName": "Anonymous user",
+  "userPanel.adminConsole": "Admin Console",
+  "userPanel.adminRole": "Admin",
   "userPanel.billing": "Billing",
   "userPanel.cloud": "Launch {{name}}",
   "userPanel.community": "Community",

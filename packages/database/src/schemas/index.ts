@@ -1,6 +1,7 @@
 export * from './acceptanceComment';
 export * from './acceptanceFlow';
 export * from './acceptanceReview';
+export * from './adminConsoleSettings';
 export * from './agent';
 export * from './agentAccount';
 export * from './agentBotProvider';
@@ -28,6 +29,7 @@ export * from './chatGroup';
 export * from './connector';
 export * from './contact';
 export * from './dashboard';
+export * from './deployResumeQueue';
 export * from './device';
 export * from './deviceExecGrant';
 export * from './documentComment';

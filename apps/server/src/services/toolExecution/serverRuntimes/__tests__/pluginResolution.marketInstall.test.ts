@@ -26,8 +26,8 @@ import { mcpService } from '@/server/services/mcp';
 import { searchMarketTools } from '../marketToolSearch';
 import { resolveOrInstallMarketPlugin } from '../pluginResolution';
 
-vi.mock('@/business/client/model-bank/loadModels', () => ({
-  loadModels: vi.fn().mockResolvedValue([]),
+vi.mock('@/business/server/companyProvider', () => ({
+  loadServerModelsWithCompanyCatalog: vi.fn().mockResolvedValue([]),
 }));
 // The background stale-tool refresh reaches for the request-scoped `after()`,
 // which does not exist in a bare unit-test runtime.

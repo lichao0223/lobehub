@@ -13,6 +13,7 @@ import PageMetaBar from '@/features/PageEditor/PageMetaBar';
 import WideScreenContainer from '@/features/WideScreenContainer';
 import { useRegisterFilesHotkeys } from '@/hooks/useHotkeys';
 import { usePermission } from '@/hooks/usePermission';
+import { useEditorLocaleConfig } from '@/layout/GlobalProvider/Editor';
 import { pageActions } from '@/store/page';
 import { isMobileSurface } from '@/utils/mobileSurface';
 import { StyleSheet } from '@/utils/styles';
@@ -499,6 +500,8 @@ export const PageEditor: FC<PageEditorProps> = ({
   syncPageAgentActiveState,
 }) => {
   const { allowed: canEdit } = usePermission('edit_own_content');
+  // A nested EditorProvider replaces the outer context, so re-apply the locale.
+  const editorLocaleConfig = useEditorLocaleConfig();
   // Resolved like the editor's own panel (a modal overrides the global
   // preference), so the loading skeleton reserves exactly the panel that opens.
   const { expand: panelExpand } = usePageAgentPanelControl();
@@ -517,6 +520,7 @@ export const PageEditor: FC<PageEditorProps> = ({
       {/* A collaboration binding lives for the editor kernel's lifetime, so each room gets a
           fresh kernel, and a document that leaves the room path drops the binding. */}
       <EditorProvider
+        config={editorLocaleConfig}
         key={collabEnabled ? `${pageId}:${collabEligible ? collabEpoch : 'stored'}` : undefined}
       >
         <PageEditorProvider

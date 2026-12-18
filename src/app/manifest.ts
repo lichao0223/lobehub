@@ -1,11 +1,15 @@
+// Aliased: the production branch below destructures its own `BRANDING_NAME` from a
+// dynamic import in the same function scope, which would shadow this binding.
+import { BRANDING_NAME as BRAND_NAME } from '@lobechat/business-const/branding';
 import { type MetadataRoute } from 'next';
 
 const manifest = async (): Promise<MetadataRoute.Manifest> => {
-  // Skip heavy module compilation in development
+  // Skip heavy module compilation in development. `branding.ts` above is a
+  // dependency-free leaf, so the brand name still comes from the one constant.
   if (process.env.NODE_ENV === 'development') {
     return {
       background_color: '#000000',
-      description: 'LobeHub Development',
+      description: `${BRAND_NAME} Development`,
       display: 'standalone',
       icons: [
         {
@@ -14,8 +18,8 @@ const manifest = async (): Promise<MetadataRoute.Manifest> => {
           type: 'image/png',
         },
       ],
-      name: 'LobeHub',
-      short_name: 'LobeHub',
+      name: BRAND_NAME,
+      short_name: BRAND_NAME,
       start_url: '/',
       theme_color: '#000000',
     };

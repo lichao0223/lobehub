@@ -25,9 +25,10 @@ const Page = memo<PageProps>(() => {
   const openDevice = (id: string) => navigate(`/settings/devices/${encodeURIComponent(id)}`);
   const backToList = () => navigate('/settings/devices');
 
-  // Same toolbar + card grid as the workspace devices page. The personal pool
-  // has no visibility tabs, and the shared settings header already shows the
-  // page title, so the toolbar's leading slot stays empty.
+  // Same toolbar + card grid as the workspace devices page. The personal page
+  // lists the cross-workspace aggregate, so a device shared to a workspace is
+  // visible here without entering it; the shared settings header already shows
+  // the page title.
   const list = (
     <DeviceManager scope={'personal'} onConnect={handleConnect} onOpenDevice={openDevice} />
   );

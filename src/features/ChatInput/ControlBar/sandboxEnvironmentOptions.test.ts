@@ -13,6 +13,14 @@ const environments = [
   { id: 'team', visibility: 'public' },
 ];
 
+it('reads a TFS repository as project/name instead of a raw path', () => {
+  expect(
+    repositorySlug({
+      configuration: { sources: [{ kind: 'git', url: 'https://dev.example.com/Coll/P/_git/R' }] },
+    }),
+  ).toBe('P/R');
+});
+
 describe('pickableEnvironments', () => {
   it('offers a workspace-public agent the published environments only', () => {
     expect(pickableEnvironments(environments, true).map((e) => e.id)).toEqual(['team']);

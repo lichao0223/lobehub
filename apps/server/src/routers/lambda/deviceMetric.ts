@@ -1,6 +1,5 @@
 import type { DeviceMetricSeries, DeviceScope } from '@lobechat/types';
 import {
-  bucketDeviceMetrics,
   DEVICE_METRIC_RETENTION_MS,
   DEVICE_METRIC_SAMPLE_INTERVAL_MS,
   DEVICE_METRIC_VIEW_WINDOW_MS,
@@ -12,10 +11,9 @@ import { wsCompatProcedure } from '@/business/server/trpc-middlewares/workspaceA
 import { DeviceModel } from '@/database/models/device';
 import { router } from '@/libs/trpc/lambda';
 import { serverDatabase } from '@/libs/trpc/lambda/middleware';
-import { deviceGateway } from '@/server/services/deviceGateway';
 
-/** Aim for about this many points per chart, whatever the window. */
-const TARGET_POINTS = 144;
+import { buildDeviceMetricSeries } from './device/metricSeries';
+import { resolveWorkspaceDeviceScope } from './device/procedures';
 
 const deviceMetricProcedure = wsCompatProcedure.use(serverDatabase).use(async (opts) => {
   const { ctx } = opts;
@@ -29,27 +27,44 @@ const deviceMetricProcedure = wsCompatProcedure.use(serverDatabase).use(async (o
    * `listDevices` surfaces there too; otherwise only the caller's personal
    * rows. The gateway itself only knows principals, not visibility.
    *
-   * Returns the workspace principal the device's metrics live under —
-   * `undefined` for a personal device, which reports under the user principal
-   * even when it is read from a workspace. A personal and a workspace row can
-   * share a deviceId (an explicit `--device-id` on both connections), so the
-   * list item's `scope` picks the row; without it the workspace row wins.
+   * Returns the gateway principal the device's metrics live under. A personal
+   * device reports under its owner's user id; a workspace enrollment reports on
+   * its workspace connection, which the gateway stores under the workspace hub
+   * — a hub whose user id is empty. Reading a workspace device with the
+   * member's own id therefore finds nothing (the missing CPU / memory / load on
+   * an admin-shared device), so that scope is addressed as `{ userId: '',
+   * workspaceId }`. A personal and a workspace row can share a deviceId (an
+   * explicit `--device-id` on both connections), so the list item's `scope`
+   * picks the row; without it the workspace row wins.
    */
   const resolveDevicePrincipal = async (
     deviceId: string,
     scope?: DeviceScope,
-  ): Promise<string | undefined> => {
-    if (
-      workspaceId &&
-      scope !== 'personal' &&
-      (await deviceModel.findWorkspaceDeviceById(deviceId))
-    )
-      return workspaceId;
+  ): Promise<{ userId: string; workspaceId?: string }> => {
+    // Personal context (the aggregate device page): the device may be a
+    // workspace enrollment the caller can see, and S1 resolves it to the
+    // workspace whose identity its metrics report under — the same rule every
+    // `device.*` call applies to a named `deviceId`.
+    if (!workspaceId) {
+      const resolved =
+        scope === 'personal'
+          ? undefined
+          : await resolveWorkspaceDeviceScope(ctx, deviceId, opts.path);
+      if (resolved) return { userId: '', workspaceId: resolved.workspaceId };
+
+      if (!(await deviceModel.findPersonalByDeviceId(deviceId))) {
+        throw new TRPCError({ code: 'NOT_FOUND', message: 'Device not found.' });
+      }
+      return { userId: ctx.userId };
+    }
+
+    if (scope !== 'personal' && (await deviceModel.findWorkspaceDeviceById(deviceId)))
+      return { userId: '', workspaceId };
 
     if (scope === 'workspace' || !(await deviceModel.findPersonalByDeviceId(deviceId))) {
       throw new TRPCError({ code: 'NOT_FOUND', message: 'Device not found.' });
     }
-    return undefined;
+    return { userId: ctx.userId };
   };
 
   return opts.next({ ctx: { resolveDevicePrincipal, userId: ctx.userId } });
@@ -57,9 +72,8 @@ const deviceMetricProcedure = wsCompatProcedure.use(serverDatabase).use(async (o
 
 export const deviceMetricRouter = router({
   /**
-   * The machine's recent CPU / memory / load / disk, read from the device gateway
-   * (the only store — it keeps two days) and averaged into buckets sized so
-   * the window renders as roughly {@link TARGET_POINTS} points.
+   * The machine's recent CPU / memory / load / disk. The series builder is
+   * shared with the admin console detail page, so both render one shape.
    */
   getSeries: deviceMetricProcedure
     .input(
@@ -76,31 +90,13 @@ export const deviceMetricRouter = router({
       }),
     )
     .query(async ({ ctx, input }): Promise<DeviceMetricSeries> => {
-      const workspaceId = await ctx.resolveDevicePrincipal(input.deviceId, input.scope);
-      const to = Date.now();
-      const from = to - input.windowMs;
-      const bucketMs = Math.max(
-        DEVICE_METRIC_SAMPLE_INTERVAL_MS,
-        Math.ceil(input.windowMs / TARGET_POINTS / DEVICE_METRIC_SAMPLE_INTERVAL_MS) *
-          DEVICE_METRIC_SAMPLE_INTERVAL_MS,
-      );
+      const principal = await ctx.resolveDevicePrincipal(input.deviceId, input.scope);
 
-      const samples = await deviceGateway.queryDeviceMetrics({
+      return buildDeviceMetricSeries({
         deviceId: input.deviceId,
-        since: from,
-        userId: ctx.userId,
-        workspaceId,
+        userId: principal.userId,
+        windowMs: input.windowMs,
+        workspaceId: principal.workspaceId,
       });
-      const latest = samples.at(-1);
-
-      return {
-        bucketMs,
-        cpuCount: latest?.cpuCount ?? null,
-        diskTotalBytes: samples.findLast((s) => s.diskTotalBytes)?.diskTotalBytes ?? null,
-        from,
-        memoryTotalBytes: latest?.memoryTotalBytes ?? null,
-        points: bucketDeviceMetrics(samples, { bucketMs, from, to }),
-        to,
-      };
     }),
 });

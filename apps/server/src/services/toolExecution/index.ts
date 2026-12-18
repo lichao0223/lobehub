@@ -34,6 +34,8 @@ import { buildConnectorMcpParams } from '@/server/services/connector/sync';
 import { assertCurrentToolDispatch } from '@/server/services/contextReplay/toolDispatch';
 import { deviceGateway } from '@/server/services/deviceGateway';
 import {
+  type DevicePool,
+  resolveDevicePool,
   resolveMcpClientKinds,
   resolveMcpDeviceFeatures,
 } from '@/server/services/deviceGateway/deviceChannels';
@@ -82,8 +84,24 @@ const log = debug('lobe-server:tool-execution-service');
 interface McpTunnelTarget {
   clientKinds: DeviceClient[];
   deviceId: string;
+  /**
+   * The principal pool the gateway must ADDRESS for this device. A personal run
+   * that reaches a machine shared into one of the caller's workspaces has no
+   * `workspaceId` of its own, yet that machine's socket lives under
+   * `workspace:<id>` — addressing `undefined` would deliver to nothing (T-360).
+   */
+  pool?: DevicePool;
+  /** The scope the call was routed within (MCP-app relay, delegation grant). */
   workspaceId?: string;
 }
+
+/**
+ * The `workspaceId` argument for a gateway call that must reach `device`:
+ * its own principal pool, never the run's scope. Falls back to the run scope
+ * for a device whose pool could not be named, which is the previous behaviour.
+ */
+const deviceAddressOf = (target: McpTunnelTarget): string | undefined =>
+  target.pool?.workspaceId ?? target.workspaceId;
 
 interface ToolExecutionServiceDeps {
   builtinToolsExecutor: BuiltinToolsExecutor;
@@ -819,11 +837,35 @@ export class ToolExecutionService {
       // call; a device whose only client is an older CLI cannot. Such an
       // active device is skipped: personal runs fall through to the newest
       // capable device below, workspace runs fail closed.
-      const clientKinds =
-        context.userId !== undefined
-          ? await resolveMcpClientKinds(context.userId, context.activeDeviceId, workspaceId)
-          : ['desktop' as const];
-      if (clientKinds) return { clientKinds, deviceId: context.activeDeviceId, workspaceId };
+      //
+      // The device's principal, not the run's `workspaceId`: a personal run has
+      // none, and a machine shared into a workspace holds no personal
+      // connection, so the presence read would come back empty and the device
+      // would be dispatched to a `desktop` client it does not run (T-360).
+      // The resolved pool is carried INTO the target, so the tool call below
+      // is addressed to the same principal that answered this probe.
+      if (context.userId !== undefined) {
+        const pool = await resolveDevicePool({
+          db: context.serverDB,
+          deviceId: context.activeDeviceId,
+          userId: context.userId,
+          workspaceId,
+        });
+        const clientKinds = await resolveMcpClientKinds(
+          context.userId,
+          context.activeDeviceId,
+          workspaceId,
+          undefined,
+          { pool },
+        );
+        if (clientKinds) {
+          return { clientKinds, deviceId: context.activeDeviceId, pool, workspaceId };
+        }
+      } else {
+        // Nothing to resolve a principal from: keep the desktop routing this
+        // branch always had and let the gateway answer for the failure.
+        return { clientKinds: ['desktop'], deviceId: context.activeDeviceId, workspaceId };
+      }
       log('Active device %s cannot run MCP calls; not tunneling to it', context.activeDeviceId);
     }
     // A workspace pool requires a selected device. Only personal pools have
@@ -946,10 +988,11 @@ export class ToolExecutionService {
         // one of its clients that cannot run it.
         clientKinds: target.clientKinds,
         userId: context.userId!,
-        // Address the workspace device pool when the run is workspace-scoped —
-        // omitting this would route the call to the personal pool and miss an
-        // online workspace-shared device.
-        workspaceId: target.workspaceId,
+        // Address the device's own principal pool, not the run's scope: a
+        // personal run on a shared machine has no workspace scope, and
+        // addressing `undefined` routed the call to the personal pool, where
+        // that machine has no socket at all.
+        workspaceId: deviceAddressOf(target),
       },
       context.executionTimeoutMs,
     );

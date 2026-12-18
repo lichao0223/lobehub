@@ -13,7 +13,6 @@ vi.mock('react-i18next', () => ({
       ({
         'changelog': 'Changelog',
         'getApp': 'Get App',
-        'userPanel.discord': 'Discord',
         'userPanel.docs': 'Docs',
         'userPanel.feedback': 'Feedback',
         'userPanel.help': 'Help',
@@ -196,17 +195,25 @@ describe('Footer settings entry', () => {
 });
 
 describe('Footer help menu tracking', () => {
-  it('shows Get App before GitHub on web', async () => {
+  // fork: the community group (Discord / GitHub) is removed for this deployment.
+  it('does not offer the Discord or GitHub community entries', async () => {
+    const user = userEvent.setup();
+    await renderFooter({ hideGitHub: false });
+
+    await user.click(screen.getByRole('button', { name: 'Help' }));
+    const menu = (await screen.findByText('Docs')).closest('[role="menu"]')!;
+
+    expect(menu.textContent).not.toContain('Discord');
+    expect(menu.textContent).not.toContain('GitHub');
+  }, 20000);
+
+  it('shows Get App in the product group on web', async () => {
     const user = userEvent.setup();
     await renderFooter({ hideGitHub: false });
 
     await user.click(screen.getByRole('button', { name: 'Help' }));
 
-    const getApp = await screen.findByRole('link', { name: 'Get App' });
-    const github = screen.getByRole('link', { name: 'GitHub' });
-
-    expect(getApp).toHaveAttribute('href', '/apps');
-    expect(getApp.compareDocumentPosition(github) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(await screen.findByRole('link', { name: 'Get App' })).toHaveAttribute('href', '/apps');
   }, 20000);
 
   it('shows Get App in desktop builds too', async () => {
@@ -318,9 +325,6 @@ describe('Footer help menu tracking', () => {
       '|',
       'Changelog',
       'Get App',
-      '|',
-      'Discord',
-      'GitHub',
     ]);
   }, 20000);
 });

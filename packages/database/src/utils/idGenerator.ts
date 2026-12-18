@@ -22,6 +22,7 @@ const prefixes = {
   channels: 'chn',
   chatGroups: 'cg',
   customEmojis: 'emj',
+  deployResumeQueue: 'drq',
   documents: 'docs',
   emojiPacks: 'epk',
   evalBenchmarks: 'evb',

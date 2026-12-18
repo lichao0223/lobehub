@@ -1,6 +1,6 @@
 'use client';
 
-import { ORG_NAME, UTM_SOURCE } from '@lobechat/business-const';
+import { BRANDING_NAME, UTM_SOURCE } from '@lobechat/business-const';
 import { type FlexboxProps } from '@lobehub/ui';
 import { Flexbox } from '@lobehub/ui';
 import { LobeHub } from '@lobehub/ui/brand';
@@ -10,7 +10,7 @@ import { memo } from 'react';
 
 import { ICON_SIZE } from '@/const/iconSize';
 import { OFFICIAL_SITE } from '@/const/url';
-import { isCustomORG } from '@/const/version';
+import { isCustomBranding } from '@/const/version';
 
 const styles = stylex.create({
   logoLink: { lineHeight: 1, color: { 'default': 'inherit', ':hover': cssVar.colorLink } },
@@ -28,8 +28,8 @@ const BrandWatermark = memo<Omit<FlexboxProps, 'children'>>(({ style, ...rest })
       {...rest}
     >
       <span>Powered by</span>
-      {isCustomORG ? (
-        <span>{ORG_NAME}</span>
+      {isCustomBranding ? (
+        <span>{BRANDING_NAME}</span>
       ) : (
         <a
           {...stylex.props(styles.logoLink)}

@@ -1,20 +1,8 @@
 import type { UserPreference } from '@lobechat/types';
 
+import { resolveEffectiveLabForPreference } from '@/business/server/adminConsole/labs';
 import { UserModel } from '@/database/models/user';
 import type { LobeChatDatabase } from '@/database/type';
-
-/**
- * Reads the Labs → Self-evolving switch out of a loaded user preference.
- *
- * Use when:
- * - The caller already holds `users.preference` and must not read it again
- *
- * Returns:
- * - `true` only when `preference.lab.enableSelfLearning` is explicitly `true`
- */
-export const isSelfLearningEnabledInPreference = (
-  preference: Pick<UserPreference, 'lab'> | null | undefined,
-) => preference?.lab?.enableSelfLearning === true;
 
 /**
  * How long one user's resolved switch is reused inside this process.
@@ -33,25 +21,46 @@ const userGateCache = new Map<string, { expiresAt: number; value: Promise<boolea
 export const resetAgentSignalUserGateCache = () => userGateCache.clear();
 
 /**
+ * Reads the Labs → Self-evolving switch out of a preference the caller already
+ * holds, resolved through the admin console (CUST-009: in admin-managed Labs
+ * mode the deployment flag replaces the user's own switch).
+ */
+export const isSelfLearningEnabledInPreference = async (
+  db: LobeChatDatabase,
+  preference: Pick<UserPreference, 'lab'> | null | undefined,
+): Promise<boolean> => {
+  try {
+    const lab = await resolveEffectiveLabForPreference(db, preference);
+
+    return lab?.enableSelfLearning === true;
+  } catch (error) {
+    console.error('[AgentSignal] Failed to read the Self-evolving Labs switch:', error);
+    return false;
+  }
+};
+
+/**
  * Seeds the cache with a preference the caller already read this turn, so a
  * later gate check in the same process reuses it like the read it replaces.
  */
 export const primeAgentSignalUserGateCache = (
+  db: LobeChatDatabase,
   userId: string,
   preference: Pick<UserPreference, 'lab'> | null | undefined,
 ) => {
   if (userGateCache.size >= USER_GATE_CACHE_MAX_ENTRIES) userGateCache.clear();
   userGateCache.set(userId, {
     expiresAt: Date.now() + USER_GATE_CACHE_TTL_MS,
-    value: Promise.resolve(isSelfLearningEnabledInPreference(preference)),
+    value: isSelfLearningEnabledInPreference(db, preference),
   });
 };
 
 const readSelfLearningSwitch = async (db: LobeChatDatabase, userId: string) => {
   try {
     const preference = await new UserModel(db, userId).getUserPreference();
-
-    return isSelfLearningEnabledInPreference(preference);
+    // CUST-009: in admin-managed Labs mode the deployment flag replaces the
+    // user's own switch, so background work follows the console too.
+    return isSelfLearningEnabledInPreference(db, preference);
   } catch (error) {
     console.error('[AgentSignal] Failed to read the Self-evolving Labs switch:', error);
     return false;
@@ -80,7 +89,9 @@ export const isAgentSignalEnabledForUser = async (
   userId: string,
   options: { preference?: Pick<UserPreference, 'lab'> | null } = {},
 ): Promise<boolean> => {
-  if ('preference' in options) return isSelfLearningEnabledInPreference(options.preference);
+  if ('preference' in options) {
+    return isSelfLearningEnabledInPreference(db, options.preference);
+  }
 
   const now = Date.now();
   const cached = userGateCache.get(userId);

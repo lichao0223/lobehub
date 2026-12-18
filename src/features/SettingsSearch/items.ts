@@ -1,3 +1,4 @@
+import { shouldHideLabs } from '@/features/AdminConsole/Labs/visibilityModel';
 import { LAB_FEATURES } from '@/features/Settings/labs/features';
 import { SettingsTabs } from '@/store/global/initialState';
 import type { WorkspaceSettingsTabs } from '@/types/workspaceSettings';
@@ -23,6 +24,7 @@ export interface SettingsSearchContext {
   isMobile: boolean;
   /** Whether the app is running on Windows (for Windows-only settings) */
   isWindows: boolean;
+  labsVisibility?: { isAdmin?: boolean; labsMode?: 'admin' | 'user' };
   showAiImage: boolean;
 }
 
@@ -265,28 +267,6 @@ export const SETTINGS_SEARCH_ITEMS: SettingsSearchItem[] = [
     labelKey: 'profile.fullName',
     ns: 'auth',
     tab: SettingsTabs.Profile,
-  },
-  {
-    anchor: 'profile-username',
-    keywords: ['username', 'handle', 'user name'],
-    labelKey: 'profile.username',
-    ns: 'auth',
-    tab: SettingsTabs.Profile,
-  },
-  {
-    anchor: 'profile-interests',
-    keywords: ['interests', 'topics', 'personalization'],
-    labelKey: 'profile.interests',
-    ns: 'auth',
-    tab: SettingsTabs.Profile,
-  },
-  {
-    anchor: 'profile-password',
-    keywords: ['password', 'change password', 'set password', 'reset password'],
-    labelKey: 'profile.password',
-    ns: 'auth',
-    tab: SettingsTabs.Profile,
-    visible: (ctx) => ctx.isLogin && !ctx.isDesktop && !ctx.disableEmailPassword,
   },
   {
     anchor: 'profile-email',
@@ -583,10 +563,10 @@ export const SETTINGS_SEARCH_ITEMS: SettingsSearchItem[] = [
       labelKey: `features.${i18nKey}.title`,
       ns: 'labs',
       tab: SettingsTabs.Labs,
-      ...(desktopOnly ? { visible: (ctx: SettingsSearchContext) => ctx.isDesktop } : {}),
-      ...(workspaceOnly
-        ? { visible: (ctx: SettingsSearchContext) => ctx.enableBusinessFeatures }
-        : {}),
+      visible: (ctx) =>
+        (!desktopOnly || ctx.isDesktop) &&
+        (!workspaceOnly || ctx.enableBusinessFeatures) &&
+        !shouldHideLabs(ctx.labsVisibility ?? {}),
     }),
   ),
   // Service Model

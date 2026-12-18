@@ -75,3 +75,17 @@ describe('settings sidebar active tab (desktop)', () => {
     expect(activeStateOf('Appearance')).toBe('true');
   });
 });
+
+describe('settings sidebar workspace directory', () => {
+  it('is hidden from the personal settings sidebar', async () => {
+    useElectronStore.setState({
+      activeTabId: 't1',
+      tabs: [tab('t1', '/settings/profile')],
+    });
+
+    const { default: Body } = await import('./index');
+    render(h(Body));
+
+    expect(screen.queryByText('workspaceDirectory.title')).not.toBeInTheDocument();
+  });
+});

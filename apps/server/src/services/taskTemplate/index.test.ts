@@ -37,6 +37,18 @@ vi.mock('@/envs/app', () => ({
   appEnv: mockAppEnv,
 }));
 
+// The admin slice is replaced at its own boundary: these tests only care that
+// `listDailyRecommend` reads it first and falls back when it is unusable. The
+// real read/validate path is covered by `business-server`'s own tests.
+const { mockReadTaskTemplates } = vi.hoisted(() => ({ mockReadTaskTemplates: vi.fn() }));
+
+// Only the storage read is stubbed: the cron rule itself must stay real, or the
+// Market malformed-response cases below would stop testing it.
+vi.mock('@/business/server/adminConsole/taskTemplates', async () => {
+  const actual = await vi.importActual<object>('@/business/server/adminConsole/taskTemplates');
+  return { ...actual, readTaskTemplates: mockReadTaskTemplates };
+});
+
 const template = {
   category: 'engineering',
   connectors: [],
@@ -48,6 +60,9 @@ const template = {
   interests: ['coding'],
   title: 'Title',
 } satisfies TaskTemplate;
+
+const adminTemplate = (id: number) =>
+  ({ ...template, id, identifier: `admin-${id}` }) satisfies TaskTemplate;
 
 describe('TaskTemplateService.listDailyRecommend', () => {
   let consoleErrorSpy: ReturnType<typeof vi.spyOn>;
@@ -61,6 +76,7 @@ describe('TaskTemplateService.listDailyRecommend', () => {
       getTaskTemplateRecommendations: mockGetTaskTemplateRecommendations,
     };
     mockGetTaskTemplateRecommendations.mockResolvedValue({ items: [template] });
+    mockReadTaskTemplates.mockResolvedValue({ enabled: false, items: [] });
   });
 
   afterEach(() => {
@@ -241,6 +257,86 @@ describe('TaskTemplateService.listDailyRecommend', () => {
 
     await expect(service.listDailyRecommend(['coding'])).rejects.toThrow(
       'Market recommendations returned malformed items',
+    );
+  });
+
+  it('does not read the admin set without a database', async () => {
+    const service = new TaskTemplateService('user-1');
+
+    await service.listDailyRecommend(['coding']);
+
+    expect(mockReadTaskTemplates).not.toHaveBeenCalled();
+    expect(mockGetTaskTemplateRecommendations).toHaveBeenCalledTimes(1);
+  });
+
+  it('ignores a disabled admin set and calls Market unchanged', async () => {
+    mockReadTaskTemplates.mockResolvedValue({ enabled: false, items: [adminTemplate(1)] });
+    const service = new TaskTemplateService('user-1', {} as never);
+
+    await service.listDailyRecommend(['coding'], { count: 2, excludeIds: [9] });
+
+    expect(mockGetTaskTemplateRecommendations).toHaveBeenCalledWith({
+      count: 2,
+      excludeIds: [9],
+      interestKeys: ['coding'],
+    });
+    expect(mockReadTaskTemplates).toHaveBeenCalledTimes(1);
+  });
+
+  it('serves the admin set instead of Market when it is enabled', async () => {
+    mockReadTaskTemplates.mockResolvedValue({
+      enabled: true,
+      items: [adminTemplate(1), adminTemplate(2), adminTemplate(3)],
+    });
+    const service = new TaskTemplateService('user-1', {} as never);
+
+    const result = await service.listDailyRecommend(['coding']);
+
+    expect(result.map((item) => item.id)).toEqual([1, 2, 3]);
+    expect(mockGetTaskTemplateRecommendations).not.toHaveBeenCalled();
+  });
+
+  it('drops admin templates the caller excluded', async () => {
+    mockReadTaskTemplates.mockResolvedValue({
+      enabled: true,
+      items: [adminTemplate(1), adminTemplate(2), adminTemplate(3)],
+    });
+    const service = new TaskTemplateService('user-1', {} as never);
+
+    const result = await service.listDailyRecommend(['coding'], { excludeIds: [2] });
+
+    expect(result.map((item) => item.id)).toEqual([1, 3]);
+  });
+
+  it('truncates the admin set to the requested count', async () => {
+    mockReadTaskTemplates.mockResolvedValue({
+      enabled: true,
+      items: [adminTemplate(1), adminTemplate(2), adminTemplate(3)],
+    });
+    const service = new TaskTemplateService('user-1', {} as never);
+
+    const result = await service.listDailyRecommend(['coding'], { count: 2 });
+
+    expect(result.map((item) => item.id)).toEqual([1, 2]);
+  });
+
+  it('does not fall back to Market when every admin template was excluded', async () => {
+    mockReadTaskTemplates.mockResolvedValue({ enabled: true, items: [adminTemplate(1)] });
+    const service = new TaskTemplateService('user-1', {} as never);
+
+    await expect(service.listDailyRecommend(['coding'], { excludeIds: [1] })).resolves.toEqual([]);
+    expect(mockGetTaskTemplateRecommendations).not.toHaveBeenCalled();
+  });
+
+  it('falls back to Market when the admin config cannot be read', async () => {
+    mockReadTaskTemplates.mockRejectedValue(new Error('INVALID_STORED_TASK_TEMPLATES'));
+    const service = new TaskTemplateService('user-1', {} as never);
+
+    await expect(service.listDailyRecommend(['coding'])).resolves.toEqual([template]);
+    expect(mockGetTaskTemplateRecommendations).toHaveBeenCalledTimes(1);
+    expect(consoleErrorSpy).toHaveBeenCalledWith(
+      '[taskTemplate:listDailyRecommend] Admin templates unreadable',
+      expect.any(Error),
     );
   });
 

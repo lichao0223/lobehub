@@ -1,10 +1,11 @@
 import { isDesktop } from '@lobechat/const';
 import type { DeviceListItem } from '@lobechat/types';
-import { useCallback } from 'react';
+import { useCallback, useMemo } from 'react';
 
 import { useUserStore } from '@/store/user';
 import { authSelectors } from '@/store/user/selectors';
 
+import { toAggregateDeviceRows } from './allDevices';
 import { deviceSelectors } from './selectors';
 import { useDeviceStore } from './store';
 
@@ -62,6 +63,52 @@ export const useDeviceList = (config?: { refreshInterval?: number }): DeviceList
   // A restored empty list says nothing about the server: keep it pending so no
   // surface renders onboarding off it, and a failed refresh still surfaces its
   // error instead of settling on the empty snapshot.
+  const hasData = isLoaded && (isConfirmed || devices.length > 0);
+
+  return {
+    data: hasData ? devices : undefined,
+    error,
+    isConfirmed,
+    isLoading: enabled && !hasData && (!error || isValidating),
+    isValidating,
+    mutate,
+  };
+};
+
+/**
+ * The personal-scope device aggregate: the caller's own devices plus every
+ * device visible in their workspaces, deduped by `deviceId` with the source
+ * workspaces attached (`sharedWorkspaces`).
+ *
+ * Same loading / boundary contract as {@link useDeviceList}, but read from the
+ * identity-partitioned aggregate replica — call it from personal surfaces
+ * (the personal device page, a personal agent's picker); workspace surfaces
+ * keep `useDeviceList`. `enabled: false` keeps the hook mounted without
+ * fetching, so a component shared by both contexts can call both.
+ */
+export const useAllWorkspacesDeviceList = (config?: {
+  enabled?: boolean;
+  refreshInterval?: number;
+}): DeviceListResult => {
+  const isLogin = useUserStore(authSelectors.isLogin);
+  const enabled = (isLogin || isDesktop) && (config?.enabled ?? true);
+  const { error, isValidating } = useDeviceStore((s) => s.useFetchAllDevices)(enabled, {
+    refreshInterval: config?.refreshInterval,
+  });
+  const isLoaded = useDeviceStore(deviceSelectors.isAllDevicesListLoaded);
+  const isConfirmed = useDeviceStore(deviceSelectors.isAllDevicesListConfirmed);
+  const rows = useDeviceStore(deviceSelectors.allDevicesList);
+  const refresh = useDeviceStore((s) => s.refreshAllDevices);
+  const devices = useMemo(() => toAggregateDeviceRows(rows), [rows]);
+
+  const mutate = useCallback(async () => {
+    await refresh();
+    const state = useDeviceStore.getState();
+    return deviceSelectors.isAllDevicesListLoaded(state)
+      ? toAggregateDeviceRows(deviceSelectors.allDevicesList(state))
+      : undefined;
+  }, [refresh]);
+
   const hasData = isLoaded && (isConfirmed || devices.length > 0);
 
   return {

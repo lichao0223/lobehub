@@ -28,6 +28,7 @@ import { useAssigneeConfigResolving } from './useActiveTaskDetail';
 const TaskExecutionConfig = memo(() => {
   const taskId = useTaskStore(taskDetailSelectors.activeTaskId);
   const assigneeAgentId = useTaskStore(taskDetailSelectors.activeTaskAgentId);
+  const projectId = useTaskStore(taskDetailSelectors.activeTaskProjectId);
   const taskConfig = useTaskStore((s) => taskDetailSelectors.activeTaskDetail(s)?.config);
   const updateTaskExecution = useTaskStore((s) => s.updateTaskExecution);
   const { allowed: canEditTask } = usePermission('create_content');
@@ -60,6 +61,7 @@ const TaskExecutionConfig = memo(() => {
       chipClassName={styles.propertyItem}
       disabled={!canEditTask}
       key={taskId}
+      projectId={projectId ?? undefined}
       value={execution}
       onChange={handleChange}
     />

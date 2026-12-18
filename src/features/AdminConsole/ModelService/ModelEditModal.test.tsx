@@ -1,0 +1,78 @@
+/**
+ * @vitest-environment happy-dom
+ */
+import type { CompanyModel } from '@lobechat/types';
+import { ModalContext } from '@lobehub/ui';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+
+import { ModelForm } from './ModelEditModal';
+
+const chatModel: CompanyModel = {
+  capabilities: ['vision'],
+  contextWindowTokens: 131_072,
+  id: 'tellhow-chat',
+  name: 'Tellhow Chat',
+  open: true,
+  source: 'sync',
+  type: 'chat',
+};
+
+const renderForm = (model?: CompanyModel) =>
+  render(
+    <ModalContext value={{ close: vi.fn(), setCanDismissByClickOutside: vi.fn() }}>
+      <ModelForm existingIds={['tellhow-chat']} model={model} onSave={vi.fn()} />
+    </ModalContext>,
+  );
+
+// The console form follows the personal custom-model dialog, so the same three
+// shapes must be visible: a token slider instead of a bare number, one checkbox
+// with its note per capability, and the shared reasoning-effort block.
+describe('ModelEditModal', () => {
+  it('offers the context window as the same token slider the custom-model form uses', () => {
+    renderForm(chatModel);
+
+    expect(screen.getByRole('slider')).toBeInTheDocument();
+    expect(screen.getByText('providerModels.item.modelConfig.tokens.title')).toBeInTheDocument();
+  });
+
+  it('gives each capability its own checkbox with the note that explains it', () => {
+    renderForm(chatModel);
+
+    expect(screen.getByText('providerModels.item.modelConfig.vision.title')).toBeInTheDocument();
+    expect(screen.getByText('providerModels.item.modelConfig.vision.extra')).toBeInTheDocument();
+    expect(
+      screen.getByText('providerModels.item.modelConfig.functionCall.extra'),
+    ).toBeInTheDocument();
+    expect(screen.getByText('providerModels.item.modelConfig.reasoning.title')).toBeInTheDocument();
+
+    // The stored capability stays ticked across the switch to one checkbox per row.
+    expect(screen.getByRole('checkbox', { checked: true })).toBeInTheDocument();
+  });
+
+  it('hides the chat controls on a generation row and shows the template instead', () => {
+    renderForm({ ...chatModel, parameters: undefined, type: 'image' });
+
+    expect(screen.queryByRole('slider')).not.toBeInTheDocument();
+    expect(screen.getByText('modelService.edit.template')).toBeInTheDocument();
+  });
+
+  it('saves the capability toggled on its own checkbox', async () => {
+    const onSave = vi.fn().mockResolvedValue(true);
+    render(
+      <ModalContext value={{ close: vi.fn(), setCanDismissByClickOutside: vi.fn() }}>
+        <ModelForm existingIds={['tellhow-chat']} model={chatModel} onSave={onSave} />
+      </ModalContext>,
+    );
+
+    // Order follows the dialog: functionCall, vision, reasoning.
+    fireEvent.click(screen.getAllByRole('checkbox')[0]);
+    fireEvent.click(screen.getByRole('button', { name: 'modelService.edit.save' }));
+
+    await waitFor(() =>
+      expect(onSave).toHaveBeenCalledWith(
+        expect.objectContaining({ capabilities: ['vision', 'functionCall'] }),
+      ),
+    );
+  });
+});

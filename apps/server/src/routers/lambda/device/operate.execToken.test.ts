@@ -43,6 +43,13 @@ vi.mock('@/database/models/device', () => ({
       const row = rows[deviceId];
       return row ? { deviceId, identitySource: 'machine-id', ...row } : undefined;
     }
+
+    // Fork: `deviceProcedure` resolves a personal-context `deviceId` to the
+    // workspace that owns it, so the mock answers that lookup too. No rows means
+    // "stays personal", which is the path this test exercises.
+    async findEnrollmentsWithCallerRole() {
+      return [];
+    }
   },
   ManagedDeviceRegistrationConflictError: class extends Error {},
   WorkspaceDevicePrivateConflictError: class extends Error {},

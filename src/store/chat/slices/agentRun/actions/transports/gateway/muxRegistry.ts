@@ -41,9 +41,7 @@ const buildGetToken =
       ? await shareChatService.issueGatewayUserToken(agentShareId)
       : await // Lazy: the agent service pulls the model-bank catalog and the relay
         // through this module, which every realtime-aware page imports.
-        (
-          await import('@/services/aiAgent')
-        ).aiAgentService.issueGatewayUserToken();
+        (await import('@/services/aiAgent')).aiAgentService.issueGatewayUserToken();
     return token;
   };
 

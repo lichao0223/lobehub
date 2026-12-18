@@ -13,6 +13,10 @@ import {
 import type { LobeChatDatabase } from '@lobechat/database';
 import { z } from 'zod';
 
+import {
+  isSupportedTaskTemplateCronPattern,
+  readTaskTemplates,
+} from '@/business/server/adminConsole/taskTemplates';
 import { UserModel } from '@/database/models/user';
 import { appEnv } from '@/envs/app';
 import { isTrustedClientEnabled } from '@/libs/trusted-client';
@@ -31,39 +35,6 @@ export const createTaskTemplateRecommendationSeedKey = (
   createHash('sha256')
     .update(`task-template-recommendation:v1:${instanceSeedScope}:${userId}`)
     .digest('base64url');
-
-const isCronNumber = (value: string, max: number) => {
-  if (!/^\d+$/.test(value)) return false;
-  const parsed = Number.parseInt(value, 10);
-  return parsed >= 0 && parsed <= max;
-};
-
-const isCronStep = (value: string, max: number) => {
-  if (!/^\*\/\d+$/.test(value)) return false;
-  const parsed = Number.parseInt(value.slice(2), 10);
-  return parsed >= 1 && parsed <= max;
-};
-
-const isCronNumberList = (value: string, max: number) =>
-  value.split(',').every((item) => isCronNumber(item, max));
-
-const isSupportedTaskTemplateCronPattern = (value: unknown): value is string => {
-  if (typeof value !== 'string') return false;
-
-  const parts = value.trim().split(/\s+/);
-  if (parts.length !== 5) return false;
-
-  const [minute, hour, dayOfMonth, month, weekday] = parts;
-  if (
-    !(minute === '*' || isCronNumberList(minute, 59) || isCronStep(minute, 59)) ||
-    !(hour === '*' || isCronNumberList(hour, 23) || isCronStep(hour, 24))
-  ) {
-    return false;
-  }
-  if (dayOfMonth !== '*' || month !== '*') return false;
-
-  return weekday === '*' || isCronNumberList(weekday, 6);
-};
 
 const taskTemplateConnectorSchema: z.ZodType<TaskTemplateConnector> = z
   .object({
@@ -150,6 +121,9 @@ export class TaskTemplateService {
       refreshSeed?: string;
     } = {},
   ): Promise<TaskTemplate[]> {
+    const adminItems = await this.getAdminTaskTemplates(options.count, options.excludeIds);
+    if (adminItems) return adminItems;
+
     try {
       const marketService = await this.getMarketService();
       const result = await marketService.market.taskTemplates.getTaskTemplateRecommendations({
@@ -167,6 +141,41 @@ export class TaskTemplateService {
     } catch (error) {
       console.error('[taskTemplate:listDailyRecommend] Market recommendations failed', error);
       throw error;
+    }
+  }
+
+  /**
+   * The administrator's own set, or `undefined` to use Market.
+   *
+   * Returns `[]` when the set is enabled but every item was dismissed: that is
+   * a real answer ("nothing left today"), not a reason to fall back to Market
+   * and show cards the administrator replaced.
+   *
+   * A read failure (no database, a row another build wrote, a transient DB
+   * error) falls back to Market: the home page must never lose its whole
+   * recommendation block because the console slice is unreadable.
+   */
+  private async getAdminTaskTemplates(
+    count: number | undefined,
+    excludeIds: number[] | undefined,
+  ): Promise<TaskTemplate[] | undefined> {
+    if (!this.db) return undefined;
+
+    try {
+      const config = await readTaskTemplates(this.db);
+
+      if (!config.enabled || config.items.length === 0) return undefined;
+
+      // Straight through in the administrator's order: no shuffling, no
+      // per-user sampling, so what the console shows is what users get.
+      const excluded = new Set(excludeIds ?? []);
+
+      return config.items
+        .filter((item) => !excluded.has(item.id))
+        .slice(0, clampRecommendationCount(count));
+    } catch (error) {
+      console.error('[taskTemplate:listDailyRecommend] Admin templates unreadable', error);
+      return undefined;
     }
   }
 }

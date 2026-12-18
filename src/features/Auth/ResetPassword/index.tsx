@@ -1,5 +1,6 @@
 'use client';
 
+import { ADMIN_ONLY_SIGNIN } from '@lobechat/business-const';
 import { Button } from '@lobehub/ui';
 import { ChevronLeftIcon } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -20,7 +21,9 @@ const ResetPasswordPage = () => {
   const token = searchParams.get('token');
   const email = searchParams.get('email');
 
-  if (disableEmailPassword) return <Navigate replace to="/signin" />;
+  // Fork (CUST-017): admin-only sign-in has no self-service password reset, so the
+  // route is kept (upstream merge point) but never renders its form.
+  if (disableEmailPassword || ADMIN_ONLY_SIGNIN) return <Navigate replace to="/signin" />;
 
   return (
     <AuthCard

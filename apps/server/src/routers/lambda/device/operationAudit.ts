@@ -18,6 +18,9 @@ export const AUDITED_DEVICE_OPERATIONS: ReadonlySet<string> = new Set([
   'createTerminalSession',
   'createTunnel',
   'getLocalFilePreview',
+  // Remote software maintenance changes what the machine runs next: an update
+  // can install itself and a CLI restart drops the live connection.
+  'installAppUpdate',
   'killShellCommand',
   'listProjectDirectory',
   'mintDeviceExecToken',
@@ -25,6 +28,7 @@ export const AUDITED_DEVICE_OPERATIONS: ReadonlySet<string> = new Set([
   'openTunnel',
   'readExternalAssetForPublish',
   'renameProjectFile',
+  'restartCli',
   'revertGitFile',
   'statPath',
   'trashProjectFiles',

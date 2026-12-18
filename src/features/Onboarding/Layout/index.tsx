@@ -52,7 +52,7 @@ const OnBoardingContainer: FC<PropsWithChildren> = ({ children }) => {
           padding={isMobile ? 12 : 16}
           width={'100%'}
         >
-          <ProductLogo color={theme.colorText} size={ICON_DISPLAY_SIZE.xs} type={'text'} />
+          <ProductLogo color={theme.colorText} size={ICON_DISPLAY_SIZE.xs} type={'combine'} />
           <Flexbox horizontal align={'center'} gap={16}>
             <Flexbox horizontal align={'center'}>
               <LangButton compact placement={'bottomRight'} />

@@ -43,6 +43,7 @@ import { useTranslation } from 'react-i18next';
 
 import { useActiveWorkspaceSlug } from '@/business/client/hooks/useActiveWorkspaceSlug';
 import { useCodingPlansTab } from '@/business/client/hooks/useCodingPlansTab';
+import { useLabsSettingsVisible } from '@/features/AdminConsole/Labs/visibility';
 import {
   MARKETPLACE_INSTALLED_MCP_PATH,
   MARKETPLACE_INSTALLED_SKILLS_PATH,
@@ -127,6 +128,8 @@ export const useWorkspaceSettingCategory = (): WorkspaceSettingCategoryGroup[] =
     userProfileSelectors.nickName(s),
   ]);
   const remoteServerUrl = useElectronStore(electronSyncSelectors.remoteServerUrl);
+  // CUST-009: admin-managed Labs hides the per-user page from normal users.
+  const showLabs = useLabsSettingsVisible();
 
   const avatarUrl = useMemo(() => {
     if (!avatar) return undefined;
@@ -436,7 +439,7 @@ export const useWorkspaceSettingCategory = (): WorkspaceSettingCategoryGroup[] =
               key: WorkspaceSettingsTabs.OAuthApps,
               label: tAuth('tab.oauthApps'),
             },
-            {
+            showLabs && {
               icon: FlaskConical,
               key: WorkspaceSettingsTabs.Labs,
               label: tLabs('title'),
@@ -469,6 +472,7 @@ export const useWorkspaceSettingCategory = (): WorkspaceSettingCategoryGroup[] =
       codingPlansTab,
       avatarUrl,
       username,
+      showLabs,
     ],
   );
 };

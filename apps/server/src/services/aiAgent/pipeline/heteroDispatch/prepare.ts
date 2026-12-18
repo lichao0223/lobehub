@@ -35,6 +35,10 @@ import { expectPermissionModeReport } from '@/server/services/heterogeneousAgent
 import type { UnansweredUserTurn } from '@/server/services/heterogeneousAgent/unansweredUserTurns';
 import { collectUnansweredUserTurns } from '@/server/services/heterogeneousAgent/unansweredUserTurns';
 import { resolveSandboxSessionConfig } from '@/server/services/sandbox/session';
+import {
+  buildTfsCloudAgentContext,
+  usesTfsCloudAgentContext,
+} from '@/server/services/tfs/cloudAgentContext';
 import { recordTopicRunCredentials } from '@/server/services/topicCredential';
 
 import { supportsCloudHeterogeneousSandbox } from '../../helpers/heteroErrors';
@@ -354,7 +358,7 @@ export const prepareHeteroRun = async (
         buildViewedTaskContextPrompt(deps, appContext, operationTaskId),
         // A share visitor must not read the owner's goal graph.
         ctx.shareGate ? undefined : buildViewedGoalContextPrompt(deps, appContext),
-        buildHeteroProjectContext(deps, appContext?.projectId, agentConfig.id),
+        buildHeteroProjectContext(deps, appContext?.projectId, agentConfig.id, topicId),
         // The agent's learned expertise, which an in-app run gets from the
         // context engine; a hetero run is dispatched before that is built.
         // Learned expertise is the agent's memory, which `runtimePrompt: 'none'` leaves out.
@@ -425,13 +429,13 @@ export const prepareHeteroRun = async (
     shareGate || bareRuntime || callerToolPlan.builtinTools === 'none'
       ? baseSystemContext
       : withConversationGoalPrompt(baseSystemContext, prompt);
-  // Learned expertise opens only a session that starts fresh (like the
-  // recovery history): a resumed CLI session keeps the copy its first turn
-  // received, so sending it every turn would stack one copy per turn in the
-  // session and send it twice in a resumed run's payload.
   // The topic's repositories are LobeHub's context about the conversation.
   const contextRepos = bareRuntime ? [] : topicRepos;
-  const systemContext = buildCloudHeteroContext({
+  // CUST-021: a TFS cloud run gets DevOps instructions instead of the GitHub setup.
+  const buildCloudContext = usesTfsCloudAgentContext(sandbox?.initialization?.sources, contextRepos)
+    ? buildTfsCloudAgentContext
+    : buildCloudHeteroContext;
+  const systemContext = buildCloudContext({
     agentSystemContext,
     conversationHistory: resumeSessionId ? undefined : conversationHistory,
     expertiseContext: resumeSessionId ? undefined : expertiseContext,
@@ -442,7 +446,7 @@ export const prepareHeteroRun = async (
   });
   const resumeFallbackSystemContext =
     resumeSessionId && (conversationHistory || expertiseContext)
-      ? buildCloudHeteroContext({
+      ? buildCloudContext({
           agentSystemContext,
           conversationHistory,
           expertiseContext,

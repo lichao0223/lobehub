@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 
+import { useProjectDeviceList } from '@/features/DeviceManager/useScopedDeviceList';
 import { resolveAgentProjectRunner } from '@/features/Projects/WorkingDirectories/agentProjectRunner';
 import { canStageDraftOn } from '@/features/Projects/WorkingDirectories/startProjectTopicDraft';
 import { useAgentFixedDeviceId } from '@/features/Projects/WorkingDirectories/useAgentFixedDeviceId';
@@ -11,7 +12,6 @@ import {
   isExecutionDirectoryAvailable,
   useProjectExecutionEnvironments,
 } from '@/features/Projects/WorkingDirectories/useProjectExecutionEnvironments';
-import { useDeviceList } from '@/store/device';
 
 /**
  * The project home composer's execution environment, picked among the
@@ -21,7 +21,7 @@ import { useDeviceList } from '@/store/device';
  */
 export const useProjectHomeEnvironment = (projectId: string, agentId: string) => {
   const { directories, ordered } = useProjectExecutionEnvironments(projectId);
-  const { data: devices } = useDeviceList();
+  const { data: devices } = useProjectDeviceList();
   const fixedDeviceId = useAgentFixedDeviceId(agentId);
   const { loading: ownDeviceLoading, ownDevice } = useAgentOwnDevice(agentId);
   const [pickedId, setPickedId] = useState<string>();

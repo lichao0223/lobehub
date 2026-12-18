@@ -16,6 +16,9 @@
  * `Webhook` marks a topic a generic inbound webhook call started. Unlike the
  * other triggers it stays in the agent's chat history (marked with the webhook
  * icon): the call is a conversation with the agent that has no other home.
+ * `Verify` marks the isolated topic each acceptance check item's verifier runs
+ * in (see `services/verify/agentVerifier.ts`); it is read from the acceptance
+ * report, not from the agent's chat history.
  */
 export const TopicTrigger = {
   Channel: 'channel',
@@ -25,14 +28,16 @@ export const TopicTrigger = {
   GoalSupervision: 'goal_supervision',
   Onboarding: 'onboarding',
   RunTask: 'task',
+  Verify: 'verify',
   Webhook: 'webhook',
 } as const;
 
 /**
  * Triggers to exclude from the main chat sidebar so system-owned topics
  * (channel runs, cron jobs, evals, onboarding metadata, task runs, doc chats,
- * goal supervision) don't pollute the user's main history. Webhook topics are
- * deliberately not listed: they show in the sidebar with a webhook icon.
+ * goal supervision, acceptance verifier runs) don't pollute the user's main
+ * history. Webhook topics are deliberately not listed: they show in the sidebar
+ * with a webhook icon.
  */
 export const MAIN_SIDEBAR_EXCLUDE_TRIGGERS: string[] = [
   TopicTrigger.Channel,
@@ -42,6 +47,7 @@ export const MAIN_SIDEBAR_EXCLUDE_TRIGGERS: string[] = [
   TopicTrigger.GoalSupervision,
   TopicTrigger.Onboarding,
   TopicTrigger.RunTask,
+  TopicTrigger.Verify,
 ];
 
 /**

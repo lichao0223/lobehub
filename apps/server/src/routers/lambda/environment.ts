@@ -11,6 +11,7 @@ import {
   listScopeGitHubRepositoryBranches,
   ScmRepositoriesUnavailableError,
 } from '@/server/services/scm/repositories';
+import { validateTfsSources } from '@/server/services/tfs/source';
 
 import { configurationSchema, newConfigurationSchema } from './_schema/environment';
 import {
@@ -71,9 +72,10 @@ export const environmentProcedures = {
         visibility: visibilitySchema.optional(),
       }),
     )
-    .mutation(async ({ ctx, input }) =>
-      ctx.environmentModel.create(input).catch(rethrowDuplicateEnvironmentName),
-    ),
+    .mutation(async ({ ctx, input }) => {
+      await validateTfsSources(ctx.serverDB, ctx.userId, input.configuration?.sources);
+      return ctx.environmentModel.create(input).catch(rethrowDuplicateEnvironmentName);
+    }),
 
   /** Specifications only. Nothing here needs a sandbox session to answer. */
   listEnvironments: environmentProcedure
@@ -84,8 +86,17 @@ export const environmentProcedures = {
 
   /**
    * The branches of one repository, so the environment's checkout target is
-   * picked from what exists rather than typed. No installation granting the
-   * repository is not an error, it is `connected: false`.
+   * picked from what exists rather than typed.
+   *
+   * Read through the scope's GitHub App installation that grants the
+   * repository, or — when none does, including on a deployment with no App at
+   * all — through the caller's own Personal access token. Either channel
+   * answering is `connected: true`, so a PAT-only deployment gets the same
+   * picker an installed App does.
+   *
+   * Neither being able to read the repository is not an error, it is
+   * `connected: false`: the form falls back to typing the branch, which a
+   * branch that cannot be listed may still need.
    */
   listGithubBranches: githubProcedure
     .input(z.object({ owner: z.string().min(1).max(255), repository: z.string().min(1).max(255) }))
@@ -106,15 +117,21 @@ export const environmentProcedures = {
     }),
 
   /**
-   * Every repository this scope's GitHub App installations can read, newest
-   * push first, each carrying the owner it belongs to so the caller can group
-   * them without a second request per organization.
+   * Every repository this scope can read, newest push first, each carrying the
+   * owner it belongs to so the caller can group them without a second request
+   * per organization.
    *
-   * No installation is NOT an error here: it is the state the picker exists
-   * to resolve, so it answers `connected: false` and lets the UI offer the
-   * GitHub integration instead of a failure. `configured: false` says that
-   * offer would lead nowhere: this server has no GitHub App to install.
-   * `truncated` says an installation held more than the listing reads, so a
+   * The list comes from the scope's GitHub App installations when there are
+   * any, and otherwise from the caller's own Personal access token — the same
+   * precedence `listScopeGitHubRepositories` applies. Either one answering
+   * makes this `connected: true`: a PAT-only deployment can clone from the
+   * pick exactly like an installed App can.
+   *
+   * Nothing to read is NOT an error here: it is the state the picker exists to
+   * resolve, so it answers `connected: false` and lets the UI offer the GitHub
+   * integration instead of a failure. `configured: false` says that offer
+   * would lead nowhere: this server has neither an App to install nor a token
+   * to use. `truncated` says a source held more than the listing reads, so a
    * repository may be missing from the choices.
    */
   listGithubRepositories: githubProcedure.query(async ({ ctx }) => {
@@ -130,7 +147,9 @@ export const environmentProcedures = {
         message: error.message,
       });
     }
-    if (!listed.configured || listed.installations === 0) {
+    // A PAT answers with `installations: 0` and is connected all the same.
+    const connected = listed.configured && (listed.installations > 0 || listed.source === 'pat');
+    if (!connected) {
       return {
         configured: listed.configured,
         connected: false,
@@ -207,6 +226,7 @@ export const environmentProcedures = {
     )
     .mutation(async ({ ctx, input }) => {
       const { id, ...changes } = input;
+      await validateTfsSources(ctx.serverDB, ctx.userId, changes.configuration?.sources);
       const updated = await ctx.environmentModel
         .update(id, changes)
         .catch(rethrowDuplicateEnvironmentName);

@@ -14,12 +14,14 @@ import {
   workspaceMembers,
   workspaces,
 } from '@/database/schemas';
+import { KeyVaultsGateKeeper } from '@/server/modules/KeyVaultsEncrypt';
 
 import { scmRouter } from '../scm';
 
 const serverDB = await getTestDB();
 const userId = 'scm-router-user';
 const otherUserId = 'scm-router-user-2';
+const patToken = 'fake-pat-router-testonlyvalue0123456789ab';
 
 const scmEnv = vi.hoisted(() => ({ ENABLED_GITHUB_APP: true, GITHUB_APP_SLUG: 'lobehub-dev' }));
 vi.mock('@/envs/scm', () => ({ scmEnv }));
@@ -27,6 +29,7 @@ vi.mock('@/envs/scm', () => ({ scmEnv }));
 const mocks = vi.hoisted(() => ({
   consumeClaim: vi.fn(),
   fetchInstallation: vi.fn(),
+  listPatRepositories: vi.fn(),
   listRepositories: vi.fn(),
   onAutoFixChanged: vi.fn(),
 }));
@@ -36,6 +39,12 @@ vi.mock('@/server/services/scm/oauth/stateStore', () => ({
 vi.mock('@/server/services/scm/github/app', () => ({
   fetchGitHubInstallation: mocks.fetchInstallation,
   listGitHubInstallationRepositoryDetails: mocks.listRepositories,
+}));
+// Same treatment as the installation read: the token itself comes from the
+// real service and database, only the GitHub call is replaced.
+vi.mock('@/server/services/scm/github/pat', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  listGitHubPatRepositories: mocks.listPatRepositories,
 }));
 // The comment it rewrites is covered with the service; here only that it is asked to.
 vi.mock('@/server/services/scm/ScmControlService', () => ({
@@ -67,6 +76,23 @@ const bind = (installationId: string, scope: { userId: string; workspaceId?: str
     ...scope,
   });
 
+/** A stored Personal access token, written the way the connector page writes it. */
+const connectPat = async (owner: string) => {
+  const gateKeeper = await KeyVaultsGateKeeper.initWithEnvKey();
+  await ScmIdentityModel.upsert(
+    serverDB,
+    {
+      credentials: { accessToken: patToken },
+      externalLogin: 'octocat',
+      externalUserId: '4242',
+      metadata: { tokenSource: 'pat' },
+      provider: 'github',
+      userId: owner,
+    },
+    gateKeeper,
+  );
+};
+
 beforeEach(async () => {
   await serverDB.insert(users).values([{ id: userId }, { id: otherUserId }]);
 });
@@ -78,6 +104,26 @@ afterEach(async () => {
 });
 
 describe('scmRouter', () => {
+  beforeEach(() => {
+    vi.stubEnv('KEY_VAULTS_SECRET', Buffer.alloc(32, 42).toString('base64'));
+    vi.stubEnv('KEY_VAULTS_FALLBACK_SECRET', '');
+    mocks.listPatRepositories.mockReset();
+    mocks.listPatRepositories.mockResolvedValue({
+      repositories: [
+        {
+          defaultBranch: 'main',
+          description: null,
+          fullName: 'octocat/magic-battery',
+          htmlUrl: 'https://github.com/octocat/magic-battery',
+          ownerAvatarUrl: null,
+          private: true,
+          pushedAt: '2026-11-01T00:00:00Z',
+        },
+      ],
+      truncated: false,
+    });
+  });
+
   it('reports the connect configuration', async () => {
     expect(await caller({ userId }).getConfig()).toEqual({
       github: {
@@ -409,7 +455,9 @@ describe('scmRouter', () => {
       expect(await caller({ userId }).listRepositories()).toEqual({
         configured: false,
         installations: 0,
+        login: null,
         repositories: [],
+        source: 'app',
         truncated: false,
       });
       expect(mocks.listRepositories).not.toHaveBeenCalled();
@@ -419,9 +467,29 @@ describe('scmRouter', () => {
       expect(await caller({ userId }).listRepositories()).toEqual({
         configured: true,
         installations: 0,
+        login: null,
         repositories: [],
+        source: 'app',
         truncated: false,
       });
+    });
+
+    // T-336: a token-only deployment has no installation to merge, so the token
+    // itself is what the picker lists. Without this the dialog told people the
+    // server had no GitHub at all while a working token sat in their settings.
+    it('lists through the caller Personal access token when no installation exists', async () => {
+      await connectPat(userId);
+
+      const result = await caller({ userId }).listRepositories();
+
+      expect(result).toMatchObject({
+        configured: true,
+        installations: 0,
+        login: 'octocat',
+        source: 'pat',
+      });
+      expect(result.repositories.map((item) => item.fullName)).toEqual(['octocat/magic-battery']);
+      expect(mocks.listRepositories).not.toHaveBeenCalled();
     });
 
     it('merges live installations, newest push first, skipping suspended ones', async () => {

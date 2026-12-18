@@ -1,3 +1,6 @@
+'use client';
+
+import { parseTfsRepository } from '@lobechat/utils/tfs';
 import { Button, cssVar, Flexbox, Input, ModalFooter, Text, useModalContext } from '@lobehub/ui';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -5,6 +8,7 @@ import { useTranslation } from 'react-i18next';
 import InlineErrorText from '@/components/InlineErrorText';
 import { type InlineErrorState, toInlineError } from '@/components/InlineErrorText/errorDetail';
 import { buildConnectorPagePath } from '@/features/Integrations/connectorPage';
+import { TfsRepositoryPicker } from '@/features/Tfs/TfsRepositoryPicker';
 import { useWorkspaceAwareNavigate } from '@/features/Workspace/useWorkspaceAwareNavigate';
 import { useHomeStore } from '@/store/home';
 import { useProjectStore } from '@/store/project';
@@ -37,13 +41,17 @@ interface FormState {
 }
 
 /**
- * New project from a GitHub repository: pick one the connected GitHub App can
- * read, or paste a URL, and the project is named after it, led by an existing
- * agent (LobeAI unless another is picked) or by one created for it, and created
- * with the repository attached as its environment —
+ * New project from a GitHub or TFS repository: pick one or more the connected
+ * account can read, and the project is named after the first, led by an
+ * existing agent (LobeAI unless another is picked) or by one created for it,
+ * and created with the repositories attached as its environment —
  * no fields to fill unless the defaults are wrong.
+ *
+ * The GitHub path is upstream's structure (`RepositoryField` plus
+ * `AdvancedRepositories`); TFS plugs into the same repository list, so both
+ * providers end up in one `repositories` state instead of a parallel form.
  */
-const CreateFromGithubContent = () => {
+const CreateFromGithubContent = ({ provider = 'github' }: { provider?: 'github' | 'tfs' }) => {
   const { t } = useTranslation(['project', 'common']);
   const { close } = useModalContext();
   const navigate = useWorkspaceAwareNavigate();
@@ -59,6 +67,7 @@ const CreateFromGithubContent = () => {
   // The project's environment checks these out; the first one names the project.
   const [repositories, setRepositories] = useState<PickedRepository[]>([]);
   const [main, ...extras] = repositories;
+  const parseRepository = provider === 'tfs' ? parseTfsRepository : parseGithubRepository;
 
   // Taken once per open dialog: the dedicated agent's previewed character is seeded by it.
   const [reservedIds] = useState(reserveProjectIds);
@@ -66,7 +75,7 @@ const CreateFromGithubContent = () => {
   /** Create failure that no field explains, shown above the footer buttons: the dialog stays open with the user's input. */
   const [error, setError] = useState<InlineErrorState | null>(null);
 
-  const repository = main && parseGithubRepository(main.url);
+  const repository = main && parseRepository(main.url);
   const defaultMainAgentId = useDefaultMainAgent();
   const mainAgentId = form.mainAgentId ?? defaultMainAgentId;
   const identifierInvalid =
@@ -83,7 +92,7 @@ const CreateFromGithubContent = () => {
   /** A new first repository renames the project unless the person already named it. */
   const changeRepositories = (next: PickedRepository[]) => {
     setRepositories(next);
-    const first = next[0] && parseGithubRepository(next[0].url);
+    const first = next[0] && parseRepository(next[0].url);
     setForm((current) => ({
       ...current,
       duplicate: undefined,
@@ -98,7 +107,7 @@ const CreateFromGithubContent = () => {
 
   const connectGithub = () => {
     close();
-    navigate(buildConnectorPagePath('github'));
+    navigate(provider === 'tfs' ? '/settings/tfs' : buildConnectorPagePath('github'));
   };
 
   const handleCreate = async () => {
@@ -150,11 +159,23 @@ const CreateFromGithubContent = () => {
   return (
     <>
       <Flexbox gap={16} padding={16}>
-        <RepositoryField
-          value={repositories}
-          onChange={changeRepositories}
-          onConnect={connectGithub}
-        />
+        {provider === 'tfs' ? (
+          // TFS keeps its own project → repository → branch drill-down, but
+          // adds every pick to the same list the GitHub field fills.
+          <TfsRepositoryPicker
+            multiple
+            value={repositories}
+            onChange={changeRepositories}
+            onClear={() => undefined}
+            onLeave={close}
+          />
+        ) : (
+          <RepositoryField
+            value={repositories}
+            onChange={changeRepositories}
+            onConnect={connectGithub}
+          />
+        )}
 
         {repository && (
           <Flexbox horizontal gap={12}>
@@ -203,6 +224,11 @@ const CreateFromGithubContent = () => {
                 : t('create.identifierInvalid')}
           </Text>
         )}
+        {provider === 'tfs' && extras.length > 0 && (
+          <Text fontSize={12} type={'secondary'}>
+            {t('createFromGithub.layoutHint')}
+          </Text>
+        )}
         {repository && (
           <MainAgentSection
             agentId={mainAgentId}
@@ -214,12 +240,14 @@ const CreateFromGithubContent = () => {
             onModeChange={(mainAgentMode) => setForm((current) => ({ ...current, mainAgentMode }))}
           />
         )}
-        <AdvancedRepositories
-          layoutHint={t('createFromGithub.layoutHint')}
-          value={repositories}
-          onChange={changeRepositories}
-          onConnect={connectGithub}
-        />
+        {provider === 'github' && (
+          <AdvancedRepositories
+            layoutHint={t('createFromGithub.layoutHint')}
+            value={repositories}
+            onChange={changeRepositories}
+            onConnect={connectGithub}
+          />
+        )}
         {error && <InlineErrorText detail={error.detail}>{error.summary}</InlineErrorText>}
       </Flexbox>
       <ModalFooter>

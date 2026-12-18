@@ -15,10 +15,12 @@ import { useTranslation } from 'react-i18next';
 import AsyncError from '@/components/AsyncError';
 import { getDeviceIcon } from '@/features/DeviceManager/getDeviceIcon';
 import { useDeviceSelectOptions } from '@/features/DeviceManager/useDeviceSelectOptions';
+import { useProjectDeviceList } from '@/features/DeviceManager/useScopedDeviceList';
 import { RemoteDirectoryBrowser } from '@/features/WorkingDirectory/RemoteDirectoryBrowser';
 import { deviceService } from '@/services/device';
-import { deviceSelectors, useDeviceStore } from '@/store/device';
 import { useProjectDirectoryStore, useProjectEnvironments } from '@/store/projectWorkingDirectory';
+
+import { describeDirectoryError } from './directoryErrors';
 
 interface AddDirectoryOptions {
   /** The machine to add it on, when the caller already knows it. */
@@ -38,8 +40,8 @@ function AddDirectoryContent({
   environmentId?: string;
 }) {
   const { t } = useTranslation('project');
-  const deviceRequest = useDeviceStore((s) => s.useFetchDevices)(true);
-  const devices = useDeviceStore(deviceSelectors.deviceList);
+  const deviceRequest = useProjectDeviceList();
+  const devices = deviceRequest.data ?? [];
   const environmentsRequest = useProjectDirectoryStore((s) => s.useFetchEnvironments)(projectId);
   const environments = useProjectEnvironments(projectId);
   // A project has one environment, made with it: nothing to choose.
@@ -86,7 +88,7 @@ function AddDirectoryContent({
       setPending(false);
     }
   };
-  const errorMessage = error instanceof Error ? error.message : undefined;
+  const errorMessage = describeDirectoryError(error);
   return (
     <Flexbox gap={16}>
       {!browsable && (
@@ -156,9 +158,7 @@ function AddDirectoryContent({
       {deviceRequest.error || environmentsRequest.error ? (
         <AsyncError
           error={deviceRequest.error || environmentsRequest.error}
-          onRetry={() =>
-            Promise.all([deviceRequest.revalidate(), environmentsRequest.revalidate()])
-          }
+          onRetry={() => Promise.all([deviceRequest.mutate(), environmentsRequest.revalidate()])}
         />
       ) : null}
     </Flexbox>

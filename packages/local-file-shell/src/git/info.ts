@@ -4,6 +4,7 @@ import { promisify } from 'node:util';
 
 import { createLogger } from '../logger';
 import { isInvalidBranchRef } from './branches';
+import { gitChildEnv } from './childEnv';
 import { resolveGitDir } from './repoType';
 import type {
   DeviceGitInfo,
@@ -391,9 +392,9 @@ export const getGitWorkingTreeStatus = async (dirPath: string): Promise<GitWorki
  */
 export const getGitAheadBehind = async (
   dirPath: string,
-  options: { branch?: string } = {},
+  options: { branch?: string; env?: Record<string, string> } = {},
 ): Promise<GitAheadBehind> => {
-  const { branch: requested } = options;
+  const { branch: requested, env } = options;
   const echo = requested === undefined ? {} : { branch: requested };
   const none: GitAheadBehind = { ahead: 0, behind: 0, hasUpstream: false, ...echo };
   if (requested !== undefined && (!requested.trim() || isInvalidBranchRef(requested))) return none;
@@ -401,6 +402,7 @@ export const getGitAheadBehind = async (
   try {
     await execFileAsync('git', ['fetch', '--no-tags', '--quiet', 'origin'], {
       cwd: dirPath,
+      env: gitChildEnv(env),
       timeout: 10_000,
     });
   } catch {

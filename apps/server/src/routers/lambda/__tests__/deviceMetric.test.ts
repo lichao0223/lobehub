@@ -9,10 +9,19 @@ vi.mock('@/database/core/db-adaptor', () => ({
 
 vi.mock('@/business/server/trpc-middlewares/workspaceAuth', async () => {
   const { authedProcedure } = await import('@/libs/trpc/lambda');
-  return { wsCompatProcedure: authedProcedure };
+  const { trpc } = await vi.importActual<{ trpc: any }>('@/libs/trpc/lambda/init');
+  return {
+    // Membership is not what this file tests; the device chain still names it.
+    lobeWorkspaceAuth: trpc.middleware(async (opts: any) => opts.next()),
+    wsCompatProcedure: authedProcedure,
+  };
 });
 
-const deviceModel = { findPersonalByDeviceId: vi.fn(), findWorkspaceDeviceById: vi.fn() };
+const deviceModel = {
+  findEnrollmentsWithCallerRole: vi.fn(),
+  findPersonalByDeviceId: vi.fn(),
+  findWorkspaceDeviceById: vi.fn(),
+};
 vi.mock('@/database/models/device', () => ({
   DeviceModel: vi.fn(function () {
     return deviceModel;
@@ -51,7 +60,29 @@ describe('deviceMetricRouter.getSeries', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    deviceModel.findEnrollmentsWithCallerRole.mockResolvedValue([]);
     queryDeviceMetrics.mockResolvedValue([]);
+  });
+
+  it('resolves a visible workspace device in personal context to its workspace', async () => {
+    deviceModel.findEnrollmentsWithCallerRole.mockResolvedValue([
+      {
+        lastSeenAt: new Date(),
+        userId: 'user-1',
+        visibility: 'public',
+        workspaceId: 'ws-9',
+        workspaceRole: 'member',
+      },
+    ]);
+
+    const series = await personal.getSeries({ deviceId: 'dev-ws', scope: 'workspace' });
+
+    // The workspace connection's history lives under the workspace hub, whose
+    // user id is empty — not under the member reading the page.
+    expect(queryDeviceMetrics).toHaveBeenCalledWith(
+      expect.objectContaining({ deviceId: 'dev-ws', userId: '', workspaceId: 'ws-9' }),
+    );
+    expect(series.points).toEqual([]);
   });
 
   it('reads the gateway for a visible personal device and buckets 12 hours into 5-minute points', async () => {
@@ -123,7 +154,7 @@ describe('deviceMetricRouter.getSeries', () => {
     const series = await workspace.getSeries({ deviceId: 'dev-ws' });
 
     expect(queryDeviceMetrics).toHaveBeenCalledWith(
-      expect.objectContaining({ deviceId: 'dev-ws', workspaceId: 'ws-1' }),
+      expect.objectContaining({ deviceId: 'dev-ws', userId: '', workspaceId: 'ws-1' }),
     );
     expect(series.cpuCount).toBeNull();
     expect(series.points).toEqual([]);

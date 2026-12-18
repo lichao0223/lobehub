@@ -7,6 +7,7 @@ import {
 import debug from 'debug';
 
 import { ProjectModel } from '@/database/models/project';
+import { buildTfsAgentContext } from '@/server/services/tfs/agentContext';
 
 import type { AgentShareGate } from '../shareGate';
 import { readProjectRunnersContext } from './projectRunners';
@@ -30,7 +31,7 @@ export interface ProjectContextDeps {
  * identity, so renames and membership changes reach it immediately. A failed
  * read leaves the turn without the block rather than failing it.
  */
-export const buildRunProjectContextPrompt = async (
+const buildBaseProjectContextPrompt = async (
   deps: ProjectContextDeps,
   projectId: string | undefined,
   agentId: string,
@@ -91,6 +92,20 @@ export const buildRunProjectContextPrompt = async (
   }
 };
 
+/** DevOps context is independent: a failed optional read cannot erase the project block. */
+export const buildRunProjectContextPrompt = async (
+  deps: ProjectContextDeps,
+  projectId: string | undefined,
+  agentId: string,
+  options: { channelMessaging?: boolean; coordinationRules?: boolean; topicId?: string } = {},
+): Promise<string | undefined> => {
+  const [project, tfs] = await Promise.all([
+    buildBaseProjectContextPrompt(deps, projectId, agentId, options),
+    buildTfsAgentContext(deps, { agentId, projectId, topicId: options.topicId }),
+  ]);
+  return [project, tfs].filter(Boolean).join('\n\n') || undefined;
+};
+
 /**
  * For a run outside any project: when the agent coordinates exactly one project, the
  * hand-off rules for it, so "have Cook do this" asked in an unbound Channel still lands
@@ -127,9 +142,11 @@ export const buildHeteroProjectContext = async (
   deps: ProjectContextDeps,
   projectId: string | undefined,
   agentId: string,
+  topicId?: string,
 ): Promise<string | undefined> => {
   const prompt = await buildRunProjectContextPrompt(deps, projectId, agentId, {
     coordinationRules: false,
+    topicId,
   });
   return prompt && `<project_context>\n${prompt}\n${HETERO_ARTBOARD_RULES}\n</project_context>`;
 };

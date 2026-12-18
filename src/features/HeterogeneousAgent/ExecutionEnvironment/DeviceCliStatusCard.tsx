@@ -1,7 +1,7 @@
 'use client';
 
 import { isDesktop } from '@lobechat/const';
-import type { HeterogeneousProviderConfig } from '@lobechat/types';
+import type { DeviceScope, HeterogeneousProviderConfig } from '@lobechat/types';
 import {
   ActionIcon,
   Button,
@@ -53,6 +53,8 @@ const styles = stylex.create({
 interface DeviceCliStatusCardProps {
   deviceId: string;
   provider: HeterogeneousProviderConfig;
+  /** Which device list holds the bound row: the workspace pool or the aggregate. */
+  scope: DeviceScope;
 }
 
 const openExternal = (url: string) => {
@@ -74,7 +76,8 @@ const openExternal = (url: string) => {
  * device's own login, so a custom command or API mode would not apply there
  * (the host shows `ApiAuthLocalOnlyNotice` for an API-mode agent).
  */
-export const DeviceCliStatusCard = memo<DeviceCliStatusCardProps>(({ deviceId, provider }) => {
+export const DeviceCliStatusCard = memo<DeviceCliStatusCardProps>((props) => {
+  const { deviceId, provider, scope } = props;
   const { t } = useTranslation(['setting', 'chat']);
   const providerConfig = getHeterogeneousAgentClientConfig(provider.type);
   const displayName = providerConfig?.title || provider.type;
@@ -87,6 +90,7 @@ export const DeviceCliStatusCard = memo<DeviceCliStatusCardProps>(({ deviceId, p
   const { device, isRedetecting, redetect, state } = useDeviceCliStatus({
     agentType: provider.type,
     deviceId,
+    scope,
   });
 
   const deviceName =

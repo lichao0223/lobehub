@@ -1,3 +1,4 @@
+import type { WorkspaceRole } from '@/business/server/trpc-middlewares/workspaceAuth';
 import { PluginModel } from '@/database/models/plugin';
 import type { LobeChatDatabase } from '@/database/type';
 import { pluginRouter } from '@/server/routers/lambda/plugin';
@@ -15,14 +16,14 @@ import type { InstalledPlugin, UpdatePluginRequest } from '../types/plugin.type'
  * missing, as they do in `GET /plugins`.
  */
 export class PluginRestService extends BaseService {
-  private readonly ctx: { userId: string; workspaceId?: string; workspaceRole?: string };
+  private readonly ctx: { userId: string; workspaceId?: string; workspaceRole?: WorkspaceRole };
   private readonly pluginModel: PluginModel;
 
   constructor(
     db: LobeChatDatabase,
     userId: string | null,
     workspaceId?: string,
-    workspaceRole?: string,
+    workspaceRole?: WorkspaceRole,
   ) {
     super(db, userId, workspaceId);
     this.ctx = { userId: this.userId, workspaceId, workspaceRole };

@@ -1,3 +1,4 @@
+export * from './adminConsole';
 export * from './agent';
 export * from './agentAccess';
 export * from './agentAccount';
@@ -44,6 +45,7 @@ export * from './device';
 export * from './deviceAgentCredential';
 export * from './deviceFilePreviewFailure';
 export * from './deviceGatewayToken';
+export * from './deviceIsolation';
 export * from './deviceMetric';
 export * from './discover';
 export * from './document';
@@ -98,6 +100,7 @@ export * from './service';
 export * from './session';
 export * from './signal';
 export * from './skill';
+export * from './skillHub';
 export * from './stepContext';
 export * from './task';
 export * from './tool';
@@ -133,6 +136,7 @@ export * from './openai/chat';
 export * from './openai/plugin';
 export * from './ownedWorktree';
 export * from './subscription';
+export * from './tfs';
 export * from './trace';
 export * from './understanding';
 export type {

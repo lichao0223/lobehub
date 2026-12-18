@@ -1,6 +1,8 @@
 const path = require('node:path');
 const { app } = require('electron');
 
+const { name: BRAND_NAME } = require('./brand.json');
+
 const DOWNLOAD_URL = 'https://lobehub.com/downloads';
 
 // resolveCore counts every launch as a boot attempt; a secondary instance exits without ever
@@ -20,8 +22,8 @@ const lastResort = (error) => {
       .whenReady()
       .then(() => {
         dialog.showErrorBox(
-          'LobeHub',
-          `LobeHub failed to start. Please download and reinstall the latest version.\n\n${DOWNLOAD_URL}`,
+          BRAND_NAME,
+          `${BRAND_NAME} failed to start. Please download and reinstall the latest version.\n\n${DOWNLOAD_URL}`,
         );
         return shell.openExternal(DOWNLOAD_URL);
       })

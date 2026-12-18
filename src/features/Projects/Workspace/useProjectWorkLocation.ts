@@ -4,6 +4,7 @@ import { isDesktop } from '@lobechat/const';
 import type { DeviceExecutionTarget } from '@lobechat/types';
 
 import { useSelectExecutionTarget } from '@/features/ChatInput/hooks/useSelectExecutionTarget';
+import { useProjectDeviceList } from '@/features/DeviceManager/useScopedDeviceList';
 import { devicePoolForAgent } from '@/features/ExecutionTargetPicker';
 import {
   isHeterogeneousSandboxExecutionAvailable,
@@ -12,7 +13,6 @@ import {
 import { useIsGatewayModeEnabled } from '@/helpers/gatewayMode';
 import { useEffectiveAgencyConfig } from '@/hooks/useEffectiveAgencyConfig';
 import { useAgentStore } from '@/store/agent';
-import { useDeviceList } from '@/store/device';
 import { useElectronStore } from '@/store/electron';
 
 /**
@@ -27,7 +27,7 @@ export const useProjectWorkLocation = (agentId: string) => {
   const deviceRoutingAvailable = useIsGatewayModeEnabled(agentId);
   const selectExecutionTarget = useSelectExecutionTarget(agentId);
   const isWorkspaceAgent = useAgentStore((s) => Boolean(s.agentMap[agentId]?.workspaceId));
-  const { data: devices } = useDeviceList();
+  const { data: devices } = useProjectDeviceList();
 
   const heteroType = agencyConfig?.heterogeneousProvider?.type;
   const target = resolveExecutionTarget(agencyConfig, {

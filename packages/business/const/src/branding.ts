@@ -4,7 +4,10 @@
 
 export const LOBE_CHAT_CLOUD = 'LobeHub Cloud';
 
-export const BRANDING_NAME = 'LobeHub';
+// Widened to `string`: white-label deployments override this name, and the
+// literal type made every `BRANDING_NAME !== 'LobeHub'` branding check a
+// compile error.
+export const BRANDING_NAME: string = '御风Hub';
 export const BRANDING_LOGO_URL = '';
 
 /**
@@ -16,7 +19,7 @@ export const BRANDING_LOGO_URL = '';
  * `DEFAULT_INBOX_TITLE` and the i18n brand post-processor, so overriding this
  * one constant renames the assistant everywhere.
  */
-export const BRANDING_INBOX_TITLE = 'Lobe AI';
+export const BRANDING_INBOX_TITLE = '御风AI';
 
 export const ORG_NAME = 'LobeHub';
 

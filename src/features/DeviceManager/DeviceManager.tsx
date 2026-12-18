@@ -41,7 +41,7 @@ import { ICON_DISPLAY_SIZE, ICON_SIZE } from '@/const/iconSize';
 import SettingsPageActions, {
   SettingsPageActionsContext,
 } from '@/features/Settings/features/SettingsPageActions';
-import { useDeviceList } from '@/store/device';
+import { useAllWorkspacesDeviceList, useDeviceList } from '@/store/device';
 import { useElectronStore } from '@/store/electron';
 import { serverConfigSelectors, useServerConfigStore } from '@/store/serverConfig';
 import { densityVars } from '@/styles/densityVars';
@@ -294,10 +294,12 @@ interface DeviceManagerProps {
 /**
  * Device list shared by the personal (`/settings/devices`) and workspace
  * (`/:slug/settings/devices`) pages — toolbar (refresh + connect) above the
- * card grid / onboarding empty state, filtered to the given `scope`. The workspace
- * list holds the shared pool and the caller's private devices together, the
- * private ones marked with a lock on their card. A card opens the device's detail
- * page; the host owns that route.
+ * card grid / onboarding empty state. The workspace list holds the shared pool
+ * and the caller's private devices together, the private ones marked with a
+ * lock on their card. The personal list is the cross-workspace aggregate: own
+ * devices plus every workspace device the caller can see, one card per machine
+ * tagged with its source workspaces. A card opens the device's detail page; the
+ * host owns that route.
  */
 const DeviceManager = memo<DeviceManagerProps>((props) => {
   const { onConnect, onOpenDevice, scope } = props;
@@ -313,12 +315,19 @@ const DeviceManager = memo<DeviceManagerProps>((props) => {
 
   // The device replica every device-listing surface reads (see `useDeviceList`):
   // a reload paints the persisted cards first, presence pending.
-  const deviceList = useDeviceList();
+  const scopeList = useDeviceList();
+  // The personal page lists the cross-workspace aggregate instead — a device
+  // shared to a workspace is visible without entering it. Workspace pages keep
+  // their own pool; the hook stays mounted without fetching there.
+  const aggregateList = useAllWorkspacesDeviceList({ enabled: !isWorkspace });
+  const deviceList = isWorkspace ? scopeList : aggregateList;
   const { data, isValidating, error, mutate } = deviceList;
   // `listDevices` is workspace-aware and returns both scopes — keep each
   // surface to its own. In a workspace the server already strips other
   // members' private devices, so both visibility pools list here together.
-  const devices = (data ?? []).filter((d) => d.scope === scope);
+  // The aggregate is already deduped by the server (and once more by its hook),
+  // so the personal page renders it whole.
+  const devices = isWorkspace ? (data ?? []).filter((d) => d.scope === 'workspace') : (data ?? []);
   // Workspace only: narrow the one list to private or shared devices; the
   // search (name / hostname / OS / enroller) stacks on top in both pools.
   const showVisibilityFilter = isWorkspace && devices.length > 0;
@@ -621,6 +630,7 @@ const DeviceManager = memo<DeviceManagerProps>((props) => {
       idFragment={idFragments.get(device.deviceId)}
       isCurrent={isCurrent(device.deviceId)}
       key={device.deviceId}
+      workspaceContext={isWorkspace}
       onOpen={() => onOpenDevice(device.deviceId)}
     />
   );

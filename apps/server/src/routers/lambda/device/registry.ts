@@ -1,6 +1,5 @@
 import type {
   DeviceChannel,
-  DeviceEnroller,
   DeviceListItem,
   DeviceRunningSummary,
   DeviceScope,
@@ -18,6 +17,7 @@ import debug from 'debug';
 import { z } from 'zod';
 
 import { managedDeviceProvider } from '@/business/server/managedDevice';
+import { DeviceModel } from '@/database/models/device';
 import { getTopicDeviceId, TopicModel } from '@/database/models/topic';
 import { UserModel } from '@/database/models/user';
 import { DeviceDeletionRepository } from '@/database/repositories/deviceDeletion';
@@ -29,7 +29,12 @@ import { filterAuthorizedDevicePresence } from '@/server/services/deviceGateway/
 
 import { loadAgentDeviceBindings, loadDeviceBoundAgents } from '../deviceBoundAgents';
 import { preserveWorkspaceCache } from '../deviceWorkingDirs';
-import { clientIdentitySourceSchema, toRegistrationError } from './guards';
+import { loadTopicUsers, resolveRunUserIds } from './activityShared';
+import {
+  clientIdentitySourceSchema,
+  ownerPersonalDeviceIdSchema,
+  toRegistrationError,
+} from './guards';
 import { reportManagedDevicesRemoved } from './managedDeviceRemoval';
 import { deviceProcedure } from './procedures';
 
@@ -45,7 +50,7 @@ export const MANAGED_PHASES_TIMEOUT_MS = 3000;
  * {@link MANAGED_PHASES_TIMEOUT_MS} leaves the phases unknown: the list must
  * still load, and a managed device then reads like any other offline device.
  */
-const loadManagedPhases = async (
+export const loadManagedPhases = async (
   rows: { identitySource: string }[],
   scope: { userId: string; workspaceId?: string },
 ): Promise<Record<string, ManagedDevicePhase>> => {
@@ -68,38 +73,6 @@ const loadManagedPhases = async (
   } finally {
     clearTimeout(timer);
   }
-};
-
-/**
- * Display info for the members behind a set of running topics. The ids come
- * from topic rows the caller was already allowed to read, so this only adds
- * the public-facing name and avatar.
- */
-const loadTopicUsers = async (
-  db: Parameters<typeof UserModel.getDisplayInfoByIds>[0],
-  userIds: string[],
-): Promise<Map<string, DeviceEnroller>> => {
-  const rows = await UserModel.getDisplayInfoByIds(db, [...new Set(userIds)]);
-  return new Map(
-    rows.map((u) => [
-      u.id,
-      { avatar: u.avatar, fullName: u.fullName, userId: u.id, username: u.username },
-    ]),
-  );
-};
-
-/**
- * The member running each topic now: the initiator of its current run, else
- * its creator (a client-executed run writes no operation row). In a workspace
- * a teammate can continue someone else's topic, so the creator alone would
- * name the wrong person as using the device.
- */
-const resolveRunUserIds = async (
-  topicModel: TopicModel,
-  topics: { id: string; userId: string }[],
-): Promise<Map<string, string>> => {
-  const initiators = await topicModel.findRunInitiators(topics.map((topic) => topic.id));
-  return new Map(topics.map((topic) => [topic.id, initiators.get(topic.id) ?? topic.userId]));
 };
 
 /**
@@ -230,205 +203,245 @@ export const registryRouter = router({
    * briefly lag a live socket. Workspace scope fails closed on visible registry
    * rows because the row is the enrollment and authorization boundary.
    */
-  listDevices: deviceProcedure.query(async ({ ctx }): Promise<DeviceListItem[]> => {
-    const wsId = ctx.workspaceId;
+  listDevices: deviceProcedure
+    .input(z.object({ includeVisibleWorkspaceDevices: z.boolean().optional() }).optional())
+    .query(async ({ ctx, input }): Promise<DeviceListItem[]> => {
+      const wsId = ctx.workspaceId;
+      const includeVisibleWorkspaceDevices = input?.includeVisibleWorkspaceDevices ?? false;
+      const visibleWorkspaces: { id: string; name: string | null }[] =
+        includeVisibleWorkspaceDevices
+          ? await ctx.workspaceModel
+              .listUserWorkspaces()
+              .then((rows) => rows.map(({ id, name }) => ({ id, name })))
+          : wsId
+            ? [{ id: wsId, name: null }]
+            : [];
 
-    // Personal devices resolve under the user principal; workspace devices under
-    // the `workspace:<id>` principal (a separate gateway pool). Fetch both.
-    const [personalRows, workspaceRows, sharedRows, personalOnline, workspaceOnline] =
-      await Promise.all([
+      // Personal devices resolve under the user principal; each workspace has a
+      // separate gateway pool and keeps its existing visibility-filtered query.
+      const [personalRows, sharedRows, personalOnline] = await Promise.all([
         ctx.deviceModel.queryPersonal(),
-        wsId ? ctx.deviceModel.queryWorkspaceDevices() : Promise.resolve([]),
         ctx.deviceModel.querySharedWorkspaceDevices(),
         deviceGateway.queryDeviceList(ctx.userId),
-        wsId ? deviceGateway.queryDeviceList(ctx.userId, wsId) : Promise.resolve([]),
       ]);
+      const personalPhases = await loadManagedPhases(personalRows, { userId: ctx.userId });
+      const workspacePools = await Promise.all(
+        visibleWorkspaces.map(async ({ id, name }) => {
+          const model =
+            id === wsId ? ctx.deviceModel : new DeviceModel(ctx.serverDB, ctx.userId, id);
+          const [rows, online] = await Promise.all([
+            model.queryWorkspaceDevices(),
+            deviceGateway.queryDeviceList(ctx.userId, id),
+          ]);
+          const phases = await loadManagedPhases(rows, { userId: ctx.userId, workspaceId: id });
 
-    // Personal and workspace managed devices belong to different provider
-    // scopes, so each pool that holds one asks once; a pool without managed
-    // rows asks nothing.
-    const [personalPhases, workspacePhases] = await Promise.all([
-      loadManagedPhases(personalRows, { userId: ctx.userId }),
-      wsId
-        ? loadManagedPhases(workspaceRows, { userId: ctx.userId, workspaceId: wsId })
-        : Promise.resolve({}),
-    ]);
+          return { model, name, online, phases, rows, workspaceId: id };
+        }),
+      );
 
-    // Shares the caller created from their personal device list, grouped by the
-    // source personal deviceId — attached to personal rows below so the list can
-    // render "shared to N workspaces" and revoke individual shares.
-    const sharesByPersonalId = new Map<string, DeviceWorkspaceShare[]>();
-    for (const s of sharedRows) {
-      if (!s.sharedFromDeviceId || !s.workspaceId) continue;
-      const list = sharesByPersonalId.get(s.sharedFromDeviceId) ?? [];
-      list.push({
-        deviceId: s.deviceId,
-        visibility: s.visibility,
-        workspaceId: s.workspaceId,
-        workspaceName: s.workspaceName ?? null,
-      });
-      sharesByPersonalId.set(s.sharedFromDeviceId, list);
-    }
-
-    // Resolve display info for every enroller in a single roundtrip, so each
-    // row can ship a self-contained `enroller` for the picker / settings UI.
-    // Personal rows always belong to the caller, but the same lookup keeps the
-    // shape uniform across scopes.
-    const enrollerIds = [...new Set([...personalRows, ...workspaceRows].map((d) => d.userId))];
-    const enrollerRows = enrollerIds.length
-      ? await UserModel.findByIds(ctx.serverDB, enrollerIds)
-      : [];
-    const enrollerById = new Map(
-      enrollerRows.map((u) => [
-        u.id,
-        {
-          avatar: u.avatar ?? null,
-          fullName: u.fullName ?? null,
-          userId: u.id,
-          username: u.username ?? null,
-        },
-      ]),
-    );
-
-    // The gateway already groups by device, exposing live sessions as nested
-    // `channels`. Flatten one connection into the UI-facing channel shape; fall
-    // back to a single synthetic channel for a legacy gateway that omits the field.
-    const toChannels = (conn: DeviceAttachment): DeviceChannel[] =>
-      conn.channels && conn.channels.length > 0
-        ? conn.channels.map((c) => ({
-            channel: c.channel ?? null,
-            connectedAt: c.connectedAt,
-            hostname: conn.hostname ?? null,
-            platform: conn.platform ?? null,
-          }))
-        : [
-            {
-              channel: null,
-              connectedAt: conn.lastSeen,
-              hostname: conn.hostname ?? null,
-              platform: conn.platform ?? null,
-            },
-          ];
-
-    // Merge a DB-registered set with its live gateway pool into the UI shape.
-    // `scope` tags the group; deviceIds never collide across pools (a personal id
-    // is derived from userId, a workspace id from workspaceId).
-    const buildItems = (
-      rows: Awaited<ReturnType<typeof ctx.deviceModel.queryPersonal>>,
-      onlineList: DeviceAttachment[],
-      scope: DeviceScope,
-      phases: Record<string, ManagedDevicePhase>,
-    ): DeviceListItem[] => {
-      const registeredDeviceIds = new Set(rows.map((device) => device.deviceId));
-      const channelsByDevice = new Map<string, DeviceChannel[]>();
-      for (const conn of filterAuthorizedDevicePresence(registeredDeviceIds, onlineList, scope)) {
-        channelsByDevice.set(conn.deviceId, toChannels(conn));
+      // Shares the caller created from their personal device list, grouped by the
+      // source personal deviceId — attached to personal rows below so the list can
+      // render "shared to N workspaces" and revoke individual shares.
+      const sharesByPersonalId = new Map<string, DeviceWorkspaceShare[]>();
+      const visibleWorkspaceIds = new Set(visibleWorkspaces.map(({ id }) => id));
+      for (const s of sharedRows) {
+        if (!s.sharedFromDeviceId || !s.workspaceId) continue;
+        if (includeVisibleWorkspaceDevices && !visibleWorkspaceIds.has(s.workspaceId)) continue;
+        const list = sharesByPersonalId.get(s.sharedFromDeviceId) ?? [];
+        list.push({
+          adminShared: s.shareOrigin === 'admin',
+          deviceId: s.deviceId,
+          visibility: s.visibility,
+          workspaceId: s.workspaceId,
+          workspaceName: s.workspaceName ?? null,
+        });
+        sharesByPersonalId.set(s.sharedFromDeviceId, list);
       }
 
-      const seen = new Set<string>();
-      const fromDb = rows.map((d): DeviceListItem => {
-        seen.add(d.deviceId);
-        const channels = channelsByDevice.get(d.deviceId) ?? [];
-        const live = channels[0];
-        return {
-          architecture: d.architecture,
-          channels,
-          defaultCwd: d.defaultCwd,
-          deviceId: d.deviceId,
-          // For personal rows this is always the caller; for workspace rows it
-          // is the first enroller, surfaced so the UI can gate writes to "self
-          // or workspace owner" and render the enroller's avatar without a
-          // separate fetch. Falls back to a userId-only stub if the user row
-          // was deleted (cascade nullifies devices.userId? no — FK is set, so
-          // a stub keeps the gate fail-closed).
-          enroller: enrollerById.get(d.userId) ?? {
-            avatar: null,
-            fullName: null,
-            userId: d.userId,
-            username: null,
+      // Resolve display info for every enroller in a single roundtrip, so each
+      // row can ship a self-contained `enroller` for the picker / settings UI.
+      // Personal rows always belong to the caller, but the same lookup keeps the
+      // shape uniform across scopes.
+      const enrollerIds = [
+        ...new Set(
+          [...personalRows, ...workspacePools.flatMap(({ rows }) => rows)].map((d) => d.userId),
+        ),
+      ];
+      const enrollerRows = enrollerIds.length
+        ? await UserModel.findByIds(ctx.serverDB, enrollerIds)
+        : [];
+      const enrollerById = new Map(
+        enrollerRows.map((u) => [
+          u.id,
+          {
+            avatar: u.avatar ?? null,
+            fullName: u.fullName ?? null,
+            userId: u.id,
+            username: u.username ?? null,
           },
-          friendlyName: d.friendlyName,
-          hostname: d.hostname ?? live?.hostname ?? null,
-          identitySource: d.identitySource,
-          lastSeen: d.lastSeenAt.toISOString(),
-          // Only a managed row takes a phase: the provider never relabels a
-          // machine a user connected.
-          managedPhase: isManagedCloudDevice(d) ? phases[d.deviceId] : undefined,
-          metadata: d.metadata,
-          online: channels.length > 0,
-          ownedByCaller: d.userId === ctx.userId,
-          platform: d.platform ?? live?.platform ?? null,
-          registered: true,
-          scope,
-          // Workspace rows only: member-shared (via the personal share flow)
-          // vs directly enrolled — drives the "Shared by {name}" tag.
-          sharedFromPersonal: scope === 'workspace' ? !!d.sharedFromDeviceId : undefined,
-          // Personal rows only: the workspaces this machine was shared into
-          // from the personal list (undefined for workspace rows and machines
-          // never shared).
-          sharedWorkspaces: scope === 'personal' ? sharesByPersonalId.get(d.deviceId) : undefined,
-          // Personal rows have no workspace-visibility dimension; the column's
-          // default is meaningless there, so normalise to null.
-          visibility: scope === 'workspace' ? d.visibility : null,
-          // Strip the heavy `workspace` scan (AGENTS.md + project skills, up to
-          // ~30KB per dir) from the list payload. It's a server-owned cache for
-          // the agent runtime (restored from the DB row on run start, never from
-          // this response) and no client UI renders it from the list — skills are
-          // re-derived live via `device.listProjectSkills`. Keep `workspaceScannedAt`
-          // (a cheap number) so clients can still show scan freshness.
-          workingDirs: (d.workingDirs ?? []).map(({ workspace: _workspace, ...rest }) => rest),
-        };
-      });
+        ]),
+      );
 
-      // Personal clients auto-register immediately before opening their
-      // socket, so preserve their brief Gateway-first race. Workspace rows are
-      // authorization: a Gateway-only socket may be a stale process that missed
-      // Unshare, and must stay hidden and ineligible.
-      const ghosts = [...channelsByDevice.entries()]
-        .filter(([deviceId]) => !seen.has(deviceId))
-        .map(([deviceId, channels]): DeviceListItem => ({
-          channels,
-          defaultCwd: null,
-          deviceId,
-          // No row yet → no enroller; UI gates treat this as not-editable.
-          enroller: null,
-          friendlyName: null,
-          hostname: channels[0]?.hostname ?? null,
-          identitySource: null,
-          lastSeen: channels[0]?.connectedAt ?? new Date().toISOString(),
-          online: true,
-          // Ghosts only survive in the personal pool (workspace presence must
-          // be backed by a row), and a personal socket is always the caller's.
-          ownedByCaller: scope === 'personal',
-          platform: channels[0]?.platform ?? null,
-          registered: false,
-          scope,
-          visibility: null,
-          workingDirs: [] as WorkingDirEntry[],
-        }));
+      // The gateway already groups by device, exposing live sessions as nested
+      // `channels`. Flatten one connection into the UI-facing channel shape; fall
+      // back to a single synthetic channel for a legacy gateway that omits the field.
+      const toChannels = (conn: DeviceAttachment): DeviceChannel[] =>
+        conn.channels && conn.channels.length > 0
+          ? conn.channels.map((c) => ({
+              channel: c.channel ?? null,
+              connectedAt: c.connectedAt,
+              hostname: conn.hostname ?? null,
+              platform: conn.platform ?? null,
+            }))
+          : [
+              {
+                channel: null,
+                connectedAt: conn.lastSeen,
+                hostname: conn.hostname ?? null,
+                platform: conn.platform ?? null,
+              },
+            ];
 
-      return [...fromDb, ...ghosts];
-    };
+      // Merge a DB-registered set with its live gateway pool into the UI shape.
+      // `scope` tags the group; deviceIds never collide across pools (a personal id
+      // is derived from userId, a workspace id from workspaceId).
+      const buildItems = (
+        rows: Awaited<ReturnType<typeof ctx.deviceModel.queryPersonal>>,
+        onlineList: DeviceAttachment[],
+        scope: DeviceScope,
+        phases: Record<string, ManagedDevicePhase>,
+        workspace?: { id: string; name: string | null },
+      ): DeviceListItem[] => {
+        const registeredDeviceIds = new Set(rows.map((device) => device.deviceId));
+        const channelsByDevice = new Map<string, DeviceChannel[]>();
+        for (const conn of filterAuthorizedDevicePresence(registeredDeviceIds, onlineList, scope)) {
+          channelsByDevice.set(conn.deviceId, toChannels(conn));
+        }
 
-    // Ordered here rather than in SQL: `online` is the primary key and only the
-    // gateway knows it, so no per-pool `ORDER BY` can produce it — the two pools
-    // and their ghosts have to be merged first, then ordered as one list.
-    // Consumers (settings list, picker) filter this down to a single scope, and
-    // filtering preserves order, so one pass serves every surface.
-    const personalItems = buildItems(personalRows, personalOnline, 'personal', personalPhases);
-    const workspaceItems = buildItems(workspaceRows, workspaceOnline, 'workspace', workspacePhases);
+        const seen = new Set<string>();
+        const fromDb = rows.map((d): DeviceListItem => {
+          seen.add(d.deviceId);
+          const channels = channelsByDevice.get(d.deviceId) ?? [];
+          const live = channels[0];
+          return {
+            architecture: d.architecture,
+            channels,
+            defaultCwd: d.defaultCwd,
+            deviceId: d.deviceId,
+            // For personal rows this is always the caller; for workspace rows it
+            // is the first enroller, surfaced so the UI can gate writes to "self
+            // or workspace owner" and render the enroller's avatar without a
+            // separate fetch. Falls back to a userId-only stub if the user row
+            // was deleted (cascade nullifies devices.userId? no — FK is set, so
+            // a stub keeps the gate fail-closed).
+            enroller: enrollerById.get(d.userId) ?? {
+              avatar: null,
+              fullName: null,
+              userId: d.userId,
+              username: null,
+            },
+            friendlyName: d.friendlyName,
+            hostname: d.hostname ?? live?.hostname ?? null,
+            identitySource: d.identitySource,
+            lastSeen: d.lastSeenAt.toISOString(),
+            // Only a managed row takes a phase: the provider never relabels a
+            // machine a user connected.
+            managedPhase: isManagedCloudDevice(d) ? phases[d.deviceId] : undefined,
+            metadata: d.metadata,
+            online: channels.length > 0,
+            ownedByCaller: d.userId === ctx.userId,
+            platform: d.platform ?? live?.platform ?? null,
+            registered: true,
+            scope,
+            workspaceId: workspace?.id,
+            workspaceName: workspace?.name ?? undefined,
+            // Workspace rows only: member-shared (via the personal share flow)
+            // vs directly enrolled — drives the "Shared by {name}" tag.
+            sharedByAdmin: scope === 'workspace' ? d.shareOrigin === 'admin' : undefined,
+            sharedFromPersonal: scope === 'workspace' ? !!d.sharedFromDeviceId : undefined,
+            // Personal rows only: the workspaces this machine was shared into
+            // from the personal list (undefined for workspace rows and machines
+            // never shared).
+            sharedWorkspaces: scope === 'personal' ? sharesByPersonalId.get(d.deviceId) : undefined,
+            // Personal rows have no workspace-visibility dimension; the column's
+            // default is meaningless there, so normalise to null.
+            visibility: scope === 'workspace' ? d.visibility : null,
+            // Strip the heavy `workspace` scan (AGENTS.md + project skills, up to
+            // ~30KB per dir) from the list payload. It's a server-owned cache for
+            // the agent runtime (restored from the DB row on run start, never from
+            // this response) and no client UI renders it from the list — skills are
+            // re-derived live via `device.listProjectSkills`. Keep `workspaceScannedAt`
+            // (a cheap number) so clients can still show scan freshness.
+            workingDirs: (d.workingDirs ?? []).map(({ workspace: _workspace, ...rest }) => rest),
+          };
+        });
 
-    // Record what each pool's gateway reports online, so an offline row's
-    // `lastSeen` is when it was last alive rather than when it registered.
-    const onlineRegistered = (items: DeviceListItem[]) =>
-      new Set(items.filter((item) => item.registered && item.online).map((item) => item.deviceId));
-    await Promise.all([
-      recordDevicesSeen(ctx.deviceModel, personalRows, onlineRegistered(personalItems)),
-      recordDevicesSeen(ctx.deviceModel, workspaceRows, onlineRegistered(workspaceItems)),
-    ]);
+        // Personal clients auto-register immediately before opening their
+        // socket, so preserve their brief Gateway-first race. Workspace rows are
+        // authorization: a Gateway-only socket may be a stale process that missed
+        // Unshare, and must stay hidden and ineligible.
+        const ghosts = [...channelsByDevice.entries()]
+          .filter(([deviceId]) => !seen.has(deviceId))
+          .map(([deviceId, channels]): DeviceListItem => ({
+            channels,
+            defaultCwd: null,
+            deviceId,
+            // No row yet → no enroller; UI gates treat this as not-editable.
+            enroller: null,
+            friendlyName: null,
+            hostname: channels[0]?.hostname ?? null,
+            identitySource: null,
+            lastSeen: channels[0]?.connectedAt ?? new Date().toISOString(),
+            online: true,
+            // Ghosts only survive in the personal pool (workspace presence must
+            // be backed by a row), and a personal socket is always the caller's.
+            ownedByCaller: scope === 'personal',
+            platform: channels[0]?.platform ?? null,
+            registered: false,
+            scope,
+            workspaceId: workspace?.id,
+            workspaceName: workspace?.name ?? undefined,
+            visibility: null,
+            workingDirs: [] as WorkingDirEntry[],
+          }));
 
-    return sortDevicesByActivity([...personalItems, ...workspaceItems]);
-  }),
+        return [...fromDb, ...ghosts];
+      };
+
+      // Ordered here rather than in SQL: `online` is the primary key and only the
+      // gateway knows it, so no per-pool `ORDER BY` can produce it — the two pools
+      // and their ghosts have to be merged first, then ordered as one list.
+      // Consumers (settings list, picker) filter this down to a single scope, and
+      // filtering preserves order, so one pass serves every surface.
+      const personalItems = buildItems(personalRows, personalOnline, 'personal', personalPhases);
+      const workspaceItems = workspacePools.flatMap((pool) =>
+        buildItems(pool.rows, pool.online, 'workspace', pool.phases, {
+          id: pool.workspaceId,
+          name: pool.name,
+        }),
+      );
+
+      // Record what each pool's gateway reports online, so an offline row's
+      // `lastSeen` is when it was last alive rather than when it registered.
+      const onlineRegistered = (items: DeviceListItem[]) =>
+        new Set(
+          items.filter((item) => item.registered && item.online).map((item) => item.deviceId),
+        );
+      await Promise.all([
+        recordDevicesSeen(ctx.deviceModel, personalRows, onlineRegistered(personalItems)),
+        ...workspacePools.map((pool) =>
+          recordDevicesSeen(
+            pool.model,
+            pool.rows,
+            onlineRegistered(
+              workspaceItems.filter((item) => item.workspaceId === pool.workspaceId),
+            ),
+          ),
+        ),
+      ]);
+
+      return sortDevicesByActivity([...personalItems, ...workspaceItems]);
+    }),
 
   // ─── Tunnel links ───
   //
@@ -456,6 +469,13 @@ export const registryRouter = router({
           .refine((m) => Object.keys(m).length <= 20, 'metadata supports at most 20 keys')
           .nullish(),
         platform: z.string().max(20).nullish(),
+        /**
+         * The caller's PERSONAL deviceId for this machine. Optional: a personal
+         * row's `deviceId` already IS that value, so omitting it changes
+         * nothing — clients that report it let the server store it for rows
+         * registered through a path that does not know the personal id.
+         */
+        ownerPersonalDeviceId: ownerPersonalDeviceIdSchema.optional(),
       }),
     )
     .mutation(async ({ ctx, input }) => {

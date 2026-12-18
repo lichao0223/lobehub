@@ -381,3 +381,28 @@ export const moveTaskBetweenKanbanGroups = (
     return removed ? { ...group, tasks: filtered, total: Math.max(0, group.total - 1) } : group;
   });
 };
+
+/**
+ * Drop sub-tasks whose parent is also on the board.
+ *
+ * Unlike `collapseSubTasks`, this looks at the whole board rather than one
+ * group: a board keys off each task's own status/priority/assignee, so a
+ * sub-task regularly lands in a column its parent isn't in. Membership is
+ * decided once across every group, then applied per group.
+ *
+ * A sub-task whose parent is absent (another page, another scope, a goal's
+ * child) stays, mirroring the list rule that hiding it would drop it from the
+ * page entirely.
+ */
+export const collapseBoardSubTasks = (groups: TaskGroupItem[]): TaskGroupItem[] => {
+  const ids = new Set(groups.flatMap((group) => group.tasks.map((task) => task.id)));
+  return groups.map((group) => {
+    const tasks = group.tasks.filter((task) => !task.parentTaskId || !ids.has(task.parentTaskId));
+    if (tasks.length === group.tasks.length) return group;
+    return {
+      ...group,
+      tasks,
+      total: Math.max(0, group.total - (group.tasks.length - tasks.length)),
+    };
+  });
+};
