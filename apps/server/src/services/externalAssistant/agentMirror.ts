@@ -14,6 +14,7 @@ import debug from 'debug';
 import { and, eq, isNull, sql } from 'drizzle-orm';
 
 import { AgentModel } from '@/database/models/agent';
+import { runAsExternalMirror } from '@/database/models/agent/externalGuard';
 import { agents } from '@/database/schemas';
 import { FileService } from '@/server/services/file';
 
@@ -109,9 +110,14 @@ export const mergeAgentMetadata = async (
   const existing = await readAgentMetadata(db, userId, agentId, workspaceId);
   if (!existing) return;
 
-  await new AgentModel(db, userId, workspaceId).update(agentId, {
-    metadata: { ...existing, ...patch },
-  });
+  // CUST-029 §7.2：`AgentModel.update` 对 metadata 带 `externalSource` 的行硬拦只读。
+  // 写指纹的正是这些行，所以必须在本服务自己的镜像作用域里写；作用域只由服务端建立，
+  // HTTP 请求进不来。
+  await runAsExternalMirror(async () =>
+    new AgentModel(db, userId, workspaceId).update(agentId, {
+      metadata: { ...existing, ...patch },
+    }),
+  );
 };
 
 /**
@@ -192,12 +198,15 @@ export const updateExternalAgent = async (
   const existing = await readAgentMetadata(db, userId, agentId, workspaceId);
   if (!existing) return;
 
-  await new AgentModel(db, userId, workspaceId).update(agentId, {
-    description: patch.description,
-    metadata: { ...existing, ...patch.metadata },
-    systemRole: patch.systemRole,
-    title: patch.title,
-  });
+  // 见 `mergeAgentMetadata` 的说明：覆盖一行外部助理必须在本服务的镜像作用域内。
+  await runAsExternalMirror(async () =>
+    new AgentModel(db, userId, workspaceId).update(agentId, {
+      description: patch.description,
+      metadata: { ...existing, ...patch.metadata },
+      systemRole: patch.systemRole,
+      title: patch.title,
+    }),
+  );
 };
 
 /**
@@ -211,7 +220,10 @@ export const deleteExternalAgent = async (
   agentId: string,
   workspaceId?: string,
 ): Promise<void> => {
-  const { releasedFiles } = await new AgentModel(db, userId, workspaceId).delete(agentId);
+  // 删除同样受只读守卫管辖（`agentDeletion` 里对 id 的批量校验）。
+  const { releasedFiles } = await runAsExternalMirror(async () =>
+    new AgentModel(db, userId, workspaceId).delete(agentId),
+  );
 
   if (releasedFiles.length === 0) return;
 
