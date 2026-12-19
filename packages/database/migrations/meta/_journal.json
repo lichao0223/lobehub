@@ -1752,30 +1752,37 @@
       "breakpoints": true
     },
     {
+      "idx": 250,
+      "version": "7",
+      "when": 1797578866474,
+      "tag": "0250_channel_credential_grants_live_scope_by_owner",
+      "breakpoints": true
+    },
+    {
       "idx": 9000,
       "version": "7",
-      "when": 1797412977350,
+      "when": 1797578866475,
       "tag": "9000_nosy_tag",
       "breakpoints": true
     },
     {
       "idx": 9001,
       "version": "7",
-      "when": 1797412977351,
+      "when": 1797578866476,
       "tag": "9001_admin_console_settings",
       "breakpoints": true
     },
     {
       "idx": 9002,
       "version": "7",
-      "when": 1797412977352,
+      "when": 1797578866477,
       "tag": "9002_device_admin_share",
       "breakpoints": true
     },
     {
       "idx": 9004,
       "version": "7",
-      "when": 1797412977353,
+      "when": 1797578866478,
       "tag": "9004_device_owner_personal_device_id",
       "breakpoints": true
     },
@@ -1784,7 +1791,7 @@
       "idx": 9005,
       "tag": "9005_onboarding_completed_for_existing_users",
       "version": "7",
-      "when": 1797412977354
+      "when": 1797578866479
     }
   ],
   "version": "6"

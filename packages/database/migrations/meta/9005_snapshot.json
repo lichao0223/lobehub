@@ -6,9 +6,9 @@
   },
   "dialect": "postgresql",
   "enums": {},
-  "id": "35cd9ae8-9132-4a9e-9e8c-12aaa405b652",
+  "id": "93d3ad7e-496e-4992-9a93-7fe033fe217e",
   "policies": {},
-  "prevId": "5c97c19b-6628-4510-a8a2-b6f0eba26374",
+  "prevId": "3c066a19-3957-4338-a251-d746503cab68",
   "roles": {},
   "schemas": {},
   "sequences": {
@@ -16610,6 +16610,18 @@
               "expression": "grantor_id",
               "isExpression": false,
               "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "coalesce(\"requester_id\" = \"grantor_id\", false)",
+              "asc": true,
+              "isExpression": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "coalesce(\"workspace_id\", '')",
+              "asc": true,
+              "isExpression": true,
               "nulls": "last"
             },
             {
