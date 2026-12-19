@@ -1998,7 +1998,6 @@
   "settingAgent.envPage.modes.cloud.title": "云主机",
   "settingAgent.envPage.modes.device.desc": "在你的电脑或设备上运行，离线或休眠时中断。",
   "settingAgent.envPage.modes.device.title": "我的设备",
-  "settingAgent.envPage.modes.sandbox.badge": "限时免费",
   "settingAgent.envPage.modes.sandbox.desc": "临时云端环境，会话结束后自动回收。",
   "settingAgent.envPage.modes.sandbox.title": "云端沙箱",
   "settingAgent.envScope.banner.managerFixed": "已为所有人固定：成员不能修改，也不能选「仅我」。",

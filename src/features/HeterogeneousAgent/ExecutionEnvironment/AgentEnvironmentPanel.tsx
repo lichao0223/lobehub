@@ -454,22 +454,6 @@ const AgentEnvironmentPanel = ({
         ]
       : []),
     {
-      badge: (
-        <Tag color={'info'} size={'small'} style={{ flex: 'none' }}>
-          {t('settingAgent.envPage.modes.cloud.badge')}
-        </Tag>
-      ),
-      desc: t('settingAgent.envPage.modes.cloud.desc'),
-      icon: <Icon icon={CloudIcon} size={ICON_SIZE.md} />,
-      key: 'cloud',
-      title: t('settingAgent.envPage.modes.cloud.title'),
-    },
-    {
-      badge: supportsSandbox ? (
-        <Tag color={'green'} size={'small'} style={{ flex: 'none' }}>
-          {t('settingAgent.envPage.modes.sandbox.badge')}
-        </Tag>
-      ) : undefined,
       desc: supportsSandbox
         ? t('settingAgent.envPage.modes.sandbox.desc')
         : t('chat:heteroAgent.executionTarget.sandboxUnsupported', {
