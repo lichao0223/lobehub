@@ -58,10 +58,7 @@ export const RESOURCE_FIELDS = [
   'Microsoft.VSTS.Common.AcceptanceCriteria',
 ];
 
-/**
- * The resource picker's page size. This collection answers `404` to a WIQL `$top`
- * past ~180, so the page stays well below it; search narrows a big project.
- */
+/** The resource picker's page size: search narrows a big project, and one page stays one details batch. */
 export const RESOURCE_TOP = 50;
 
 const IDENTITY_FIELDS = new Set([
@@ -73,7 +70,13 @@ const IDENTITY_FIELDS = new Set([
 
 const DEFAULT_TOP = 200;
 const MAX_TOP = 1000;
-const DETAIL_BATCH = 200;
+/**
+ * Ids per details request. This collection's IIS caps the query string at 2048
+ * characters and answers past it with an HTML 404 page: 200 seven-digit ids plus
+ * the field list encode to ~2.3 KB, while 100 stay around ~1.3 KB. WIQL `$top`
+ * was never the limit — the details URL is.
+ */
+const DETAIL_BATCH = 100;
 const MAX_IDS = 1000;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -351,7 +354,11 @@ export class TfsWorkItemsService {
     };
   }
 
-  /** Reads details in batches; TFS rejects ids lists beyond 200. */
+  /**
+   * Reads details in batches. The `workitems` GET takes up to 200 ids, but the
+   * encoded ids + field list outgrow the server's URL limit first, so batches stay
+   * at `DETAIL_BATCH`.
+   */
   async get(ids: number[], fields?: string[]): Promise<TfsList<TfsWorkItem>> {
     const valid = [...new Set(ids)].filter((id) => Number.isInteger(id) && id > 0);
     const unique = valid.slice(0, MAX_IDS);

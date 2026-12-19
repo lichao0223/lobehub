@@ -17,6 +17,25 @@ const server = createServer((req, res) => {
     res.end('{}');
   } else if (req.url?.includes('/denied')) {
     res.writeHead(403).end('private upstream error');
+  } else if (req.url?.includes('/html-404')) {
+    // What IIS answers for an over-long query string: its own gb2312 page, not TFS JSON.
+    const title = Buffer.from([
+      0x34, 0x30, 0x34, 0x20, 0x2d, 0x20, 0xd5, 0xd2, 0xb2, 0xbb, 0xb5, 0xbd, 0xce, 0xc4, 0xbc,
+      0xfe, 0xbb, 0xf2, 0xc4, 0xbf, 0xc2, 0xbc, 0xa1, 0xa3,
+    ]);
+    res
+      .writeHead(404, { 'content-type': 'text/html; charset=gb2312' })
+      .end(
+        Buffer.concat([
+          Buffer.from(
+            '<!DOCTYPE html><html><head><meta http-equiv="Content-Type" content="text/html; charset=gb2312"/><title>',
+          ),
+          title,
+          Buffer.from(
+            `</title></head><body><style>body{margin:0}</style>${'x'.repeat(400)}</body></html>`,
+          ),
+        ]),
+      );
   } else if (req.url?.includes('/broken')) {
     // What TFS actually answers for a bad create: the rule engine names the field.
     res.writeHead(500, { 'content-type': 'application/json' }).end(
@@ -90,6 +109,17 @@ describe('TFS HTTP transport', () => {
     expect(error.message).not.toContain(collection);
     expect(error.message).not.toContain('127.0.0.1');
     expect(error.message).not.toContain('must-not-leak');
+  });
+
+  it('collapses an IIS HTML error page to one decoded line instead of its markup', async () => {
+    const error = await requestTfs(collection, credentials, '/html-404').catch((e) => e);
+
+    expect(error).toBeInstanceOf(TfsRequestError);
+    expect(error.message).toBe(
+      'TFS_NOT_FOUND (HTTP 404): HTML error page: 404 - 找不到文件或目录。 (not a TFS JSON error)',
+    );
+    expect(error.message).not.toContain('<style');
+    expect(error.message).not.toContain('DOCTYPE');
   });
 
   it('rejects paths outside the configured collection and control characters in credentials', async () => {

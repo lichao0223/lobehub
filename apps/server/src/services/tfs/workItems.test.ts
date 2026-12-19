@@ -82,7 +82,8 @@ describe('TfsWorkItemsService.myOpenItems', () => {
     expect(result.items).toHaveLength(200);
     expect(result.total).toBe(200);
     expect(result.truncated).toBe(true);
-    expect(detailCalls[0].split(',')).toHaveLength(200);
+    expect(detailCalls).toHaveLength(2);
+    expect(detailCalls.every((call) => call.split(',').length === 100)).toBe(true);
   });
 
   it('caps `top` at 1000 and defaults to 200', async () => {
@@ -135,6 +136,22 @@ describe('TfsWorkItemsService.query', () => {
     await expect(service.query({ changedSince: 'last week' })).rejects.toThrow('TFS_INVALID_QUERY');
     expect(requestTfs).not.toHaveBeenCalled();
   });
+
+  // Past 2048 characters in the query string this collection's IIS answers with an HTML
+  // 404 page: 200 seven-digit ids plus the field list encode to ~2.2 KB.
+  it('keeps every details request URL under the 2048-character limit', async () => {
+    mockTfs(Array.from({ length: 200 }, (_, index) => 1700000 + index));
+    await service.query({ top: 200 });
+
+    expect(detailCalls).toHaveLength(2);
+    for (const [index, ids] of detailCalls.entries()) {
+      const url = new URL('https://tfs.example.com/DefaultCollection/_apis/wit/workitems');
+      url.searchParams.set('api-version', '6.0');
+      url.searchParams.set('fields', fieldCalls[index]);
+      url.searchParams.set('ids', ids);
+      expect(url.href.length).toBeLessThan(2048);
+    }
+  });
 });
 
 describe('TfsWorkItemsService.get', () => {
@@ -163,15 +180,15 @@ describe('TfsWorkItemsService.get', () => {
     });
   });
 
-  it('reads details in batches of at most 200 unique ids', async () => {
+  it('reads details in batches of at most 100 unique ids', async () => {
     mockTfs([]);
     const ids = [...Array.from({ length: 250 }, (_, index) => index + 1), 1, 0, -3];
     const result = await service.get(ids);
 
-    expect(detailCalls).toHaveLength(2);
-    expect(detailCalls[0].split(',')).toHaveLength(200);
+    expect(detailCalls).toHaveLength(3);
+    expect(detailCalls[0].split(',')).toHaveLength(100);
     expect(detailCalls[0].split(',')[0]).toBe('1');
-    expect(detailCalls[1].split(',')).toHaveLength(50);
+    expect(detailCalls[2].split(',')).toHaveLength(50);
     expect(result.total).toBe(250);
   });
 
@@ -187,7 +204,7 @@ describe('TfsWorkItemsService.get', () => {
     mockTfs([]);
     const result = await service.get(Array.from({ length: 1200 }, (_, index) => index + 1));
 
-    expect(detailCalls).toHaveLength(5);
+    expect(detailCalls).toHaveLength(10);
     expect(detailCalls.reduce((sum, call) => sum + call.split(',').length, 0)).toBe(1000);
     expect(result.truncated).toBe(true);
   });

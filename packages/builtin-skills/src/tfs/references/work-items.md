@@ -110,7 +110,7 @@ ORDER BY [System.ChangedDate] DESC
 
 - `UNDER` 含子路径，`=` 只匹配自身；区域 / 迭代用 `UNDER` 才是常见期望
 - `@Me` 由服务端替换成绑定账号在该集合上的身份，**不是**当前登录的 LobeHub 账号
-- 单页上限 1000，默认 200；返回 `truncated: true` 说明还有更多。`total` 是本次返回的条数，不是总匹配数 ——TFS 不提供后者
+- 单页上限 1000，默认 200；返回 `truncated: true` 说明还有更多。`total` 是本次返回的条数，不是总匹配数 ——TFS 不提供后者。工具没有翻页游标：大范围查询用 `changedSince` 分时间片或按项目 / 类型分批，不要只把 `top` 拉满
 - 工具视图的字段只有 `id / title / state / workItemType / assignedTo / changedDate`；状态语义与下面这些 referenceName 用于读懂底层，不是工具的直接入参
 
 ## System.AssignedTo 可能是对象或字符串
@@ -132,7 +132,8 @@ ORDER BY [System.ChangedDate] DESC
 - 认证发生在服务端进程内，**凭据不出服务端**：模型、设备、沙箱、日志都拿不到用户名、密码或 PAT
 - API 版本统一 `6.0`
 - 返回 `401` / `403` → 绑定账号失效或没有该集合权限，让用户去「设置 → TFS / Azure DevOps」重连
-- 返回 `404` → 多半是接口层级用错（collection 级 vs project 级），而不是项目不存在
+- 返回 `404` 且是 JSON（如 `TF401232`）→ 工作项不存在或绑定账号无权读取该 id；也可能是接口层级用错（collection 级 vs project 级）
+- 返回 `404` 且是 HTML 错误页（IIS 的「找不到文件或目录」）→ 请求被 IIS 在进入 TFS API 前拒绝，常见于单次请求过大（`top` 太高、命中太多，详情请求 URL 过长）；把 `top` 降到 100 以内或收窄条件后重试一次，不要原样重发、也不要把 HTML 贴给用户
 - 返回 `TF401320` → 字段校验失败：按 `listWorkItemTypes` 返回的 `alwaysRequired` 与字段说明补齐真实值，再一次性提交
 - 返回 `TFS_METADATA_UNAVAILABLE` → 读不到类型字段元数据，本次没有创建任何工作项；告诉用户哪个项目 / 类型元数据不可用
 - 返回 `truncated: true` → 不是错误，是分页到了上限，见上文「查询套路」

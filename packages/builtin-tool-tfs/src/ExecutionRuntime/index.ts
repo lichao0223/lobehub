@@ -38,7 +38,7 @@ const HINT: Record<TfsToolErrorCode, string> = {
   TFS_NOT_CONNECTED:
     'This account has no TFS binding for the configured collection. Ask the user to bind it in Settings → Integrations → TFS.',
   TFS_REQUEST_FAILED:
-    'TFS rejected or failed the request. Do not retry the same call; tell the user what failed.',
+    'TFS rejected or failed the request. Read the HTTP status and detail; do not repeat the identical call. Tell the user what failed; a smaller top or narrower filters may succeed.',
   WIQL_REJECTED: 'The query conditions were rejected. Narrow or rewrite them instead of retrying.',
   INVALID_ARGUMENTS:
     'The arguments were rejected before anything was sent. Fix them, do not retry as-is.',

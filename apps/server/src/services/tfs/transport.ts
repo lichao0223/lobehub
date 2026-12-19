@@ -16,7 +16,28 @@ const CODE_BY_STATUS: Record<number, string> = {
  * `RuleValidationErrors`), so it rides along — minus control characters and the
  * collection URL, which a TFS error may echo back.
  */
+/**
+ * IIS answers some rejections (an over-long query string, for one) with its own
+ * HTML error page instead of TFS JSON. Collapse it to one line: 800 chars of
+ * gb2312 markup tell neither the model nor the user what to do.
+ */
+const htmlError = (body: Buffer): string | undefined => {
+  const head = body.subarray(0, 512).toString('latin1');
+  if (!/^\s*(?:<!DOCTYPE html|<html)/i.test(head)) return undefined;
+  const charset = /charset=([\w-]+)/i.exec(head)?.[1] ?? 'utf8';
+  let text: string;
+  try {
+    text = new TextDecoder(charset).decode(body);
+  } catch {
+    text = body.toString('utf8');
+  }
+  const title = /<title>([^<]*)<\/title>/i.exec(text)?.[1]?.replaceAll(/\s+/g, ' ').trim();
+  return `HTML error page${title ? `: ${title}` : ''} (not a TFS JSON error)`;
+};
+
 const excerpt = (body: Buffer, base: string): string => {
+  const html = htmlError(body);
+  if (html) return html;
   // eslint-disable-next-line no-control-regex -- control characters must not reach a tool result
   const cleaned = body.toString('utf8').replaceAll(/[\u0000-\u0009\u000B-\u001F\u007F]/g, '');
   return cleaned

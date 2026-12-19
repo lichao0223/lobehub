@@ -41,6 +41,16 @@ describe('TfsSkill', () => {
     expect(TfsSkill.content).toContain('truncated');
   });
 
+  it('teaches large-range slicing and failure triage instead of endless retries', () => {
+    expect(TfsSkill.content).toContain('changedSince');
+    expect(TfsSkill.content).toContain('请求失败怎么处理');
+    expect(TfsSkill.content).toContain('TF401232');
+    expect(TfsSkill.content).toContain('HTML 错误页');
+    const reference = TfsSkill.resources?.['references/work-items.md']?.content ?? '';
+    expect(reference).toContain('HTML 错误页');
+    expect(reference).not.toContain('多半是接口层级用错');
+  });
+
   it('sends an unbound user to settings instead of asking for credentials', () => {
     expect(TfsSkill.content).toContain('TFS_NOT_CONNECTED');
     expect(TfsSkill.content).toContain('设置 → TFS / Azure DevOps');
