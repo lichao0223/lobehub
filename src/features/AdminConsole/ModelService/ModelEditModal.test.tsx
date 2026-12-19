@@ -65,8 +65,11 @@ describe('ModelEditModal', () => {
       </ModalContext>,
     );
 
-    // Order follows the dialog: functionCall, vision, reasoning.
-    fireEvent.click(screen.getAllByRole('checkbox')[0]);
+    fireEvent.click(
+      screen.getByRole('checkbox', {
+        name: 'providerModels.item.modelConfig.functionCall.title',
+      }),
+    );
     fireEvent.click(screen.getByRole('button', { name: 'modelService.edit.save' }));
 
     await waitFor(() =>

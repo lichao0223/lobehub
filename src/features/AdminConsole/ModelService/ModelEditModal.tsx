@@ -255,6 +255,9 @@ export const ModelForm = ({ model, existingIds, onSave, onRemove }: ModelFormOpt
             >
               <Checkbox
                 checked={capabilities.includes('functionCall')}
+                aria-label={t('providerModels.item.modelConfig.functionCall.title', {
+                  ns: 'modelProvider',
+                })}
                 onChange={(checked) => toggleCapability('functionCall', checked)}
               />
             </Form.Field>
@@ -266,6 +269,9 @@ export const ModelForm = ({ model, existingIds, onSave, onRemove }: ModelFormOpt
             >
               <Checkbox
                 checked={capabilities.includes('vision')}
+                aria-label={t('providerModels.item.modelConfig.vision.title', {
+                  ns: 'modelProvider',
+                })}
                 onChange={(checked) => toggleCapability('vision', checked)}
               />
             </Form.Field>
@@ -277,6 +283,9 @@ export const ModelForm = ({ model, existingIds, onSave, onRemove }: ModelFormOpt
             >
               <Checkbox
                 checked={capabilities.includes('reasoning')}
+                aria-label={t('providerModels.item.modelConfig.reasoning.title', {
+                  ns: 'modelProvider',
+                })}
                 onChange={(checked) => toggleCapability('reasoning', checked)}
               />
             </Form.Field>
