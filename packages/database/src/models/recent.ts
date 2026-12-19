@@ -1,4 +1,3 @@
-import { CUSTOM_DOCUMENT_FILE_TYPE } from '@lobechat/const';
 import type { ChatTopicStatus, TaskStatus } from '@lobechat/types';
 import { and, desc, eq, inArray, isNotNull, isNull, ne, not, or, sql } from 'drizzle-orm';
 import { type AnyPgColumn, unionAll } from 'drizzle-orm/pg-core';
@@ -101,6 +100,7 @@ export class RecentModel {
 
   queryRecent = async (
     limit: number = 10,
+    /** `sidebar`: the home sidebar's Recent — interactive chats (topics) only. */
     types?: RecentDbItem['type'][] | 'sidebar',
     withTopicPreview?: boolean,
     mineOnly?: boolean,
@@ -124,7 +124,7 @@ export class RecentModel {
       : excludeArchived
         ? [...TOPIC_INBOX_STATUSES, ...TOPIC_ARCHIVED_STATUSES]
         : TOPIC_INBOX_STATUSES;
-    const requestedTypes = types && new Set(sidebar ? ['topic', 'document'] : types);
+    const requestedTypes = types && new Set(sidebar ? ['topic'] : types);
 
     // `tasks` uses `createdByUserId` instead of `userId`, so apply the
     // workspace-aware predicate inline.
@@ -233,12 +233,7 @@ export class RecentModel {
               mineDocumentWhere,
               not(inArray(documents.sourceType, TOOL_DOCUMENT_SOURCE_TYPES)),
               isNull(documents.knowledgeBaseId),
-              sidebar
-                ? and(
-                    eq(documents.fileType, CUSTOM_DOCUMENT_FILE_TYPE),
-                    isNull(documents.createdByAgentId),
-                  )
-                : ne(documents.fileType, DOCUMENT_FOLDER_TYPE),
+              ne(documents.fileType, DOCUMENT_FOLDER_TYPE),
             ),
       );
 
