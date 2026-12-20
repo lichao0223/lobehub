@@ -20,7 +20,6 @@ import { useTfsScenarioMenuItem } from '@/features/ChatInput/ActionBar/Plus/useT
 import FileUpload from '@/features/ChatInput/ActionBar/Upload';
 import ProjectDeviceSwitcher from '@/features/ChatInput/ControlBar/ProjectDeviceSwitcher';
 import InputDragUpload from '@/features/Home/InputArea/InputDragUpload';
-import ModeSelect from '@/features/Home/InputArea/ModeSelect';
 import { SANDBOX_EXECUTION_ENVIRONMENT } from '@/features/Projects/WorkingDirectories/executionEnvironmentOrder';
 import { ownDeviceNoticeKey } from '@/helpers/agentOwnDevice';
 import { useInitAgentConfig } from '@/hooks/useInitAgentConfig';
@@ -28,18 +27,14 @@ import { useAgentStore } from '@/store/agent';
 import { agentByIdSelectors } from '@/store/agent/selectors';
 import type { ProjectDetail } from '@/store/project';
 
-import { useCanManageProject } from '../useCanManageProject';
 import ProjectAgentSelect from './ProjectAgentSelect';
 import { projectComposerAgents } from './projectComposerAgents';
-import ProjectWorkLocationPicker from './ProjectWorkLocationPicker';
 import {
   AttachmentsNotReadyError,
   DirectoryUnavailableError,
   getProjectComposerContextKey,
-  type ProjectComposerMode,
   useProjectComposer,
 } from './useProjectComposer';
-import { useProjectDirectory } from './useProjectDirectory';
 import { useProjectHomeEnvironment } from './useProjectHomeEnvironment';
 import { useProjectRepository } from './useProjectRepository';
 import { useProjectWorkLocation } from './useProjectWorkLocation';
@@ -112,9 +107,9 @@ const styles = stylex.create({
 
 const actionBarStyle = { paddingBlockEnd: ACTION_BAR_INSET, paddingInline: ACTION_BAR_INSET };
 
+/** Someone asked for the composer (the onboarding card's first chat): bring it into view. */
 export interface ProjectComposerRequest {
   at: number;
-  mode: ProjectComposerMode;
 }
 
 interface ProjectComposerProps {
@@ -125,8 +120,8 @@ interface ProjectComposerProps {
 /**
  * The project home composer is the regular chat input — line breaks, pasted
  * images and attachments behave as in any conversation — sending to a
- * project agent (the main agent unless another is picked), or recording a task
- * for it.
+ * project agent (the main agent unless another is picked). Tasks are created
+ * on the project's task page, so the composer only starts conversations.
  */
 const ProjectComposer = memo<ProjectComposerProps>(({ detail, request }) => {
   const { project } = detail;
@@ -136,14 +131,6 @@ const ProjectComposer = memo<ProjectComposerProps>(({ detail, request }) => {
   const trayRef = useRef<HTMLDivElement>(null);
   const traySize = useSize(trayRef);
   const compact = !!traySize && traySize.width < COMPACT_TRAY_WIDTH;
-  const [mode, setMode] = useState<ProjectComposerMode>('chat');
-
-  const [handledRequest, setHandledRequest] = useState(request);
-  if (request !== handledRequest) {
-    setHandledRequest(request);
-    if (request) setMode(request.mode);
-  }
-
   useEffect(() => {
     if (!request) return;
     const container = containerRef.current;
@@ -161,28 +148,22 @@ const ProjectComposer = memo<ProjectComposerProps>(({ detail, request }) => {
     (s) => !!workspaceId && s.agentMap[agentId]?.visibility === 'public',
   );
   const repositoryState = useProjectRepository(project.id, sharedAgent);
-  const canManageProject = useCanManageProject();
   const location = useProjectWorkLocation(agentId);
-  const directoryState = useProjectDirectory(project.id, location.machineDeviceId);
   // A conversation starts in one of the project's execution environments, picked
   // as a project conversation's own picker offers them.
   const environment = useProjectHomeEnvironment(project.id, agentId);
-  // A task is not started in a conversation, so it has no repository or folder to pick.
   // On the agent's own working directory the conversation has no project
   // folder and no sandbox environment: the run takes the agent's device and cwd.
-  const place =
-    mode !== 'chat'
-      ? {}
-      : environment.ownWorkingDirectory
-        ? { withoutEnvironment: true }
-        : environment.onSandbox
-          ? {
-              environmentId: repositoryState.repository?.id,
-              withoutEnvironment: repositoryState.withoutEnvironment,
-            }
-          : { directoryId: environment.directoryId };
+  const place = environment.ownWorkingDirectory
+    ? { withoutEnvironment: true }
+    : environment.onSandbox
+      ? {
+          environmentId: repositoryState.repository?.id,
+          withoutEnvironment: repositoryState.withoutEnvironment,
+        }
+      : { directoryId: environment.directoryId };
   const canPickSandbox = location.switchable && location.sandboxAvailable;
-  const { send, sending } = useProjectComposer(project, mode, agentId, place);
+  const { send, sending } = useProjectComposer(project, agentId, place);
 
   useInitAgentConfig(agentId);
   const isAgentConfigLoading = useAgentStore((s) =>
@@ -199,10 +180,11 @@ const ProjectComposer = memo<ProjectComposerProps>(({ detail, request }) => {
   });
 
   const submit: SendButtonHandler = async (params) => {
-    // Auto could not start on the agent's own device: a device-only agent is
-    // not sent anywhere else; one that may use the sandbox goes there, said so.
-    if (mode === 'chat' && environment.loading) return;
-    const notice = mode === 'chat' && environment.auto ? environment.notice : undefined;
+    // Nothing picked by hand could not start on the agent's own device: a
+    // device-only agent is not sent anywhere else; one that may use the sandbox
+    // goes there, said so.
+    if (environment.loading) return;
+    const notice = environment.auto ? environment.notice : undefined;
     if (notice && 'blocked' in notice && notice.blocked)
       return void toast.error(t(ownDeviceNoticeKey(notice)));
     try {
@@ -219,19 +201,19 @@ const ProjectComposer = memo<ProjectComposerProps>(({ detail, request }) => {
         return;
       }
       console.error('Failed to send from the project home', error);
-      toast.error(t(mode === 'task' ? 'overview.createTaskFailed' : 'overview.sendFailed'));
+      toast.error(t('overview.sendFailed'));
     }
   };
 
   const sendButtonProps = useMemo(
     () => ({
-      // In chat, Auto waits for the agent's own device to be known.
-      disabled: sending || isAgentConfigLoading || (mode === 'chat' && environment.loading),
+      // Until the agent's own device is known, the default place is not settled.
+      disabled: sending || isAgentConfigLoading || environment.loading,
       generating: sending,
       onStop: () => {},
       shape: 'round' as const,
     }),
-    [sending, isAgentConfigLoading, mode, environment.loading],
+    [sending, isAgentConfigLoading, environment.loading],
   );
 
   return (
@@ -249,7 +231,6 @@ const ProjectComposer = memo<ProjectComposerProps>(({ detail, request }) => {
             className={stylex.props(styles.trayLeading).className}
             gap={4}
           >
-            <ModeSelect value={mode} onChange={setMode} />
             <ProjectAgentSelect
               agents={agents}
               compact={compact}
@@ -264,45 +245,26 @@ const ProjectComposer = memo<ProjectComposerProps>(({ detail, request }) => {
             className={stylex.props(styles.trayTrailing).className}
             gap={2}
           >
-            {mode === 'chat' ? (
-              <ProjectDeviceSwitcher
-                agentId={agentId}
-                directories={environment.directories}
-                directoryId={environment.directoryId}
-                placement={'bottomRight'}
-                projectId={project.id}
-                auto={{
-                  active: environment.auto,
-                  notice: environment.notice,
-                  onSelect: environment.pickAuto,
-                }}
-                sandbox={{
-                  active: environment.onSandbox,
-                  // Same as a blank project conversation: the sandbox run also
-                  // takes the agent there, so the first send does not land on a device.
-                  onSelect:
-                    canPickSandbox || location.target === 'sandbox'
-                      ? () => {
-                          environment.pick(SANDBOX_EXECUTION_ENVIRONMENT);
-                          if (location.target !== 'sandbox') void location.select('sandbox');
-                        }
-                      : undefined,
-                }}
-                onSelect={({ directory }) => environment.pick(directory.id)}
-              />
-            ) : (
-              // A task has no conversation to place: it keeps the agent's own target.
-              <ProjectWorkLocationPicker
-                canManage={canManageProject}
-                compact={compact}
-                directoryState={directoryState}
-                disabled={sending}
-                location={location}
-                projectId={project.id}
-                showRepositories={false}
-                state={repositoryState}
-              />
-            )}
+            <ProjectDeviceSwitcher
+              agentId={agentId}
+              directories={environment.directories}
+              directoryId={environment.directoryId}
+              placement={'bottomRight'}
+              projectId={project.id}
+              sandbox={{
+                active: environment.onSandbox,
+                // Same as a blank project conversation: the sandbox run also
+                // takes the agent there, so the first send does not land on a device.
+                onSelect:
+                  canPickSandbox || location.target === 'sandbox'
+                    ? () => {
+                        environment.pick(SANDBOX_EXECUTION_ENVIRONMENT);
+                        if (location.target !== 'sandbox') void location.select('sandbox');
+                      }
+                    : undefined,
+              }}
+              onSelect={({ directory }) => environment.pick(directory.id)}
+            />
           </Flexbox>
         </Flexbox>
       </div>
@@ -323,6 +285,7 @@ const ProjectComposer = memo<ProjectComposerProps>(({ detail, request }) => {
               actionBarStyle={actionBarStyle}
               dropdownPlacement="bottomLeft"
               inputContainerProps={inputContainerProps}
+              placeholder={t('overview.composerPlaceholder')}
               showControlBar={false}
               leftContent={
                 <FileUpload
@@ -331,9 +294,6 @@ const ProjectComposer = memo<ProjectComposerProps>(({ detail, request }) => {
                   useExtraItems={useTfsScenarioMenuItem}
                 />
               }
-              placeholder={t(
-                mode === 'task' ? 'overview.taskPlaceholder' : 'overview.composerPlaceholder',
-              )}
             />
           </ChatInputProvider>
         </InputDragUpload>

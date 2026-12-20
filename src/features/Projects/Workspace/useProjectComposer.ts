@@ -4,13 +4,10 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { useActiveWorkspaceSlug } from '@/business/client/hooks/useActiveWorkspaceSlug';
-import { taskDetailPath } from '@/features/AgentTasks/shared/taskDetailPath';
 import type { ChatInputEditor } from '@/features/ChatInput';
 import { saveDraft } from '@/features/ChatInput/draftStorage';
 import type { SendButtonHandler } from '@/features/ChatInput/store/initialState';
 import { buildMessageContextSelections } from '@/features/ChatInput/utils/contextSelections';
-import { appendTaskAttachments } from '@/features/Home/InputArea/taskAttachments';
-import { taskNameFromMessage } from '@/features/Home/InputArea/taskName';
 import { getProjectTopicPath } from '@/features/Projects/Layout/navigation';
 import { useWorkspaceAwareNavigate } from '@/features/Workspace/useWorkspaceAwareNavigate';
 import { agentService } from '@/services/agent';
@@ -20,14 +17,6 @@ import { messageMapKey } from '@/store/chat/utils/messageMapKey';
 import { fileChatSelectors, useFileStore } from '@/store/file';
 import type { ProjectDetail } from '@/store/project';
 import { useProjectDirectoryStore } from '@/store/projectWorkingDirectory';
-import { useTaskStore } from '@/store/task';
-
-/**
- * `chat` hands the message to the chosen project agent in a new project
- * conversation. `task` records it as a task for that agent straight away,
- * without a model round trip.
- */
-export type ProjectComposerMode = 'chat' | 'task';
 
 const TITLE_LENGTH = 50;
 
@@ -115,7 +104,6 @@ export class AttachmentsNotReadyError extends Error {
 
 export const useProjectComposer = (
   project: ProjectDetail['project'],
-  mode: ProjectComposerMode,
   /** The project agent the message goes to; the main agent unless the user picked another. */
   agentId: string,
   /**
@@ -130,7 +118,6 @@ export const useProjectComposer = (
   const workspaceSlug = useActiveWorkspaceSlug();
   const createProjectTopic = useProjectDirectoryStore((s) => s.createProjectTopic);
   const startDirectoryTopic = useProjectDirectoryStore((s) => s.startTopic);
-  const createTask = useTaskStore((s) => s.createTask);
   const sendMessage = useChatStore((s) => s.sendMessage);
   const clearChatUploadFileList = useFileStore((s) => s.clearChatUploadFileList);
   const clearChatContextSelections = useFileStore((s) => s.clearChatContextSelections);
@@ -157,28 +144,6 @@ export const useProjectComposer = (
 
     setSending(true);
     try {
-      if (mode === 'task') {
-        const task = await createTask({
-          assigneeAgentId: agentId,
-          editorData: appendTaskAttachments(editorData, message, files),
-          // A task has no context-selection channel: the picked context (a TFS
-          // story, a skill) travels as instruction text or not at all.
-          instruction: [message, ...contextList.map((item) => item.content)]
-            .filter(Boolean)
-            .join('\n\n'),
-          name: taskNameFromMessage(message || title),
-          projectId: project.id,
-        });
-        clearContent();
-        clearChatUploadFileList(
-          composerKey,
-          files.map((file) => file.id),
-        );
-        clearChatContextSelections(composerKey);
-        if (task) navigate(taskDetailPath(task.identifier, undefined, task.name));
-        return;
-      }
-
       // The conversation is created inside the project first, so the project
       // owns it from the start, and the message is sent into that exact topic.
       // Sending here rather than after the page loads keeps the attachments,
