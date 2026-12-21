@@ -42,6 +42,7 @@ import { useTranslation } from 'react-i18next';
 
 import { useActiveWorkspaceSlug } from '@/business/client/hooks/useActiveWorkspaceSlug';
 import { useCodingPlansTab } from '@/business/client/hooks/useCodingPlansTab';
+import { useFeatureGateEnabled } from '@/features/AdminConsole/FeatureGates/useFeatureGates';
 import { useLabsSettingsVisible } from '@/features/AdminConsole/Labs/visibility';
 import {
   MARKETPLACE_INSTALLED_MCP_PATH,
@@ -133,6 +134,9 @@ export const useWorkspaceSettingCategory = (): WorkspaceSettingCategoryGroup[] =
     userProfileSelectors.nickName(s),
   ]);
   const remoteServerUrl = useElectronStore(electronSyncSelectors.remoteServerUrl);
+  // CUST-030: the Skills / MCP shortcuts open the Marketplace, so they follow
+  // the same `marketplace` gate as the sidebar entry.
+  const marketplaceEnabled = useFeatureGateEnabled('marketplace');
   // CUST-009: admin-managed Labs hides the per-user page from normal users.
   const showLabs = useLabsSettingsVisible();
 
@@ -296,7 +300,7 @@ export const useWorkspaceSettingCategory = (): WorkspaceSettingCategoryGroup[] =
               label: t('tab.serviceModel'),
             },
             // Shortcut into Plugins > Installed Skills for users used to finding it in Settings.
-            {
+            marketplaceEnabled && {
               external: true,
               href: slug
                 ? `/${slug}${MARKETPLACE_INSTALLED_SKILLS_PATH}`
@@ -366,7 +370,7 @@ export const useWorkspaceSettingCategory = (): WorkspaceSettingCategoryGroup[] =
         {
           items: [
             // Shortcut into Plugins > Installed MCP servers for users used to finding it in Settings.
-            {
+            marketplaceEnabled && {
               external: true,
               href: slug
                 ? `/${slug}${MARKETPLACE_INSTALLED_MCP_PATH}`
@@ -473,7 +477,9 @@ export const useWorkspaceSettingCategory = (): WorkspaceSettingCategoryGroup[] =
           scope: 'account',
           title: t('group.systemDeveloper'),
         },
-      ].filter(Boolean) as WorkspaceSettingCategoryGroup[],
+      ].filter(
+        (group): group is WorkspaceSettingCategoryGroup => !!group && group.items.length > 0,
+      ),
     [
       t,
       tAuth,
@@ -492,6 +498,7 @@ export const useWorkspaceSettingCategory = (): WorkspaceSettingCategoryGroup[] =
       avatarUrl,
       username,
       showLabs,
+      marketplaceEnabled,
     ],
   );
 };

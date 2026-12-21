@@ -2,6 +2,8 @@ import { Button, Flexbox, Tooltip } from '@lobehub/ui';
 import { Plus } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
+import { useFeatureGateEnabled } from '@/features/AdminConsole/FeatureGates/useFeatureGates';
+
 import { useCreateAgent } from '../../useCreateAgent';
 
 const AddButton = ({
@@ -13,6 +15,10 @@ const AddButton = ({
 }) => {
   const { t } = useTranslation('chat');
   const { allowed, create, loading, reason } = useCreateAgent();
+  const createAgentEnabled = useFeatureGateEnabled('createAgent');
+  // Closed `createAgent` gate: render nothing instead of a disabled/empty
+  // button (CUST-030).
+  if (!createAgentEnabled) return null;
   return (
     <Flexbox flex={1} padding={16}>
       <Tooltip title={reason}>

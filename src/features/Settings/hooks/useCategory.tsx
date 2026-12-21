@@ -39,6 +39,7 @@ import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { useCodingPlansTab } from '@/business/client/hooks/useCodingPlansTab';
+import { useFeatureGateEnabled } from '@/features/AdminConsole/FeatureGates/useFeatureGates';
 import { useLabsSettingsVisible } from '@/features/AdminConsole/Labs/visibility';
 import {
   MARKETPLACE_INSTALLED_MCP_PATH,
@@ -110,6 +111,9 @@ export const useCategory = () => {
     return avatar;
   }, [avatar, remoteServerUrl]);
   const enableBusinessFeatures = useServerConfigStore(serverConfigSelectors.enableBusinessFeatures);
+  // CUST-030: the Skills / MCP shortcuts open the Marketplace, so they follow
+  // the same `marketplace` gate as the sidebar entry.
+  const marketplaceEnabled = useFeatureGateEnabled('marketplace');
   // CUST-009: admin-managed Labs hides the per-user page from normal users.
   const showLabs = useLabsSettingsVisible();
   const codingPlansTab = useCodingPlansTab();
@@ -202,7 +206,7 @@ export const useCategory = () => {
         label: t('tab.serviceModel'),
       },
       // Shortcut into Plugins > Installed Skills for users used to finding it in Settings.
-      {
+      marketplaceEnabled && {
         external: true,
         href: MARKETPLACE_INSTALLED_SKILLS_PATH,
         icon: SkillsIcon,
@@ -273,7 +277,7 @@ export const useCategory = () => {
     // Connection group — the outside services the space's agents can reach.
     const connectionItems: CategoryItem[] = [
       // Shortcut into Plugins > Installed MCP servers for users used to finding it in Settings.
-      {
+      marketplaceEnabled && {
         external: true,
         href: MARKETPLACE_INSTALLED_MCP_PATH,
         icon: Cable,
@@ -405,6 +409,7 @@ export const useCategory = () => {
     showProvider,
     enableOAuthApps,
     enableWebhook,
+    marketplaceEnabled,
     showLabs,
     avatarUrl,
     username,

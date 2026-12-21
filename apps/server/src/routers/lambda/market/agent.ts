@@ -10,6 +10,7 @@ import { marketSDK, marketUserInfo, serverDatabase } from '@/libs/trpc/lambda/mi
 import { type TrustedClientUserInfo } from '@/libs/trusted-client';
 import { generateTrustedClientToken } from '@/libs/trusted-client';
 import { normalizeLocale } from '@/locales/resources';
+import { assertMarketAgentInstallEnabled } from '@/server/routers/lambda/_helpers/marketAgentInstallGate';
 import { getMarketPublicBaseUrl, getMarketServerBaseUrl } from '@/server/services/market/baseUrl';
 import type { AgentForkBatchResult, AgentForkResponse } from '@/types/discover';
 
@@ -470,11 +471,18 @@ export const agentRouter = router({
    *
    * Best-effort: single-item failures are returned in-line as
    * `{ success: false, error }` and do not abort the rest of the batch.
+   *
+   * CUST-030: this is the server action behind "add an agent from the Market",
+   * so it honours the `createAgent` / `marketplace` gates. The client hides the
+   * entry point; this guard is what keeps the switch from being cosmetic when
+   * the endpoint is called directly.
    */
   forkAgent: agentWriteProcedure
     .input(z.object({ items: z.array(forkAgentItemSchema).min(1) }))
     .mutation(async ({ input, ctx }) => {
       log('forkAgent batch size: %d', input.items.length);
+
+      await assertMarketAgentInstallEnabled(ctx.serverDB, ctx.userId);
 
       const headers = buildMarketAuthHeaders(ctx);
 

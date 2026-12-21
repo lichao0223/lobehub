@@ -32,4 +32,14 @@ describe('CustomizeSidebarModal', () => {
     expect(channels).toMatchObject({ labelKey: 'title', labelNs: 'channel' });
     expect(channels?.alwaysVisible).toBeUndefined();
   });
+
+  it('offers the Marketplace section only while the marketplace gate is open', () => {
+    expect(getSortableSidebarItemIds(false).has('community')).toBe(true);
+    expect(getSortableSidebarItemIds(false, { marketplaceEnabled: false }).has('community')).toBe(
+      false,
+    );
+    expect(getSortableSidebarItemIds(true, { marketplaceEnabled: false }).has('community')).toBe(
+      false,
+    );
+  });
 });

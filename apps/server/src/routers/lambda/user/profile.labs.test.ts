@@ -115,14 +115,17 @@ describe('userRouter.getUserState with admin-managed Labs (CUST-009)', () => {
   });
 
   it('user mode passes the stored lab through untouched and keeps other fields', async () => {
+    mocks.getRole.mockResolvedValue('user');
+
     const state = await readState();
 
     expect(state.preference.lab).toEqual(USER_LAB);
     // `language` rides on the state payload, not on the preference shape.
     expect((state.preference as { language?: string }).language).toBe('zh-CN');
     expect(state.labsMode).toBe('user');
-    expect(state.isAdmin).toBeUndefined();
-    expect(mocks.getRole).not.toHaveBeenCalled();
+    // CUST-030: the role is reported in every mode, so the feature gates keep an
+    // administrator's entry points visible. A normal user still reads `false`.
+    expect(state.isAdmin).toBe(false);
   });
 
   it('falls back to the user lab when the deployment config cannot be read', async () => {

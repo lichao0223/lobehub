@@ -13,6 +13,7 @@ import { memo, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { MOBILE_TABBAR_HEIGHT } from '@/const/layoutTokens';
+import { useFeatureGateEnabled } from '@/features/AdminConsole/FeatureGates/useFeatureGates';
 import { getMarketplaceEntryPath } from '@/features/Marketplace/paths';
 import { useWorkspaceAwareNavigate } from '@/features/Workspace/useWorkspaceAwareNavigate';
 import { useMobileNavigation } from '@/hooks/useMobileNavigation';
@@ -57,6 +58,8 @@ const NavBar = memo(() => {
   const navigate = useWorkspaceAwareNavigate();
 
   const { showMarket } = useServerConfigStore(featureFlagsSelectors);
+  // Closed `marketplace` gate drops the tab entirely (CUST-030).
+  const marketplaceEnabled = useFeatureGateEnabled('marketplace');
 
   const items: TabBarProps['items'] = useMemo(
     () =>
@@ -71,18 +74,23 @@ const NavBar = memo(() => {
           },
           title: t('tab.chat'),
         },
-        // Always shown: installed skills and connectors live in the Marketplace,
-        // so with the market off it opens straight on the installed skills.
-        {
-          icon: (active: boolean) => (
-            <Icon className={active ? fallback.active : undefined} icon={Compass} />
-          ),
-          key: SidebarTabKey.Community,
-          onClick: () => {
-            navigate(getMarketplaceEntryPath(showMarket));
-          },
-          title: t('tab.marketplace'),
-        },
+        // Shown while the marketplace gate is open: installed skills and
+        // connectors live in the Marketplace, so with the upstream market flag
+        // off the tab opens straight on the installed skills.
+        ...(marketplaceEnabled
+          ? [
+              {
+                icon: (active: boolean) => (
+                  <Icon className={active ? fallback.active : undefined} icon={Compass} />
+                ),
+                key: SidebarTabKey.Community,
+                onClick: () => {
+                  navigate(getMarketplaceEntryPath(showMarket));
+                },
+                title: t('tab.marketplace'),
+              },
+            ]
+          : []),
         {
           icon: (active: boolean) => (
             <Icon className={active ? fallback.active : undefined} icon={User} />
@@ -94,7 +102,7 @@ const NavBar = memo(() => {
           title: t('tab.me'),
         },
       ].filter(Boolean) as TabBarProps['items'],
-    [navigate, showMarket, t],
+    [navigate, marketplaceEnabled, showMarket, t],
   );
 
   return (

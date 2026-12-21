@@ -212,6 +212,99 @@ export interface AdminConsoleLabsConfigUpdate {
   mode: AdminConsoleLabsMode;
 }
 
+// ── CUST-030 feature gates ───────────────────────────────────────────────
+
+/**
+ * Entry points the console can switch off deployment-wide.
+ *
+ * A gate is a VISIBILITY switch, not a permission: when it is closed the nav
+ * item / button is not rendered at all, so a normal user never sees a control
+ * that would refuse them. Administrators always keep the entry point, and
+ * {@link AdminConsoleFeatureGate.excludeUserIds} lists the accounts that keep
+ * it too.
+ *
+ * The list is the single source of truth for validation: the write path
+ * rejects a gate id that is not here, and the read path drops one this build
+ * no longer knows instead of failing.
+ */
+export const ADMIN_FEATURE_GATE_IDS = ['createAgent', 'marketplace'] as const;
+
+export type AdminConsoleFeatureGateId = (typeof ADMIN_FEATURE_GATE_IDS)[number];
+
+/**
+ * One gate's stored state.
+ *
+ * `excludeUserIds` holds user ids only — never a name snapshot — so a renamed
+ * or deleted account cannot leave stale copy behind. The list is kept while the
+ * gate is open; it simply has no effect then.
+ */
+export interface AdminConsoleFeatureGate {
+  enabled: boolean;
+  excludeUserIds: string[];
+}
+
+/** Stored `config.featureGates`. Sparse: an unmentioned gate is open. */
+export interface AdminConsoleFeatureGatesConfig {
+  gates: Partial<Record<AdminConsoleFeatureGateId, AdminConsoleFeatureGate>>;
+}
+
+/** `config.featureGates` as returned by the admin endpoints, with the row version. */
+export interface AdminConsoleFeatureGatesConfigView extends AdminConsoleFeatureGatesConfig {
+  updatedAt: string | null;
+  updatedBy: string | null;
+}
+
+/**
+ * Write shape: the whole gate map is replaced, the same way Labs replaces its
+ * flag map. A gate the caller omits is written back as open, so the page must
+ * send every row it renders.
+ */
+export interface AdminConsoleFeatureGatesConfigUpdate {
+  expectedUpdatedAt?: string;
+  gates: Partial<Record<AdminConsoleFeatureGateId, AdminConsoleFeatureGate>>;
+}
+
+/**
+ * One gate as a single user sees it (CUST-030).
+ *
+ * `excepted` says whether THIS user is on the gate's exception list. It is the
+ * only thing a user payload may say about that list: the ids themselves are an
+ * administrator-only fact and never leave the server.
+ */
+export interface AdminConsoleFeatureGateVisibility {
+  enabled: boolean;
+  excepted: boolean;
+}
+
+/**
+ * Every gate, resolved for one user — the snapshot `getUserState` hands the
+ * client so it can hide an entry point without a second round trip.
+ *
+ * Dense on the wire: every known gate is present, so the client never has to
+ * guess what an absent key means. `enabled` stays the RAW switch value — the
+ * administrator bypass is applied by the reader
+ * (`visible = enabled || isAdmin || excepted`), never folded in here, so the
+ * admin console can still show the real state of the switch.
+ */
+export type AdminConsoleFeatureGatesSnapshot = Record<
+  AdminConsoleFeatureGateId,
+  AdminConsoleFeatureGateVisibility
+>;
+
+/**
+ * Every gate open.
+ *
+ * A deployment that never saved `config.featureGates` behaves exactly as it did
+ * before the console existed: nothing is hidden. Reading a missing or malformed
+ * row answers this, so an upgrade never removes an entry point on its own.
+ */
+export const DEFAULT_ADMIN_FEATURE_GATES: AdminConsoleFeatureGatesConfig = {
+  gates: {
+    createAgent: { enabled: true, excludeUserIds: [] },
+    marketplace: { enabled: true, excludeUserIds: [] },
+  },
+};
+
 /** `config.ai` as returned by the admin endpoints: the key is reduced to last4. */
 export interface AdminConsoleAiConfigView {
   apiKey: AdminConsoleAiKeySummary | null;
@@ -401,6 +494,8 @@ export interface AdminConsoleSettingsConfig {
   ai?: AdminConsoleAiConfig;
   /** Set once `ADMIN_CONSOLE_BOOTSTRAP_*` promoted an account. */
   bootstrap?: AdminConsoleBootstrapRecord;
+  /** CUST-030: deployment-wide entry-point switches. */
+  featureGates?: AdminConsoleFeatureGatesConfig;
   /** CUST-009: deployment-wide Labs switch. */
   labs?: AdminConsoleLabsConfig;
   /** CUST-026: the one git exit every GitHub operation goes through. */
@@ -540,6 +635,8 @@ export const ADMIN_CONSOLE_ERROR = {
   invalidApiKey: 'INVALID_API_KEY',
   invalidBaseUrl: 'INVALID_BASE_URL',
   invalidDefaultModel: 'INVALID_DEFAULT_MODEL',
+  /** CUST-030: a gate map with an unknown gate id or a malformed user id list. */
+  invalidFeatureGatesConfig: 'INVALID_FEATURE_GATES_CONFIG',
   invalidLabsConfig: 'INVALID_LABS_CONFIG',
   invalidModel: 'INVALID_MODEL',
   /** A stored template set that no longer validates; the page must be re-saved. */

@@ -42,6 +42,11 @@ const taskTemplatesElement = dynamicElement(
   'Desktop > Admin > Task templates',
 );
 
+const featureGatesElement = dynamicElement(
+  () => import('@/routes/(main)/admin/feature-gates'),
+  'Desktop > Admin > Feature gates',
+);
+
 /**
  * `/admin` route definition (personal-only, desktop shell).
  *
@@ -61,6 +66,7 @@ export const adminConsoleRoute: RouteObject = {
     { element: networkProxyElement, path: 'network-proxy' },
     { element: labsElement, path: 'labs' },
     { element: taskTemplatesElement, path: 'task-templates' },
+    { element: featureGatesElement, path: 'feature-gates' },
   ],
   element: dynamicLayout(() => import('@/routes/(main)/admin'), 'Desktop > Admin', {
     preloadId: 'adminConsole',

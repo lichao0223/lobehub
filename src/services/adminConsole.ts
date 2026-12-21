@@ -2,6 +2,8 @@ import type {
   AdminConsoleAiConfigUpdate,
   AdminConsoleCatalogSyncResult,
   AdminConsoleConnectionTestResult,
+  AdminConsoleFeatureGatesConfigUpdate,
+  AdminConsoleFeatureGatesConfigView,
   AdminConsoleLabsConfigUpdate,
   AdminConsoleLabsConfigView,
   AdminConsoleModelServiceConfig,
@@ -115,6 +117,16 @@ class AdminConsoleService {
     input: AdminConsoleLabsConfigUpdate,
   ): Promise<AdminConsoleLabsConfigView> =>
     lambdaClient.adminConsole.updateLabsConfig.mutate(input);
+
+  // ── Feature gates (CUST-030) ──────────────────────────────────────────────
+
+  getFeatureGatesConfig = async (): Promise<AdminConsoleFeatureGatesConfigView> =>
+    lambdaClient.adminConsole.getFeatureGatesConfig.query();
+
+  updateFeatureGatesConfig = async (
+    input: AdminConsoleFeatureGatesConfigUpdate,
+  ): Promise<AdminConsoleFeatureGatesConfigView> =>
+    lambdaClient.adminConsole.updateFeatureGatesConfig.mutate(input);
 
   // ── Global git proxy (CUST-026) ───────────────────────────────────────────
 

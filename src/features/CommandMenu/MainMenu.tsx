@@ -38,6 +38,7 @@ const MainMenu = memo(() => {
   const isNewTopicSendInFlight = useChatStore(topicSelectors.isNewTopicSendInFlight);
 
   const {
+    createAgentEnabled,
     handleCreateSession,
     handleCreateTopic,
     handleCreateLibrary,
@@ -53,25 +54,29 @@ const MainMenu = memo(() => {
       <ContextCommands />
 
       <Command.Group>
-        <CommandItem
-          disabled={!canCreate}
-          icon={<Bot />}
-          unpinned={menuContext === 'agent' || menuContext === 'page'}
-          value="create new agent assistant"
-          onSelect={handleCreateSession}
-        >
-          {t('cmdk.newAgent')}
-        </CommandItem>
+        {createAgentEnabled && (
+          <>
+            <CommandItem
+              disabled={!canCreate}
+              icon={<Bot />}
+              unpinned={menuContext === 'agent' || menuContext === 'page'}
+              value="create new agent assistant"
+              onSelect={handleCreateSession}
+            >
+              {t('cmdk.newAgent')}
+            </CommandItem>
 
-        <CommandItem
-          disabled={!canCreate}
-          icon={<Bot />}
-          unpinned={menuContext === 'agent' || menuContext === 'page'}
-          value="create new agent team"
-          onSelect={handleCreateAgentTeam}
-        >
-          {t('cmdk.newAgentTeam')}
-        </CommandItem>
+            <CommandItem
+              disabled={!canCreate}
+              icon={<Bot />}
+              unpinned={menuContext === 'agent' || menuContext === 'page'}
+              value="create new agent team"
+              onSelect={handleCreateAgentTeam}
+            >
+              {t('cmdk.newAgentTeam')}
+            </CommandItem>
+          </>
+        )}
 
         {menuContext === 'agent' && (
           <CommandItem

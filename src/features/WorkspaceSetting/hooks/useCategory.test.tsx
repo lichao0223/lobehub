@@ -30,6 +30,7 @@ const mocks = vi.hoisted(() => ({
   canCreateContent: true,
   canManageWorkspace: true,
   canViewBilling: true,
+  marketplaceEnabled: true,
 }));
 
 const permissionFlags: Record<string, () => boolean> = {
@@ -43,6 +44,11 @@ vi.mock('@/business/client/hooks/useActiveWorkspaceSlug', () => ({
 
 vi.mock('@/business/client/hooks/useCodingPlansTab', () => ({
   useCodingPlansTab: () => (mocks.codingPlans ? { label: 'Business tab' } : null),
+}));
+
+vi.mock('@/features/AdminConsole/FeatureGates/useFeatureGates', () => ({
+  useFeatureGateEnabled: (gate: 'createAgent' | 'marketplace') =>
+    gate === 'marketplace' ? mocks.marketplaceEnabled : true,
 }));
 
 vi.mock('@/hooks/usePermission', () => ({
@@ -80,6 +86,7 @@ beforeEach(() => {
   mocks.canCreateContent = true;
   mocks.canManageWorkspace = true;
   mocks.canViewBilling = true;
+  mocks.marketplaceEnabled = true;
 });
 
 afterEach(() => {
@@ -451,5 +458,21 @@ describe('workspace settings useCategory automations', () => {
       external: true,
       href: `/acme${MARKETPLACE_INSTALLED_MCP_PATH}`,
     });
+  });
+
+  it('hides the Marketplace shortcuts (Skills / MCP) when the marketplace gate is closed', () => {
+    mocks.marketplaceEnabled = false;
+    mocks.activeSlug = 'acme';
+    const { result } = renderHook(() => useWorkspaceSettingCategory(), { wrapper });
+    const allItems = result.current.flatMap((group) => group.items);
+    const keys = allItems.map((item) => item.key);
+
+    expect(keys).not.toContain(WorkspaceSettingsTabs.Skill);
+    expect(keys).not.toContain(WorkspaceSettingsTabs.Mcp);
+
+    // A workspace without MCP Events loses the whole Connection group.
+    expect(result.current.map((group) => group.key)).not.toContain(
+      WorkspaceSettingsGroupKey.Connection,
+    );
   });
 });

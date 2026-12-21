@@ -1,6 +1,7 @@
 import type { PartialDeep } from 'type-fest';
 import { z } from 'zod';
 
+import type { AdminConsoleFeatureGatesSnapshot } from '../adminConsole';
 import type { DeviceExecutionTarget } from '../agent/agencyConfig';
 import type { AgentModelOverride } from '../agent/modelSelection';
 import type { FavoriteModel } from '../favoriteModel';
@@ -500,6 +501,17 @@ export interface UserInitializationState {
   /** Account creation time in ms since epoch. */
   createdAt?: number;
   email?: string;
+  /**
+   * CUST-030: the deployment's entry-point switches, resolved for this caller.
+   *
+   * Optional on purpose — a client running against an older server, or reading a
+   * cached payload written before this field existed, must not break. The reader
+   * treats a missing snapshot as "every gate open" (fail-open), so an upgrade
+   * never hides an entry point on its own.
+   *
+   * Carries no `excludeUserIds`: only this user's own exception state.
+   */
+  featureGates?: AdminConsoleFeatureGatesSnapshot;
   firstName?: string;
   fullName?: string;
   hasConversation?: boolean;

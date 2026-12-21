@@ -134,10 +134,13 @@ export const useGroupDropdownMenu = ({
         }
       : null;
 
+    const createItems = [createAgentItem, createGroupChatItem].filter(
+      (item): item is NonNullable<typeof item> => Boolean(item),
+    );
+
     return [
-      createAgentItem,
-      createGroupChatItem,
-      { type: 'divider' as const },
+      ...createItems,
+      ...(createItems.length > 0 ? [{ type: 'divider' as const }] : []),
       ...(isCustomGroup
         ? [
             renameItem,

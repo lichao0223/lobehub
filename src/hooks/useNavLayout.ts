@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 
 import { useActiveWorkspaceSlug } from '@/business/client/hooks/useActiveWorkspaceSlug';
 import { getRouteById } from '@/config/routes';
+import { useFeatureGateEnabled } from '@/features/AdminConsole/FeatureGates/useFeatureGates';
 import { getMarketplaceEntryPath, MARKETPLACE_SEGMENT } from '@/features/Marketplace/paths';
 import { useGlobalStore } from '@/store/global';
 import { SidebarTabKey } from '@/store/global/initialState';
@@ -45,6 +46,9 @@ export const useNavLayout = (): NavLayout => {
   const { showMarket, hideGitHub } = useServerConfigStore(featureFlagsSelectors);
   const activeWorkspaceSlug = useActiveWorkspaceSlug();
   const enableProjects = useUserStore(labPreferSelectors.enableProjects);
+  // Admin feature gate (CUST-030): closed → the Marketplace entry is left out
+  // of the list entirely (not folded into the installed-skills page).
+  const marketplaceEnabled = useFeatureGateEnabled('marketplace');
 
   const topNavItems = useMemo(
     () =>
@@ -96,15 +100,21 @@ export const useNavLayout = (): NavLayout => {
           title: t('tab.generation'),
           url: '/image',
         },
-        // Always shown: installed skills and connectors live in the Marketplace,
-        // so with the market off the entry opens straight on the installed skills.
-        {
-          activeTab: MARKETPLACE_SEGMENT,
-          icon: getRouteById('community')!.icon,
-          key: SidebarTabKey.Community,
-          title: t('tab.marketplace'),
-          url: getMarketplaceEntryPath(showMarket),
-        },
+        // Always shown while the marketplace gate is open: installed skills and
+        // connectors live in the Marketplace, so with the upstream market flag
+        // off the entry opens straight on the installed skills. The admin gate
+        // removes the item completely (CUST-030).
+        ...(marketplaceEnabled
+          ? [
+              {
+                activeTab: MARKETPLACE_SEGMENT,
+                icon: getRouteById('community')!.icon,
+                key: SidebarTabKey.Community,
+                title: t('tab.marketplace'),
+                url: getMarketplaceEntryPath(showMarket),
+              },
+            ]
+          : []),
         // Not a desktop sidebar section (it lives under Settings there): this
         // entry feeds the mobile home shortcuts.
         {
@@ -115,7 +125,7 @@ export const useNavLayout = (): NavLayout => {
           url: '/memory',
         },
       ] as NavItem[],
-    [t, showMarket, activeWorkspaceSlug],
+    [t, showMarket, activeWorkspaceSlug, marketplaceEnabled],
   );
 
   const footer = useMemo(

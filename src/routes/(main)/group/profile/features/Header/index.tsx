@@ -8,6 +8,7 @@ import { useParams } from 'react-router';
 
 import { ICON_SIZE } from '@/const/iconSize';
 import AddGroupMemberModal from '@/features/AddAgentMemberModal';
+import { useFeatureGateEnabled } from '@/features/AdminConsole/FeatureGates/useFeatureGates';
 import MobileHeaderNav from '@/features/NavHeader/MobileHeaderNav';
 import ToggleLeftPanelButton from '@/features/NavPanel/ToggleLeftPanelButton';
 import { usePermission } from '@/hooks/usePermission';
@@ -63,6 +64,9 @@ const Header = memo(() => {
   const addAgentsToGroup = useAgentGroupStore((s) => s.addAgentsToGroup);
   const createAgentInGroup = useAgentGroupStore((s) => s.createAgentInGroup);
   const showLeftPanel = useGlobalStore(systemStatusSelectors.showLeftPanel);
+  // Closed `createAgent` gate drops "create new member" from the add menu; the
+  // existing-member entry stays (CUST-030).
+  const createAgentEnabled = useFeatureGateEnabled('createAgent');
 
   // Use URL query param for selected tab
   const [selectedTabId, setSelectedTabId] = useQueryState(
@@ -113,12 +117,16 @@ const Header = memo(() => {
 
   const addMenuItems = useMemo<DropdownItem[]>(
     () => [
-      {
-        icon: <Icon icon={Sparkles} />,
-        key: 'create-new',
-        label: t('group.profile.addMember.createNew'),
-        onClick: handleCreateMember,
-      },
+      ...(createAgentEnabled
+        ? [
+            {
+              icon: <Icon icon={Sparkles} />,
+              key: 'create-new',
+              label: t('group.profile.addMember.createNew'),
+              onClick: handleCreateMember,
+            },
+          ]
+        : []),
       {
         icon: <Icon icon={UsersRound} />,
         key: 'add-existing',
@@ -127,7 +135,7 @@ const Header = memo(() => {
       },
     ],
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [activeGroupId, t],
+    [activeGroupId, createAgentEnabled, t],
   );
 
   return (

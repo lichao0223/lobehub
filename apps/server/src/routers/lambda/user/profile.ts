@@ -6,6 +6,7 @@ import { TRPCError } from '@trpc/server';
 import { v4 as uuidv4 } from 'uuid';
 import { z } from 'zod';
 
+import { resolveFeatureGatesForUser } from '@/business/server/adminConsole/featureGates';
 import { resolveLabsForUserState } from '@/business/server/adminConsole/labs';
 import {
   getReferralStatus,
@@ -110,13 +111,17 @@ export const profileRouter = router({
     }
 
     // Run user state fetch and count queries in parallel
-    const [state, messageCount, hasExtraSession, referralStatus, subscriptionPlan] =
+    const [state, messageCount, hasExtraSession, referralStatus, subscriptionPlan, featureGates] =
       await Promise.all([
         ctx.userModel.getUserState(KeyVaultsGateKeeper.getUserKeyVaults),
         ctx.messageModel.countUpTo(5),
         ctx.sessionModel.hasMoreThanN(1),
         getReferralStatus(ctx.userId),
         getSubscriptionPlan(ctx.userId),
+        // CUST-030: the entry-point snapshot rides along with the state fetch
+        // instead of being a second round trip. It reads through the resolver's
+        // 5s cache, so a warm profile pays no extra settings query.
+        resolveFeatureGatesForUser(ctx.serverDB, ctx.userId),
       ]);
 
     const hasMoreThan4Messages = messageCount > 4;
@@ -162,6 +167,11 @@ export const profileRouter = router({
       isFreePlan: !subscriptionPlan || subscriptionPlan === Plans.Free,
       isAdmin: labs.isAdmin,
       labsMode: labs.labsMode,
+      // CUST-030: raw switch state per gate, plus this caller's own exception
+      // flag. The administrator bypass stays a client-side rule
+      // (`enabled || isAdmin || excepted`) so the console keeps showing the
+      // real value of the switch.
+      featureGates,
     } satisfies UserInitializationState;
   }),
   makeUserOnboarded: userProcedure.mutation(async ({ ctx }) => {
