@@ -21,6 +21,7 @@ import {
   isValidProxyHost,
   isValidProxyPort,
 } from './networkProxyUrl';
+import { resolveUpdatedByName } from './userName';
 
 /**
  * The deployment's one git exit (CUST-026).
@@ -191,7 +192,7 @@ export class AdminConsoleNetworkProxyService {
   private gatekeeper?: SecretEncryptor;
 
   constructor(
-    db: LobeChatDatabase,
+    private readonly db: LobeChatDatabase,
     private readonly actingUserId: string,
     options: AdminConsoleNetworkProxyServiceOptions = {},
   ) {
@@ -206,7 +207,7 @@ export class AdminConsoleNetworkProxyService {
     const row = await this.model.getSettings();
 
     return {
-      config: toNetworkProxyView(normalizeStoredProxy(row?.config?.networkProxy), row),
+      config: await this.toView(normalizeStoredProxy(row?.config?.networkProxy), row),
     };
   };
 
@@ -252,7 +253,7 @@ export class AdminConsoleNetworkProxyService {
     invalidateGitProxyCache();
 
     return {
-      config: toNetworkProxyView(normalizeStoredProxy(row.config.networkProxy), row),
+      config: await this.toView(normalizeStoredProxy(row.config.networkProxy), row),
     };
   };
 
@@ -294,6 +295,16 @@ export class AdminConsoleNetworkProxyService {
       protocol,
       username,
     });
+  };
+
+  /** View for the page, with the writer resolved to a display name. */
+  private toView = async (
+    stored: AdminConsoleNetworkProxyConfig | undefined,
+    row: { updatedAt: Date; updatedBy: string } | undefined,
+  ): Promise<AdminConsoleNetworkProxyConfigView> => {
+    const config = toNetworkProxyView(stored, row);
+
+    return { ...config, updatedBy: await resolveUpdatedByName(this.db, config.updatedBy) };
   };
 
   private encryptCredential = async (pair: {

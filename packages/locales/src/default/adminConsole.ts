@@ -492,7 +492,6 @@ export default {
   'networkProxy.title': 'Network proxy',
   'networkProxy.desc':
     'All GitHub repository clone / fetch / push operations go through this route.',
-  'networkProxy.badge': 'New',
   'networkProxy.card.title': 'Proxy route',
   'networkProxy.card.desc': 'Configure a network exit that git can use.',
   'networkProxy.status.enabled': 'Enabled',

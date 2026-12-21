@@ -332,7 +332,6 @@
   "networkProxy.action.saved": "Saved. It applies to the whole site.",
   "networkProxy.action.savedAt": "Last saved {{time}}",
   "networkProxy.action.savedBy": "Last saved {{time}} by {{by}}",
-  "networkProxy.badge": "New",
   "networkProxy.card.desc": "Configure a network exit that git can use.",
   "networkProxy.card.title": "Proxy route",
   "networkProxy.credential": "Authentication",

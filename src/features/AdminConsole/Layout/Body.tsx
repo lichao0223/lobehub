@@ -1,6 +1,6 @@
 'use client';
 
-import { Flexbox, Tag } from '@lobehub/ui';
+import { Flexbox } from '@lobehub/ui';
 import {
   Building2,
   CalendarClock,
@@ -55,16 +55,7 @@ const Body = memo(() => {
           <NavItem active={modelServiceActive} icon={Server} title={t('nav.modelService')} />
         </Link>
         <Link to={NETWORK_PROXY_PATH}>
-          <NavItem
-            active={networkProxyActive}
-            icon={Network}
-            title={t('nav.networkProxy')}
-            extra={
-              <Tag color={'blue'} size={'small'}>
-                {t('networkProxy.badge')}
-              </Tag>
-            }
-          />
+          <NavItem active={networkProxyActive} icon={Network} title={t('nav.networkProxy')} />
         </Link>
         <Link to={TASK_TEMPLATES_PATH}>
           <NavItem

@@ -332,7 +332,6 @@
   "networkProxy.action.saved": "已保存，对全站生效。",
   "networkProxy.action.savedAt": "最后保存于 {{time}}",
   "networkProxy.action.savedBy": "最后保存于 {{time}}，由 {{by}} 保存。",
-  "networkProxy.badge": "新",
   "networkProxy.card.desc": "配置一条 git 可以使用的网络出口。",
   "networkProxy.card.title": "代理线路",
   "networkProxy.credential": "认证",

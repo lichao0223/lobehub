@@ -130,7 +130,8 @@ describe('getNetworkProxyConfig', () => {
       noProxy: 'localhost,127.0.0.1',
       port: 1080,
       protocol: 'socks5h',
-      updatedBy: ids.admin,
+      // The page shows a human name, never the raw user id.
+      updatedBy: 'NETPROXY-ADMIN',
     });
     await expect(admin().getNetworkProxyConfig()).resolves.toEqual(saved);
 
