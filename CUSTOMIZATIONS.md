@@ -1545,6 +1545,7 @@ T-100 修复（2026-11-26，分支 `feat/cust011-f-session-default-model`，提�
 - 回归：`src/features/DeviceManager/loginCommand.test.ts` 守住三种情形（自部署、官方云、无 origin）。
 - 合并上游检查点：`DeviceConnectModal.tsx` 是上游活跃文件。合并后确认第 2 步仍引用 `buildLoginCommand`，且 `connectCommand` 没被改成带 `--server`（`lh connect` 不支持该选项）。
 - 2026-12-16 起 `lh login` 的 `--server <url>` 选项（`apps/cli/src/commands/login.ts`）在 CLI 命令标准化（上游 #25223）之后仍在；合并 CLI 改名后先跑 `src/features/DeviceManager/loginCommand.test.ts` 三态。
+- T-393 布局修复（2026-12-21，可见变化）：「生成配对码」后的长命令在 560px 弹窗内折行完整显示，不再横向撑破 / 右侧裁掉。做法：`Step` 内容列与 children 包裹 div 补 `min-width: 0`；`CommandLine` 新增可选 `wrap` prop（`white-space: pre-wrap` + `overflow-wrap: anywhere` + `word-break: break-word`，默认不传时仍是单行省略），第 2 步登录命令传 `wrap`。合并后确认：`CommandLine` 仍保留 `wrap`（默认分支未变）、`DeviceConnectModal.tsx` 第 2 步仍传 `wrap` 且 `Step` 两处 `minWidth: 0` 未丢；`buildLoginCommand` 仍只负责拼接 `--server`，与显示层无关。
 
 ## CUST-028：御风网关统一派生（`TELLHOW_GATEWAY_URL`）
 

@@ -66,14 +66,14 @@ const Step = memo<StepProps>(({ index, title, desc, children, last }) => (
       <span className={styles.index}>{index}</span>
       {!last && <span className={styles.line} />}
     </Flexbox>
-    <Flexbox flex={1} gap={4} style={{ paddingBlockEnd: last ? 0 : 24 }}>
+    <Flexbox flex={1} gap={4} style={{ minWidth: 0, paddingBlockEnd: last ? 0 : 24 }}>
       <Text weight={500}>{title}</Text>
       {desc && (
         <Text color={cssVar.colorTextTertiary} lineHeight={1.6}>
           {desc}
         </Text>
       )}
-      {children && <div style={{ marginBlockStart: 12 }}>{children}</div>}
+      {children && <div style={{ marginBlockStart: 12, minWidth: 0 }}>{children}</div>}
     </Flexbox>
   </Flexbox>
 ));
@@ -156,7 +156,7 @@ const DeviceConnectModal = memo<DeviceConnectModalProps>(
           title={t('devices.connectWizard.cli.loginTitle')}
         >
           <Flexbox gap={8}>
-            <CommandLine command={loginCommand} />
+            <CommandLine wrap command={loginCommand} />
             {isSelfHosted && (
               <Text color={cssVar.colorTextTertiary} fontSize={12}>
                 {t('devices.connectWizard.cli.loginServerHint', { server: origin })}
