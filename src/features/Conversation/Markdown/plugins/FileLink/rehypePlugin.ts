@@ -28,7 +28,7 @@ const getNodeText = (node: any): string => {
  * A deployment that sets `LOBEHUB_URL` builds file links on that host, which
  * can differ from the one the client runs on, so its origin counts too.
  */
-const getCurrentOrigins = (): string[] => {
+export const getCurrentOrigins = (): string[] => {
   if (typeof window === 'undefined') return [];
 
   const origins = getAppOrigins();
