@@ -38,13 +38,13 @@ import type { SandboxInitialization } from '@/server/services/sandbox/environmen
 import { SkillResourceService } from '@/server/services/skill/resource';
 import { SkillRegistryService } from '@/server/services/skillRegistry';
 import { createSkillAuthoringService } from '@/server/services/skillRegistry/skillAuthoring';
-import { mintDeviceRunJwt } from '@/server/services/toolExecution/deviceRunToken';
 import { getToolAccessDeniedError } from '@/server/services/toolExecution/errorClassification';
 import { preprocessLarkCliCommand } from '@/server/services/toolExecution/preprocessLarkCliCommand';
 import {
   buildDeviceLhEnv,
   isLhCommand,
   preprocessLhCommand,
+  signDeviceRunToken,
 } from '@/server/services/toolExecution/preprocessLhCommand';
 import { canonicalUserSkillIdentifier } from '@/server/services/userSkill';
 
@@ -708,18 +708,18 @@ class SkillServerRuntimeService implements SkillRuntimeService {
       const deviceLhEnv = buildDeviceLhEnv({
         agentId: this.agentId,
         deviceId: device.deviceId,
-        jwt: device.operationId
-          ? await mintDeviceRunJwt({
-              deviceId: device.deviceId,
-              operationId: device.operationId,
-              taskId: device.taskId,
-              userId: this.userId,
-              workspaceId: contentWorkspaceId,
-            })
-          : undefined,
         model: device.model,
         operationId: device.operationId,
         provider: device.provider,
+        // Inside a run `lh` uses only the run's own sign-in, never the device's login.
+        runToken: await signDeviceRunToken({
+          deviceId: device.deviceId,
+          operationId: device.operationId,
+          shareVisitor: this.shareVisitorBlocked,
+          taskId: device.taskId,
+          userId: this.userId,
+          workspaceId: contentWorkspaceId,
+        }),
         topicId: this.topicId,
         workspaceId: contentWorkspaceId,
       });

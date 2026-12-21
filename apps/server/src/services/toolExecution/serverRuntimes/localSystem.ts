@@ -19,8 +19,10 @@ import {
   githubPatGitConfig,
   withGitConfigEntries,
 } from '@/server/services/scm/github/gitConfig';
-import { mintDeviceRunJwt } from '@/server/services/toolExecution/deviceRunToken';
-import { buildDeviceLhEnv } from '@/server/services/toolExecution/preprocessLhCommand';
+import {
+  buildDeviceLhEnv,
+  signDeviceRunToken,
+} from '@/server/services/toolExecution/preprocessLhCommand';
 
 import {
   buildAgentFileScanRequest,
@@ -202,22 +204,18 @@ export const localSystemRuntime: ServerRuntimeRegistration = {
           const lhEnv = buildDeviceLhEnv({
             agentId: context.agentId,
             deviceId: context.activeDeviceId,
-            // The run's own token, so this shell's `lh` authenticates as the
-            // run rather than falling through to no sign-in at all. Minted per
-            // command like the sandbox's, and only when a run and a user exist.
-            jwt:
-              context.operationId && context.userId && context.activeDeviceId
-                ? await mintDeviceRunJwt({
-                    deviceId: context.activeDeviceId,
-                    operationId: context.operationId,
-                    taskId: context.taskId,
-                    userId: context.userId,
-                    workspaceId: contentWorkspaceId,
-                  })
-                : undefined,
             model: context.model,
             operationId: context.operationId,
             provider: context.provider,
+            // Inside a run `lh` uses only the run's own sign-in, never the device's login.
+            runToken: await signDeviceRunToken({
+              deviceId: context.activeDeviceId,
+              operationId: context.operationId,
+              shareVisitor: !!context.agentShareVisitor,
+              taskId: context.taskId,
+              userId: context.userId,
+              workspaceId: contentWorkspaceId,
+            }),
             topicId: context.topicId,
             workspaceId: contentWorkspaceId,
           });

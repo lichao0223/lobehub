@@ -11,11 +11,14 @@ import {
   isLhCommand,
   LH_CLI_PACKAGE,
   preprocessLhCommand,
+  signDeviceRunToken,
 } from '../preprocessLhCommand';
 
 const mockSignUserJWT = vi.hoisted(() => vi.fn().mockResolvedValue('mock-jwt-token'));
+const mockSignHeteroOperationJWT = vi.hoisted(() => vi.fn().mockResolvedValue('run-token'));
 
 vi.mock('@/libs/trpc/utils/internalJwt', () => ({
+  signHeteroOperationJWT: mockSignHeteroOperationJWT,
   signUserJWT: mockSignUserJWT,
 }));
 
@@ -438,19 +441,82 @@ describe('buildDeviceLhEnv', () => {
     expect(buildDeviceLhEnv({ workspaceId: 'ws-1' })).toEqual({ LOBEHUB_WORKSPACE_ID: 'ws-1' });
   });
 
-  // Regression: shipping the caller's LOGIN onto a device is the leak; shipping
-  // the run's own token is not. The CLI refuses the stored login as soon as it
-  // sees LOBEHUB_OPERATION_ID, so a device `lh` with no token at all failed
-  // every command ("this run passed no LobeHub sign-in").
-  it('ships the run token, not the caller login, when one was minted', () => {
-    expect(buildDeviceLhEnv({ jwt: 'run-token', operationId: 'op-1' })).toEqual({
-      LOBEHUB_JWT: 'run-token',
-      LOBEHUB_OPERATION_ID: 'op-1',
-    });
+  it('sends no sign-in unless the run has its own', () => {
+    expect(buildDeviceLhEnv({ workspaceId: 'ws-1' })).not.toHaveProperty('LOBEHUB_JWT');
   });
 
-  it('omits the token when none could be minted, instead of failing the call', () => {
-    expect(buildDeviceLhEnv({ operationId: 'op-1' })).not.toHaveProperty('LOBEHUB_JWT');
+  it("sends the run's own sign-in with the server that signed it", () => {
+    expect(buildDeviceLhEnv({ operationId: 'op-1', runToken: 'run-token' })).toEqual({
+      LOBEHUB_JWT: 'run-token',
+      LOBEHUB_OPERATION_ID: 'op-1',
+      LOBEHUB_SERVER: 'https://app.lobehub.com',
+    });
+  });
+});
+
+describe('signDeviceRunToken', () => {
+  it('signs a caller token bound to the run, device and workspace', async () => {
+    await expect(
+      signDeviceRunToken({
+        deviceId: 'device-1',
+        operationId: 'op-1',
+        userId: 'user-1',
+        workspaceId: 'ws-1',
+      }),
+    ).resolves.toBe('run-token');
+    const call = mockSignHeteroOperationJWT.mock.calls.at(-1)![0];
+    expect(call).toMatchObject({
+      deviceId: 'device-1',
+      expiresIn: '1h',
+      operationId: 'op-1',
+      userId: 'user-1',
+      workspaceId: 'ws-1',
+    });
+    // `caller:act` is what lets the run's `lh` reach ordinary user endpoints at
+    // all; without it the CLI is refused on every route.
+    expect(call.capabilities).toContain('caller:act');
+  });
+
+  // Fork: a device run answers a person's message, so its token is a user
+  // turn's — `lh goal plan|report` (goal:manage) and `lh work` (work:write)
+  // have to work there too, not only the bare caller:act.
+  it("grants a user turn's capabilities, not just caller:act", async () => {
+    await signDeviceRunToken({ operationId: 'op-1', userId: 'user-1', workspaceId: 'ws-1' });
+    const call = mockSignHeteroOperationJWT.mock.calls.at(-1)![0];
+    expect(call.capabilities).toEqual(
+      expect.arrayContaining(['caller:act', 'goal:manage', 'tools:exec', 'work:write']),
+    );
+  });
+
+  // Fork: a Task run on a device files into its own verification round, which
+  // only `acceptance:evidence` can reach (the round belongs to the creator).
+  it("grants a Task run its own acceptance round", async () => {
+    await signDeviceRunToken({
+      operationId: 'op-1',
+      taskId: 'task-1',
+      userId: 'user-1',
+      workspaceId: 'ws-1',
+    });
+    const call = mockSignHeteroOperationJWT.mock.calls.at(-1)![0];
+    expect(call.capabilities).toContain('acceptance:evidence');
+    expect(call.capabilities).not.toContain('goal:manage');
+  });
+
+  it.each([
+    ['a share visitor run', { operationId: 'op-1', shareVisitor: true, userId: 'user-1' }],
+    ['no operation', { userId: 'user-1' }],
+    ['no user', { operationId: 'op-1' }],
+  ])('signs nothing for %s', async (_label, params) => {
+    mockSignHeteroOperationJWT.mockClear();
+    await expect(signDeviceRunToken(params)).resolves.toBeUndefined();
+    expect(mockSignHeteroOperationJWT).not.toHaveBeenCalled();
+  });
+
+  it('returns undefined instead of throwing when signing fails', async () => {
+    mockSignHeteroOperationJWT.mockRejectedValueOnce(new Error('no signing key'));
+    await expect(signDeviceRunToken({ operationId: 'op-1', userId: 'user-1' })).resolves.toBe(
+      undefined,
+    );
   });
 
   it('returns undefined when there is neither a workspace nor a run id', () => {
