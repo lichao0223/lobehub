@@ -490,7 +490,7 @@ describe('signDeviceRunToken', () => {
 
   // Fork: a Task run on a device files into its own verification round, which
   // only `acceptance:evidence` can reach (the round belongs to the creator).
-  it("grants a Task run its own acceptance round", async () => {
+  it('grants a Task run its own acceptance round', async () => {
     await signDeviceRunToken({
       operationId: 'op-1',
       taskId: 'task-1',

@@ -8,6 +8,7 @@ import { registerArtboardCommand } from './commands/artboard';
 import { registerArtifactCommand } from './commands/artifact';
 import { registerAutomationCommand } from './commands/automation';
 import { registerBotCommand } from './commands/bot';
+import { registerBriefCommand } from './commands/brief';
 import { registerCardCommand } from './commands/card';
 import { registerChannelCommand } from './commands/channel';
 import { registerCompletionCommand } from './commands/completion';
@@ -107,6 +108,7 @@ export function createProgram() {
   registerAgentSignalCommand(program);
   registerAppCommand(program);
   registerBotCommand(program);
+  registerBriefCommand(program);
   registerArtboardCommand(program);
   registerChannelCommand(program);
   registerInboxCommand(program);

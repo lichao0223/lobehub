@@ -154,8 +154,9 @@ const DEVICE_RUN_TOKEN_TTL = '1h';
  * `caller:act` is the capability device runs of external agents already hold:
  * `lh` acts as the user who started the run, limited to the run's workspace and
  * to the scopes a restricted key would have, and every request re-checks that
- * the operation is still running and the user still a member. Bound to the
- * device the command runs on.
+ * the operation is still running and the user still a member. `work:write` lets
+ * `lh work create` attach what the run produced to its own reply, which the
+ * server asks of every operation token. Bound to the device the command runs on.
  *
  * Returns `undefined` — no sign-in, the command still runs — for a share
  * visitor's run (a token acting as the creator inside a shell the visitor

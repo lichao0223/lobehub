@@ -168,6 +168,27 @@ describe('resolveSandboxSessionConfig', () => {
     },
   );
 
+  it('falls back to a temporary sandbox without blocking once a retired drive has no quota', async () => {
+    mocks.getSandboxStorageAccess.mockReturnValue({
+      quotaBytes: null,
+      readOnly: true,
+      startsAt: '2026-01-10T00:00:00Z',
+    });
+    findById.mockResolvedValue({
+      createdAt: new Date('2026-01-01'),
+      metadata: { sandboxWorkingDirectory: '.' },
+    });
+    const placement = await resolve({ forExecution: true });
+    expect(placement).toEqual({
+      claim: null,
+      drive: 'personal',
+      mode: 'ephemeral',
+    });
+    expect(placement.executionBlocked).toBeUndefined();
+    expect(resolveSandboxStorageClaim).not.toHaveBeenCalled();
+    expect(mocks.driveFolderExists).not.toHaveBeenCalled();
+  });
+
   it('drops a stale drive binding on a newly created topic during the grace period', async () => {
     mocks.getSandboxStorageAccess.mockReturnValue({
       quotaBytes: 5,
@@ -827,7 +848,10 @@ describe('resolveSandboxSessionConfig', () => {
       resolveSandboxStorageClaim.mockResolvedValue(null);
       mocks.findEnvironmentById.mockResolvedValue(tfsEnvironment);
       mocks.resolveTfsCloneCredential.mockResolvedValue(credential);
-      findById.mockResolvedValue({ metadata: { sandboxEnvironmentId: 'env-1' }, projectId: 'project-1' });
+      findById.mockResolvedValue({
+        metadata: { sandboxEnvironmentId: 'env-1' },
+        projectId: 'project-1',
+      });
 
       await expect(resolve({ workspaceId: 'ws-1' })).resolves.toMatchObject({
         drive: 'public',
@@ -858,7 +882,10 @@ describe('resolveSandboxSessionConfig', () => {
       });
       mocks.resolveScmCloneCredential.mockResolvedValue(githubCredential);
       mocks.resolveTfsCloneCredential.mockResolvedValue(tfsCredential);
-      findById.mockResolvedValue({ metadata: { sandboxEnvironmentId: 'env-1' }, projectId: 'project-1' });
+      findById.mockResolvedValue({
+        metadata: { sandboxEnvironmentId: 'env-1' },
+        projectId: 'project-1',
+      });
 
       await expect(resolve()).resolves.toMatchObject({
         initialization: {

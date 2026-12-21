@@ -1,4 +1,3 @@
-
 import {
   LocalSystemApiName,
   LocalSystemIdentifier,
@@ -657,17 +656,17 @@ describe('localSystemRuntime', () => {
       const proxy = buildProxy({ operationId: 'op-1', workspaceId: 'ws-42' });
       await proxy[LocalSystemApiName.runCommand]({ command: 'lh gen text hi' });
 
-      expect(mockSignHeteroOperationJWT).toHaveBeenCalledWith(
-        expect.objectContaining({
-          // Fork: a device run is a user turn — goal:manage / work:write travel too.
-          capabilities: expect.arrayContaining(['caller:act']),
-          deviceId: 'device-1',
-          expiresIn: '1h',
-          operationId: 'op-1',
-          userId: 'user-1',
-          workspaceId: 'ws-42',
-        }),
-      );
+      const call = mockSignHeteroOperationJWT.mock.calls.at(-1)![0];
+      expect(call).toMatchObject({
+        deviceId: 'device-1',
+        expiresIn: '1h',
+        operationId: 'op-1',
+        userId: 'user-1',
+        workspaceId: 'ws-42',
+      });
+      // Fork: a device run is a user turn — `goal:manage` / `work:write` travel too.
+      expect(call.capabilities).toContain('caller:act');
+      expect(call.capabilities).toContain('work:write');
       expect(parseArgs().env).toMatchObject(RUN_SIGN_IN);
     });
 
