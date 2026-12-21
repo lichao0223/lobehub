@@ -3429,6 +3429,8 @@
   "tfsScenario.clearSearch": "Clear search",
   "tfsScenario.confirm": "Attach",
   "tfsScenario.connect": "Connect personal account",
+  "tfsScenario.draft.acceptance": "Acceptance criteria",
+  "tfsScenario.draft.remove": "Remove TFS content",
   "tfsScenario.empty": "No user story or bug assigned to you is still New or Active in this project.",
   "tfsScenario.group.bug": "Bug",
   "tfsScenario.group.story": "User story",

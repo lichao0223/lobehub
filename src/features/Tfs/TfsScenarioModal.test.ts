@@ -1,7 +1,7 @@
 /**
  * @vitest-environment happy-dom
  */
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { createElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -27,9 +27,23 @@ vi.mock('@/features/Workspace/useWorkspaceAwareNavigate', () => ({
 }));
 
 const mocks = vi.hoisted(() => ({
+  attachments: [] as { content: string; fileId?: string; mimeType?: string; name: string }[],
   resources: [] as unknown[],
   truncate: false,
   validating: false,
+}));
+
+vi.mock('@/services/tfs', () => ({
+  tfsService: {
+    query: vi.fn(async () => ({
+      userStoryAttachments: { items: mocks.attachments },
+    })),
+  },
+}));
+
+vi.mock('@/store/user', () => ({
+  useUserStore: (selector: (s: unknown) => unknown) =>
+    selector({ updatePreference: vi.fn(async () => {}) }),
 }));
 
 vi.mock('./useTfsConnection', () => ({
@@ -59,6 +73,7 @@ vi.mock('@/store/tfs/action', () => ({
 afterEach(cleanup);
 
 beforeEach(() => {
+  mocks.attachments = [];
   mocks.resources = [];
   mocks.truncate = false;
   mocks.validating = false;
@@ -404,5 +419,35 @@ describe('ScenarioContent', () => {
 
     expect(screen.getByText('tfsScenario.empty')).toBeInTheDocument();
     expect(screen.queryByText('tfsScenario.searchEmpty')).toBeNull();
+  });
+
+  it('passes the raw pick after the composer selection for task-draft callers', async () => {
+    mocks.resources = [story];
+    mocks.attachments = [
+      {
+        content: '',
+        fileId: 'file-doc',
+        mimeType: 'application/pdf',
+        name: '需求说明.pdf',
+      },
+    ];
+    const onPicked = vi.fn();
+    render(createElement(ScenarioContent, { initial: { project: 'RSMP' }, onPicked }));
+
+    fireEvent.click(screen.getByRole('radio', { name: /登录优化/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'tfsScenario.confirm' }));
+
+    await waitFor(() => expect(onPicked).toHaveBeenCalledTimes(1));
+    const [selection, files, pick] = onPicked.mock.calls[0];
+    expect(selection.id).toBe('tfs-story-1632756');
+    expect(files).toHaveLength(1);
+    expect(pick).toEqual({
+      attachments: mocks.attachments,
+      // The "open in TFS" target is resolved from the mocked connection, so a
+      // task draft can link the block it writes.
+      openUrl: expect.stringContaining('workitem=1632756'),
+      project: 'RSMP',
+      resource: story,
+    });
   });
 });

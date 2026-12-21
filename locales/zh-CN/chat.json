@@ -3429,6 +3429,8 @@
   "tfsScenario.clearSearch": "清空搜索",
   "tfsScenario.confirm": "引入",
   "tfsScenario.connect": "连接个人账号",
+  "tfsScenario.draft.acceptance": "验收标准",
+  "tfsScenario.draft.remove": "移除 TFS 内容",
   "tfsScenario.empty": "该项目下没有分配给你、且还在进行中的用户情景或 Bug。",
   "tfsScenario.group.bug": "Bug",
   "tfsScenario.group.story": "用户情景",

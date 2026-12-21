@@ -2135,6 +2135,8 @@ export default {
   'tfsScenario.notConfigured': 'This deployment has not configured TFS.',
   'tfsScenario.connect': 'Connect personal account',
   'tfsScenario.open': 'Open in TFS',
+  'tfsScenario.draft.acceptance': 'Acceptance criteria',
+  'tfsScenario.draft.remove': 'Remove TFS content',
   'tfsScenario.cancel': 'Cancel',
   'tfsScenario.confirm': 'Attach',
   'chatMode.agentCap.env': 'Runtime env',

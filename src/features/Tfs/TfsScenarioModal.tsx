@@ -268,11 +268,31 @@ const ResourceRow = ({
   );
 };
 
+/**
+ * The raw resource behind a pick, for callers that need more than the composer
+ * context — e.g. a task draft filling its fields. The composer selection and
+ * its files remain the first two callback arguments, so existing handlers that
+ * only read those keep working unchanged.
+ */
+export interface TfsScenarioPick {
+  attachments: TfsUserStoryAttachment[];
+  /** The "open in TFS" target, resolved while the connection is in hand. */
+  openUrl?: string;
+  project: string;
+  resource: TfsResource;
+}
+
+export type TfsScenarioPickedHandler = (
+  selection: ChatContextContent,
+  files: UploadFileItem[],
+  pick: TfsScenarioPick,
+) => void;
+
 interface ScenarioContentProps {
   /** Remembered project, filled in on open. The resource always starts empty. */
   initial?: { project?: string };
-  /** The resource as composer context, plus its files as already-uploaded drafts. */
-  onPicked: (selection: ChatContextContent, files: UploadFileItem[]) => void;
+  /** The resource as composer context, its files, and the raw pick. */
+  onPicked: TfsScenarioPickedHandler;
 }
 
 export const ScenarioContent = ({ initial, onPicked }: ScenarioContentProps) => {
@@ -457,6 +477,12 @@ export const ScenarioContent = ({ initial, onPicked }: ScenarioContentProps) => 
             onPicked(
               toScenarioSelection(project, selected, attachments),
               toScenarioFiles(attachments),
+              {
+                attachments,
+                openUrl: scenarioOpenUrl(status.connection?.collectionUrl, project, selected),
+                project,
+                resource: selected,
+              },
             );
             close();
           }}
@@ -475,7 +501,7 @@ export const ScenarioContent = ({ initial, onPicked }: ScenarioContentProps) => 
  */
 export const createTfsScenarioModal = (options: {
   initial?: { project?: string };
-  onPicked: (selection: ChatContextContent, files: UploadFileItem[]) => void;
+  onPicked: TfsScenarioPickedHandler;
 }) =>
   createModal({
     content: <ScenarioContent {...options} />,

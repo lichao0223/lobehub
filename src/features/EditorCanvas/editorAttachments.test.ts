@@ -1,4 +1,5 @@
 import type { IEditor } from '@lobehub/editor';
+import { INSERT_FILE_COMMAND, INSERT_IMAGE_COMMAND } from '@lobehub/editor';
 import { describe, expect, it, vi } from 'vitest';
 
 import { getFileIdForUrl } from './attachmentRegistry';
@@ -95,6 +96,35 @@ describe('insertExistingAttachmentsIntoEditor', () => {
     expect(getExistingEditorAttachment(placeholderFile)).toEqual(attachment);
     expect(getFileIdForUrl(attachment.url)).toBe(attachment.fileId);
     expect(focus).toHaveBeenCalledTimes(1);
+  });
+
+  it('sends an image to the image command and a document to the file command', () => {
+    const dispatchCommand = vi.fn();
+    const editor = {
+      focus: vi.fn(),
+      getLexicalEditor: () => ({ dispatchCommand }),
+    } as unknown as IEditor;
+    const document = {
+      fileId: 'file-library-2',
+      fileType: 'application/msword',
+      name: '问题说明.doc',
+      size: 139_264,
+      url: 'https://files.example.com/issue.doc',
+    };
+    const picture = {
+      fileId: 'file-library-3',
+      fileType: 'image/png',
+      name: 'shot.png',
+      size: 309_681,
+      url: 'https://files.example.com/shot.png',
+    };
+
+    insertExistingAttachmentsIntoEditor(editor, [document, picture]);
+
+    expect(dispatchCommand.mock.calls.map(([command]) => command)).toEqual([
+      INSERT_FILE_COMMAND,
+      INSERT_IMAGE_COMMAND,
+    ]);
   });
 
   it('persists the source size on the pending file node', () => {
