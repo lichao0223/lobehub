@@ -5,6 +5,7 @@ import { serverDatabase } from '@/libs/trpc/lambda/middleware';
 import { adminDeviceDetailProcedures } from './deviceDetail';
 import { adminDeviceProcedures } from './devices';
 import { adminDeviceShareProcedures } from './deviceShare';
+import { adminFeatureGateProcedures } from './featureGates';
 import { adminLabsProcedures } from './labs';
 import { adminModelServiceProcedures } from './modelService';
 import { adminNetworkProxyProcedures } from './networkProxy';
@@ -24,6 +25,7 @@ export const adminConsoleRouter = router({
   ...adminModelServiceProcedures,
   ...adminNetworkProxyProcedures,
   ...adminLabsProcedures,
+  ...adminFeatureGateProcedures,
   ...adminTaskTemplateProcedures,
   ...adminDeviceProcedures,
   // Detail reads run as the device OWNER, so they live beside the inventory

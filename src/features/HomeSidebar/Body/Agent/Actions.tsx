@@ -15,9 +15,13 @@ const Actions = memo<ActionsProps>(({ dropdownMenu, addMenuItems, isLoading }) =
       <DropdownMenu items={dropdownMenu}>
         <ActionIcon icon={MoreHorizontalIcon} size={'small'} style={{ flex: 'none' }} />
       </DropdownMenu>
-      <DropdownMenu items={addMenuItems}>
-        <ActionIcon icon={PlusIcon} loading={isLoading} size={'small'} style={{ flex: 'none' }} />
-      </DropdownMenu>
+      {/* A closed `createAgent` gate returns an empty menu: omit the "+" instead
+          of leaving a trigger that opens an empty panel (CUST-030). */}
+      {addMenuItems.length > 0 && (
+        <DropdownMenu items={addMenuItems}>
+          <ActionIcon icon={PlusIcon} loading={isLoading} size={'small'} style={{ flex: 'none' }} />
+        </DropdownMenu>
+      )}
     </Flexbox>
   );
 });

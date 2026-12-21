@@ -121,8 +121,12 @@ export const resolveEffectiveLabForPreference = async (
 
 /** What `getUserState` should hand the client for the Labs surfaces (CUST-009). */
 export interface UserStateLabs {
-  /** Only meaningful in `admin` mode; `undefined` keeps the client's own guard. */
-  isAdmin?: boolean;
+  /**
+   * Whether this account is an administrator (`users.role`), independent of who
+   * owns Labs. `false` when the role read fails: showing the Labs page to a
+   * normal user is worse than hiding it from an administrator for one request.
+   */
+  isAdmin: boolean;
   /** The effective lab: deployment flags in admin mode, the stored row otherwise. */
   lab?: UserLab;
   labsMode: 'admin' | 'user';
@@ -150,14 +154,20 @@ export const resolveLabsForUserState = async (
   userLab: UserLab | null | undefined,
 ): Promise<UserStateLabs> => {
   const config = await resolveLabOverrides(db);
-  if (config.mode !== 'admin') return { lab: userLab ?? undefined, labsMode: 'user' };
 
+  // `isAdmin` is the account's own role, not a Labs-mode fact: the console guard
+  // and the feature gates (CUST-030) both read it to decide whether an
+  // administrator keeps an entry point, and a `user`-mode deployment must not
+  // turn every administrator into a normal user for those readers. `labsMode`
+  // alone says whether the per-user Labs page is still meaningful.
   let isAdmin = false;
   try {
     isAdmin = (await new AdminConsoleModel(db, userId).getRole(userId)) === 'admin';
   } catch (error) {
     console.error('[Labs] Failed to read the caller role for the Labs page:', error);
   }
+
+  if (config.mode !== 'admin') return { isAdmin, lab: userLab ?? undefined, labsMode: 'user' };
 
   return { isAdmin, lab: applyLabOverrides(userLab, config), labsMode: 'admin' };
 };

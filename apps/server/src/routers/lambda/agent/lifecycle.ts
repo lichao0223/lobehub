@@ -20,6 +20,7 @@ import {
 import { TrashService } from '@/server/services/trash';
 import { TransferErrorCode } from '@/types/transferError';
 
+import { assertAgentCreationEnabled } from '../_helpers/agentCreationGate';
 import { isWorkspaceNonOwner } from '../_helpers/assertWorkspaceRowManageable';
 import { assertCanWriteTeamPin } from '../_helpers/sidebarPin';
 import { agentProcedure } from './procedures';
@@ -139,6 +140,7 @@ export const lifecycleRouter = router({
     )
     .mutation(async ({ input, ctx }) => {
       const { defaultToSandbox: _deprecated, ...params } = input;
+      await assertAgentCreationEnabled(ctx.serverDB, ctx.userId);
       const result = await ctx.agentService.createAgent(params);
       // A hidden (virtual) copy, such as a Market agent run from an @ mention, is
       // never a conversation of its own, so it gets no direct Channel.
@@ -165,6 +167,10 @@ export const lifecycleRouter = router({
       }),
     )
     .mutation(async ({ input, ctx }) => {
+      // CUST-030: the Agent Builder tool in a conversation creates an agent
+      // through this endpoint, so it honours the same switch as the "+" button.
+      await assertAgentCreationEnabled(ctx.serverDB, ctx.userId);
+
       // Mutating the group's roster is a group edit — same ACL as
       // `agentGroup.addAgentsToGroup`. Check before creating the agent so a
       // denied call doesn't leave an orphan agent behind.
@@ -231,6 +237,10 @@ export const lifecycleRouter = router({
     .use(withScopedPermission('agent:create'))
     .input(z.object({ id: z.string().min(1).max(64) }))
     .mutation(async ({ input, ctx }) => {
+      // CUST-030: adding a platform agent creates one for this account, so it is
+      // a create like the "+" button and honours the same switch.
+      await assertAgentCreationEnabled(ctx.serverDB, ctx.userId);
+
       const result = await ctx.agentService.addPlatformAgent(input.id);
       if (result.created) {
         await createAgentDirectChannel({

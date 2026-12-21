@@ -615,6 +615,71 @@ export default {
   'labs.note.modePending': 'The mode changes only after you save.',
   'labs.note.unsetOff':
     'In administrator control an experiment that is not turned on here is off for every non-administrator; it never falls back to a personal preference.',
+  // CUST-030 feature gates
+  'nav.featureGates': 'Feature gates',
+  'featureGates.title': 'Feature gates',
+  'featureGates.description':
+    'Turn each entry point on or off for regular users, row by row. Changes take effect immediately; administrators and users on the exception list keep access.',
+  'featureGates.list.title': 'All switches',
+  'featureGates.list.desc':
+    'When a switch is off, the entry point is not rendered for regular users.',
+  'featureGates.columns.feature': 'Feature',
+  'featureGates.columns.status': 'Status',
+  'featureGates.columns.exclude': 'Excluded users',
+  'featureGates.columns.enabled': 'On',
+  'featureGates.status.open': 'Open',
+  'featureGates.status.closed': 'Closed',
+  'featureGates.summary.open': '{{count}} open',
+  'featureGates.summary.closed': '{{count}} closed',
+  'featureGates.gate.createAgent.name': 'New assistant',
+  'featureGates.gate.createAgent.desc':
+    'When off, hides the "+" in the upper right of the Assistants page and the "+" next to "Assistants" in the sidebar.',
+  'featureGates.gate.createAgent.entries.primary':
+    'The "+" button and its dropdown menu in the upper right of the Assistants page',
+  'featureGates.gate.createAgent.entries.sidebar': 'The "+" next to "Assistants" in the sidebar',
+  'featureGates.gate.marketplace.name': 'Marketplace',
+  'featureGates.gate.marketplace.desc':
+    'When off, hides the Marketplace entry in the home sidebar and the "Add assistant from marketplace" menu item.',
+  'featureGates.gate.marketplace.entries.sidebar': 'The Marketplace entry in the home sidebar',
+  'featureGates.gate.marketplace.entries.menu': 'The "Add assistant from marketplace" menu item',
+  'featureGates.toggleAria': 'Toggle {{name}}',
+  'featureGates.exclude.count': '{{count}} users',
+  'featureGates.exclude.openAria': 'Edit the exception list for {{name}}',
+  'featureGates.exclude.drawerTitle': 'Exception list · {{name}}',
+  'featureGates.exclude.selectedCount': '{{count}} selected',
+  'featureGates.exclude.searchPlaceholder': 'Search name or email',
+  'featureGates.exclude.adminNote': 'Administrators always keep access and never need to be added.',
+  'featureGates.exclude.empty': 'No users match this search.',
+  'featureGates.exclude.loadFailed': 'Could not load users',
+  'featureGates.exclude.save': 'Save exceptions',
+  'featureGates.confirm.closeTitle': 'Turn off "{{name}}"?',
+  'featureGates.confirm.hideList': 'After you turn it off, regular users will no longer see:',
+  'featureGates.confirm.excludeNote': 'The exception list has {{count}} users; they keep access.',
+  'featureGates.confirm.closeAction': 'Turn off',
+  'featureGates.confirm.cancel': 'Cancel',
+  'featureGates.savedAt': 'Saved at {{time}}',
+  'featureGates.rules.title': 'How it works',
+  'featureGates.rules.user.title': 'Regular users',
+  'featureGates.rules.user.desc':
+    'When a switch is off, the entry point is not rendered at all — no empty slot is left behind.',
+  'featureGates.rules.exclude.title': 'Exception list',
+  'featureGates.rules.exclude.desc':
+    'Users on the list are not affected by the switch and keep seeing and using the entry point.',
+  'featureGates.rules.admin.title': 'Administrators',
+  'featureGates.rules.admin.desc':
+    'Administrator accounts always keep access and never need to be added to the list.',
+  'featureGates.rules.open.title': 'The list is ignored while a switch is on',
+  'featureGates.rules.open.desc':
+    'While a switch is on, everyone sees the entry point; the exception list is kept but has no effect.',
+  'featureGates.errors.conflictTitle': 'Changed by another admin',
+  'featureGates.errors.conflict':
+    'Another admin saved the feature gate settings first. Refresh to see the latest version.',
+  'featureGates.errors.conflictRefresh': 'Refresh',
+  'featureGates.errors.conflictDismiss': 'Cancel',
+  'featureGates.errors.invalid':
+    'The feature gate configuration is invalid. Refresh the page and try again.',
+  'featureGates.errors.loadFailed': 'Could not load the feature gate settings',
+  'featureGates.errors.generic': 'The operation failed. Try again.',
   // Home-page task template recommendations
   'nav.taskTemplates': 'Task templates',
   'taskTemplates.title': 'Task templates',

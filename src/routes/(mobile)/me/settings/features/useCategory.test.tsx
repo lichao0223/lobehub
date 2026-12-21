@@ -21,10 +21,15 @@ vi.hoisted(() => {
 });
 
 const navigate = vi.fn();
-const mocks = vi.hoisted(() => ({ codingPlans: false }));
+const mocks = vi.hoisted(() => ({ codingPlans: false, marketplaceEnabled: true }));
 
 vi.mock('@/business/client/hooks/useCodingPlansTab', () => ({
   useCodingPlansTab: () => (mocks.codingPlans ? { label: 'Business tab' } : null),
+}));
+
+vi.mock('@/features/AdminConsole/FeatureGates/useFeatureGates', () => ({
+  useFeatureGateEnabled: (gate: 'createAgent' | 'marketplace') =>
+    gate === 'marketplace' ? mocks.marketplaceEnabled : true,
 }));
 
 vi.mock('react-router', () => ({
@@ -59,6 +64,7 @@ afterEach(() => {
   cleanup();
   navigate.mockReset();
   mocks.codingPlans = false;
+  mocks.marketplaceEnabled = true;
   useUserStore.setState(initialUserStoreState, true);
 });
 
@@ -120,5 +126,18 @@ describe('mobile settings useCategory', () => {
     mocks.codingPlans = true;
     const keys = subscriptionKeys() ?? [];
     expect(keys.indexOf(SettingsTabs.CodingPlans)).toBe(keys.indexOf(SettingsTabs.Plans) + 1);
+  });
+
+  it('hides the Marketplace shortcuts (Skills / MCP) when the marketplace gate is closed', () => {
+    mocks.marketplaceEnabled = false;
+
+    const keys = renderHook(() => useCategory(), { wrapper: createWrapper(true) })
+      .result.current.flatMap((group) => group.items)
+      .map((item) => item.key);
+
+    expect(keys).not.toContain(SettingsTabs.Skill);
+    expect(keys).not.toContain(SettingsTabs.Mcp);
+    // The Connection group still lists Credentials, which are not a Marketplace page.
+    expect(keys).toContain(SettingsTabs.Creds);
   });
 });

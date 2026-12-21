@@ -13,10 +13,20 @@ import { useUserStore } from '@/store/user';
 
 import { SettingsGroupKey, useCategory } from './useCategory';
 
-const mocks = vi.hoisted(() => ({ codingPlans: false }));
+const mocks = vi.hoisted(() => ({
+  codingPlans: false,
+  marketplaceEnabled: true,
+}));
 
 vi.mock('@/business/client/hooks/useCodingPlansTab', () => ({
   useCodingPlansTab: () => (mocks.codingPlans ? { label: 'Business tab' } : null),
+}));
+
+// The marketplace gate is the server snapshot; mock the hook so a test can
+// close it without building a full user bootstrap.
+vi.mock('@/features/AdminConsole/FeatureGates/useFeatureGates', () => ({
+  useFeatureGateEnabled: (gate: 'createAgent' | 'marketplace') =>
+    gate === 'marketplace' ? mocks.marketplaceEnabled : true,
 }));
 
 vi.hoisted(() => {
@@ -65,6 +75,7 @@ const initialUserStoreState = useUserStore.getState();
 afterEach(() => {
   cleanup();
   mocks.codingPlans = false;
+  mocks.marketplaceEnabled = true;
   useUserStore.setState(initialUserStoreState, true);
 });
 
@@ -325,6 +336,20 @@ describe('settings useCategory automations', () => {
   it('keeps the fork TFS tab even while MCP Events is off', () => {
     // Upstream's MCP shortcut is not webhook-gated, so it stays next to TFS.
     expect(connectionKeys(false)).toEqual([SettingsTabs.Mcp, SettingsTabs.Tfs]);
+  });
+
+  it('hides the Marketplace shortcuts (Skills / MCP) when the marketplace gate is closed', () => {
+    mocks.marketplaceEnabled = false;
+
+    const keys = getItemKeys();
+
+    expect(keys).not.toContain(SettingsTabs.Skill);
+    expect(keys).not.toContain(SettingsTabs.Mcp);
+    // TFS closes the Connection group, so the group itself stays.
+    const connection = renderHook(() => useCategory(), {
+      wrapper: createWrapper(true),
+    }).result.current.find((group) => group.key === SettingsGroupKey.Connection);
+    expect(connection?.items.map((item) => item.key)).toEqual([SettingsTabs.Tfs]);
   });
 
   it('keeps Automations and Webhooks now that connectors live in the Marketplace', () => {

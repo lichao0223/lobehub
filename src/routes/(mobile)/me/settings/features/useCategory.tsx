@@ -26,6 +26,7 @@ import { useTranslation } from 'react-i18next';
 
 import { useCodingPlansTab } from '@/business/client/hooks/useCodingPlansTab';
 import { type CellProps } from '@/components/Cell';
+import { useFeatureGateEnabled } from '@/features/AdminConsole/FeatureGates/useFeatureGates';
 import {
   MARKETPLACE_INSTALLED_MCP_PATH,
   MARKETPLACE_INSTALLED_SKILLS_PATH,
@@ -65,6 +66,9 @@ export const useCategory = (): CategoryGroup[] => {
   const enableBusinessFeatures = useServerConfigStore(serverConfigSelectors.enableBusinessFeatures);
   const codingPlansTab = useCodingPlansTab();
   const enableOAuthApps = useUserStore(labPreferSelectors.enableOAuthApps);
+  // CUST-030: the Skills / MCP shortcuts open the Marketplace, so they follow
+  // the same `marketplace` gate as the mobile nav entry.
+  const marketplaceEnabled = useFeatureGateEnabled('marketplace');
 
   return useMemo(() => {
     const navigateTo = (key: SettingsTabs) =>
@@ -124,7 +128,7 @@ export const useCategory = (): CategoryGroup[] => {
         key: SettingsTabs.ServiceModel,
         label: t('setting:tab.serviceModel'),
       }),
-      {
+      marketplaceEnabled && {
         icon: SkillsIcon,
         key: SettingsTabs.Skill,
         label: t('setting:tab.skill'),
@@ -137,14 +141,14 @@ export const useCategory = (): CategoryGroup[] => {
     ].filter((item): item is CategoryItem => Boolean(item));
 
     const connection: CategoryItem[] = [
-      {
+      marketplaceEnabled && {
         icon: Cable,
         key: SettingsTabs.Mcp,
         label: t('discover:tab.mcp'),
         onClick: () => navigate(MARKETPLACE_INSTALLED_MCP_PATH),
       },
       makeItem({ icon: KeyRound, key: SettingsTabs.Creds, label: t('setting:tab.creds') }),
-    ];
+    ].filter((item): item is CategoryItem => Boolean(item));
 
     const system: CategoryItem[] = [
       makeItem({ icon: Database, key: SettingsTabs.Storage, label: t('setting:tab.storage') }),
@@ -178,6 +182,7 @@ export const useCategory = (): CategoryGroup[] => {
     showApiKeyManage,
     showProvider,
     enableOAuthApps,
+    marketplaceEnabled,
     navigate,
   ]);
 };

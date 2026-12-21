@@ -40,11 +40,22 @@ describe('resolveLabsForUserState', () => {
   it('user mode passes the stored lab through untouched', async () => {
     // The user owns Labs in this mode; the bootstrap must not rewrite the row.
     givenConfig('user', { enableSelfLearning: false });
+    givenRole('user');
 
     const result = await resolveLabsForUserState(db, 'user-1', USER_LAB);
 
-    expect(result).toEqual({ lab: USER_LAB, labsMode: 'user' });
-    expect(getRoleMock).not.toHaveBeenCalled();
+    expect(result).toEqual({ isAdmin: false, lab: USER_LAB, labsMode: 'user' });
+  });
+
+  it('user mode still reports an administrator, so the gates keep their entry point', async () => {
+    // CUST-030 reads `isAdmin` to keep an administrator's entry points visible.
+    // A `user`-mode deployment must not answer "not an admin" for an admin.
+    givenConfig('user');
+    givenRole('admin');
+
+    const result = await resolveLabsForUserState(db, 'user-1', USER_LAB);
+
+    expect(result).toEqual({ isAdmin: true, lab: USER_LAB, labsMode: 'user' });
   });
 
   it('admin mode: an unset lab is off even when the user turned it on', async () => {

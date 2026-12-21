@@ -8,6 +8,7 @@ import {
   MonitorSmartphone,
   Network,
   Server,
+  SlidersHorizontal,
   Users,
 } from 'lucide-react';
 import { memo } from 'react';
@@ -25,6 +26,7 @@ const MODEL_SERVICE_PATH = '/admin/model-service';
 const NETWORK_PROXY_PATH = '/admin/network-proxy';
 const LABS_PATH = '/admin/labs';
 const TASK_TEMPLATES_PATH = '/admin/task-templates';
+const FEATURE_GATES_PATH = '/admin/feature-gates';
 
 const Body = memo(() => {
   const { t } = useTranslation('adminConsole');
@@ -37,6 +39,7 @@ const Body = memo(() => {
   const networkProxyActive = pathname.startsWith(NETWORK_PROXY_PATH);
   const labsActive = pathname.startsWith(LABS_PATH);
   const taskTemplatesActive = pathname.startsWith(TASK_TEMPLATES_PATH);
+  const featureGatesActive = pathname.startsWith(FEATURE_GATES_PATH);
 
   return (
     <Flexbox gap={4} paddingInline={4}>
@@ -62,6 +65,13 @@ const Body = memo(() => {
             active={taskTemplatesActive}
             icon={CalendarClock}
             title={t('nav.taskTemplates')}
+          />
+        </Link>
+        <Link to={FEATURE_GATES_PATH}>
+          <NavItem
+            active={featureGatesActive}
+            icon={SlidersHorizontal}
+            title={t('nav.featureGates')}
           />
         </Link>
         <Link to={LABS_PATH}>

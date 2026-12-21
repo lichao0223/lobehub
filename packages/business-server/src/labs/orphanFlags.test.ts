@@ -80,7 +80,7 @@ describe('orphan flags in the delivered payload', () => {
 
     const result = await resolveLabsForUserState(db, 'user-1', storedLab);
 
-    expect(result).toEqual({ lab: storedLab, labsMode: 'user' });
+    expect(result).toEqual({ isAdmin: true, lab: storedLab, labsMode: 'user' });
   });
 
   it('drops the orphan from the admin-mode effective lab', async () => {

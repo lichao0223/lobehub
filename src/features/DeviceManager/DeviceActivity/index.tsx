@@ -23,6 +23,7 @@ import { useTranslation } from 'react-i18next';
 
 import Avatar from '@/components/Avatar';
 import { ICON_SIZE } from '@/const/iconSize';
+import { useFeatureGateEnabled } from '@/features/AdminConsole/FeatureGates/useFeatureGates';
 import { useOpenCreateAgentModal } from '@/features/AgentIdentityModal/useOpenCreateAgentModal';
 import RunningGlyph from '@/features/Home/components/RunningGlyph';
 import TopicRow, { getTopicChatUrl } from '@/features/HomeInbox/TopicRow';
@@ -194,13 +195,16 @@ export const BoundAgentList = memo<BoundAgentListProps>(
     const { allowed: canCreateAgent } = usePermission('create_content');
     const { allowed: canEditAgent } = usePermission('edit_own_content');
     const openCreateAgentModal = useOpenCreateAgentModal();
+    // Closed `createAgent` gate hides the "create new" action (CUST-030).
+    const createAgentEnabled = useFeatureGateEnabled('createAgent');
+    const canCreateNewAgent = canCreateAgent && createAgentEnabled;
 
     if (isLoading) return <Placeholder>{t('devices.activity.loading')}</Placeholder>;
     if (error && !data) return <Placeholder>{t('devices.activity.error')}</Placeholder>;
 
     const agents = data?.agents ?? [];
     if (agents.length === 0) {
-      const showActions = !!device && canOperate && (canEditAgent || canCreateAgent);
+      const showActions = !!device && canOperate && (canEditAgent || canCreateNewAgent);
       if (!showActions) {
         return <Placeholder>{t('devices.activity.boundAgents.empty')}</Placeholder>;
       }
@@ -232,7 +236,7 @@ export const BoundAgentList = memo<BoundAgentListProps>(
                 {t('devices.activity.boundAgents.bindExisting')}
               </Button>
             )}
-            {canCreateAgent && (
+            {canCreateNewAgent && (
               <Button
                 icon={<Icon icon={PlusIcon} />}
                 size={'small'}

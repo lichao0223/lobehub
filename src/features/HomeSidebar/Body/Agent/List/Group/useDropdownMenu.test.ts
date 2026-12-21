@@ -2,11 +2,16 @@
  * @vitest-environment happy-dom
  */
 import { renderHook } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { useGroupDropdownMenu } from './useDropdownMenu';
 
-const createAgentMenuItem = vi.hoisted(() => vi.fn(() => ({ key: 'newAgent' })));
+const createAgentMenuItem = vi.hoisted(() =>
+  vi.fn((): { key: string } | null => ({ key: 'newAgent' })),
+);
+const createGroupChatMenuItem = vi.hoisted(() =>
+  vi.fn((): { key: string } | null => ({ key: 'newGroupChat' })),
+);
 
 vi.mock('@lobehub/ui', () => ({
   Icon: () => null,
@@ -28,7 +33,7 @@ vi.mock('@/store/home', () => ({
 vi.mock('../../../../hooks', () => ({
   useCreateMenuItems: () => ({
     createAgentMenuItem,
-    createGroupChatMenuItem: () => ({ key: 'newGroupChat' }),
+    createGroupChatMenuItem,
   }),
   useSessionGroupMenuItems: () => ({
     configGroupMenuItem: () => ({ key: 'config' }),
@@ -50,6 +55,11 @@ const getMenuLayout = (items: ReturnType<typeof useGroupDropdownMenu>) =>
   });
 
 describe('Category useGroupDropdownMenu', () => {
+  beforeEach(() => {
+    createAgentMenuItem.mockReset().mockReturnValue({ key: 'newAgent' });
+    createGroupChatMenuItem.mockReset().mockReturnValue({ key: 'newGroupChat' });
+  });
+
   it('offers one agent creation entry with the current category context', () => {
     const { result } = renderHook(() =>
       useGroupDropdownMenu({
@@ -76,5 +86,29 @@ describe('Category useGroupDropdownMenu', () => {
       groupId: 'group-1',
       visibility: 'private',
     });
+  });
+
+  it('drops the create entries and their divider when the createAgent gate is closed', () => {
+    createAgentMenuItem.mockReturnValue(null);
+    createGroupChatMenuItem.mockReturnValue(null);
+
+    const { result } = renderHook(() =>
+      useGroupDropdownMenu({
+        anchor: null,
+        id: 'group-1',
+        isCustomGroup: true,
+        name: 'Coding',
+        openConfigGroupModal: vi.fn(),
+        visibility: 'private',
+      }),
+    );
+
+    expect(getMenuLayout(result.current)).toEqual([
+      'rename',
+      'config',
+      'hideFromSidebar',
+      'divider',
+      'delete',
+    ]);
   });
 });

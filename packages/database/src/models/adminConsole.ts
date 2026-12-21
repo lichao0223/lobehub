@@ -1,4 +1,7 @@
 import type {
+  AdminConsoleFeatureGate,
+  AdminConsoleFeatureGateId,
+  AdminConsoleFeatureGatesConfig,
   AdminConsoleLabsConfig,
   AdminConsoleSettingsConfig,
   AdminDeviceDetail,
@@ -14,7 +17,11 @@ import type {
   AdminWorkspaceMember,
   AdminWorkspaceMemberCandidate,
 } from '@lobechat/types';
-import { ADMIN_CONSOLE_SETTINGS_ID, ADMIN_DEVICE_MAX_PAGE_SIZE } from '@lobechat/types';
+import {
+  ADMIN_CONSOLE_SETTINGS_ID,
+  ADMIN_DEVICE_MAX_PAGE_SIZE,
+  ADMIN_FEATURE_GATE_IDS,
+} from '@lobechat/types';
 import { TRPCError } from '@trpc/server';
 import { and, asc, count, desc, eq, ilike, inArray, isNull, ne, or, sql } from 'drizzle-orm';
 
@@ -122,6 +129,50 @@ const normalizeStoredLabsConfig = (
 };
 
 /**
+ * Read-side shape normalization for `config.featureGates` (CUST-030).
+ *
+ * Storage repairs the SHAPE only, and it repairs it in the direction that keeps
+ * entry points visible: a gate that is missing, not an object, or carries a
+ * non-boolean `enabled` is open. A hand-edited row can therefore never hide a
+ * feature by accident, and an upgrade never removes an entry point on its own.
+ *
+ * The result is DENSE — every gate this build knows is present — so the admin
+ * page renders one row per gate from a single read, and a caller never has to
+ * distinguish "unset" from "open". `excludeUserIds` is de-duplicated and reduced
+ * to non-empty strings; whether an id is a real account is the write path's
+ * business, so a deleted account simply stops matching. Gate ids this build no
+ * longer knows are dropped silently — the same rule `sanitizeLabFlags` applies
+ * to orphan lab flags.
+ */
+const normalizeStoredFeatureGates = (
+  stored: AdminConsoleFeatureGatesConfig | undefined,
+): AdminConsoleFeatureGatesConfig => {
+  const raw =
+    stored?.gates && typeof stored.gates === 'object'
+      ? (stored.gates as Record<string, unknown>)
+      : {};
+
+  // Dense on purpose: the loop below writes every known gate, so a caller never
+  // has to fall back to "unset means open" a second time.
+  const gates = {} as Record<AdminConsoleFeatureGateId, AdminConsoleFeatureGate>;
+
+  for (const gateId of ADMIN_FEATURE_GATE_IDS) {
+    const gate = raw[gateId];
+    const record = gate && typeof gate === 'object' ? (gate as Record<string, unknown>) : undefined;
+    const ids = Array.isArray(record?.excludeUserIds) ? record.excludeUserIds : [];
+
+    gates[gateId] = {
+      enabled: typeof record?.enabled === 'boolean' ? record.enabled : true,
+      excludeUserIds: [
+        ...new Set(ids.filter((id): id is string => typeof id === 'string' && id.length > 0)),
+      ],
+    };
+  }
+
+  return { gates };
+};
+
+/**
  * Settings-singleton data access (CUST-008 P1/P2).
  *
  * The console owns exactly one row (`id = 'singleton'`). P1 kept these methods
@@ -225,6 +276,47 @@ export class AdminConsoleSettingsModel {
     options: { expectedUpdatedAt?: Date; updatedBy: string },
   ): Promise<AdminConsoleSettingsItem> => {
     return this.updateSettingsConfig({ labs: next }, options.updatedBy, options.expectedUpdatedAt);
+  };
+
+  // ── feature gates (CUST-030) ──────────────────────────────────────────
+
+  /**
+   * The deployment's entry-point switches (`config.featureGates`), zero-migration.
+   *
+   * The config is DENSE — every gate this build knows is present, open when the
+   * row was never written — so the admin page and the per-user resolver both
+   * read a complete map. The row version comes back for optimistic locking.
+   */
+  getFeatureGatesConfig = async (): Promise<{
+    config: AdminConsoleFeatureGatesConfig;
+    updatedAt: Date | null;
+    updatedBy: string | null;
+  }> => {
+    const row = await this.getSettings();
+
+    return {
+      config: normalizeStoredFeatureGates(row?.config?.featureGates),
+      updatedAt: row?.updatedAt ?? null,
+      updatedBy: row?.updatedBy ?? null,
+    };
+  };
+
+  /**
+   * Replace the feature-gate slice only.
+   *
+   * `config.ai`, `config.labs` and every other slice belong to other callers and
+   * must survive a gate save, so this reuses the settings advisory lock and the
+   * `expectedUpdatedAt` optimistic lock instead of writing the row wholesale.
+   */
+  updateFeatureGatesConfig = async (
+    next: AdminConsoleFeatureGatesConfig,
+    options: { expectedUpdatedAt?: Date; updatedBy: string },
+  ): Promise<AdminConsoleSettingsItem> => {
+    return this.updateSettingsConfig(
+      { featureGates: next },
+      options.updatedBy,
+      options.expectedUpdatedAt,
+    );
   };
 
   private writeSettings = async (
