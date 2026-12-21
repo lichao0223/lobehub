@@ -68,6 +68,7 @@ export enum WorkspaceSettingsGroupKey {
   Connection = 'connection',
   Data = 'data',
   General = 'general',
+  Memory = 'memory',
   Resource = 'resource',
   Subscription = 'subscription',
   System = 'system',
@@ -177,21 +178,15 @@ export const useWorkspaceSettingCategory = (): WorkspaceSettingCategoryGroup[] =
               key: WorkspaceSettingsTabs.Conversation,
               label: t('tab.conversation'),
             },
-            // Notification preferences, memory and referral exist only as
-            // personal pages; listing them keeps the account set the same in
-            // every space. The workspace's own Notifications tab stays in the
+            // Notification preferences and referral exist only as personal
+            // pages; listing them keeps the account set the same in every
+            // space. The workspace's own Notifications tab stays in the
             // Workspace group.
             (enableBusinessFeatures || isDesktop) && {
               href: `/settings/${SettingsTabs.Notification}`,
               icon: BellIcon,
               key: SettingsTabs.Notification,
               label: t('tab.notification'),
-            },
-            {
-              href: `/settings/${SettingsTabs.Memory}`,
-              icon: BrainCircuit,
-              key: SettingsTabs.Memory,
-              label: t('tab.memory'),
             },
             enableBusinessFeatures && {
               href: `/settings/${SettingsTabs.Referral}`,
@@ -321,6 +316,22 @@ export const useWorkspaceSettingCategory = (): WorkspaceSettingCategoryGroup[] =
           key: WorkspaceSettingsGroupKey.Agent,
           scope: 'space',
           title: t('workspaceSetting.group.agent'),
+        },
+        // The member's own memory, right under the Agent group as in personal
+        // settings. Its pages are personal in every space, so each links to
+        // `/settings/memory/*`; it sits in the space set to stay next to Agent.
+        {
+          items: [
+            {
+              href: `/settings/${SettingsTabs.Memory}`,
+              icon: BrainCircuit,
+              key: SettingsTabs.Memory,
+              label: t('tab.memory'),
+            },
+          ],
+          key: WorkspaceSettingsGroupKey.Memory,
+          scope: 'space',
+          title: t('tab.memory'),
         },
         // What the workspace's agents run on and spend: machines, coding-agent
         // subscriptions, code environments and the drive. Each item keeps its
