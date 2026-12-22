@@ -7,12 +7,7 @@ import {
   insertExistingAttachmentsIntoEditor,
 } from '@/features/EditorCanvas/editorAttachments';
 
-import {
-  resourceGroupOf,
-  type TfsResourceGroup,
-  type TfsScenarioPick,
-  withoutProjectPrefix,
-} from './TfsScenarioModal';
+import type { TfsScenarioPick } from './TfsScenarioModal';
 
 const TEXT_NODE = 3;
 
@@ -22,10 +17,15 @@ const TEXT_NODE = 3;
  * server-side web-crawler package, so this walks the handful of tags TFS
  * actually emits.
  *
+ * TFS's rich-text editor wraps every block in a heading — a plain line can
+ * arrive as `<h3><article><h3>文字</h3></article></h3>` — so the markdown `#`
+ * markers are written once by the outermost heading only. Repeating them builds
+ * `### ### 文字`, which is not a heading and shows up literally.
+ *
  * ponytail: no table or nested-quote fidelity — a work item body is paragraphs,
  * lists, bold text and links. Add a branch when a real item flattens badly.
  */
-const serialize = (node: Node): string => {
+const serialize = (node: Node, inHeading = false): string => {
   if (node.nodeType === TEXT_NODE) {
     return (node.textContent ?? '').replaceAll(/[ \t\u00A0]+/g, ' ');
   }
@@ -34,11 +34,19 @@ const serialize = (node: Node): string => {
   const tag = element.tagName?.toLowerCase();
   if (!tag) return '';
 
-  const children = [...element.childNodes].map((child) => serialize(child)).join('');
-  const trimmed = children.trim();
   const heading = /^h([1-6])$/.exec(tag);
+  const children = [...element.childNodes]
+    .map((child) => serialize(child, inHeading || Boolean(heading)))
+    .join('');
+  const trimmed = children.trim();
 
-  if (heading) return `\n\n${'#'.repeat(Number(heading[1]))} ${trimmed}\n\n`;
+  if (heading) {
+    // TFS nests a heading inside the heading it wraps a block in, and a repeated
+    // marker set (`### ### 文字`) is not a heading — the extra `###` would show
+    // up as literal text. Only the outermost heading writes the markers.
+    if (inHeading) return children;
+    return `\n\n${'#'.repeat(Number(heading[1]))} ${trimmed}\n\n`;
+  }
   if (tag === 'br') return '\n';
 
   if (['p', 'div', 'section', 'article', 'tr'].includes(tag)) {
@@ -47,7 +55,8 @@ const serialize = (node: Node): string => {
 
   if (tag === 'ul' || tag === 'ol') {
     const items = [...element.children].map(
-      (item, index) => `${tag === 'ol' ? `${index + 1}.` : '-'} ${serialize(item).trim()}`,
+      (item, index) =>
+        `${tag === 'ol' ? `${index + 1}.` : '-'} ${serialize(item, inHeading).trim()}`,
     );
 
     return `\n\n${items.join('\n')}\n\n`;
@@ -94,11 +103,13 @@ export const htmlToMarkdown = (html?: string): string => {
     .trim();
 };
 
-/** Acceptance criteria as one bullet list, whatever list syntax TFS used. */
+/** Acceptance criteria as one bullet list, whatever list syntax TFS used. The
+ * criteria are plain items: a heading marker TFS's editor wrapped them in is
+ * stripped, or the list would read `- ### 1`. */
 export const toMarkdownList = (html?: string): string =>
   htmlToMarkdown(html)
     .split('\n')
-    .map((line) => line.replace(/^\s*(?:[-*•]|\d+[.)])\s*/, '').trim())
+    .map((line) => line.replace(/^\s*(?:[-*•]|\d+[.)]|#{1,6}(?=\s))\s*/, '').trim())
     .filter(Boolean)
     .map((line) => `- ${line}`)
     .join('\n');
@@ -106,31 +117,19 @@ export const toMarkdownList = (html?: string): string =>
 export interface TfsDraftLabels {
   /** Heading of the acceptance-criteria section. */
   acceptance: string;
-  /** The work item type, as the picker lists it. */
-  kind: string;
-  /** Text of the "open in TFS" link. */
-  open: string;
 }
 
 /**
- * One picked resource as the block appended to the draft: the reference quote
- * with its TFS link, the description, then the acceptance criteria. An empty
- * part drops out instead of leaving a bare heading behind.
+ * One picked resource as the block appended to the draft: the description, then
+ * the acceptance criteria. An empty part drops out instead of leaving a bare
+ * heading behind. The work item itself is named by the task title (`#id …`) and
+ * linked from the toolbar chip, so the body carries no reference quote.
  */
 export const buildTfsSection = (pick: TfsScenarioPick, labels: TfsDraftLabels): string => {
-  const { openUrl, project, resource } = pick;
-  const iteration = withoutProjectPrefix(project, resource.iterationPath);
-  const where = iteration ? `${project} / ${iteration}` : project;
-  const head = [
-    `> **TFS ${labels.kind} #${resource.id} · ${where}**`,
-    openUrl && `> [${labels.open}](${openUrl})`,
-  ]
-    .filter(Boolean)
-    .join('\n');
-  const description = htmlToMarkdown(resource.description);
-  const acceptance = toMarkdownList(resource.acceptanceCriteria);
+  const description = htmlToMarkdown(pick.resource.description);
+  const acceptance = toMarkdownList(pick.resource.acceptanceCriteria);
 
-  return [head, description, acceptance && `### ${labels.acceptance}\n\n${acceptance}`]
+  return [description, acceptance && `### ${labels.acceptance}\n\n${acceptance}`]
     .filter(Boolean)
     .join('\n\n');
 };
@@ -139,9 +138,11 @@ export const buildTfsSection = (pick: TfsScenarioPick, labels: TfsDraftLabels): 
 export const tfsDraftChipLabel = (picks: TfsScenarioPick[]): string =>
   picks.length === 1 ? `TFS #${picks[0].resource.id}` : `TFS × ${picks.length}`;
 
-/** Which of the two listed types the chip's group name comes from. */
-export const tfsDraftKindLabel = (pick: TfsScenarioPick): TfsResourceGroup =>
-  resourceGroupOf(pick.resource);
+/** The task title a pick names: the work item id leads so the item is findable. */
+export const tfsDraftTitle = (pick: TfsScenarioPick): string => {
+  const title = pick.resource.title?.trim();
+  return title ? `#${pick.resource.id} ${title}` : `#${pick.resource.id}`;
+};
 
 /** Attachments are already stored files: only the ones with a stored id attach. */
 export const toDraftAttachments = (
@@ -190,15 +191,15 @@ export const appendTfsSectionToEditor = async (
 
   const before = new Set(nodeIds(editor));
   const selectEnd = () => lexicalEditor.update(() => $getRoot().selectEnd());
+  const section = buildTfsSection(pick, labels);
+  if (!section) return [];
 
   selectEnd();
   editor.dispatchCommand(INSERT_MARKDOWN_COMMAND, {
     historyState: null,
     // The rule keeps a second pick readable; the first one into an empty body
     // has nothing to separate from.
-    markdown: editor.isEmpty
-      ? buildTfsSection(pick, labels)
-      : `---\n\n${buildTfsSection(pick, labels)}`,
+    markdown: editor.isEmpty ? section : `---\n\n${section}`,
   });
   await flush();
 
