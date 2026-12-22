@@ -7,6 +7,7 @@ import { router } from '@/libs/trpc/lambda';
 
 import { assertConnectorCredentialsManageable } from '../_helpers/connectorManagePolicy';
 import { assertPrivateConnectorTarget } from '../_helpers/connectorVisibility';
+import { assertConnectorExternalWritable } from './externalGuard';
 import { connectorWriteProcedure } from './procedures';
 
 /**
@@ -37,6 +38,7 @@ export const connectorAgentScopeRouter = router({
       if (!connector) throw new TRPCError({ code: 'NOT_FOUND', message: 'Connector not found' });
       // Rebinding routes the connector's credentials to the agent — creator/owner only.
       await assertConnectorCredentialsManageable(ctx, connector);
+      await assertConnectorExternalWritable(ctx, connector);
       await assertPrivateConnectorTarget(ctx, connector, input.agentId);
 
       const existingAgentRow = await ctx.connectorModel.findScopedByIdentifier(
@@ -66,6 +68,7 @@ export const connectorAgentScopeRouter = router({
       const connector = await ctx.connectorModel.findById(input.connectorId);
       if (!connector) throw new TRPCError({ code: 'NOT_FOUND', message: 'Connector not found' });
       await assertConnectorCredentialsManageable(ctx, connector);
+      await assertConnectorExternalWritable(ctx, connector);
       if (!connector.agentId) return { id: input.connectorId }; // already base — no-op
 
       // The base slot it returns to is its own visibility's: a private row and a
@@ -182,6 +185,10 @@ export const connectorAgentScopeRouter = router({
       if (!connector) throw new TRPCError({ code: 'NOT_FOUND', message: 'Connector not found' });
       // Clearing the mount lock mutates the source row — creator/owner only.
       await assertConnectorCredentialsManageable(ctx, connector);
+      // A base row mounted onto an external (mirror) agent is that agent's link.
+      await assertConnectorExternalWritable(ctx, {
+        agentId: connector.metadata?.mountedByAgentId,
+      });
 
       const { mountedByAgentId: _drop, ...restMeta } = connector.metadata ?? {};
       await ctx.connectorModel.update(input.connectorId, { metadata: restMeta });
