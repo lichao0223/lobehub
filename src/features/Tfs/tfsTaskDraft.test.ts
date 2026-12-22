@@ -23,12 +23,12 @@ import {
   htmlToMarkdown,
   removeTfsBlocksFromEditor,
   tfsDraftChipLabel,
-  tfsDraftKindLabel,
+  tfsDraftTitle,
   toDraftAttachments,
   toMarkdownList,
 } from './tfsTaskDraft';
 
-const labels = { acceptance: '验收标准', kind: '用户情景', open: '在 TFS 中打开' };
+const labels = { acceptance: '验收标准' };
 
 const image = {
   content: '',
@@ -73,6 +73,25 @@ describe('htmlToMarkdown', () => {
     expect(htmlToMarkdown('<p>前<img src="https://tfs.example.com/a.png">后</p>')).toBe('前后');
   });
 
+  // Verbatim `System.Description` of work item #1778683: TFS wraps the whole
+  // body in an h3 and the paragraph in another. Writing the markers twice built
+  // `### ### 开发一个…`, which is not a heading and showed up literally.
+  it('writes one heading marker for a heading nested inside another', () => {
+    const html =
+      '<h3><article><div style="display:table;font-size:14px;text-align:left;">\n    </div>' +
+      '<span style="font-size:14px;"></span></article><article><h3 style="box-sizing:border-box;">' +
+      '<article style="box-sizing:border-box;"><img src="http://x/a.png" alt="图像" ' +
+      'style="box-sizing:border-box;"><br style="box-sizing:border-box;"></article>' +
+      '<article style="box-sizing:border-box;">开发一个智能体接口给上图生成提示词模板时调用。' +
+      '</article></h3></article></h3>';
+
+    expect(htmlToMarkdown(html)).toBe('### 开发一个智能体接口给上图生成提示词模板时调用。');
+  });
+
+  it('keeps the heading a plain h3 above its paragraphs', () => {
+    expect(htmlToMarkdown('<h3>标题</h3><p>正文</p>')).toBe('### 标题\n\n正文');
+  });
+
   it('returns nothing for empty or missing html', () => {
     expect(htmlToMarkdown(undefined)).toBe('');
     expect(htmlToMarkdown('   ')).toBe('');
@@ -86,44 +105,40 @@ describe('toMarkdownList', () => {
     );
   });
 
+  // Verbatim `Microsoft.VSTS.Common.AcceptanceCriteria`: an h3 with a bare `1`.
+  it('drops the heading marker TFS wrapped a criterion in', () => {
+    expect(toMarkdownList('<h3>1<br><br></h3>')).toBe('- 1');
+  });
+
   it('returns nothing when there is no acceptance criteria', () => {
     expect(toMarkdownList(undefined)).toBe('');
   });
 });
 
 describe('buildTfsSection', () => {
-  it('maps the quote, description and acceptance criteria into one block', () => {
+  it('maps the description and acceptance criteria into one block', () => {
     const section = buildTfsSection(pick(), labels);
 
-    expect(section).toContain('> **TFS 用户情景 #1632756 · RSMP / 迭代24-2026**');
-    expect(section).toContain(
-      '> [在 TFS 中打开](https://tfs.example.com/RSMP/_workitems/edit/1632756)',
-    );
     expect(section).toContain('登录页需要支持**记住我**');
     expect(section).toContain('### 验收标准\n\n- 可以登录\n- 可以退出');
-    // The title belongs in the task title, never duplicated into the body.
+    // The work item is named by the task title and linked from the chip; the body
+    // carries no reference quote, so nothing repeats the id or the fields above.
+    expect(section).not.toContain('>');
+    expect(section).not.toContain('#1632756');
     expect(section).not.toContain('登录优化');
-  });
-
-  it('names a bug as a bug', () => {
-    expect(
-      buildTfsSection(pick({ openUrl: undefined, resource: { id: 7, workItemType: 'Bug' } }), {
-        ...labels,
-        kind: 'Bug',
-      }),
-    ).toBe('> **TFS Bug #7 · RSMP**');
   });
 
   it('leaves out every part the work item does not carry', () => {
     expect(buildTfsSection({ attachments: [], project: 'RSMP', resource: { id: 7 } }, labels)).toBe(
-      '> **TFS 用户情景 #7 · RSMP**',
+      '',
     );
   });
+});
 
-  it('keeps an iteration rooted in another project whole', () => {
-    expect(
-      buildTfsSection(pick({ resource: { id: 7, iterationPath: 'Other\\迭代1' } }), labels),
-    ).toContain('#7 · RSMP / Other\\迭代1');
+describe('tfsDraftTitle', () => {
+  it('leads with the work item id so the item is findable from the task', () => {
+    expect(tfsDraftTitle(pick())).toBe('#1632756 登录优化');
+    expect(tfsDraftTitle(pick({ resource: { id: 7 } }))).toBe('#7');
   });
 });
 
@@ -131,11 +146,6 @@ describe('chip and attachment helpers', () => {
   it('names one resource by id and several by count', () => {
     expect(tfsDraftChipLabel([pick()])).toBe('TFS #1632756');
     expect(tfsDraftChipLabel([pick(), pick()])).toBe('TFS × 2');
-  });
-
-  it('reads the work item type from the resource', () => {
-    expect(tfsDraftKindLabel(pick())).toBe('story');
-    expect(tfsDraftKindLabel(pick({ resource: { id: 1, workItemType: 'Bug' } }))).toBe('bug');
   });
 
   it('passes on only the attachments that reached storage', () => {
@@ -210,14 +220,17 @@ describe('appendTfsSectionToEditor', () => {
     await appendTfsSectionToEditor(editor, pick(), labels);
     await appendTfsSectionToEditor(
       editor,
-      pick({ resource: { ...pick().resource, id: 42 }, openUrl: undefined }),
+      pick({
+        project: 'RSMP',
+        resource: { ...pick().resource, description: '<p>第二个故事</p>', id: 42 },
+      }),
       labels,
     );
 
     const markdown = body(editor);
-    expect(markdown).toContain('#1632756');
-    expect(markdown).toContain('#42');
-    expect(markdown.indexOf('#1632756') < markdown.indexOf('#42')).toBe(true);
+    expect(markdown).toContain('登录页需要支持**记住我**');
+    expect(markdown).toContain('第二个故事');
+    expect(markdown.indexOf('记住我') < markdown.indexOf('第二个故事')).toBe(true);
     expect(markdown.startsWith('用户手写的正文')).toBe(true);
     // One rule separates the two blocks.
     expect(markdown.match(/^---$/gm)).toHaveLength(2);
@@ -228,7 +241,7 @@ describe('appendTfsSectionToEditor', () => {
 
     await appendTfsSectionToEditor(editor, pick(), labels);
 
-    expect(body(editor).startsWith('> **TFS 用户情景 #1632756')).toBe(true);
+    expect(body(editor).startsWith('登录页需要支持')).toBe(true);
     expect(body(editor)).not.toContain('---');
   });
 
@@ -266,7 +279,7 @@ describe('removeTfsBlocksFromEditor', () => {
     const first = await appendTfsSectionToEditor(editor, pick(), labels);
     await appendTfsSectionToEditor(
       editor,
-      pick({ resource: { ...pick().resource, id: 42 }, openUrl: undefined }),
+      pick({ resource: { ...pick().resource, description: '<p>第二个故事</p>', id: 42 } }),
       labels,
     );
 
@@ -274,8 +287,8 @@ describe('removeTfsBlocksFromEditor', () => {
     await moment();
 
     const markdown = body(editor);
-    expect(markdown).not.toContain('#1632756');
-    expect(markdown).toContain('#42');
+    expect(markdown).not.toContain('记住我');
+    expect(markdown).toContain('第二个故事');
     expect(markdown.startsWith('用户手写的正文')).toBe(true);
   });
 

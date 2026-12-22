@@ -40,7 +40,7 @@ import {
   appendTfsSectionToEditor,
   removeTfsBlocksFromEditor,
   tfsDraftChipLabel,
-  tfsDraftKindLabel,
+  tfsDraftTitle,
 } from '@/features/Tfs/tfsTaskDraft';
 import { usePermission } from '@/hooks/usePermission';
 import { useGlobalStore } from '@/store/global';
@@ -265,18 +265,16 @@ const CreateTaskContent = memo<CreateTaskContentProps>(
         // because the task is now that work item. Later picks never rename it.
         // A ref, not `tfsPicks.length`: the picker holds the handler it was
         // opened with, and reopening it is not what marks the first pick.
-        if (!tfsPickedRef.current && pick.resource.title?.trim()) {
+        if (!tfsPickedRef.current) {
           // Keep what the user typed so removing the picks can restore it.
           titleBeforeTfsRef.current = title;
-          setTitle(pick.resource.title.trim());
+          setTitle(tfsDraftTitle(pick));
         }
         tfsPickedRef.current = true;
         // The block is appended to the body right away and the ids it created
         // are kept with it, so the chip can take back exactly that block.
         void appendTfsSectionToEditor(editor, pick, {
           acceptance: t('tfsScenario.draft.acceptance'),
-          kind: t(`tfsScenario.group.${tfsDraftKindLabel(pick)}`),
-          open: t('tfsScenario.open'),
         }).then((ids) => {
           setTfsPicks((current) => [...current, { ids, pick }]);
           handleContentChange();

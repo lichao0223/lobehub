@@ -193,16 +193,15 @@ describe('CreateTaskContent TFS entry', () => {
     };
     await act(async () => onPicked({ id: 'tfs-story-1', type: 'text' }, [], pick));
 
-    expect(screen.getByPlaceholderText('createTask.titlePlaceholder')).toHaveValue('登录优化');
+    // The work item id leads the title, so the task points back at the item.
+    expect(screen.getByPlaceholderText('createTask.titlePlaceholder')).toHaveValue(
+      '#1632756 登录优化',
+    );
     expect(state.appendTfsSectionToEditor).toHaveBeenCalledWith(
       expect.anything(),
       expect.objectContaining({ project: 'RSMP' }),
-      // The block's own headings come from the same locale namespace as the picker.
-      {
-        acceptance: 'tfsScenario.draft.acceptance',
-        kind: 'tfsScenario.group.story',
-        open: 'tfsScenario.open',
-      },
+      // The block's own heading comes from the same locale namespace as the picker.
+      { acceptance: 'tfsScenario.draft.acceptance' },
     );
 
     const picked = screen.getByRole('status');
@@ -238,7 +237,7 @@ describe('CreateTaskContent TFS entry', () => {
 
     expect(state.appendTfsSectionToEditor).toHaveBeenCalledTimes(2);
     // A second work item is appended, never allowed to rename the task.
-    expect(screen.getByPlaceholderText('createTask.titlePlaceholder')).toHaveValue('首个 Bug');
+    expect(screen.getByPlaceholderText('createTask.titlePlaceholder')).toHaveValue('#1 首个 Bug');
     expect(screen.getByText('TFS × 2')).toBeInTheDocument();
     // Aggregated picks still link somewhere sensible: the first work item.
     expect(screen.getByRole('link', { name: 'TFS × 2' })).toHaveAttribute(
@@ -297,7 +296,7 @@ describe('CreateTaskContent TFS entry', () => {
         resource: { id: 7, title: 'TFS 标题', workItemType: 'Bug' },
       }),
     );
-    expect(screen.getByPlaceholderText('createTask.titlePlaceholder')).toHaveValue('TFS 标题');
+    expect(screen.getByPlaceholderText('createTask.titlePlaceholder')).toHaveValue('#7 TFS 标题');
 
     fireEvent.click(screen.getByRole('button', { name: 'tfsScenario.draft.remove' }));
 
@@ -325,7 +324,9 @@ describe('CreateTaskContent TFS entry', () => {
         resource: { id: 7, title: '仅 TFS 的标题', workItemType: 'Bug' },
       }),
     );
-    expect(screen.getByPlaceholderText('createTask.titlePlaceholder')).toHaveValue('仅 TFS 的标题');
+    expect(screen.getByPlaceholderText('createTask.titlePlaceholder')).toHaveValue(
+      '#7 仅 TFS 的标题',
+    );
 
     fireEvent.click(screen.getByRole('button', { name: 'tfsScenario.draft.remove' }));
 
@@ -353,6 +354,8 @@ describe('CreateTaskContent TFS entry', () => {
 
     await act(async () => onPicked({ id: 'b', type: 'text' }, [], pick('第二次的标题')));
 
-    expect(screen.getByPlaceholderText('createTask.titlePlaceholder')).toHaveValue('第二次的标题');
+    expect(screen.getByPlaceholderText('createTask.titlePlaceholder')).toHaveValue(
+      '#7 第二次的标题',
+    );
   });
 });
