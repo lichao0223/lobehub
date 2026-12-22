@@ -1,9 +1,14 @@
 /**
  * @vitest-environment happy-dom
  */
-import type { AdminConsoleFeatureGatesConfigView, AdminUserSummary } from '@lobechat/types';
+import type {
+  AdminConsoleFeatureGatesConfigView,
+  AdminUserSummary,
+  AdminWorkspaceMemberCandidate,
+} from '@lobechat/types';
 import { ADMIN_CONSOLE_ERROR } from '@lobechat/types';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import type { ReactElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { adminConsoleService } from '@/services/adminConsole';
@@ -11,7 +16,9 @@ import { adminConsoleService } from '@/services/adminConsole';
 import FeatureGates from './index';
 
 const uiMocks = vi.hoisted(() => ({
+  closeModal: vi.fn(),
   confirmModal: vi.fn(),
+  createModal: vi.fn(),
   toast: { error: vi.fn(), success: vi.fn() },
 }));
 
@@ -58,7 +65,9 @@ vi.mock('@lobehub/ui', async (importOriginal) => {
     Button,
     Switch,
     confirmModal: uiMocks.confirmModal,
+    createModal: uiMocks.createModal,
     toast: uiMocks.toast,
+    useModalContext: () => ({ close: uiMocks.closeModal }),
   };
 });
 
@@ -66,7 +75,12 @@ vi.mock('@/components/Avatar', () => ({
   default: () => <span data-testid={'avatar'} />,
 }));
 
+vi.mock('@/components/UserAvatar', () => ({
+  default: () => <span data-testid={'user-avatar'} />,
+}));
+
 const state = vi.hoisted(() => ({
+  byIds: {} as Record<string, AdminWorkspaceMemberCandidate>,
   mutate: vi.fn(),
   users: [] as AdminUserSummary[],
   view: undefined as AdminConsoleFeatureGatesConfigView | undefined,
@@ -84,6 +98,11 @@ vi.mock('../hooks/useAdminFeatureGates', () => ({
 vi.mock('../hooks/useAdminUsers', () => ({
   useAdminUsers: () => ({
     data: { items: state.users, page: 1, pageSize: 50, total: state.users.length },
+    error: undefined,
+    isLoading: false,
+  }),
+  useAdminUsersByIds: (ids: string[]) => ({
+    data: ids.map((id) => state.byIds[id]).filter(Boolean),
     error: undefined,
     isLoading: false,
   }),
@@ -123,6 +142,17 @@ const makeUser = (overrides: Partial<AdminUserSummary>): AdminUserSummary => ({
   ...overrides,
 });
 
+const makeCandidate = (
+  overrides: Partial<AdminWorkspaceMemberCandidate>,
+): AdminWorkspaceMemberCandidate => ({
+  avatar: null,
+  email: 'user@example.com',
+  fullName: 'User',
+  userId: 'u_1',
+  username: 'user',
+  ...overrides,
+});
+
 const ada = makeUser({
   email: 'ada@example.com',
   fullName: 'Ada Lovelace',
@@ -135,6 +165,12 @@ const grace = makeUser({
   id: 'u_grace',
   username: 'grace',
 });
+const heidi = makeUser({
+  email: 'heidi@example.com',
+  fullName: 'Heidi Lamarr',
+  id: 'u_heidi',
+  username: 'heidi',
+});
 const root = makeUser({
   email: 'root@example.com',
   fullName: 'Root Admin',
@@ -143,16 +179,64 @@ const root = makeUser({
   username: 'root',
 });
 
+const adaPerson = makeCandidate({
+  email: 'ada@example.com',
+  fullName: 'Ada Lovelace',
+  userId: 'u_ada',
+  username: 'ada',
+});
+const gracePerson = makeCandidate({
+  email: 'grace@example.com',
+  fullName: 'Grace Hopper',
+  userId: 'u_grace',
+  username: 'grace',
+});
+const heidiPerson = makeCandidate({
+  email: 'heidi@example.com',
+  fullName: 'Heidi Lamarr',
+  userId: 'u_heidi',
+  username: 'heidi',
+});
+const rootPerson = makeCandidate({
+  email: 'root@example.com',
+  fullName: 'Root Admin',
+  userId: 'u_root',
+  username: 'root',
+});
+
 const updateMock = () => vi.mocked(adminConsoleService.updateFeatureGatesConfig);
+
+const openFirstExceptionDrawer = () => {
+  fireEvent.click(screen.getAllByRole('button', { name: 'featureGates.exclude.openAria' })[0]);
+};
+
+/** Pull the modal content out of the last `createModal` call and render it. */
+const renderLastModal = () => {
+  const config = uiMocks.createModal.mock.calls.at(-1)![0] as {
+    content: ReactElement;
+    footer: unknown;
+    maskClosable?: boolean;
+    styles?: { content?: Record<string, unknown> };
+    title: string;
+    width: string;
+  };
+  const view = render(<>{config.content}</>);
+  return { config, view };
+};
 
 describe('Admin FeatureGates page', () => {
   beforeEach(() => {
+    uiMocks.closeModal.mockReset();
     uiMocks.confirmModal.mockReset();
+    uiMocks.createModal.mockReset();
     uiMocks.toast.error.mockReset();
     uiMocks.toast.success.mockReset();
     state.mutate.mockReset();
     state.view = makeView();
-    state.users = [ada, grace, root];
+    state.users = [ada, grace, heidi, root];
+    state.byIds = Object.fromEntries(
+      [adaPerson, gracePerson, heidiPerson, rootPerson].map((person) => [person.userId, person]),
+    );
     updateMock().mockReset();
     updateMock().mockResolvedValue(makeView());
   });
@@ -239,75 +323,239 @@ describe('Admin FeatureGates page', () => {
     expect(updateMock()).toHaveBeenCalledTimes(1);
   });
 
-  it('allows clearing an existing exception list — empty selection is a valid save', async () => {
+  it('opens on the current exception list — no candidate checkboxes and no save button', async () => {
     state.view = makeView({
       createAgent: { enabled: true, excludeUserIds: ['u_ada', 'u_grace'] },
     });
-    updateMock().mockResolvedValue(makeView());
 
     render(<FeatureGates />);
+    openFirstExceptionDrawer();
 
-    // First row is createAgent.
-    fireEvent.click(screen.getAllByRole('button', { name: 'featureGates.exclude.openAria' })[0]);
+    // The drawer lists the saved exceptions with their identity, not a picker.
+    expect(await screen.findByText('Ada Lovelace')).toBeInTheDocument();
+    expect(screen.getByText('Grace Hopper')).toBeInTheDocument();
+    expect(screen.getByText('ada@example.com')).toBeInTheDocument();
+    expect(screen.getByText('grace@example.com')).toBeInTheDocument();
 
-    expect(await screen.findByText('featureGates.exclude.adminNote')).toBeInTheDocument();
+    // The hint and the add action head the list; there are no checkboxes and no
+    // bottom "save exceptions" button from the old picker.
+    expect(screen.getByText('featureGates.exclude.hint')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'featureGates.exclude.add' })).toBeInTheDocument();
+    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'featureGates.exclude.save' }),
+    ).not.toBeInTheDocument();
 
-    // Two exceptions are pre-selected from the row's saved list.
-    expect(screen.getByRole('checkbox', { name: 'Ada Lovelace' })).toBeChecked();
-    expect(screen.getByRole('checkbox', { name: 'Grace Hopper' })).toBeChecked();
+    // Both listed people have a remove action.
+    expect(screen.getAllByRole('button', { name: 'featureGates.exclude.removeUser' })).toHaveLength(
+      2,
+    );
 
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Ada Lovelace' }));
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Grace Hopper' }));
+    // No admin account leaked into the exception list.
+    expect(screen.queryByText('Root Admin')).not.toBeInTheDocument();
+  });
 
-    // Empty selection must still be saveable: that is how a list is cleared.
-    const saveButton = screen.getByRole('button', { name: 'featureGates.exclude.save' });
-    expect(saveButton).not.toBeDisabled();
-    fireEvent.click(saveButton);
+  it('removes a listed user after confirmation and keeps the drawer open', async () => {
+    state.view = makeView({
+      createAgent: { enabled: true, excludeUserIds: ['u_ada', 'u_grace'] },
+    });
+    updateMock().mockResolvedValue(
+      makeView({ createAgent: { enabled: true, excludeUserIds: ['u_grace'] } }),
+    );
 
-    await waitFor(() => expect(updateMock()).toHaveBeenCalledTimes(1));
+    render(<FeatureGates />);
+    openFirstExceptionDrawer();
+
+    expect(await screen.findByText('Ada Lovelace')).toBeInTheDocument();
+
+    // The first row is Ada (the list keeps the saved order).
+    fireEvent.click(screen.getAllByRole('button', { name: 'featureGates.exclude.removeUser' })[0]);
+
+    expect(uiMocks.confirmModal).toHaveBeenCalledTimes(1);
+    const confirm = uiMocks.confirmModal.mock.calls[0][0];
+    expect(confirm.title).toBe('featureGates.exclude.removeTitle');
+    expect(confirm.content).toBe('featureGates.exclude.removeContent');
+    expect(confirm.okText).toBe('featureGates.exclude.remove');
+    expect(confirm.cancelText).toBe('cancel');
+    expect(confirm.okButtonProps).toEqual({ danger: true });
+
+    await act(async () => {
+      await confirm.onOk();
+    });
+
+    expect(updateMock()).toHaveBeenCalledTimes(1);
+    const payload = updateMock().mock.calls[0][0];
+    expect(payload.expectedUpdatedAt).toBe(UPDATED_AT);
+    expect(payload.gates.createAgent).toEqual({ enabled: true, excludeUserIds: ['u_grace'] });
+    expect(payload.gates.marketplace).toEqual({ enabled: true, excludeUserIds: [] });
+    expect(uiMocks.toast.success).toHaveBeenCalledWith('featureGates.savedAt');
+
+    // The drawer stays open and shows the add action so the refreshed list can
+    // be seen right away.
+    expect(screen.getByRole('button', { name: 'featureGates.exclude.add' })).toBeInTheDocument();
+    expect(screen.getByText('featureGates.exclude.hint')).toBeInTheDocument();
+  });
+
+  it('removing the last exception writes an empty list and the drawer shows the empty state', async () => {
+    state.view = makeView({ createAgent: { enabled: true, excludeUserIds: ['u_ada'] } });
+    updateMock().mockResolvedValue(makeView());
+
+    const { unmount } = render(<FeatureGates />);
+    openFirstExceptionDrawer();
+
+    expect(await screen.findByText('Ada Lovelace')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'featureGates.exclude.removeUser' }));
+    const confirm = uiMocks.confirmModal.mock.calls[0][0];
+
+    await act(async () => {
+      await confirm.onOk();
+    });
+
+    expect(updateMock()).toHaveBeenCalledTimes(1);
     expect(updateMock().mock.calls[0][0].gates.createAgent).toEqual({
       enabled: true,
       excludeUserIds: [],
     });
     expect(uiMocks.toast.success).toHaveBeenCalledWith('featureGates.savedAt');
+
+    // The refreshed gate comes back empty (in the app the SWR cache update
+    // re-renders in place); the drawer opened again shows the empty-list state.
+    unmount();
+    state.view = makeView();
+    render(<FeatureGates />);
+    openFirstExceptionDrawer();
+    expect(await screen.findByText('featureGates.exclude.emptyList')).toBeInTheDocument();
+    expect(screen.queryByText('Ada Lovelace')).not.toBeInTheDocument();
   });
 
-  it('saves only user ids from the exception drawer and never offers admin accounts', async () => {
-    const saved = makeView({
-      createAgent: { enabled: true, excludeUserIds: ['u_ada', 'u_grace'] },
+  it('keeps a stored id whose account is gone, labelled by the id, and still removable', async () => {
+    state.view = makeView({
+      createAgent: { enabled: true, excludeUserIds: ['u_ada', 'u_deleted'] },
     });
-    updateMock().mockResolvedValue(saved);
+    updateMock().mockResolvedValue(
+      makeView({ createAgent: { enabled: true, excludeUserIds: ['u_ada'] } }),
+    );
 
     render(<FeatureGates />);
+    openFirstExceptionDrawer();
 
-    // First row is createAgent.
-    fireEvent.click(screen.getAllByRole('button', { name: 'featureGates.exclude.openAria' })[0]);
+    expect(await screen.findByText('Ada Lovelace')).toBeInTheDocument();
+    expect(screen.getByText('u_deleted')).toBeInTheDocument();
+    const removeButtons = screen.getAllByRole('button', {
+      name: 'featureGates.exclude.removeUser',
+    });
+    expect(removeButtons).toHaveLength(2);
 
-    expect(await screen.findByText('featureGates.exclude.adminNote')).toBeInTheDocument();
+    // Remove the second row (the deleted account).
+    fireEvent.click(removeButtons[1]);
+    const confirm = uiMocks.confirmModal.mock.calls[0][0];
+    await act(async () => {
+      await confirm.onOk();
+    });
 
-    // Admin accounts are filtered out of the candidate list.
-    expect(screen.queryByRole('checkbox', { name: 'Root Admin' })).not.toBeInTheDocument();
-    expect(screen.queryByText('Root Admin')).not.toBeInTheDocument();
-    expect(screen.getByRole('checkbox', { name: 'Ada Lovelace' })).toBeInTheDocument();
-    expect(screen.getByRole('checkbox', { name: 'Grace Hopper' })).toBeInTheDocument();
+    expect(updateMock()).toHaveBeenCalledTimes(1);
+    expect(updateMock().mock.calls[0][0].gates.createAgent).toEqual({
+      enabled: true,
+      excludeUserIds: ['u_ada'],
+    });
+  });
 
-    // Empty selection is still saveable (clearing a list is a valid save).
-    expect(screen.getByRole('button', { name: 'featureGates.exclude.save' })).not.toBeDisabled();
+  it('shows the empty-list state when the gate has no exceptions', async () => {
+    render(<FeatureGates />);
+    openFirstExceptionDrawer();
 
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Ada Lovelace' }));
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Grace Hopper' }));
+    expect(await screen.findByText('featureGates.exclude.emptyList')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'featureGates.exclude.removeUser' })).toBeNull();
+  });
 
-    const saveButton = screen.getByRole('button', { name: 'featureGates.exclude.save' });
-    expect(saveButton).not.toBeDisabled();
-    fireEvent.click(saveButton);
+  it('shows the no-match state when the drawer search filters everyone out', async () => {
+    state.view = makeView({ createAgent: { enabled: true, excludeUserIds: ['u_ada'] } });
+
+    render(<FeatureGates />);
+    openFirstExceptionDrawer();
+
+    expect(await screen.findByText('Ada Lovelace')).toBeInTheDocument();
+
+    fireEvent.change(screen.getByPlaceholderText('featureGates.exclude.searchList'), {
+      target: { value: 'nobody-matches' },
+    });
+
+    expect(await screen.findByText('featureGates.exclude.noMatch')).toBeInTheDocument();
+    expect(screen.queryByText('Ada Lovelace')).not.toBeInTheDocument();
+    // The header row survives the search so the box can still be cleared.
+    expect(screen.getByRole('button', { name: 'featureGates.exclude.add' })).toBeInTheDocument();
+  });
+
+  it('adds exceptions through the picker modal: admins and listed users are not offered, and only ids are saved', async () => {
+    state.view = makeView({ createAgent: { enabled: true, excludeUserIds: ['u_ada'] } });
+
+    render(<FeatureGates />);
+    openFirstExceptionDrawer();
+
+    expect(await screen.findByText('Ada Lovelace')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'featureGates.exclude.add' }));
+
+    expect(uiMocks.createModal).toHaveBeenCalledTimes(1);
+    const { config } = renderLastModal();
+
+    // Dialog chrome mirrors the workspace add-member modal.
+    expect(config.title).toBe('featureGates.exclude.addModal.title');
+    expect(config.width).toBe('min(90vw, 520px)');
+    expect(config.footer).toBeNull();
+    expect(config.styles?.content).toEqual({ overflow: 'hidden', padding: 0 });
+    expect(config.maskClosable).toBe(true);
+
+    // Candidates: no admin account, no one already on the exception list.
+    const options = screen.getAllByRole('option');
+    expect(options.length).toBeGreaterThan(0);
+    expect(screen.queryByRole('option', { name: /Root Admin/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: /Ada Lovelace/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('option', { name: /Grace Hopper/ })).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: /Heidi Lamarr/ })).toBeInTheDocument();
+
+    // Confirm is disabled until something is picked.
+    const confirmButton = screen.getByRole('button', {
+      name: 'featureGates.exclude.addModal.confirm',
+    });
+    expect(confirmButton).toBeDisabled();
+
+    // Keyboard toggles a row; a click toggles another; selected rows show a check.
+    const graceOption = screen.getByRole('option', { name: /Grace Hopper/ });
+    fireEvent.keyDown(graceOption, { key: 'Enter' });
+    expect(graceOption).toHaveAttribute('aria-selected', 'true');
+
+    fireEvent.click(screen.getByRole('option', { name: /Heidi Lamarr/ }));
+    expect(screen.getByRole('option', { name: /Heidi Lamarr/ })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+
+    // Selected chips show both picked people.
+    expect(screen.getByLabelText('featureGates.exclude.selectedCount')).toBeInTheDocument();
+    expect(screen.getAllByText('Grace Hopper').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Heidi Lamarr').length).toBeGreaterThan(0);
+
+    // Space on a selected row toggles it off again.
+    fireEvent.keyDown(screen.getByRole('option', { name: /Heidi Lamarr/ }), { key: ' ' });
+    expect(screen.getByRole('option', { name: /Heidi Lamarr/ })).toHaveAttribute(
+      'aria-selected',
+      'false',
+    );
+
+    // Pick Heidi again and confirm.
+    fireEvent.click(screen.getByRole('option', { name: /Heidi Lamarr/ }));
+    fireEvent.click(
+      screen.getByRole('button', { name: 'featureGates.exclude.addModal.confirmCount' }),
+    );
 
     await waitFor(() => expect(updateMock()).toHaveBeenCalledTimes(1));
-
     const payload = updateMock().mock.calls[0][0];
     expect(payload.expectedUpdatedAt).toBe(UPDATED_AT);
     expect(payload.gates.createAgent).toEqual({
       enabled: true,
-      excludeUserIds: ['u_ada', 'u_grace'],
+      excludeUserIds: ['u_ada', 'u_grace', 'u_heidi'],
     });
     expect(payload.gates.marketplace).toEqual({ enabled: true, excludeUserIds: [] });
     // The gate carries ids only — no name or email snapshot travels with the write.
@@ -318,9 +566,39 @@ describe('Admin FeatureGates page', () => {
     expect(
       payload.gates.createAgent?.excludeUserIds.every((id: unknown) => typeof id === 'string'),
     ).toBe(true);
-
     expect(uiMocks.toast.success).toHaveBeenCalledWith('featureGates.savedAt');
-    expect(state.mutate).toHaveBeenCalledWith(saved, { revalidate: false });
+
+    // Success closes the modal; the drawer underneath stays open.
+    await waitFor(() => expect(uiMocks.closeModal).toHaveBeenCalledTimes(1));
+    expect(screen.getByRole('button', { name: 'featureGates.exclude.add' })).toBeInTheDocument();
+  });
+
+  it('keeps the picker modal open with its selection when the save fails', async () => {
+    state.view = makeView({ createAgent: { enabled: true, excludeUserIds: ['u_ada'] } });
+    updateMock().mockRejectedValue(new Error('SAVE_FAILED'));
+
+    render(<FeatureGates />);
+    openFirstExceptionDrawer();
+    expect(await screen.findByText('Ada Lovelace')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'featureGates.exclude.add' }));
+    renderLastModal();
+
+    fireEvent.click(screen.getByRole('option', { name: /Grace Hopper/ }));
+    fireEvent.click(
+      screen.getByRole('button', { name: 'featureGates.exclude.addModal.confirmCount' }),
+    );
+
+    await waitFor(() => expect(updateMock()).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(uiMocks.toast.error).toHaveBeenCalledWith('SAVE_FAILED'));
+
+    // Failure (already reported as a toast/conflict dialog upstream) keeps the
+    // modal open and the selection intact for a retry.
+    expect(uiMocks.closeModal).not.toHaveBeenCalled();
+    expect(screen.getByRole('option', { name: /Grace Hopper/ })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
   });
 
   it('renders the SSO row open by default with a static not-applicable cell and no exception button', () => {
@@ -341,7 +619,7 @@ describe('Admin FeatureGates page', () => {
       2,
     );
     expect(screen.getByText('featureGates.exclude.unavailable')).toBeInTheDocument();
-    expect(screen.queryByText('featureGates.exclude.adminNote')).not.toBeInTheDocument();
+    expect(screen.queryByText('featureGates.exclude.hint')).not.toBeInTheDocument();
 
     // Header summary counts all three gates as open.
     expect(screen.getByText(/featureGates\.summary\.open/)).toBeInTheDocument();

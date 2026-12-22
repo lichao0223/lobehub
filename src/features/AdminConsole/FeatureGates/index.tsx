@@ -219,9 +219,9 @@ const FeatureGates = memo(() => {
     async (userIds: string[]): Promise<boolean> => {
       if (!drawerGate || isAuthGate(drawerGate)) return false;
 
-      const ok = await writeGates(drawerGate, { ...gates[drawerGate], excludeUserIds: userIds });
-      if (ok) setDrawerGate(null);
-      return ok;
+      // The drawer stays open after a save so the refreshed list (and a picker
+      // dialog that only closes on success) lands in place.
+      return writeGates(drawerGate, { ...gates[drawerGate], excludeUserIds: userIds });
     },
     [drawerGate, gates, writeGates],
   );
