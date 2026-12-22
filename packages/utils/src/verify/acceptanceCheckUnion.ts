@@ -83,6 +83,13 @@ export interface AcceptanceCheckRow<R extends CheckUnionResult = CheckUnionResul
   id: string;
   /** First round whose plan (or results) named this check (or one it supersedes). */
   introducedAtRound: number;
+  /**
+   * Last round whose PLAN still named this check — the round its scope was last
+   * confirmed by. `undefined` for a row that only ever appeared as a result.
+   * Used to tell the live contract from a superseded generation (see
+   * {@link tallyCheckUnion}).
+   */
+  lastPlannedRound?: number;
   /** The latest plan snapshot of this item (carries method/expected/requiredEvidence). */
   planItem?: VerifyCheckItem;
   required: boolean;
@@ -242,6 +249,14 @@ export const buildAcceptanceCheckUnion = <R extends CheckUnionResult>(
       row.history = [...old.history, ...row.history].sort((a, b) => a.roundIndex - b.roundIndex);
       row.introducedAtRound = Math.min(row.introducedAtRound, old.introducedAtRound);
       row.supersededIds = [...row.supersededIds, ...old.supersededIds, old.id];
+      // The folded item was named by the rounds that named it; the successor
+      // survives at the latest round EITHER of them was planned for, so the
+      // tally still reads it as part of the live contract.
+      const oldPlanned = lastPlannedRound.get(oldId);
+      const rowPlanned = lastPlannedRound.get(row.id);
+      if (oldPlanned !== undefined && (rowPlanned === undefined || oldPlanned > rowPlanned)) {
+        lastPlannedRound.set(row.id, oldPlanned);
+      }
       // The successor's own state stands; a never-run successor inherits the
       // superseded item's final result so the row still shows evidence.
       if (!row.result && old.result) {
@@ -263,9 +278,12 @@ export const buildAcceptanceCheckUnion = <R extends CheckUnionResult>(
     row.fixed = row.state === 'passed' && row.history.some((entry) => entry.state === 'failed');
     row.revisions = row.timeline.length;
     row.titleChanged = row.timeline.some((entry) => entry.title !== row.title);
+    // The latest round that still planned this item, kept on the row so the
+    // tally can narrow to the current contract without re-reading the rounds.
+    const planned = lastPlannedRound.get(row.id);
+    row.lastPlannedRound = planned;
     // Carried forward: a later round still planned the item but never re-ran it,
     // so the final evidence predates the current round.
-    const planned = lastPlannedRound.get(row.id);
     if (row.resultRound !== undefined && planned !== undefined && planned > row.resultRound) {
       row.carriedFromRound = row.resultRound;
     }
@@ -284,6 +302,28 @@ export const buildAcceptanceCheckUnion = <R extends CheckUnionResult>(
 };
 
 /**
+ * The union rows the CURRENT contract still names: those the latest round that
+ * planned anything planned. A superseded generation of criteria (a rewritten
+ * acceptance) keeps its rows for the history but is not scope any more.
+ *
+ * Degenerate fallback: when no row was ever planned (results without a plan),
+ * there is no contract to narrow to, so every row counts.
+ */
+const currentContractRows = (checks: AcceptanceCheckRow[]): Set<string> => {
+  let latestPlanned: number | undefined;
+  for (const check of checks) {
+    if (check.lastPlannedRound === undefined) continue;
+    if (latestPlanned === undefined || check.lastPlannedRound > latestPlanned) {
+      latestPlanned = check.lastPlannedRound;
+    }
+  }
+  if (latestPlanned === undefined) return new Set(checks.map((check) => check.id));
+  return new Set(
+    checks.filter((check) => check.lastPlannedRound === latestPlanned).map((check) => check.id),
+  );
+};
+
+/**
  * The union's own three-way split, counted — the number a summary can show
  * without opening the list.
  *
@@ -292,12 +332,22 @@ export const buildAcceptanceCheckUnion = <R extends CheckUnionResult>(
  * rows are a subset of the union: counting them would print "1 passed" beside a
  * list that expands to the repaired check plus everything it carried, and the
  * two readings of one acceptance would contradict each other.
+ *
+ * It counts the union rows the CURRENT contract still names — not every row the
+ * chain ever produced. Rewriting a task's acceptance criteria mints fresh
+ * criterion ids, so the old items keep their rows (and their verdicts) while the
+ * new plan talks about different ids. Counting both generations reported
+ * "0 of 8" for a delivery whose live contract was the last round's 4 checks, all
+ * passing. A row is in the current contract when the last round that planned
+ * anything planned it; a superseded generation is history, not scope.
  */
 export const tallyCheckUnion = (checks: AcceptanceCheckRow[]): VerifyCheckTally => {
+  const currentContract = currentContractRows(checks);
   let failed = 0;
   let passed = 0;
   let unjudged = 0;
   for (const check of checks) {
+    if (!currentContract.has(check.id)) continue;
     // A waived check keeps its verdict on the row, but it no longer gates the
     // delivery — counting it here would print a failure beside a status that
     // already ignores the same row.

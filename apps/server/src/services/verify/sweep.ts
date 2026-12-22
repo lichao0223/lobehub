@@ -144,6 +144,15 @@ const recoverRun = async (
       : 'skipped';
   }
 
+  // A transient marker with nothing left running behind it. The results on disk
+  // are the truth (the repair agent's outcome, or whatever the builder already
+  // submitted); re-deriving the rollup is pure derivation. Deliberately NOT
+  // `finalizeVerifyRun`: that spawns the repair round, and this round already
+  // had one.
+  if (run.status === 'repairing' || run.status === 'collecting_evidence') {
+    return recoverTransientMarker(db, run, now, operationId, workspaceId);
+  }
+
   const plan = (run.plan ?? []) as VerifyCheckItem[];
   if (plan.length === 0) return 'skipped';
 
@@ -247,6 +256,66 @@ const recoverRun = async (
   const action = outstanding.length > 0 ? 'abandoned' : 'settled';
   log('recovered run %s (op %s) as %s', run.id, operationId, action);
   return action;
+};
+
+/**
+ * Re-derive the rollup of a round stranded on a transient marker
+ * (`repairing` / `collecting_evidence`).
+ *
+ * Both statuses are durable writes un-set by work running outside the request —
+ * a spawned repair agent, builder-side evidence submission — and nothing
+ * re-reads them. When that work never lands, the round shows the marker
+ * forever: the task page displays a repair that will never finish, and since
+ * the acceptance status follows the latest round, the delivery never settles.
+ *
+ * Settling means: recompute from the results already on disk. Not
+ * `finalizeVerifyRun` — that spawns a repair round, and this round already had
+ * its failures repaired (or was already judged). The failure stands as the
+ * verdict, exactly as a declined repair leaves it.
+ *
+ * Bounded by the abandoned window, and never while a live child is still
+ * working: a repair agent or verifier in flight owns its own ending.
+ */
+const recoverTransientMarker = async (
+  db: LobeChatDatabase,
+  run: VerifyRunItem,
+  now: Date,
+  operationId: string,
+  workspaceId: string | undefined,
+): Promise<'settled' | 'skipped'> => {
+  if (now.getTime() - run.updatedAt.getTime() < VERIFY_ABANDONED_MS) return 'skipped';
+
+  const operationModel = new AgentOperationModel(db, run.userId, workspaceId);
+  const results = await new VerifyCheckResultModel(db, run.userId, workspaceId).listByRun(run.id);
+
+  // Anything still executing — the repair this round started, or a verifier
+  // judging one of its checks — ends the round itself when it lands.
+  const liveIds = [
+    ...new Set(
+      results.flatMap((result) =>
+        [result.repairOperationId, result.verifierOperationId].filter((id): id is string =>
+          Boolean(id),
+        ),
+      ),
+    ),
+  ];
+  for (const id of liveIds) {
+    const child = await operationModel.findById(id);
+    if (child && isAgentOperationInFlight(child.status)) return 'skipped';
+  }
+
+  const statusService = new VerifyStatusService(db, run.userId, workspaceId);
+  if (
+    !(await statusService.claimVerifying(
+      operationId,
+      new Date(now.getTime() - VERIFY_ROLLUP_GRACE_MS),
+    ))
+  )
+    return 'skipped';
+
+  await statusService.recompute(operationId);
+  log('re-derived %s round %s (op %s) from its results', run.status, run.id, operationId);
+  return 'settled';
 };
 
 /** Whether no later round of the same acceptance superseded this one. */
