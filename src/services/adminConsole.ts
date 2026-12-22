@@ -26,6 +26,7 @@ import type {
   AdminUserListParams,
   AdminUserListResult,
   AdminWhoamiResult,
+  AdminWorkspaceMemberCandidate,
   DeviceClient,
 } from '@lobechat/types';
 
@@ -44,6 +45,10 @@ class AdminConsoleService {
 
   getUser = async (userId: string): Promise<AdminUserDetail> =>
     lambdaClient.adminConsole.getUser.query({ userId });
+
+  /** Resolve the feature-gate exception list (ids only) to identities. */
+  getUsersByIds = (ids: string[]): Promise<AdminWorkspaceMemberCandidate[]> =>
+    lambdaClient.adminConsole.getUsersByIds.query({ ids });
 
   setUserRole = async (userId: string, role: AdminRole) =>
     lambdaClient.adminConsole.setUserRole.mutate({ role, userId });

@@ -74,6 +74,15 @@ export const adminUserProcedures = {
     return user;
   }),
 
+  /**
+   * Resolve the feature-gate exception list (user ids only) to identities so the
+   * drawer can show who is on it. Ids whose account was deleted come back
+   * missing; the drawer keeps showing them by id so they stay removable.
+   */
+  getUsersByIds: adminProcedure
+    .input(z.object({ ids: z.array(z.string().min(1)).max(500) }))
+    .query(({ ctx, input }) => ctx.adminModel.findUsersByIds(input.ids)),
+
   setUserRole: adminProcedure
     .input(z.object({ role: z.enum(ADMIN_ROLES), userId }))
     .mutation(({ ctx, input }) => ctx.adminModel.setRole(input.userId, input.role)),
