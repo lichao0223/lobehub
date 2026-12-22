@@ -1787,30 +1787,37 @@
       "breakpoints": true
     },
     {
+      "idx": 255,
+      "version": "7",
+      "when": 1797917592560,
+      "tag": "0255_user_sessions_revoked_at",
+      "breakpoints": true
+    },
+    {
       "idx": 9000,
       "version": "7",
-      "when": 1797906811212,
+      "when": 1797917592561,
       "tag": "9000_nosy_tag",
       "breakpoints": true
     },
     {
       "idx": 9001,
       "version": "7",
-      "when": 1797906811213,
+      "when": 1797917592562,
       "tag": "9001_admin_console_settings",
       "breakpoints": true
     },
     {
       "idx": 9002,
       "version": "7",
-      "when": 1797906811214,
+      "when": 1797917592563,
       "tag": "9002_device_admin_share",
       "breakpoints": true
     },
     {
       "idx": 9004,
       "version": "7",
-      "when": 1797906811215,
+      "when": 1797917592564,
       "tag": "9004_device_owner_personal_device_id",
       "breakpoints": true
     },
@@ -1819,7 +1826,7 @@
       "idx": 9005,
       "tag": "9005_onboarding_completed_for_existing_users",
       "version": "7",
-      "when": 1797906811216
+      "when": 1797917592565
     }
   ],
   "version": "6"

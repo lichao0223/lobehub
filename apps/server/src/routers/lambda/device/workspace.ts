@@ -28,6 +28,7 @@ import {
   toRegistrationError,
 } from './guards';
 import { reportManagedDevicesRemoved } from './managedDeviceRemoval';
+import { assertOwnDeviceSlot, withOwnDeviceSlot } from './ownDeviceLimit';
 
 /**
  * Console-created shares are public-only and revocable only from the console;
@@ -135,9 +136,11 @@ export const workspaceRouter = router({
       }),
     )
     .mutation(async ({ ctx, input }) => {
-      const model = new DeviceModel(ctx.serverDB, ctx.userId, ctx.workspaceId);
+      const scope = { userId: ctx.userId, workspaceId: ctx.workspaceId };
       try {
-        return await model.registerWorkspaceDevice({ ...input, workspaceId: ctx.workspaceId });
+        return await withOwnDeviceSlot(ctx.serverDB, input.deviceId, scope, (model) =>
+          model.registerWorkspaceDevice({ ...input, workspaceId: ctx.workspaceId }),
+        );
       } catch (error) {
         throw toRegistrationError(error);
       }
@@ -217,6 +220,13 @@ export const workspaceRouter = router({
         throw error;
       }
 
+      // A machine new to the workspace takes one of its plan's device slots;
+      // refuse it here, before the machine opens a share connection.
+      await assertOwnDeviceSlot(model, probe.identity.deviceId, {
+        userId: ctx.userId,
+        workspaceId: ctx.workspaceId,
+      });
+
       // Caller-invisible rows (another member's private enrollment) were
       // rejected above, so an undefined here really means "no row yet".
       const existing = await model.findWorkspaceDeviceById(probe.identity.deviceId);
@@ -285,19 +295,28 @@ export const workspaceRouter = router({
 
       let row;
       try {
-        row = await model.registerWorkspaceDevice({
-          deviceId: result.identity.deviceId,
-          hostname: personal.hostname,
-          identitySource: parseReportedIdentitySource(result.identity.identitySource),
-          platform: personal.platform,
-          // The source personal row's deviceId doubles as this machine's owner
-          // key (ADMIN_CONSOLE_DESIGN.md §17.11) — distinct from
-          // `sharedFromDeviceId`, which marks "was shared" for the member UI.
-          ownerPersonalDeviceId: personal.deviceId,
-          sharedFromDeviceId: personal.deviceId,
-          visibility: input.visibility,
-          workspaceId: ctx.workspaceId,
-        });
+        // Re-checked under the pool lock: another machine may have taken the
+        // last slot during the gateway round trip.
+        const { identity } = result;
+        row = await withOwnDeviceSlot(
+          ctx.serverDB,
+          identity.deviceId,
+          { userId: ctx.userId, workspaceId: ctx.workspaceId },
+          (slot) =>
+            slot.registerWorkspaceDevice({
+              deviceId: identity.deviceId,
+              hostname: personal.hostname,
+              identitySource: parseReportedIdentitySource(identity.identitySource),
+              platform: personal.platform,
+              // The source personal row's deviceId doubles as this machine's owner
+              // key (ADMIN_CONSOLE_DESIGN.md §17.11) — distinct from
+              // `sharedFromDeviceId`, which marks "was shared" for the member UI.
+              ownerPersonalDeviceId: personal.deviceId,
+              sharedFromDeviceId: personal.deviceId,
+              visibility: input.visibility,
+              workspaceId: ctx.workspaceId,
+            }),
+        );
       } catch (error) {
         // The machine has already opened and persisted a share connection
         // above, and this (private-by-default) row is what hides it from other

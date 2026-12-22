@@ -36,6 +36,7 @@ import {
   toRegistrationError,
 } from './guards';
 import { reportManagedDevicesRemoved } from './managedDeviceRemoval';
+import { readOwnDeviceQuota, withOwnDeviceSlot } from './ownDeviceLimit';
 import { deviceProcedure } from './procedures';
 
 const log = debug('lobe-server:device-registry');
@@ -480,11 +481,32 @@ export const registryRouter = router({
     )
     .mutation(async ({ ctx, input }) => {
       try {
-        return await ctx.deviceModel.register(input);
+        return await withOwnDeviceSlot(
+          ctx.serverDB,
+          input.deviceId,
+          { userId: ctx.userId },
+          (model) => model.register(input),
+        );
       } catch (error) {
         throw toRegistrationError(error);
       }
     }),
+  /** Own devices in the caller's pool against its plan limit, for the device page. */
+  getOwnDeviceQuota: deviceProcedure
+    .input(
+      z
+        .object({
+          /** `personal` reads the caller's own pool even inside a workspace. */
+          scope: z.enum(['personal', 'workspace']).optional(),
+        })
+        .optional(),
+    )
+    .query(async ({ ctx, input }) =>
+      readOwnDeviceQuota(ctx.deviceModel, {
+        userId: ctx.userId,
+        workspaceId: input?.scope === 'personal' ? undefined : ctx.workspaceId,
+      }),
+    ),
   removeDevice: deviceProcedure
     .input(z.object({ deviceId: z.string() }))
     .mutation(async ({ ctx, input }) => {

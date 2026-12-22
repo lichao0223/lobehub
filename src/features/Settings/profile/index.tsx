@@ -21,6 +21,8 @@ import ComposioAuthorizationList from './features/ComposioAuthorizationList';
 import EmailRow from './features/EmailRow';
 import FullNameRow from './features/FullNameRow';
 import ProfileRow from './features/ProfileRow';
+import SessionList from './features/SessionList';
+import SignOutAllDevicesButton from './features/SignOutAllDevicesButton';
 import SSOProvidersList from './features/SSOProvidersList';
 
 interface ProfileSettingProps {
@@ -116,6 +118,16 @@ const ProfileSetting = ({ showSettingHeader = true }: ProfileSettingProps) => {
           )}
         </Flexbox>
       </Form.Group>
+      {isLogin && !isDesktop && (
+        <Form.Group
+          collapsible={false}
+          extra={<SignOutAllDevicesButton />}
+          title={t('profile.sessions.title')}
+          variant={'filled'}
+        >
+          <SessionList />
+        </Form.Group>
+      )}
     </>
   );
 };

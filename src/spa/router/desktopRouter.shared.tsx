@@ -48,7 +48,7 @@ import {
   legacySettingsMarketplaceRedirects,
   marketplaceRoute,
 } from '@/spa/router/marketplaceRoutes';
-import { legacyMemoryRedirects, settingsMemoryChildren } from '@/spa/router/memoryRoutes';
+import { memoryChildren, settingsMemoryChildren } from '@/spa/router/memoryRoutes';
 import { onboardingRoute } from '@/spa/router/onboardingRoute';
 import { pageListLoader } from '@/spa/router/pageListLoader';
 import { projectWorkspaceRoute } from '@/spa/router/projectWorkspaceRoutes';
@@ -220,9 +220,15 @@ export const sharedMainAreaChildren: RouteObject[] = [
   artboardRoute,
   skillPageRoute,
 
-  // Memory moved under Settings; these forward its old URLs.
+  // Memory pages (`/memory/*`), with their own section sidebar. The member's
+  // memory is personal, so a space shows the same pages.
   {
-    children: legacyMemoryRedirects,
+    children: memoryChildren,
+    element: dynamicLayout(
+      () => import('@/routes/(main)/memory/_layout'),
+      'Desktop > Memory > Layout',
+      { preloadId: 'memory' },
+    ),
     errorElement: <ErrorBoundary />,
     handle: { meta: routeMeta({ Skeleton: createSurfaceSkeleton('list') }) },
     path: 'memory',

@@ -113,15 +113,18 @@ describe('useNavLayout', () => {
     expect(navKeys).toContain('resource');
   });
 
-  it('hides Memory in workspace mode', async () => {
+  it('lists Skills and Memory in a workspace too', async () => {
     mocks.activeWorkspaceSlug = 'lobe-team';
 
     const { useNavLayout } = await import('./useNavLayout');
     const { result } = renderHook(() => useNavLayout());
+    const byKey = (key: string) => result.current.bottomMenuItems.find((item) => item.key === key);
 
-    const memoryItem = result.current.bottomMenuItems.find((item) => item.key === 'memory');
-
-    expect(memoryItem?.hidden).toBe(true);
+    expect(byKey('skills')).toMatchObject({ url: '/skills' });
+    expect(byKey('skills')?.hidden).toBeFalsy();
+    // Keyed apart from the retired `memory` layout id; active on `/memory/*`.
+    expect(byKey('memories')).toMatchObject({ activeTab: 'memory', url: '/memory' });
+    expect(byKey('memories')?.hidden).toBeFalsy();
   });
 
   it('drops the Marketplace entry from the nav list when the marketplace gate is closed', async () => {
@@ -130,8 +133,8 @@ describe('useNavLayout', () => {
     const { useNavLayout } = await import('./useNavLayout');
     const { result } = renderHook(() => useNavLayout());
 
-    // Image + Memory only: the entry is not added at all (not hidden/folded).
-    expect(result.current.bottomMenuItems).toHaveLength(2);
+    // Image + Skills + Memory only: the entry is not added at all (not hidden/folded).
+    expect(result.current.bottomMenuItems).toHaveLength(3);
     expect(result.current.bottomMenuItems.map((item) => item.key)).not.toContain('community');
 
     const urls = [...result.current.topNavItems, ...result.current.bottomMenuItems].map(
@@ -144,7 +147,7 @@ describe('useNavLayout', () => {
     const { useNavLayout } = await import('./useNavLayout');
     const { result } = renderHook(() => useNavLayout());
 
-    expect(result.current.bottomMenuItems).toHaveLength(3);
+    expect(result.current.bottomMenuItems).toHaveLength(4);
     expect(result.current.bottomMenuItems.find((item) => item.key === 'community')?.url).toBe(
       '/marketplace/app',
     );
