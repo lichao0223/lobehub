@@ -6,9 +6,9 @@
   },
   "dialect": "postgresql",
   "enums": {},
-  "id": "f9b98379-b327-4441-87c2-62a9cc5890d4",
+  "id": "7b102b33-da9f-41d6-a5a4-58a9e60a0f46",
   "policies": {},
-  "prevId": "2a32689d-678e-47c4-ade6-376e2ab3d160",
+  "prevId": "88f0aaea-da32-4408-8c37-a33b5aab14af",
   "roles": {},
   "schemas": {},
   "sequences": {
@@ -14785,6 +14785,12 @@
           "primaryKey": true,
           "notNull": true
         },
+        "lastUsedAt": {
+          "name": "lastUsedAt",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
         "name": {
           "name": "name",
           "type": "text",
@@ -14796,6 +14802,12 @@
           "type": "text",
           "primaryKey": false,
           "notNull": true
+        },
+        "rpId": {
+          "name": "rpId",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
         },
         "transports": {
           "name": "transports",
