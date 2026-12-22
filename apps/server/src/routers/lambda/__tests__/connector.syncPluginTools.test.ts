@@ -54,6 +54,20 @@ vi.mock('@/libs/trpc/lambda/middleware', () => ({
     opts.next({ ctx: { ...opts.ctx, serverDB: opts.ctx.serverDB ?? {} } }),
 }));
 
+/**
+ * Minimal `agents` lookup for the external-agent read-only guard: these fixtures
+ * stand for ordinary (non-mirrored) agents, so the guard must pass them through.
+ */
+const normalServerDB = () => ({
+  select: () => ({
+    from: () => ({
+      where: () => ({
+        limit: async () => [{ metadata: {} }],
+      }),
+    }),
+  }),
+});
+
 const activeGmailAuthConfig = () => ({
   appSlug: 'GMAIL',
   authConfigId: 'ac-gmail',
@@ -94,7 +108,7 @@ describe('connectorRouter.syncPluginTools — customPlugin guard', () => {
 
   const callerFor = (workspaceId?: string) =>
     connectorRouter.createCaller({
-      serverDB: {},
+      serverDB: normalServerDB(),
       userId: 'user_test',
       workspaceId: workspaceId ?? null,
       ...(workspaceId && { workspaceRole: 'member' }),
@@ -455,7 +469,7 @@ describe('connectorRouter.create — sourceType handling on existing rows', () =
 
   const caller = () =>
     connectorRouter.createCaller({
-      serverDB: {},
+      serverDB: normalServerDB(),
       userId: 'user_test',
       workspaceId: null,
     } as any);
@@ -649,7 +663,7 @@ describe('connectorRouter.delete — agent connector unpins from the owning agen
 
   const caller = () =>
     connectorRouter.createCaller({
-      serverDB: {},
+      serverDB: normalServerDB(),
       userId: 'user_test',
       workspaceId: null,
     } as any);
@@ -687,7 +701,7 @@ describe('connectorRouter.delete — agent connector unpins from the owning agen
     const deleting = caller().delete({ id: DELETE_ID });
     await vi.waitFor(() =>
       expect(mocks.removeSubscriptions).toHaveBeenCalledWith(
-        {},
+        expect.objectContaining({}),
         { userId: 'user_test', workspaceId: undefined },
         DELETE_ID,
       ),
@@ -782,7 +796,7 @@ describe('connectorRouter.delete — agent connector unpins from the owning agen
 
     await connectorRouter
       .createCaller({
-        serverDB: {},
+        serverDB: normalServerDB(),
         userId: 'user_test',
         workspaceId: 'ws-1',
         workspaceRole: 'member',
@@ -852,7 +866,7 @@ describe('connectorRouter.listAgentBound — hides connectors of unseen agents '
 
   const caller = () =>
     connectorRouter.createCaller({
-      serverDB: {},
+      serverDB: normalServerDB(),
       userId: 'user_test',
       workspaceId: 'ws-1',
     } as any);

@@ -56,8 +56,22 @@ vi.mock('@/libs/trpc/lambda/middleware', () => ({
     opts.next({ ctx: { ...opts.ctx, serverDB: opts.ctx.serverDB ?? {} } }),
 }));
 
+/**
+ * Minimal `agents` lookup for the external-agent read-only guard: these fixtures
+ * stand for ordinary (non-mirrored) agents, so the guard must pass them through.
+ */
+const normalServerDB = () => ({
+  select: () => ({
+    from: () => ({
+      where: () => ({
+        limit: async () => [{ metadata: {} }],
+      }),
+    }),
+  }),
+});
+
 const callerFor = (ctx: Record<string, unknown>) =>
-  connectorRouter.createCaller({ serverDB: {}, userId: 'me', ...ctx } as any);
+  connectorRouter.createCaller({ serverDB: normalServerDB(), userId: 'me', ...ctx } as any);
 
 const CONNECTOR_ID = '9f1f6f30-0000-4000-8000-000000000003';
 const member = () => callerFor({ workspaceId: 'ws-1', workspaceRole: 'member' });

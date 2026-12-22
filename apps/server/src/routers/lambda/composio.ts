@@ -11,6 +11,7 @@ import {
 } from '@/business/server/trpc-middlewares/workspaceAuth';
 import { getServerComposioAuthConfigId } from '@/config/composio';
 import { AgentModel } from '@/database/models/agent';
+import { assertExternalAgentWritableByUser } from '@/database/models/agent/externalGuard';
 import { ConnectorModel } from '@/database/models/connector';
 import { ConnectorToolModel } from '@/database/models/connectorTool';
 import { PluginModel } from '@/database/models/plugin';
@@ -31,6 +32,7 @@ import {
   removeComposioProjection,
 } from './_helpers/composioProjection';
 import { assertConnectorMaintainable } from './_helpers/connectorManagePolicy';
+import { assertConnectorExternalWritable } from './connector/externalGuard';
 
 const composioDbProcedure = wsCompatProcedure.use(serverDatabase).use(async (opts) => {
   const { ctx } = opts;
@@ -106,11 +108,17 @@ async function resolveComposioWriteTarget(
   },
   { agentId, connectedAccountId, identifier }: ComposioWriteRef,
 ): Promise<ComposioWriteTarget> {
+  // CUST-029: an externally mirrored assistant is read-only, and so is every
+  // connector bound to it — a Composio write would be overwritten by the next
+  // sign-in sync. Checked before any row lookup or remote side effect.
+  if (agentId) await assertExternalAgentWritableByUser(ctx, agentId);
+
   const target = await ctx.connectorModel.findManageableByIdentifier(
     identifier,
     agentId,
     connectedAccountId,
   );
+  await assertConnectorExternalWritable(ctx, target);
 
   if (connectedAccountId) {
     // Only a base connection has a legacy plugin projection to act on.

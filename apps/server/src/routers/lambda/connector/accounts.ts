@@ -25,6 +25,7 @@ import {
 import { sanitizeReturnTo } from '@/server/services/scm/scope';
 
 import { assertConnectorMaintainable } from '../_helpers/connectorManagePolicy';
+import { assertConnectorExternalWritable } from './externalGuard';
 import { connectorProcedure, connectorWriteProcedure } from './procedures';
 
 /** The connector holding account `linkId`; NOT_FOUND when either is out of reach. */
@@ -58,6 +59,7 @@ export const connectorAccountProcedures = {
       if (!connector) throw new TRPCError({ code: 'NOT_FOUND', message: 'Connector not found' });
       // Re-authorizing replaces the stored OAuth credentials with the caller's.
       await assertConnectorMaintainable(ctx, connector);
+      await assertConnectorExternalWritable(ctx, connector);
       if (!connector.mcpServerUrl) {
         throw new TRPCError({ code: 'BAD_REQUEST', message: 'Connector has no MCP server URL' });
       }
@@ -197,6 +199,7 @@ export const connectorAccountProcedures = {
     .mutation(async ({ input, ctx }) => {
       const connector = await findAccountConnector(ctx, input.id, input.linkId);
       await assertConnectorMaintainable(ctx, connector);
+      await assertConnectorExternalWritable(ctx, connector);
       try {
         await ctx.connectorLinkModel.rename(input.id, input.linkId, input.name);
       } catch (error) {
@@ -213,6 +216,7 @@ export const connectorAccountProcedures = {
     .mutation(async ({ input, ctx }) => {
       const connector = await findAccountConnector(ctx, input.id, input.linkId);
       await assertConnectorMaintainable(ctx, connector);
+      await assertConnectorExternalWritable(ctx, connector);
       await ctx.connectorLinkModel.remove(input.id, input.linkId);
     }),
 };

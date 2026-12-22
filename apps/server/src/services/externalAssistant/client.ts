@@ -17,8 +17,10 @@ import { resolveTellhowGateway } from '@/envs/tellhowGateway';
 import type {
   AssistantListResult,
   NormalizedAssistant,
+  NormalizedConnectorTool,
   SkillsZipResult,
   TellhowAssistant,
+  TellhowAssistantTool,
 } from './types';
 
 const log = debug('lobe-chat:service:external-assistant');
@@ -82,6 +84,47 @@ export const skillsFingerprint = (skills: TellhowAssistant['skills']): string =>
   return parts.join('|');
 };
 
+/**
+ * 对端 `tools[]` → 落库用的 MCP 列表。
+ *
+ * - 缺 `id` 或缺 `endpoint` 的条目丢弃（建不出可用的 connector 行）；
+ * - `name` 缺省回落到 `id`（`user_connectors.name` 是 NOT NULL）；
+ * - `allowedTools` 只保留非空字符串并去重（顺序保持）；为空时写空数组，
+ *   上层据此**跳过** tools 写入，而不是清空本地已有 tools；
+ * - `endpoint` 原样保留（含 `?Authorization=...` 的 query，不裁剪不改编码）；
+ * - 同一 `id` 重复出现只取第一条（避免同一 agent 下两行同 identifier）。
+ */
+export const normalizeAssistantTools = (
+  tools: TellhowAssistant['tools'],
+): NormalizedConnectorTool[] => {
+  if (!Array.isArray(tools)) return [];
+
+  const seen = new Set<string>();
+  const normalized: NormalizedConnectorTool[] = [];
+
+  for (const raw of tools as (TellhowAssistantTool | null | undefined)[]) {
+    const id = typeof raw?.id === 'string' ? raw.id.trim() : '';
+    const endpoint = typeof raw?.endpoint === 'string' ? raw.endpoint.trim() : '';
+    if (!id || !endpoint || seen.has(id)) continue;
+    seen.add(id);
+
+    const name = (typeof raw?.name === 'string' ? raw.name.trim() : '') || id;
+    const allowedTools = Array.isArray(raw?.allowedTools)
+      ? [
+          ...new Set(
+            raw.allowedTools
+              .filter((t): t is string => typeof t === 'string' && !!t.trim())
+              .map((t) => t.trim()),
+          ),
+        ]
+      : [];
+
+    normalized.push({ allowedTools, endpoint, id, name });
+  }
+
+  return normalized;
+};
+
 /** 对端字段 → 落库可用的规范化助理；缺 `id` 或 `name` 的条目直接丢弃（视为无效数据）。 */
 export const normalizeAssistant = (
   assistant: TellhowAssistant,
@@ -104,6 +147,7 @@ export const normalizeAssistant = (
     name,
     personality: text(assistant.personality),
     skills: Array.isArray(assistant.skills) ? assistant.skills : [],
+    tools: normalizeAssistantTools(assistant.tools),
   };
 };
 

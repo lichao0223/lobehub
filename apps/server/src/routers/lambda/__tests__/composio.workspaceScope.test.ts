@@ -105,9 +105,23 @@ describe('composioRouter — workspace scoping (workspace-agent connector bug)',
     });
   });
 
+  // CUST-029: the external-readonly guard reads `agents.metadata` through the
+  // real `assertExternalAgentWritableByUser`, so the caller context carries a
+  // minimal `select().from().where().limit()` stub answering "not external".
+  const createDb = (metadata: Record<string, unknown> | null) => ({
+    select: vi.fn(() => ({
+      from: vi.fn(() => ({
+        where: vi.fn(() => ({
+          limit: vi.fn(async () => (metadata == null ? [] : [{ metadata }])),
+        })),
+      })),
+    })),
+  });
+  const normalDb = () => createDb({});
+
   const callerFor = (workspaceId?: string) =>
     composioRouter.createCaller({
-      serverDB: {},
+      serverDB: normalDb(),
       userId: 'user_test',
       workspaceId: workspaceId ?? null,
     } as any);
@@ -183,7 +197,7 @@ describe('composioRouter — workspace scoping (workspace-agent connector bug)',
 
   const memberCaller = () =>
     composioRouter.createCaller({
-      serverDB: {},
+      serverDB: normalDb(),
       userId: 'user_test',
       workspaceId: 'ws-1',
       workspaceRole: 'member',
@@ -608,12 +622,93 @@ describe('composioRouter — workspace scoping (workspace-agent connector bug)',
     await expect(
       composioRouter
         .createCaller({
-          serverDB: {},
+          serverDB: normalDb(),
           userId: 'user_test',
           workspaceId: 'ws-1',
           workspaceRole: 'admin',
         } as any)
         .createConnection({ appSlug: 'gmail', identifier: 'gmail', label: 'Gmail' }),
     ).resolves.toBeDefined();
+  });
+
+  describe('external (Tellhow mirror) agent connectors are read-only (CUST-029)', () => {
+    const EXTERNAL_AGENT_ID = 'agt-ext';
+    const externalDb = () => createDb({ externalSource: 'tellhow' });
+    const externalError = {
+      cause: { data: { agentId: EXTERNAL_AGENT_ID, code: 'AGENT_EXTERNAL_READONLY' } },
+      code: 'FORBIDDEN',
+    };
+    const extCaller = () =>
+      composioRouter.createCaller({
+        serverDB: externalDb(),
+        userId: 'user_test',
+        workspaceId: null,
+      } as any);
+
+    it('blocks updateComposioPlugin before touching the connector or plugin projection', async () => {
+      connectorModelMock.findManageableByIdentifier.mockResolvedValue({
+        agentId: EXTERNAL_AGENT_ID,
+        id: 'conn-ext',
+        metadata: {},
+        userId: 'user_test',
+        visibility: 'public',
+      });
+
+      await expect(
+        extCaller().updateComposioPlugin({
+          agentId: EXTERNAL_AGENT_ID,
+          appSlug: 'gmail',
+          authConfigId: 'auth-cfg-1',
+          connectedAccountId: 'ca-1',
+          identifier: 'gmail',
+          label: 'Gmail',
+          status: 'ACTIVE',
+          tools: [],
+        }),
+      ).rejects.toMatchObject(externalError);
+
+      expect(connectorModelMock.update).not.toHaveBeenCalled();
+      expect(pluginModelMock.update).not.toHaveBeenCalled();
+      expect(pluginModelMock.create).not.toHaveBeenCalled();
+    });
+
+    it('blocks deleteConnection and removeComposioPlugin before the remote delete', async () => {
+      connectorModelMock.findManageableByIdentifier.mockResolvedValue({
+        agentId: EXTERNAL_AGENT_ID,
+        id: 'conn-ext',
+        metadata: { composio: { connectedAccountId: 'ca-1' } },
+        userId: 'user_test',
+        visibility: 'public',
+      });
+
+      await expect(
+        extCaller().deleteConnection({
+          agentId: EXTERNAL_AGENT_ID,
+          connectedAccountId: 'ca-1',
+          identifier: 'gmail',
+        }),
+      ).rejects.toMatchObject(externalError);
+      await expect(
+        extCaller().removeComposioPlugin({ agentId: EXTERNAL_AGENT_ID, identifier: 'gmail' }),
+      ).rejects.toMatchObject(externalError);
+
+      expect(connectorModelMock.delete).not.toHaveBeenCalled();
+    });
+
+    it('blocks createConnection to an external agent before linking a remote account', async () => {
+      connectorModelMock.findManageableByIdentifier.mockResolvedValue(null);
+
+      await expect(
+        extCaller().createConnection({
+          agentId: EXTERNAL_AGENT_ID,
+          appSlug: 'gmail',
+          identifier: 'gmail',
+          label: 'Gmail',
+        }),
+      ).rejects.toMatchObject(externalError);
+
+      expect(connectorModelMock.create).not.toHaveBeenCalled();
+      expect(connectorModelMock.createUnlessIdentifierHeld).not.toHaveBeenCalled();
+    });
   });
 });
