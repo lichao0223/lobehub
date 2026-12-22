@@ -44,7 +44,9 @@ export interface ResolvedWorkspaceScope {
   workspaceId: string | null;
 }
 
-const readPathname = (): string => (typeof window === 'undefined' ? '' : window.location.pathname);
+// `window` may exist without `location` in test harnesses that stub it for Electron IPC.
+const readPathname = (): string =>
+  typeof window === 'undefined' || !window.location ? '' : window.location.pathname;
 
 let state: WorkspaceScopeState = { pathname: readPathname(), workspaces: [] };
 
