@@ -3,6 +3,7 @@
 import { memo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { useFeatureGateEnabled } from '@/features/AdminConsole/FeatureGates/useFeatureGates';
 import { marketplaceAppPath } from '@/features/Marketplace/paths';
 
 import { buildSlackOpenBotUrl } from '../../constants';
@@ -29,6 +30,9 @@ interface SlackBodyProps {
 const SlackBody = memo<SlackBodyProps>(
   ({ existingLink, lobeAccount, platformMeta, randomId, signInUrl, tokenData, userAvatar }) => {
     const { t } = useTranslation('messenger');
+    // Disconnecting an old account happens on the bot's marketplace page, so a
+    // closed `marketplace` gate keeps the explanation and drops that CTA (CUST-030).
+    const marketplaceEnabled = useFeatureGateEnabled('marketplace');
     const [done, setDone] = useState(false);
 
     const platformLabel = platformMeta?.name ?? 'Slack';
@@ -71,7 +75,7 @@ const SlackBody = memo<SlackBodyProps>(
         blockingNotice={
           rebindBlocked
             ? {
-                ctaHref: marketplaceAppPath('slack'),
+                ctaHref: marketplaceEnabled ? marketplaceAppPath('slack') : undefined,
                 ctaLabel: t('verify.confirm.relink.openApp'),
                 description: t('verify.confirm.relink.disconnectInMarketplace', {
                   account:

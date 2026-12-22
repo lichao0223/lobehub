@@ -10,6 +10,7 @@ import { useTranslation } from 'react-i18next';
 import { useActiveWorkspaceId } from '@/business/client/hooks/useActiveWorkspaceId';
 import { useIsWorkspaceOwner } from '@/business/client/hooks/useIsWorkspaceOwner';
 import AsyncBoundary from '@/components/AsyncBoundary';
+import { useFeatureGateEnabled } from '@/features/AdminConsole/FeatureGates/useFeatureGates';
 import { createAgentSkillStoreModal } from '@/features/AgentSkillStore';
 import ActionDropdown from '@/features/ChatInput/ActionBar/components/ActionDropdown';
 import ToolItem from '@/features/ChatInput/ActionBar/Tools/ToolItem';
@@ -48,6 +49,7 @@ const Tools = ({ agentId, group, onOpenDetail }: Props) => {
   const { t } = useTranslation(['setting', 'tool']);
   const tools = useControls();
   const navigate = useWorkspaceAwareNavigate();
+  const isMarketplaceEnabled = useFeatureGateEnabled('marketplace');
   const [open, setOpen] = useState(false);
 
   const activeWorkspaceId = useActiveWorkspaceId();
@@ -140,25 +142,27 @@ const Tools = ({ agentId, group, onOpenDetail }: Props) => {
                 : t('settingTool.item.disabled')}
             </Text>
           </Flexbox>
-          <Button
-            size="small"
-            variant="ghost"
-            onClick={() => {
-              setOpen(false);
-              navigate(
-                connector.agentId
-                  ? ownConnectionSettingsPath(connector.id)
-                  : buildInstalledDetailPath(
-                      'mcp',
-                      connector.identifier,
-                      'mcp-connector',
-                      connector.visibility,
-                    ),
-              );
-            }}
-          >
-            {t('settingAgent.tools.connection.manage')}
-          </Button>
+          {isMarketplaceEnabled ? (
+            <Button
+              size="small"
+              variant="ghost"
+              onClick={() => {
+                setOpen(false);
+                navigate(
+                  connector.agentId
+                    ? ownConnectionSettingsPath(connector.id)
+                    : buildInstalledDetailPath(
+                        'mcp',
+                        connector.identifier,
+                        'mcp-connector',
+                        connector.visibility,
+                      ),
+                );
+              }}
+            >
+              {t('settingAgent.tools.connection.manage')}
+            </Button>
+          ) : null}
         </Flexbox>
       );
     }
@@ -211,7 +215,7 @@ const Tools = ({ agentId, group, onOpenDetail }: Props) => {
               items={items}
               onClose={() => setOpen(false)}
               onConnectForAgent={
-                isComposioEnabled && tools.canEdit
+                isMarketplaceEnabled && isComposioEnabled && tools.canEdit
                   ? () => {
                       setOpen(false);
                       createAgentSkillStoreModal(agentId);

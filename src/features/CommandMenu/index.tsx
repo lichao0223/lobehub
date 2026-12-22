@@ -8,6 +8,7 @@ import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 
 import AgentAvatar from '@/components/AgentAvatar';
+import { useFeatureGateEnabled } from '@/features/AdminConsole/FeatureGates/useFeatureGates';
 import { useActiveLocation } from '@/hooks/useActiveLocation';
 import { useGlobalStore } from '@/store/global';
 
@@ -40,6 +41,9 @@ interface VisibleSearchResults {
  */
 const CommandMenuContent = memo<CommandMenuContentProps>(({ isClosing, onClose }) => {
   const { t } = useTranslation('common');
+  // Without the marketplace's permanent typed-search entries a no-hit query
+  // leaves the unfiltered view genuinely empty (see `Command.Empty` below).
+  const marketplaceEnabled = useFeatureGateEnabled('marketplace');
   const {
     handleBack,
     handleSendToSelectedAgent,
@@ -179,12 +183,17 @@ const CommandMenuContent = memo<CommandMenuContentProps>(({ isClosing, onClose }
                since force-mounted items aren't counted by cmdk's internal filter.
                The unfiltered search view also renders the marketplace fallback
                entries whenever the search settles with no results, so it is
-               never truly empty. */}
+               never truly empty — unless the `marketplace` gate is closed, where
+               those entries are gone and a query with no hit must say so. */}
             {!(
               hasSearch &&
               (searchResults.length > 0 ||
                 isSearching ||
-                (!page && !selectedAgent && !typeFilter && !search.trimStart().startsWith('@')))
+                (marketplaceEnabled &&
+                  !page &&
+                  !selectedAgent &&
+                  !typeFilter &&
+                  !search.trimStart().startsWith('@')))
             ) && <Command.Empty>{t('cmdk.noResults')}</Command.Empty>}
 
             {/* Show send command when agent is selected */}

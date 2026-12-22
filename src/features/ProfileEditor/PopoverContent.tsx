@@ -5,6 +5,7 @@ import { memo, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { ICON_SIZE } from '@/const/iconSize';
+import { useFeatureGateEnabled } from '@/features/AdminConsole/FeatureGates/useFeatureGates';
 import { ScrollSignalProvider } from '@/features/ChatInput/ActionBar/Tools/ScrollSignalContext';
 import ToolsList, { toolsListStyles } from '@/features/ChatInput/ActionBar/Tools/ToolsList';
 import { getAgentPickerManageLibraryPath } from '@/features/Marketplace/paths';
@@ -73,6 +74,7 @@ const PopoverContent = memo<PopoverContentProps>((props) => {
   const { items, manageSkills, onClose, onConnectForAgent, onOpenStore, toolsOnly } = props;
   const { t } = useTranslation('setting');
   const navigate = useWorkspaceAwareNavigate();
+  const isMarketplaceEnabled = useFeatureGateEnabled('marketplace');
   const [searchKeyword, setSearchKeyword] = useState('');
 
   const filteredItems = useMemo(
@@ -99,50 +101,52 @@ const PopoverContent = memo<PopoverContentProps>((props) => {
       <ScrollSignalProvider className={styles.scroller} style={{ flex: 1 }}>
         {isEmpty ? <Empty /> : <ToolsList items={filteredItems} />}
       </ScrollSignalProvider>
-      <div className={styles.footer}>
-        {onConnectForAgent ? (
+      {isMarketplaceEnabled ? (
+        <div className={styles.footer}>
+          {onConnectForAgent ? (
+            <div
+              className={toolsListStyles.item}
+              role="button"
+              tabIndex={0}
+              onClick={onConnectForAgent}
+            >
+              <div className={toolsListStyles.itemIcon}>
+                <Icon icon={UserRoundPlus} size={ICON_SIZE.xl} />
+              </div>
+              <div className={toolsListStyles.itemContent}>
+                {t('settingAgent.tools.connection.connectForAgent')}
+              </div>
+              <Icon className={styles.trailingIcon} icon={ChevronRight} size={ICON_SIZE.md} />
+            </div>
+          ) : null}
+          {onOpenStore ? (
+            <div className={toolsListStyles.item} role="button" tabIndex={0} onClick={onOpenStore}>
+              <div className={toolsListStyles.itemIcon}>
+                <Icon icon={Store} size={ICON_SIZE.xl} />
+              </div>
+              <div className={toolsListStyles.itemContent}>{t('skillStore.title')}</div>
+              <Icon className={styles.trailingIcon} icon={ChevronRight} size={ICON_SIZE.md} />
+            </div>
+          ) : null}
           <div
             className={toolsListStyles.item}
             role="button"
             tabIndex={0}
-            onClick={onConnectForAgent}
+            onClick={() => {
+              onClose?.();
+              navigate(getAgentPickerManageLibraryPath(manageSkills ? 'skills' : 'tools'));
+            }}
           >
             <div className={toolsListStyles.itemIcon}>
-              <Icon icon={UserRoundPlus} size={ICON_SIZE.xl} />
+              <Icon icon={Settings} size={ICON_SIZE.xl} />
             </div>
             <div className={toolsListStyles.itemContent}>
-              {t('settingAgent.tools.connection.connectForAgent')}
+              {t(toolsOnly ? 'tools.picker.management' : 'tools.plugins.management')}
             </div>
-            <Icon className={styles.trailingIcon} icon={ChevronRight} size={ICON_SIZE.md} />
+            <Icon className={styles.trailingIcon} icon={ExternalLink} size={ICON_SIZE.md} />
           </div>
-        ) : null}
-        {onOpenStore ? (
-          <div className={toolsListStyles.item} role="button" tabIndex={0} onClick={onOpenStore}>
-            <div className={toolsListStyles.itemIcon}>
-              <Icon icon={Store} size={ICON_SIZE.xl} />
-            </div>
-            <div className={toolsListStyles.itemContent}>{t('skillStore.title')}</div>
-            <Icon className={styles.trailingIcon} icon={ChevronRight} size={ICON_SIZE.md} />
-          </div>
-        ) : null}
-        <div
-          className={toolsListStyles.item}
-          role="button"
-          tabIndex={0}
-          onClick={() => {
-            onClose?.();
-            navigate(getAgentPickerManageLibraryPath(manageSkills ? 'skills' : 'tools'));
-          }}
-        >
-          <div className={toolsListStyles.itemIcon}>
-            <Icon icon={Settings} size={ICON_SIZE.xl} />
-          </div>
-          <div className={toolsListStyles.itemContent}>
-            {t(toolsOnly ? 'tools.picker.management' : 'tools.plugins.management')}
-          </div>
-          <Icon className={styles.trailingIcon} icon={ExternalLink} size={ICON_SIZE.md} />
         </div>
-      </div>
+      ) : null}
     </Flexbox>
   );
 });

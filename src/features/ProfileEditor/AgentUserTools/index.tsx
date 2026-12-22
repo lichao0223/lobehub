@@ -5,6 +5,7 @@ import { memo } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { useActiveWorkspaceId } from '@/business/client/hooks/useActiveWorkspaceId';
+import { useFeatureGateEnabled } from '@/features/AdminConsole/FeatureGates/useFeatureGates';
 import { getManageLibraryPath } from '@/features/Marketplace/paths';
 import SharedAgentTool, { type AgentToolProps } from '@/features/ProfileEditor/AgentTool';
 import { type ToolGroupMeta } from '@/features/ProfileEditor/ToolListGroup';
@@ -26,10 +27,11 @@ const AgentUserTools = memo<AgentToolProps>((props) => {
   const inWorkspace = !!useActiveWorkspaceId();
   const activeAgentId = useAgentStore((s) => s.activeAgentId);
   const effectiveAgentId = agentId || activeAgentId || '';
+  const isMarketplaceEnabled = useFeatureGateEnabled('marketplace');
 
   const isSkills = toolProps.kind === 'skills';
   const group: ToolGroupMeta = {
-    extra: (
+    extra: isMarketplaceEnabled ? (
       <Button
         size={'small'}
         variant={'ghost'}
@@ -37,7 +39,7 @@ const AgentUserTools = memo<AgentToolProps>((props) => {
       >
         {t('settingAgent.tools.manageLibrary')}
       </Button>
-    ),
+    ) : undefined,
     plain: true,
     title: t(
       isSkills ? 'settingAgent.skillsPage.group.title' : 'settingAgent.toolsPage.group.title',

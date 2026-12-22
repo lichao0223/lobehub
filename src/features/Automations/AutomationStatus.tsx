@@ -7,6 +7,7 @@ import * as stylex from '@stylexjs/stylex';
 import { memo } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { useFeatureGateEnabled } from '@/features/AdminConsole/FeatureGates/useFeatureGates';
 import WorkspaceLink from '@/features/Workspace/WorkspaceLink';
 
 import { type ConnectorRef, connectorSettingsPath } from './connectorSettingsPath';
@@ -68,10 +69,14 @@ interface AutomationStatusReasonProps {
  */
 export const AutomationStatusReason = memo<AutomationStatusReasonProps>(({ connector, item }) => {
   const { t } = useTranslation('setting');
+  // The remedy links into the marketplace's installed connectors, so a closed
+  // `marketplace` gate keeps the reason text and drops only the link (CUST-030).
+  const marketplaceEnabled = useFeatureGateEnabled('marketplace');
   const status = resolveAutomationStatus(item);
   if (!status.reasonKey) return null;
 
   const reason = t(status.reasonKey as any);
+  const canReconnect = status.remedy === 'reconnect' && marketplaceEnabled;
 
   return (
     <span
@@ -81,7 +86,7 @@ export const AutomationStatusReason = memo<AutomationStatusReasonProps>(({ conne
       )}
     >
       {reason}
-      {status.remedy === 'reconnect' && (
+      {canReconnect && (
         <>
           {' '}
           <WorkspaceLink to={connectorSettingsPath(connector)} {...stylex.props(styles.link)}>

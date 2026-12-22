@@ -8,6 +8,7 @@ import { useTranslation } from 'react-i18next';
 import { ProductLogo } from '@/components/Branding';
 import InlineErrorText from '@/components/InlineErrorText';
 import { ICON_DISPLAY_SIZE, ICON_SIZE } from '@/const/iconSize';
+import { useFeatureGateEnabled } from '@/features/AdminConsole/FeatureGates/useFeatureGates';
 import { marketplaceAppPath } from '@/features/Marketplace/paths';
 import { messengerService } from '@/services/messenger';
 import { messengerActions, messengerSelectors, useMessengerStore } from '@/store/messenger';
@@ -146,7 +147,8 @@ export interface InfoRow {
 
 export interface ConfirmCardProps {
   blockingNotice?: {
-    ctaHref: string;
+    /** Omitted when the remedy has nowhere to go (e.g. its marketplace page is gated off). */
+    ctaHref?: string;
     ctaLabel: string;
     description: string;
     title: string;
@@ -270,9 +272,11 @@ export const ConfirmCard = memo<ConfirmCardProps>(
                 <Text style={{ fontSize: 13 }} type="secondary">
                   {blockingNotice.description}
                 </Text>
-                <Button block href={blockingNotice.ctaHref}>
-                  {blockingNotice.ctaLabel}
-                </Button>
+                {blockingNotice.ctaHref && (
+                  <Button block href={blockingNotice.ctaHref}>
+                    {blockingNotice.ctaLabel}
+                  </Button>
+                )}
               </Flexbox>
             </Flexbox>
           </Block>
@@ -347,6 +351,9 @@ export interface SuccessCardProps {
 
 export const SuccessCard = memo<SuccessCardProps>(({ openBotUrl, platform, platformLabel }) => {
   const { t } = useTranslation('messenger');
+  // The secondary CTA lands on the bot's marketplace app page; a closed
+  // `marketplace` gate keeps the success state and any bot deep link (CUST-030).
+  const marketplaceEnabled = useFeatureGateEnabled('marketplace');
 
   return (
     <Flexbox align="center" className={styles.card} gap={24}>
@@ -367,14 +374,16 @@ export const SuccessCard = memo<SuccessCardProps>(({ openBotUrl, platform, platf
         )}
         {/* Mirror the Slack/Discord install callback's landing page so every
             platform's flow ends back on its Marketplace app. */}
-        <Button
-          block
-          href={marketplaceAppPath(platform)}
-          size="large"
-          variant={openBotUrl ? 'outline' : 'primary'}
-        >
-          {t('verify.success.backToLobeHub')}
-        </Button>
+        {marketplaceEnabled && (
+          <Button
+            block
+            href={marketplaceAppPath(platform)}
+            size="large"
+            variant={openBotUrl ? 'outline' : 'primary'}
+          >
+            {t('verify.success.backToLobeHub')}
+          </Button>
+        )}
       </Flexbox>
     </Flexbox>
   );
