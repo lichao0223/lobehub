@@ -4,6 +4,7 @@ import { confirmModal, toast } from '@lobehub/ui';
 import { useTranslation } from 'react-i18next';
 
 import { useActiveWorkspaceId } from '@/business/client/hooks/useActiveWorkspaceId';
+import { useFeatureGateEnabled } from '@/features/AdminConsole/FeatureGates/useFeatureGates';
 import { createAgentSkillStoreModal } from '@/features/AgentSkillStore';
 import { MARKETPLACE_INSTALLED_CONNECTORS_PATH } from '@/features/Marketplace/paths';
 import { useItemDetailStore } from '@/features/ProfileEditor/itemDetailStore';
@@ -40,6 +41,7 @@ export const useOwnConnection = (agentId: string) => {
   const { t } = useTranslation('setting');
   const navigate = useWorkspaceAwareNavigate();
   const inWorkspace = !!useActiveWorkspaceId();
+  const isMarketplaceEnabled = useFeatureGateEnabled('marketplace');
   const copyConnectorToAgent = useToolStore((s) => s.copyConnectorToAgent);
   const detachConnectorFromAgent = useToolStore((s) => s.detachConnectorFromAgent);
   const updateAgentConfigById = useAgentStore((s) => s.updateAgentConfigById);
@@ -55,6 +57,7 @@ export const useOwnConnection = (agentId: string) => {
   /** Give the agent a connection of its own, starting from the library's. */
   const create = async (library: ConnectorWithTools) => {
     if (isComposioConnection(library)) {
+      if (!isMarketplaceEnabled) return;
       createAgentSkillStoreModal(agentId);
       return;
     }
@@ -145,5 +148,5 @@ export const useOwnConnection = (agentId: string) => {
       title: t('settingAgent.tools.connection.removeConfirm.title', { name: own.name }),
     });
 
-  return { create, manage, remove, revertToLibrary };
+  return { create, isMarketplaceEnabled, manage, remove, revertToLibrary };
 };

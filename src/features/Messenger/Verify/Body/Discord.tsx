@@ -3,6 +3,7 @@
 import { memo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { useFeatureGateEnabled } from '@/features/AdminConsole/FeatureGates/useFeatureGates';
 import { marketplaceAppPath } from '@/features/Marketplace/paths';
 
 import { buildDiscordOpenBotUrl } from '../../constants';
@@ -29,6 +30,9 @@ interface DiscordBodyProps {
 const DiscordBody = memo<DiscordBodyProps>(
   ({ existingLink, lobeAccount, platformMeta, randomId, signInUrl, tokenData, userAvatar }) => {
     const { t } = useTranslation('messenger');
+    // Disconnecting an old account happens on the bot's marketplace page, so a
+    // closed `marketplace` gate keeps the explanation and drops that CTA (CUST-030).
+    const marketplaceEnabled = useFeatureGateEnabled('marketplace');
     const [done, setDone] = useState(false);
 
     const platformLabel = platformMeta?.name ?? 'Discord';
@@ -68,7 +72,7 @@ const DiscordBody = memo<DiscordBodyProps>(
         blockingNotice={
           rebindBlocked
             ? {
-                ctaHref: marketplaceAppPath('discord'),
+                ctaHref: marketplaceEnabled ? marketplaceAppPath('discord') : undefined,
                 ctaLabel: t('verify.confirm.relink.openApp'),
                 description: t('verify.confirm.relink.disconnectInMarketplace', {
                   account:

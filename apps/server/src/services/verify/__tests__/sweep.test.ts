@@ -420,4 +420,84 @@ describe('sweepStuckVerifyRuns', () => {
     releaseUndeliveredRound.mockResolvedValue(false);
     expect((await sweepStuckVerifyRuns(db, { now: NOW })).skipped).toBe(1);
   });
+
+  describe('a round stranded on a transient marker', () => {
+    // `repairing` and `collecting_evidence` are durable writes whose follow-up
+    // work runs outside the request. When that work never lands — the repair
+    // agent died, the host stopped scheduling evidence collection — nothing
+    // re-reads the marker, so the round reads "repairing" forever and the task
+    // page shows a repair that will never finish.
+    it('re-derives a repairing round whose repair child never settled', async () => {
+      singlePage([
+        stuckRun({
+          status: 'repairing',
+          updatedAt: new Date(NOW.getTime() - VERIFY_ABANDONED_MS - 1000),
+        }),
+      ]);
+      resultListByRun.mockResolvedValue([
+        { checkItemId: 'c1', repairOperationId: 'repair-op', status: 'failed', verdict: 'failed' },
+        { checkItemId: 'c2', status: 'passed', verdict: 'passed' },
+      ]);
+      operationFindById.mockResolvedValue({ id: 'repair-op', status: 'error' });
+
+      const outcome = await sweepStuckVerifyRuns(db, { now: NOW });
+
+      expect(outcome.settled).toEqual(['run-1']);
+      // The verdicts that triggered the repair are on disk; only the marker lied.
+      expect(recompute).toHaveBeenCalledWith('op-1');
+      // Re-driving the task here would spawn another repair against the same
+      // failure — the round has to settle as failed, not start a second repair.
+      expect(finalizeVerifyRun).not.toHaveBeenCalled();
+      expect(upsertByCheckItem).not.toHaveBeenCalled();
+    });
+
+    it('re-derives a round stuck collecting evidence', async () => {
+      singlePage([
+        stuckRun({
+          status: 'collecting_evidence',
+          updatedAt: new Date(NOW.getTime() - VERIFY_ABANDONED_MS - 1000),
+        }),
+      ]);
+      resultListByRun.mockResolvedValue([
+        { checkItemId: 'c1', status: 'passed', verdict: 'passed' },
+        { checkItemId: 'c2', status: 'passed', verdict: 'passed' },
+      ]);
+
+      const outcome = await sweepStuckVerifyRuns(db, { now: NOW });
+
+      expect(outcome.settled).toEqual(['run-1']);
+      expect(recompute).toHaveBeenCalledWith('op-1');
+    });
+
+    it('leaves a repairing round alone while its repair child is still live', async () => {
+      singlePage([
+        stuckRun({
+          status: 'repairing',
+          updatedAt: new Date(NOW.getTime() - VERIFY_ABANDONED_MS - 1000),
+        }),
+      ]);
+      resultListByRun.mockResolvedValue([
+        { checkItemId: 'c1', repairOperationId: 'repair-op', status: 'failed', verdict: 'failed' },
+      ]);
+      operationFindById.mockResolvedValue({ id: 'repair-op', status: 'running' });
+
+      const outcome = await sweepStuckVerifyRuns(db, { now: NOW });
+
+      expect(outcome.skipped).toBe(1);
+      expect(recompute).not.toHaveBeenCalled();
+    });
+
+    it('does not touch a repairing round before the abandoned bound', async () => {
+      singlePage([stuckRun({ status: 'repairing', updatedAt: new Date(NOW.getTime() - 60_000) })]);
+      resultListByRun.mockResolvedValue([
+        { checkItemId: 'c1', repairOperationId: 'repair-op', status: 'failed', verdict: 'failed' },
+      ]);
+      operationFindById.mockResolvedValue({ id: 'repair-op', status: 'error' });
+
+      const outcome = await sweepStuckVerifyRuns(db, { now: NOW });
+
+      expect(outcome.skipped).toBe(1);
+      expect(recompute).not.toHaveBeenCalled();
+    });
+  });
 });

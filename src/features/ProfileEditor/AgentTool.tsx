@@ -30,6 +30,7 @@ import { useTranslation } from 'react-i18next';
 
 import MarketSkillIcon from '@/components/MarketSkillIcon';
 import { ICON_DISPLAY_SIZE } from '@/const/iconSize';
+import { useFeatureGateEnabled } from '@/features/AdminConsole/FeatureGates/useFeatureGates';
 import ActionDropdown from '@/features/ChatInput/ActionBar/components/ActionDropdown';
 import ComposioServerItem from '@/features/ChatInput/ActionBar/Tools/ComposioServerItem';
 import ComposioSkillIcon, {
@@ -146,6 +147,7 @@ const AgentTool = memo<AgentToolProps>(
     const { t } = useTranslation('setting');
     const activeAgentId = useAgentStore((s) => s.activeAgentId);
     const effectiveAgentId = agentId || activeAgentId || '';
+    const isMarketplaceEnabled = useFeatureGateEnabled('marketplace');
     const isExternal = useIsExternalAgent(effectiveAgentId);
     const { allowed: canEditPermission } = usePermission('edit_own_content');
     const canEdit = canEditPermission && !isExternal;
@@ -1098,10 +1100,14 @@ const AgentTool = memo<AgentToolProps>(
               manageSkills={kind === 'skills'}
               toolsOnly={kind === 'tools'}
               onClose={() => setDropdownOpen(false)}
-              onOpenStore={() => {
-                setDropdownOpen(false);
-                createSkillStoreModal();
-              }}
+              onOpenStore={
+                isMarketplaceEnabled
+                  ? () => {
+                      setDropdownOpen(false);
+                      createSkillStoreModal();
+                    }
+                  : undefined
+              }
             />
           )}
           positionerProps={{

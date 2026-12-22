@@ -25,6 +25,7 @@ import { useTranslation } from 'react-i18next';
 import AgentAvatar from '@/components/AgentAvatar';
 import { ICON_SIZE } from '@/const/iconSize';
 import type { FtsSearchResult } from '@/database/repositories/ftsSearch';
+import { useFeatureGateEnabled } from '@/features/AdminConsole/FeatureGates/useFeatureGates';
 import { goalItemPath } from '@/features/AgentGoals/goalItemPath';
 import { taskDetailPath } from '@/features/AgentTasks/shared/taskDetailPath';
 import { useCommandMenuContext } from '@/features/CommandMenu/CommandMenuContext';
@@ -85,6 +86,9 @@ const SearchResults = memo<SearchResultsProps>(
     const { t: tImage } = useTranslation('image');
     const { t: tVideo } = useTranslation('video');
     const navigate = useWorkspaceAwareNavigate();
+    // A closed `marketplace` gate removes every marketplace row and route out of
+    // the menu: non-marketplace search keeps working untouched (CUST-030).
+    const marketplaceEnabled = useFeatureGateEnabled('marketplace');
     const { menuContext } = useCommandMenuContext();
     const imageTopics = useImageStore(imageGenerationTopicSelectors.generationTopics);
     const activeImageTopicId = useImageStore((s) => s.activeGenerationTopicId);
@@ -436,6 +440,11 @@ const SearchResults = memo<SearchResultsProps>(
     const taskResults = results.filter((r) => r.type === 'task');
     const goalResults = results.filter((r) => r.type === 'goal');
     const assistantResults = results.filter((r) => r.type === 'communityAgent');
+    // Typed searches (`type:mcp`) still return marketplace rows from the server;
+    // a closed gate drops them here so nothing market-shaped is left on screen.
+    const visibleMcpResults = marketplaceEnabled ? mcpResults : [];
+    const visiblePluginResults = marketplaceEnabled ? pluginResults : [];
+    const visibleAssistantResults = marketplaceEnabled ? assistantResults : [];
     const localResultCount = localImageTopicResults.length + localVideoTopicResults.length;
     const visibleResultPositions = createVisibleResultPositionMap<FtsSearchResult>(
       [
@@ -450,9 +459,9 @@ const SearchResults = memo<SearchResultsProps>(
         fileResults,
         folderResults,
         knowledgeBaseResults,
-        mcpResults,
-        pluginResults,
-        assistantResults,
+        visibleMcpResults,
+        visiblePluginResults,
+        visibleAssistantResults,
       ],
       localResultCount,
     );
@@ -513,6 +522,9 @@ const SearchResults = memo<SearchResultsProps>(
 
     // Marketplace types are absent from the aggregate response (it is DB-only),
     // so their "Search More" entries must not depend on a non-zero result count.
+    // A closed `marketplace` gate empties the rows below and the fallback group,
+    // which also keeps the `/marketplace/...` cases of `handleNavigate`
+    // unreachable from the menu (CUST-030).
     const MARKETPLACE_TYPES: ValidSearchType[] = ['mcp', 'plugin', 'communityAgent'];
 
     // Helper to render "Search More" button
@@ -704,24 +716,24 @@ const SearchResults = memo<SearchResultsProps>(
           </Command.Group>
         )}
 
-        {mcpResults.length > 0 && (
+        {visibleMcpResults.length > 0 && (
           <Command.Group forceMount>
-            {mcpResults.map((result) => renderResultItem(result))}
-            {renderSearchMore('mcp', mcpResults.length)}
+            {visibleMcpResults.map((result) => renderResultItem(result))}
+            {renderSearchMore('mcp', visibleMcpResults.length)}
           </Command.Group>
         )}
 
-        {pluginResults.length > 0 && (
+        {visiblePluginResults.length > 0 && (
           <Command.Group forceMount>
-            {pluginResults.map((result) => renderResultItem(result))}
-            {renderSearchMore('plugin', pluginResults.length)}
+            {visiblePluginResults.map((result) => renderResultItem(result))}
+            {renderSearchMore('plugin', visiblePluginResults.length)}
           </Command.Group>
         )}
 
-        {assistantResults.length > 0 && (
+        {visibleAssistantResults.length > 0 && (
           <Command.Group forceMount>
-            {assistantResults.map((result) => renderResultItem(result))}
-            {renderSearchMore('communityAgent', assistantResults.length)}
+            {visibleAssistantResults.map((result) => renderResultItem(result))}
+            {renderSearchMore('communityAgent', visibleAssistantResults.length)}
           </Command.Group>
         )}
 
@@ -731,12 +743,13 @@ const SearchResults = memo<SearchResultsProps>(
           hasLocalTopicResults,
           hasResults,
           isLoading,
+          marketplaceEnabled,
           typeFilter,
         }) && (
           <Command.Group forceMount>
-            {renderSearchMore('mcp', mcpResults.length)}
-            {renderSearchMore('plugin', pluginResults.length)}
-            {renderSearchMore('communityAgent', assistantResults.length)}
+            {renderSearchMore('mcp', visibleMcpResults.length)}
+            {renderSearchMore('plugin', visiblePluginResults.length)}
+            {renderSearchMore('communityAgent', visibleAssistantResults.length)}
           </Command.Group>
         )}
 

@@ -6,6 +6,7 @@ import { ArrowUpRight, Check, Copy } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { useFeatureGateEnabled } from '@/features/AdminConsole/FeatureGates/useFeatureGates';
 import { marketplaceAppPath } from '@/features/Marketplace/paths';
 import { PlatformAvatar, SUPPORTED_MESSENGER_PLATFORMS } from '@/features/Messenger/constants';
 import { useWorkspaceAwareNavigate } from '@/features/Workspace/useWorkspaceAwareNavigate';
@@ -23,6 +24,10 @@ const DESKTOP_FEATURES = ['files', 'tools', 'focus'] as const;
 const AppsPage = () => {
   const { t } = useTranslation('setting');
   const navigate = useWorkspaceAwareNavigate();
+  // Each messenger app is installed from its marketplace page, so a closed
+  // `marketplace` gate drops the "open app" button and keeps the channel row
+  // itself as information (CUST-030).
+  const marketplaceEnabled = useFeatureGateEnabled('marketplace');
   const [copied, setCopied] = useState(false);
 
   const copyInstallCommand = async () => {
@@ -105,14 +110,16 @@ const AppsPage = () => {
                 <Text style={{ flex: 1 }} weight={500}>
                   {platform.name}
                 </Text>
-                <Button
-                  icon={ArrowUpRight}
-                  iconPosition="end"
-                  size="small"
-                  onClick={() => navigate(marketplaceAppPath(platform.id))}
-                >
-                  {t('apps.messenger.openApp')}
-                </Button>
+                {marketplaceEnabled && (
+                  <Button
+                    icon={ArrowUpRight}
+                    iconPosition="end"
+                    size="small"
+                    onClick={() => navigate(marketplaceAppPath(platform.id))}
+                  >
+                    {t('apps.messenger.openApp')}
+                  </Button>
+                )}
               </div>
             ))}
           </article>

@@ -28,6 +28,15 @@ import { VerifyCriterionModel } from './verifyCriterion';
 /** What auto-repair decided for a failed round (`verify_runs.metadata.autoRepair`). */
 export type VerifyAutoRepairOutcome = 'declined' | 'spawned';
 
+/**
+ * Statuses that are a durable MARKER for work happening elsewhere, with no
+ * in-process watcher of their own: `repairing` waits on a spawned repair agent,
+ * `collecting_evidence` on builder-side submission. Both are written by a
+ * request and un-set by post-response work that the host may never schedule, so
+ * a stranded one needs the same re-derivation `verifying` gets.
+ */
+const TRANSIENT_MARKER_STATUSES: VerifyRunStatus[] = ['repairing', 'collecting_evidence'];
+
 export interface VerifyRunState {
   /** `declined` makes a failed round with `auto_repair` checks final. */
   verifyAutoRepair: VerifyAutoRepairOutcome | null;
@@ -742,6 +751,15 @@ export class VerifyRunModel {
     const conditions = [
       or(
         eq(verifyRuns.status, 'verifying'),
+        // `repairing` / `collecting_evidence` are durable markers whose follow-up
+        // work runs outside the request. Nothing re-reads them, so a round whose
+        // repair agent died or whose evidence collection was never scheduled
+        // reads that way forever. The sweep re-derives the rollup from the
+        // results that are already on disk.
+        and(
+          inArray(verifyRuns.status, TRANSIENT_MARKER_STATUSES),
+          isNotNull(verifyRuns.planConfirmedAt),
+        ),
         and(
           eq(verifyRuns.status, 'planned'),
           isNotNull(verifyRuns.planConfirmedAt),

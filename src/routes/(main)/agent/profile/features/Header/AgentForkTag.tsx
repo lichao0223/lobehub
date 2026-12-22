@@ -5,6 +5,7 @@ import { GitFork } from 'lucide-react';
 import { memo } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { useFeatureGateEnabled } from '@/features/AdminConsole/FeatureGates/useFeatureGates';
 import { useWorkspaceAwareNavigate } from '@/features/Workspace/useWorkspaceAwareNavigate';
 
 import { useAgentMarketTags } from './useAgentMarketTags';
@@ -16,9 +17,12 @@ import { useAgentMarketTags } from './useAgentMarketTags';
 const AgentForkTag = memo(() => {
   const { t } = useTranslation('setting');
   const navigate = useWorkspaceAwareNavigate();
+  // The tag is a link into the marketplace, so a closed `marketplace` gate
+  // hides it entirely instead of leaving a dead end (CUST-030).
+  const marketplaceEnabled = useFeatureGateEnabled('marketplace');
   const { forkSource } = useAgentMarketTags();
 
-  if (!forkSource) return null;
+  if (!forkSource || !marketplaceEnabled) return null;
 
   const handleClick = () => {
     if (forkSource?.identifier) {

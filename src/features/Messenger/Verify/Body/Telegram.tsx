@@ -3,6 +3,7 @@
 import { memo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { useFeatureGateEnabled } from '@/features/AdminConsole/FeatureGates/useFeatureGates';
 import { marketplaceAppPath } from '@/features/Marketplace/paths';
 
 import { buildTelegramBotUrl } from '../../constants';
@@ -29,6 +30,9 @@ interface TelegramBodyProps {
 const TelegramBody = memo<TelegramBodyProps>(
   ({ existingLink, lobeAccount, platformMeta, randomId, signInUrl, tokenData, userAvatar }) => {
     const { t } = useTranslation('messenger');
+    // Disconnecting an old account happens on the bot's marketplace page, so a
+    // closed `marketplace` gate keeps the explanation and drops that CTA (CUST-030).
+    const marketplaceEnabled = useFeatureGateEnabled('marketplace');
     const [done, setDone] = useState(false);
 
     const platformLabel = platformMeta?.name ?? 'Telegram';
@@ -66,7 +70,7 @@ const TelegramBody = memo<TelegramBodyProps>(
         blockingNotice={
           rebindBlocked
             ? {
-                ctaHref: marketplaceAppPath('telegram'),
+                ctaHref: marketplaceEnabled ? marketplaceAppPath('telegram') : undefined,
                 ctaLabel: t('verify.confirm.relink.openApp'),
                 description: t('verify.confirm.relink.disconnectInMarketplace', {
                   account:

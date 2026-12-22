@@ -6,12 +6,17 @@ const base = {
   hasLocalTopicResults: false,
   hasResults: false,
   isLoading: false,
+  marketplaceEnabled: true,
   typeFilter: undefined,
 };
 
 describe('shouldShowMarketplaceFallback', () => {
   it('should show once the search settles with no results', () => {
     expect(shouldShowMarketplaceFallback(base)).toBe(true);
+  });
+
+  it('should hide when the marketplace gate is closed', () => {
+    expect(shouldShowMarketplaceFallback({ ...base, marketplaceEnabled: false })).toBe(false);
   });
 
   it('should hide when the search has results', () => {
