@@ -107,11 +107,74 @@ describe('fetchUserAssistants', () => {
       id: 'bfda13713d20461aa76cf0a0b1224267',
       name: '项目文档助理',
       personality: '您是项目文档编写助理。',
+      tools: [],
     });
     expect(fetchImpl).toHaveBeenCalledTimes(1);
     expect(fetchImpl.mock.calls[0][0]).toBe(
       `${BASE_URL}/dev-platform/dev/de/digital-employees/user-assistants/by-user/${externalUserId}`,
     );
+  });
+
+  it('normalizes tools[]: drops entries missing id or endpoint, falls back name, dedupes allowedTools', async () => {
+    fetchImpl.mockResolvedValueOnce(
+      jsonResponse({
+        code: 0,
+        data: [
+          {
+            id: 'bfda13713d20461aa76cf0a0b1224267',
+            name: '项目文档助理',
+            tools: [
+              {
+                id: 't1',
+                name: '历史上的今天',
+                endpoint: 'https://open.bigmodel.cn/api/mcp-broker/proxy/this-day-in-history/mcp',
+                allowedTools: ['list_events', 'list_events', ' ', 'get_detail'],
+              },
+              // name 为空 → 回落到 id
+              { id: 't2', name: '', endpoint: 'http://192.168.63.31:3004/mcp', allowedTools: null },
+              // 缺 id / 缺 endpoint → 丢弃
+              { name: 'no id', endpoint: 'http://x/mcp' },
+              { id: 'no-endpoint', name: 'no endpoint' },
+              // allowedTools 有非字符串 / 空白 → 只保留非空字符串
+              {
+                id: 't3',
+                name: 'x',
+                endpoint: 'http://y/mcp',
+                allowedTools: ['  get_ip ', '', null, 1],
+              },
+              // 同 id 重复 → 只取第一条
+              { id: 't1', name: 'duplicate', endpoint: 'http://dup/mcp' },
+              null,
+            ],
+          },
+        ],
+      }),
+    );
+
+    const result = await call();
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.assistants[0].tools).toEqual([
+      {
+        allowedTools: ['list_events', 'get_detail'],
+        endpoint: 'https://open.bigmodel.cn/api/mcp-broker/proxy/this-day-in-history/mcp',
+        id: 't1',
+        name: '历史上的今天',
+      },
+      {
+        allowedTools: [],
+        endpoint: 'http://192.168.63.31:3004/mcp',
+        id: 't2',
+        name: 't2',
+      },
+      {
+        allowedTools: ['get_ip'],
+        endpoint: 'http://y/mcp',
+        id: 't3',
+        name: 'x',
+      },
+    ]);
   });
 
   it.each([

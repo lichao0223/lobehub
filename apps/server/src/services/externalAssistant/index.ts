@@ -24,6 +24,7 @@ import {
   updateExternalAgent,
 } from './agentMirror';
 import { fetchAssistantSkillsZip, fetchUserAssistants, skillsFingerprint } from './client';
+import { type ConnectorMirrorDeps, mirrorAssistantConnectors } from './connectorMirror';
 import { mirrorAssistantSkills } from './skillMirror';
 import type { AgentSyncOutcome, NormalizedAssistant, SyncSummary } from './types';
 import { EXTERNAL_AGENT_META_KEYS } from './types';
@@ -34,8 +35,15 @@ export {
   EXTERNAL_ASSISTANT_TIMEOUT_MS,
   fetchAssistantSkillsZip,
   fetchUserAssistants,
+  normalizeAssistant,
+  normalizeAssistantTools,
   skillsFingerprint,
 } from './client';
+export {
+  type ConnectorMirrorDeps,
+  externalConnectorMetadata,
+  mirrorAssistantConnectors,
+} from './connectorMirror';
 export { mirrorAssistantSkills, parseSkillsArchive, toSkillName } from './skillMirror';
 export * from './types';
 
@@ -65,11 +73,18 @@ export const defaultAgentMirror: AgentMirrorDeps = {
 
 export interface SyncExternalAssistantsDeps {
   agents?: Partial<AgentMirrorDeps>;
+  /** MCP 镜像依赖（`ConnectorModel` / `ConnectorToolModel`）；注入点，便于单测替换掉真实数据库模型。 */
+  connectors?: Partial<ConnectorMirrorDeps>;
   db: LobeChatDatabase;
   /** 拉助理列表；注入点，便于单测替换掉真实网络。 */
   fetchList?: typeof fetchUserAssistants;
   /** 拉技能 ZIP；注入点，便于单测替换掉真实网络。 */
   fetchSkillsZip?: typeof fetchAssistantSkillsZip;
+  /**
+   * 助理 MCP → agent 维度 connector；
+   * 注入点，便于单测断言「列表失败一条不写不删」「单助理 connector 失败不影响其它结果」。
+   */
+  mirrorConnectors?: typeof mirrorAssistantConnectors;
   /** ZIP → 技能；注入点，便于单测断言「指纹没变就不下载」。 */
   mirrorSkills?: typeof mirrorAssistantSkills;
   workspaceId?: string;
@@ -90,6 +105,7 @@ export async function syncExternalAssistants(
   const fetchList = deps.fetchList ?? fetchUserAssistants;
   const fetchSkillsZip = deps.fetchSkillsZip ?? fetchAssistantSkillsZip;
   const mirrorSkills = deps.mirrorSkills ?? mirrorAssistantSkills;
+  const mirrorConnectors = deps.mirrorConnectors ?? mirrorAssistantConnectors;
 
   const summary: SyncSummary = {
     created: 0,
@@ -121,7 +137,9 @@ export async function syncExternalAssistants(
         db,
         existing: localByExternalId.get(assistant.id),
         fetchSkillsZip,
+        mirrorConnectors,
         mirrorSkills,
+        connectorsDeps: deps.connectors,
         syncedAt,
         userId,
         workspaceId,
@@ -164,17 +182,21 @@ export async function syncExternalAssistants(
 }
 
 /**
- * 一个助理的三态处理：建 / 覆盖，然后按指纹决定要不要重下技能。
+ * 一个助理的三态处理：建 / 覆盖，然后镜像 MCP，再按指纹决定要不要重下技能。
  *
- * 技能失败的边界是「这个助理的技能」：不抛出、只把原因记进 outcome，agent 行本身
- * 已经按对端覆盖过了。
+ * 失败边界：
+ * - MCP 镜像失败只记 `reason`（`connectors failed: ...`），agent 行与技能照常；
+ * - 技能失败只记 `reason`（`skills failed: ...`），agent 行与 MCP 照常；
+ * 任一侧都不抛出、不让另一侧回滚。
  */
 async function syncOneAssistant(params: {
   agents: AgentMirrorDeps;
   assistant: NormalizedAssistant;
+  connectorsDeps?: Partial<ConnectorMirrorDeps>;
   db: LobeChatDatabase;
   existing?: { externalAssistantId: string; id: string };
   fetchSkillsZip: typeof fetchAssistantSkillsZip;
+  mirrorConnectors: typeof mirrorAssistantConnectors;
   mirrorSkills: typeof mirrorAssistantSkills;
   syncedAt: string;
   userId: string;
@@ -183,9 +205,11 @@ async function syncOneAssistant(params: {
   const {
     agents,
     assistant,
+    connectorsDeps,
     db,
     existing,
     fetchSkillsZip,
+    mirrorConnectors,
     mirrorSkills,
     syncedAt,
     userId,
@@ -204,28 +228,58 @@ async function syncOneAssistant(params: {
     action = 'created';
   }
 
+  const baseOutcome: Pick<AgentSyncOutcome, 'action' | 'agentId' | 'externalAssistantId' | 'name'> =
+    { action, agentId, externalAssistantId: assistant.id, name: assistant.name };
+  const reasons: string[] = [];
+
+  // MCP 镜像（§5.1）：失败只影响自己的 tools/connector 计数，不影响 agent 与技能。
+  // 外层只在列表拉取 ok:true 时才走到这里，所以本函数内的覆盖 / 删除都基于可信的列表。
+  let connectors: AgentSyncOutcome['connectors'];
+  try {
+    connectors = await mirrorConnectors(
+      {
+        agentId,
+        db,
+        externalAssistantId: assistant.id,
+        tools: assistant.tools,
+        userId,
+        workspaceId,
+      },
+      connectorsDeps as ConnectorMirrorDeps | undefined,
+    );
+  } catch (error) {
+    log('failed to mirror connectors of assistant %s: %o', assistant.id, error);
+    reasons.push(`connectors failed: ${(error as Error)?.message}`);
+  }
+
   const fingerprint = skillsFingerprint(assistant.skills);
   const stored = (await agents.readMetadata(db, userId, agentId, workspaceId))?.[
     EXTERNAL_AGENT_META_KEYS.skillsFingerprint
   ];
 
+  const finish = (
+    extra: Partial<Pick<AgentSyncOutcome, 'connectors' | 'reason' | 'skills'>> = {},
+  ): AgentSyncOutcome => {
+    const reasonParts = [...reasons, extra.reason].filter((part): part is string => !!part);
+    return {
+      ...baseOutcome,
+      ...(connectors ? { connectors } : {}),
+      ...(extra.skills ? { skills: extra.skills } : {}),
+      ...(reasonParts.length > 0 ? { reason: reasonParts.join('; ') } : {}),
+    };
+  };
+
   // 指纹没变（且不是首次）就不下 ZIP：一次登录 2 个助理、26 个技能，
   // 每次重下 240KB ZIP 是纯粹的浪费。
   if (typeof stored === 'string' && stored === fingerprint) {
-    return { action, agentId, externalAssistantId: assistant.id, name: assistant.name };
+    return finish();
   }
 
   const zip = await fetchSkillsZip(assistant.id);
   if (!zip.ok) {
     // 单个助理的技能失败只跳过它自己：agent 行已经同步好，指纹保持旧值，
     // 下次登录会再试一次。
-    return {
-      action,
-      agentId,
-      externalAssistantId: assistant.id,
-      name: assistant.name,
-      reason: `skills skipped: ${zip.reason}`,
-    };
+    return finish({ reason: `skills skipped: ${zip.reason}` });
   }
 
   try {
@@ -240,14 +294,8 @@ async function syncOneAssistant(params: {
       workspaceId,
     );
 
-    return { action, agentId, externalAssistantId: assistant.id, name: assistant.name, skills };
+    return finish({ skills });
   } catch (error) {
-    return {
-      action,
-      agentId,
-      externalAssistantId: assistant.id,
-      name: assistant.name,
-      reason: `skills failed: ${(error as Error)?.message}`,
-    };
+    return finish({ reason: `skills failed: ${(error as Error)?.message}` });
   }
 }

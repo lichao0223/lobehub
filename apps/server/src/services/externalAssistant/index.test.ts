@@ -2,12 +2,18 @@
 import type { LobeChatDatabase } from '@lobechat/database';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import type { mirrorAssistantConnectors } from './connectorMirror';
 import { syncExternalAssistants, type SyncExternalAssistantsDeps } from './index';
 import { EXTERNAL_AGENT_META_KEYS, EXTERNAL_AGENT_SOURCE } from './types';
 
 const db = {} as LobeChatDatabase;
 
-const assistant = (id: string, name: string, skills: { id: string; name: string }[] = []) => ({
+const assistant = (
+  id: string,
+  name: string,
+  skills: { id: string; name: string }[] = [],
+  tools: { allowedTools: string[]; endpoint: string; id: string; name: string }[] = [],
+) => ({
   constraints: "'越权'",
   description: `${name} 的描述`,
   enabled: true,
@@ -15,6 +21,7 @@ const assistant = (id: string, name: string, skills: { id: string; name: string 
   name,
   personality: `${name} 的人格`,
   skills,
+  tools,
 });
 
 /**
@@ -70,10 +77,18 @@ const createAgentStore = (initial: { externalAssistantId: string; id: string }[]
 
 const mirrorSkills = vi.fn(async () => ({ created: 2, failed: 0, updated: 0 }));
 const fetchSkillsZip = vi.fn(async () => ({ buffer: Buffer.from('zip'), ok: true as const }));
+const mirrorConnectors = vi.fn<typeof mirrorAssistantConnectors>(async () => ({
+  created: 0,
+  deleted: 0,
+  updated: 0,
+}));
 
 beforeEach(() => {
   mirrorSkills.mockClear();
   fetchSkillsZip.mockClear();
+  // 恢复默认实现：单个用例的 mockImplementation / mockResolvedValueOnce 不外泄。
+  mirrorConnectors.mockReset();
+  mirrorConnectors.mockResolvedValue({ created: 0, deleted: 0, updated: 0 });
 });
 
 describe('syncExternalAssistants — 失败安全（§3.4）', () => {
@@ -92,6 +107,7 @@ describe('syncExternalAssistants — 失败安全（§3.4）', () => {
         fetchList: async () => ({ ok: false, reason: 'HTTP 404 on ...' }),
         fetchSkillsZip,
         mirrorSkills,
+        mirrorConnectors,
       },
     );
 
@@ -106,6 +122,8 @@ describe('syncExternalAssistants — 失败安全（§3.4）', () => {
     expect(agents.rows.size).toBe(2);
     expect(fetchSkillsZip).not.toHaveBeenCalled();
     expect(mirrorSkills).not.toHaveBeenCalled();
+    // 失败安全：connector 镜像一次都没调用（零写零删）。
+    expect(mirrorConnectors).not.toHaveBeenCalled();
   });
 
   it('对端超时 → 本地不删、不改', async () => {
@@ -118,6 +136,7 @@ describe('syncExternalAssistants — 失败安全（§3.4）', () => {
         fetchList: async () => ({ ok: false, reason: 'timeout: aborted' }),
         fetchSkillsZip,
         mirrorSkills,
+        mirrorConnectors,
       },
     );
 
@@ -136,6 +155,7 @@ describe('syncExternalAssistants — 失败安全（§3.4）', () => {
         fetchList: async () => ({ ok: false, reason: 'unexpected code: 500' }),
         fetchSkillsZip,
         mirrorSkills,
+        mirrorConnectors,
       },
     );
 
@@ -156,6 +176,7 @@ describe('syncExternalAssistants — 失败安全（§3.4）', () => {
         }),
         fetchSkillsZip: async () => ({ ok: false, reason: 'HTTP 500' }),
         mirrorSkills,
+        mirrorConnectors,
       },
     );
 
@@ -190,6 +211,7 @@ describe('syncExternalAssistants — 覆盖三态（§3.3）', () => {
         }),
         fetchSkillsZip,
         mirrorSkills,
+        mirrorConnectors,
       },
     );
 
@@ -224,6 +246,7 @@ describe('syncExternalAssistants — 覆盖三态（§3.3）', () => {
         fetchList: async () => ({ assistants: [], ok: true }),
         fetchSkillsZip,
         mirrorSkills,
+        mirrorConnectors,
       },
     );
 
@@ -244,6 +267,7 @@ describe('syncExternalAssistants — 覆盖三态（§3.3）', () => {
         fetchList: async () => ({ assistants: [remote], ok: true }),
         fetchSkillsZip,
         mirrorSkills,
+        mirrorConnectors,
       },
     );
 
@@ -273,6 +297,7 @@ describe('syncExternalAssistants — 技能指纹（§5.2）', () => {
         fetchList: async () => ({ assistants: [remote], ok: true }),
         fetchSkillsZip,
         mirrorSkills,
+        mirrorConnectors,
       },
     );
 
@@ -296,6 +321,7 @@ describe('syncExternalAssistants — 技能指纹（§5.2）', () => {
       fetchList: async () => ({ assistants: [remote], ok: true }),
       fetchSkillsZip,
       mirrorSkills,
+      mirrorConnectors,
     };
 
     await syncExternalAssistants({ externalUserId: 'u1', userId: 'user-1' }, deps);
@@ -322,6 +348,7 @@ describe('syncExternalAssistants — 技能指纹（§5.2）', () => {
         fetchList: async () => ({ assistants: [first], ok: true }),
         fetchSkillsZip,
         mirrorSkills,
+        mirrorConnectors,
       },
     );
 
@@ -336,9 +363,120 @@ describe('syncExternalAssistants — 技能指纹（§5.2）', () => {
         fetchList: async () => ({ assistants: [renamed], ok: true }),
         fetchSkillsZip,
         mirrorSkills,
+        mirrorConnectors,
       },
     );
 
     expect(fetchSkillsZip).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('syncExternalAssistants — MCP 镜像（§5.1）', () => {
+  it('mirrorAssistantConnectors 的计数写进 outcome.connectors', async () => {
+    const agents = createAgentStore();
+    const remote = assistant(
+      'remote-a',
+      '项目文档助理',
+      [],
+      [
+        {
+          allowedTools: ['list_events'],
+          endpoint: 'https://example.com/mcp',
+          id: 'tool-1',
+          name: '历史上的今天',
+        },
+      ],
+    );
+    mirrorConnectors.mockResolvedValueOnce({ created: 1, deleted: 0, updated: 0 });
+
+    const summary = await syncExternalAssistants(
+      { externalUserId: 'u1', userId: 'user-1' },
+      {
+        agents,
+        db,
+        fetchList: async () => ({ assistants: [remote], ok: true }),
+        fetchSkillsZip,
+        mirrorConnectors,
+        mirrorSkills,
+      },
+    );
+
+    expect(summary.status).toBe('synced');
+    expect(mirrorConnectors).toHaveBeenCalledWith(
+      expect.objectContaining({
+        agentId: 'local-remote-a',
+        externalAssistantId: 'remote-a',
+        userId: 'user-1',
+      }),
+      undefined,
+    );
+    expect(summary.outcomes[0].connectors).toEqual({ created: 1, deleted: 0, updated: 0 });
+    expect(summary.outcomes[0].reason).toBeUndefined();
+  });
+
+  it('单个助理 connector 抛错 → 该助理 agent 仍 created/updated 且带 reason，其它助理照常', async () => {
+    const agents = createAgentStore();
+    const remoteA = assistant('remote-a', '项目文档助理');
+    const remoteB = assistant('remote-b', '代码开发助理');
+    mirrorConnectors.mockImplementation(async ({ externalAssistantId }) => {
+      if (externalAssistantId === 'remote-a') throw new Error('gateway down');
+
+      return { created: 1, deleted: 0, updated: 0 };
+    });
+
+    const summary = await syncExternalAssistants(
+      { externalUserId: 'u1', userId: 'user-1' },
+      {
+        agents,
+        db,
+        fetchList: async () => ({ assistants: [remoteA, remoteB], ok: true }),
+        fetchSkillsZip,
+        mirrorConnectors,
+        mirrorSkills,
+      },
+    );
+
+    expect(summary.status).toBe('synced');
+    expect(summary.created).toBe(2);
+    // remote-a 抛错不升级成 failed，也不回滚 agent 行
+    expect(summary.outcomes).toHaveLength(2);
+    const outcomeA = summary.outcomes.find(
+      (outcome) => outcome.externalAssistantId === 'remote-a',
+    )!;
+    expect(outcomeA.action).toBe('created');
+    expect(outcomeA.agentId).toBe('local-remote-a');
+    expect(outcomeA.connectors).toBeUndefined();
+    expect(outcomeA.reason).toContain('connectors failed');
+    expect(outcomeA.reason).toContain('gateway down');
+    // remote-b 照常同步
+    const outcomeB = summary.outcomes.find(
+      (outcome) => outcome.externalAssistantId === 'remote-b',
+    )!;
+    expect(outcomeB.connectors).toEqual({ created: 1, deleted: 0, updated: 0 });
+    expect(outcomeB.reason).toBeUndefined();
+    expect(agents.rows.size).toBe(2);
+  });
+
+  it('workspaceId 透传给 mirrorConnectors（workspace 维度与 agent 同步保持一致）', async () => {
+    const agents = createAgentStore();
+    const remote = assistant('remote-a', '项目文档助理');
+
+    await syncExternalAssistants(
+      { externalUserId: 'u1', userId: 'user-1' },
+      {
+        agents,
+        db,
+        fetchList: async () => ({ assistants: [remote], ok: true }),
+        fetchSkillsZip,
+        mirrorConnectors,
+        mirrorSkills,
+        workspaceId: 'ws-1',
+      },
+    );
+
+    expect(mirrorConnectors).toHaveBeenCalledWith(
+      expect.objectContaining({ agentId: 'local-remote-a', workspaceId: 'ws-1' }),
+      undefined,
+    );
   });
 });

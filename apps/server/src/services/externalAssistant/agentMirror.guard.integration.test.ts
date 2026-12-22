@@ -64,6 +64,7 @@ const assistant = {
   name: '项目文档助理',
   personality: '人格',
   skills: [],
+  tools: [],
 };
 
 /** 记录每次写发生时是否处在镜像作用域内。 */

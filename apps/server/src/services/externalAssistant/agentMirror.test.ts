@@ -13,6 +13,7 @@ const assistant: NormalizedAssistant = {
   name: '项目文档助理',
   personality: '您是项目文档编写助理，一名专注文档编写的数字员工。',
   skills: [{ id: 's1', name: 'tellhow-report-workflow' }],
+  tools: [],
 };
 
 describe('buildSystemRole', () => {
