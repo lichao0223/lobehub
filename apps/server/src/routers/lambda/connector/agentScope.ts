@@ -185,7 +185,9 @@ export const connectorAgentScopeRouter = router({
       if (!connector) throw new TRPCError({ code: 'NOT_FOUND', message: 'Connector not found' });
       // Clearing the mount lock mutates the source row — creator/owner only.
       await assertConnectorCredentialsManageable(ctx, connector);
-      // A base row mounted onto an external (mirror) agent is that agent's link.
+      // The row itself may belong to an external (mirror) agent, and a base row
+      // mounted onto one is that agent's link: either way it is read-only.
+      await assertConnectorExternalWritable(ctx, connector);
       await assertConnectorExternalWritable(ctx, {
         agentId: connector.metadata?.mountedByAgentId,
       });

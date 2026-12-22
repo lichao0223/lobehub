@@ -403,6 +403,15 @@ describe('connectorRouter external readonly guard', () => {
     );
   });
 
+  it('blocks unmountFromAgent for a connector owned by an external agent', async () => {
+    connectorModelMock.findById.mockResolvedValue(connectorRow({ agentId: EXTERNAL_AGENT_ID }));
+
+    await expect(
+      createCaller(externalDb()).unmountFromAgent({ connectorId: CONNECTOR_ID }),
+    ).rejects.toMatchObject(externalError);
+    expect(connectorModelMock.update).not.toHaveBeenCalled();
+  });
+
   it('blocks unmountFromAgent when a base connector is mounted on an external agent', async () => {
     connectorModelMock.findById.mockResolvedValue(
       connectorRow({
