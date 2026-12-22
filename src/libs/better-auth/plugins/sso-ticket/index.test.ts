@@ -448,6 +448,104 @@ describe('resolveSsoUser', () => {
   });
 });
 
+describe('ssoAutoProvision gate', () => {
+  it('refuses a first SSO login when auto-provisioning is off', async () => {
+    const adapter = createAdapter();
+    const runtime = createRuntime({ isSignUpAllowed: async () => false });
+    const { ctx, logger } = createContext(adapter, { ticket: 'ST-1234' });
+
+    const url = await runToRedirect(ctx, runtime);
+
+    expect(url).toBe('/auth-error?error=SSO_SIGNUP_DISABLED');
+    expect(adapter.createUser).not.toHaveBeenCalled();
+    expect(adapter.linkAccount).not.toHaveBeenCalled();
+    expect(adapter.createSession).not.toHaveBeenCalled();
+    expect(runtime.setSessionCookie).not.toHaveBeenCalled();
+    // A deliberate business refusal, not an infrastructure failure.
+    expect(logger.error).not.toHaveBeenCalled();
+  });
+
+  it('throws SSO_SIGNUP_DISABLED from resolveSsoUser without creating a user', async () => {
+    const adapter = createAdapter();
+
+    await expect(
+      resolveSsoUser(adapter as unknown as SsoTicketInternalAdapter, profile, config, () => false),
+    ).rejects.toMatchObject({ code: 'SSO_SIGNUP_DISABLED' });
+
+    expect(adapter.createUser).not.toHaveBeenCalled();
+    expect(adapter.linkAccount).not.toHaveBeenCalled();
+    expect(adapter.createSession).not.toHaveBeenCalled();
+  });
+
+  it('still signs in an existing enabled account when auto-provisioning is off', async () => {
+    const adapter = createAdapter();
+    adapter.findOAuthUser.mockResolvedValue({ linkedAccount: {}, user: existingUser });
+    const isSignUpAllowed = vi.fn(async () => false);
+    const runtime = createRuntime({ isSignUpAllowed });
+    const { ctx } = createContext(adapter, { ticket: 'ST-1234' });
+
+    const url = await runToRedirect(ctx, runtime);
+
+    expect(url).toBe('/');
+    expect(adapter.createSession).toHaveBeenCalledWith('user-1');
+    expect(runtime.setSessionCookie).toHaveBeenCalledWith(ctx, {
+      session: { token: 'session-token' },
+      user: existingUser,
+    });
+    expect(adapter.createUser).not.toHaveBeenCalled();
+    // The gate is only consulted on the "no account" branch.
+    expect(isSignUpAllowed).not.toHaveBeenCalled();
+  });
+
+  it('still rejects a banned existing account as SSO_USER_DISABLED when auto-provisioning is off', async () => {
+    const adapter = createAdapter();
+    adapter.findOAuthUser.mockResolvedValue({
+      linkedAccount: {},
+      user: { ...existingUser, banned: true },
+    });
+    const runtime = createRuntime({ isSignUpAllowed: async () => false });
+    const { ctx } = createContext(adapter, { ticket: 'ST-1234' });
+
+    expect(await runToRedirect(ctx, runtime)).toBe('/auth-error?error=SSO_USER_DISABLED');
+    expect(adapter.createSession).not.toHaveBeenCalled();
+    expect(runtime.setSessionCookie).not.toHaveBeenCalled();
+  });
+
+  it('creates the account on first login when auto-provisioning is on', async () => {
+    const adapter = createAdapter();
+    const runtime = createRuntime({ isSignUpAllowed: async () => true });
+    const { ctx } = createContext(adapter, { ticket: 'ST-1234' });
+
+    expect(await runToRedirect(ctx, runtime)).toBe('/');
+    expect(adapter.createUser).toHaveBeenCalledTimes(1);
+    expect(adapter.linkAccount).toHaveBeenCalledWith({
+      accountId: 'dev-user-001',
+      providerId: 'tellhow-sso',
+      userId: 'user-1',
+    });
+    expect(adapter.createSession).toHaveBeenCalledWith('user-1');
+  });
+
+  it.each([
+    [
+      'throws',
+      async () => {
+        throw new Error('gate read failed');
+      },
+    ],
+    ['returns a non-false value', async () => undefined as unknown as boolean],
+    ['returns true', async () => true],
+  ])('fails open when the predicate %s', async (_name, isSignUpAllowed) => {
+    const adapter = createAdapter();
+    const runtime = createRuntime({ isSignUpAllowed });
+    const { ctx } = createContext(adapter, { ticket: 'ST-1234' });
+
+    expect(await runToRedirect(ctx, runtime)).toBe('/');
+    expect(adapter.createUser).toHaveBeenCalledTimes(1);
+    expect(adapter.createSession).toHaveBeenCalledWith('user-1');
+  });
+});
+
 describe('better-auth 1.7 compatibility', () => {
   it('falls back to findUserByEmail when findOAuthUser is gone', async () => {
     const adapter = createAdapter();

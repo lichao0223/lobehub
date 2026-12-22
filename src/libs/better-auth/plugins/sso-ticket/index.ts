@@ -98,6 +98,8 @@ export interface SsoTicketEndpointContext {
 export interface SsoTicketRuntime {
   config: SsoTicketConfig;
   exchange: (ticket: string, config: SsoTicketConfig) => Promise<SsoTicketProfile>;
+  /** ssoAutoProvision gate; synchronous values are accepted for the pure unit tests. */
+  isSignUpAllowed?: () => boolean | Promise<boolean>;
   requestTicket: (token: string, config: SsoTicketConfig) => Promise<string>;
   setSessionCookie: (
     ctx: unknown,
@@ -173,6 +175,7 @@ export async function resolveSsoUser(
   internal: SsoTicketInternalAdapter,
   profile: SsoTicketProfile,
   config: SsoTicketConfig,
+  isSignUpAllowed: () => boolean | Promise<boolean> = () => true,
 ): Promise<{ session: unknown; user: SsoUserRecord }> {
   const email = generateSsoEmail(profile.userCode, config.emailDomain);
   const found = await findExistingSsoUser(internal, email, profile.userId, config.providerId);
@@ -186,6 +189,17 @@ export async function resolveSsoUser(
     }
     user = await syncProfile(internal, user, profile);
   } else {
+    // ssoAutoProvision: only a first SSO sign-in is gated. Fail open — a throwing
+    // gate or any answer other than an explicit `false` lets provisioning proceed.
+    let signUpAllowed = true;
+    try {
+      signUpAllowed = (await isSignUpAllowed()) !== false;
+    } catch {
+      signUpAllowed = true;
+    }
+
+    if (!signUpAllowed) throw new SsoTicketError('SSO_SIGNUP_DISABLED');
+
     try {
       user = await internal.createUser(buildSsoUserInput(profile, config));
       await internal.linkAccount(buildSsoAccountInput(profile, user.id, config.providerId));
@@ -244,6 +258,7 @@ export async function runSsoTicketCallback(
       ctx.context.internalAdapter,
       profile,
       runtime.config,
+      runtime.isSignUpAllowed,
     );
 
     await runtime.setSessionCookie(ctx, { session, user });
@@ -280,6 +295,8 @@ export async function runSsoTicketCallback(
 export interface SsoTicketPluginOptions {
   config?: SsoTicketConfig;
   exchange?: SsoTicketRuntime['exchange'];
+  /** ssoAutoProvision gate, injected by `src/auth.ts`; defaults to open. */
+  isSignUpAllowed?: () => Promise<boolean>;
   requestTicket?: SsoTicketRuntime['requestTicket'];
   setSessionCookie?: SsoTicketRuntime['setSessionCookie'];
 }
@@ -295,6 +312,7 @@ export const ssoTicket = (options: SsoTicketPluginOptions = {}): BetterAuthPlugi
   const runtime: SsoTicketRuntime = {
     config,
     exchange: options.exchange ?? exchangeTicket,
+    isSignUpAllowed: options.isSignUpAllowed ?? (() => Promise.resolve(true)),
     requestTicket: options.requestTicket ?? requestTicket,
     setSessionCookie:
       options.setSessionCookie ??

@@ -12,9 +12,12 @@ describe('resolveAuthError', () => {
 
   // Regression: a disabled account used to see "an unknown error occurred" plus a retry
   // button that leads to an admin-only sign-in page it cannot use.
-  it.each(['SSO_USER_DISABLED', 'USER_BANNED'])('drops retry for %s', (code) => {
-    expect(resolveAuthError(code).canRetry).toBe(false);
-  });
+  it.each(['SSO_USER_DISABLED', 'USER_BANNED', 'SSO_SIGNUP_DISABLED'])(
+    'drops retry for %s',
+    (code) => {
+      expect(resolveAuthError(code).canRetry).toBe(false);
+    },
+  );
 
   it('normalizes the code before matching it', () => {
     expect(resolveAuthError('sso-user-disabled')).toEqual({

@@ -323,6 +323,20 @@ export const resolveFeatureGatesForUser = async (
 };
 
 /**
+ * Whether a first SSO sign-in may still auto-provision an account (`ssoAutoProvision`).
+ *
+ * Unlike the entry-point gates this is an auth check, so it never consults the exception
+ * list or the administrator bypass — an account that does not exist yet cannot be listed.
+ * Reads through the same 5s cache as the rest of the resolver and fails open: a missing
+ * key, a missing row or a failed read all answer "open".
+ */
+export const isSsoAutoProvisionEnabled = async (db: LobeChatDatabase): Promise<boolean> => {
+  const { gates } = await resolveFeatureGatesConfig(db);
+
+  return gates.ssoAutoProvision?.enabled !== false;
+};
+
+/**
  * Server-side gate check for one user.
  *
  * `true` means the entry point is available to this user: the gate is open, the

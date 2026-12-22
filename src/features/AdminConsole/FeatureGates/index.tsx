@@ -29,13 +29,14 @@ import { useAdminFeatureGates } from '../hooks/useAdminFeatureGates';
 import { errorCodeOf } from '../ModelService/utils';
 import ExcludeUsersDrawer from './ExcludeUsersDrawer';
 import { FEATURE_GATES_COLUMNS, styles } from './style';
-import { GATE_COPY, normalizeGates, summarizeGates, toUpdateGates } from './utils';
+import { GATE_COPY, isAuthGate, normalizeGates, summarizeGates, toUpdateGates } from './utils';
 
 const RULE_KEYS = [
   'featureGates.rules.user',
   'featureGates.rules.exclude',
   'featureGates.rules.admin',
   'featureGates.rules.open',
+  'featureGates.rules.sso',
 ] as const;
 
 interface GateRowProps {
@@ -69,16 +70,22 @@ const GateRow = memo<GateRowProps>(({ gate, gateId, last, onOpenExclude, onToggl
       </div>
 
       <div>
-        <Button
-          aria-label={t('featureGates.exclude.openAria', { name })}
-          icon={ChevronRight}
-          iconPosition={'end'}
-          size={'small'}
-          variant={'text'}
-          onClick={() => onOpenExclude(gateId)}
-        >
-          {t('featureGates.exclude.count', { count: gate.excludeUserIds.length })}
-        </Button>
+        {isAuthGate(gateId) ? (
+          <Text fontSize={12} type={'secondary'}>
+            {t('featureGates.exclude.unavailable')}
+          </Text>
+        ) : (
+          <Button
+            aria-label={t('featureGates.exclude.openAria', { name })}
+            icon={ChevronRight}
+            iconPosition={'end'}
+            size={'small'}
+            variant={'text'}
+            onClick={() => onOpenExclude(gateId)}
+          >
+            {t('featureGates.exclude.count', { count: gate.excludeUserIds.length })}
+          </Button>
+        )}
       </div>
 
       <Switch
@@ -174,7 +181,16 @@ const FeatureGates = memo(() => {
       const copy = GATE_COPY[gateId];
       confirmModal({
         cancelText: t('featureGates.confirm.cancel'),
-        content: (
+        content: isAuthGate(gateId) ? (
+          <Flexbox gap={8}>
+            <span>{t('featureGates.confirm.sso.hideList')}</span>
+            <ul {...sx(styles.confirmList)}>
+              <li>{t('featureGates.confirm.sso.pointNoAccount')}</li>
+              <li>{t('featureGates.confirm.sso.pointExisting')}</li>
+            </ul>
+            <span>{t('featureGates.confirm.sso.note')}</span>
+          </Flexbox>
+        ) : (
           <Flexbox gap={8}>
             <span>{t('featureGates.confirm.hideList')}</span>
             <ul {...sx(styles.confirmList)}>
@@ -188,7 +204,9 @@ const FeatureGates = memo(() => {
           </Flexbox>
         ),
         okText: t('featureGates.confirm.closeAction'),
-        title: t('featureGates.confirm.closeTitle', { name: t(copy.nameKey) }),
+        title: isAuthGate(gateId)
+          ? t('featureGates.confirm.sso.title', { name: t(copy.nameKey) })
+          : t('featureGates.confirm.closeTitle', { name: t(copy.nameKey) }),
         onOk: async () => {
           await writeGates(gateId, { ...gate, enabled: false });
         },
@@ -199,7 +217,7 @@ const FeatureGates = memo(() => {
 
   const onSaveExclude = useCallback(
     async (userIds: string[]): Promise<boolean> => {
-      if (!drawerGate) return false;
+      if (!drawerGate || isAuthGate(drawerGate)) return false;
 
       const ok = await writeGates(drawerGate, { ...gates[drawerGate], excludeUserIds: userIds });
       if (ok) setDrawerGate(null);
@@ -207,6 +225,12 @@ const FeatureGates = memo(() => {
     },
     [drawerGate, gates, writeGates],
   );
+
+  // The auth gate has no exception list: guard the drawer against a stray open.
+  const onOpenExclude = useCallback((gateId: AdminConsoleFeatureGateId) => {
+    if (isAuthGate(gateId)) return;
+    setDrawerGate(gateId);
+  }, []);
 
   return (
     <>
@@ -266,7 +290,7 @@ const FeatureGates = memo(() => {
                     key={gateId}
                     last={index === ADMIN_FEATURE_GATE_IDS.length - 1}
                     pending={pendingGate === gateId}
-                    onOpenExclude={setDrawerGate}
+                    onOpenExclude={onOpenExclude}
                     onToggle={onToggle}
                   />
                 ))}

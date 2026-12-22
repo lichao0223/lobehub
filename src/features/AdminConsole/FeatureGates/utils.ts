@@ -8,11 +8,15 @@ import { ADMIN_FEATURE_GATE_IDS, DEFAULT_ADMIN_FEATURE_GATES } from '@lobechat/t
 /** The gate map every consumer reads: one entry per known gate, never sparse. */
 export type GatesMap = Record<AdminConsoleFeatureGateId, AdminConsoleFeatureGate>;
 
+/** Entry gates hide an entry point; the auth gate refuses a sign-in side effect. */
+export type GateKind = 'auth' | 'entry';
+
 export interface GateCopy {
   /** One-line summary shown in the feature column. */
   descKey: string;
   /** Entry points that stop rendering, listed in the close confirmation. */
   entryKeys: string[];
+  kind: GateKind;
   nameKey: string;
 }
 
@@ -24,6 +28,7 @@ export const GATE_COPY = {
       'featureGates.gate.createAgent.entries.primary',
       'featureGates.gate.createAgent.entries.sidebar',
     ],
+    kind: 'entry',
     nameKey: 'featureGates.gate.createAgent.name',
   },
   marketplace: {
@@ -32,9 +37,20 @@ export const GATE_COPY = {
       'featureGates.gate.marketplace.entries.sidebar',
       'featureGates.gate.marketplace.entries.menu',
     ],
+    kind: 'entry',
     nameKey: 'featureGates.gate.marketplace.name',
   },
+  ssoAutoProvision: {
+    descKey: 'featureGates.gate.ssoAutoProvision.desc',
+    entryKeys: [],
+    kind: 'auth',
+    nameKey: 'featureGates.gate.ssoAutoProvision.name',
+  },
 } as const satisfies Record<AdminConsoleFeatureGateId, GateCopy>;
+
+/** Whether the gate refuses an account-less SSO sign-in (no exception list). */
+export const isAuthGate = (gateId: AdminConsoleFeatureGateId): boolean =>
+  GATE_COPY[gateId].kind === 'auth';
 
 const FALLBACK_GATE: AdminConsoleFeatureGate = { enabled: true, excludeUserIds: [] };
 

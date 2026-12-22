@@ -642,8 +642,12 @@ export default {
     'When off, hides the Marketplace entry in the home sidebar and the "Add assistant from marketplace" menu item.',
   'featureGates.gate.marketplace.entries.sidebar': 'The Marketplace entry in the home sidebar',
   'featureGates.gate.marketplace.entries.menu': 'The "Add assistant from marketplace" menu item',
+  'featureGates.gate.ssoAutoProvision.name': 'SSO single sign-on',
+  'featureGates.gate.ssoAutoProvision.desc':
+    'When off, staff IDs without an account cannot sign in through SSO and are told to contact their administrator; existing enabled accounts can still sign in.',
   'featureGates.toggleAria': 'Toggle {{name}}',
   'featureGates.exclude.count': '{{count}} users',
+  'featureGates.exclude.unavailable': 'Not applicable',
   'featureGates.exclude.openAria': 'Edit the exception list for {{name}}',
   'featureGates.exclude.drawerTitle': 'Exception list · {{name}}',
   'featureGates.exclude.selectedCount': '{{count}} selected',
@@ -657,6 +661,14 @@ export default {
   'featureGates.confirm.excludeNote': 'The exception list has {{count}} users; they keep access.',
   'featureGates.confirm.closeAction': 'Turn off',
   'featureGates.confirm.cancel': 'Cancel',
+  'featureGates.confirm.sso.title': 'Turn off "{{name}}"?',
+  'featureGates.confirm.sso.hideList': 'After you turn it off, this is what changes for sign-in:',
+  'featureGates.confirm.sso.pointNoAccount':
+    'Staff IDs without an account can no longer sign in through SSO and are told to contact their administrator.',
+  'featureGates.confirm.sso.pointExisting':
+    'Existing enabled accounts can still sign in through SSO as before.',
+  'featureGates.confirm.sso.note':
+    'The exception list and the administrator bypass do not apply to this switch.',
   'featureGates.savedAt': 'Saved at {{time}}',
   'featureGates.rules.title': 'How it works',
   'featureGates.rules.user.title': 'Regular users',
@@ -671,6 +683,9 @@ export default {
   'featureGates.rules.open.title': 'The list is ignored while a switch is on',
   'featureGates.rules.open.desc':
     'While a switch is on, everyone sees the entry point; the exception list is kept but has no effect.',
+  'featureGates.rules.sso.title': 'SSO sign-in only blocks first-time provisioning',
+  'featureGates.rules.sso.desc':
+    'When the "SSO single sign-on" switch is off, staff IDs without an account cannot be provisioned on their first SSO sign-in; the exception list and the administrator bypass do not apply.',
   'featureGates.errors.conflictTitle': 'Changed by another admin',
   'featureGates.errors.conflict':
     'Another admin saved the feature gate settings first. Refresh to see the latest version.',

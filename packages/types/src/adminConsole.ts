@@ -217,17 +217,22 @@ export interface AdminConsoleLabsConfigUpdate {
 /**
  * Entry points the console can switch off deployment-wide.
  *
- * A gate is a VISIBILITY switch, not a permission: when it is closed the nav
- * item / button is not rendered at all, so a normal user never sees a control
- * that would refuse them. Administrators always keep the entry point, and
- * {@link AdminConsoleFeatureGate.excludeUserIds} lists the accounts that keep
- * it too.
+ * Most gates are a VISIBILITY switch, not a permission: when one is closed the
+ * nav item / button is not rendered at all, so a normal user never sees a
+ * control that would refuse them. Administrators always keep the entry point,
+ * and {@link AdminConsoleFeatureGate.excludeUserIds} lists the accounts that
+ * keep it too.
+ *
+ * `ssoAutoProvision` is the one auth gate: it does not hide anything, it blocks
+ * the automatic account creation on a first SSO sign-in. It never consults the
+ * exception list or the administrator bypass — an account that does not exist
+ * yet cannot be on a list, and an administrator already has an account.
  *
  * The list is the single source of truth for validation: the write path
  * rejects a gate id that is not here, and the read path drops one this build
  * no longer knows instead of failing.
  */
-export const ADMIN_FEATURE_GATE_IDS = ['createAgent', 'marketplace'] as const;
+export const ADMIN_FEATURE_GATE_IDS = ['createAgent', 'marketplace', 'ssoAutoProvision'] as const;
 
 export type AdminConsoleFeatureGateId = (typeof ADMIN_FEATURE_GATE_IDS)[number];
 
@@ -302,6 +307,7 @@ export const DEFAULT_ADMIN_FEATURE_GATES: AdminConsoleFeatureGatesConfig = {
   gates: {
     createAgent: { enabled: true, excludeUserIds: [] },
     marketplace: { enabled: true, excludeUserIds: [] },
+    ssoAutoProvision: { enabled: true, excludeUserIds: [] },
   },
 };
 

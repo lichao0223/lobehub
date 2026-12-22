@@ -103,6 +103,7 @@ const makeView = (
   gates: {
     createAgent: { enabled: true, excludeUserIds: [] },
     marketplace: { enabled: true, excludeUserIds: [] },
+    ssoAutoProvision: { enabled: true, excludeUserIds: [] },
     ...gates,
   },
   updatedAt: UPDATED_AT,
@@ -191,6 +192,7 @@ describe('Admin FeatureGates page', () => {
       gates: {
         createAgent: { enabled: false, excludeUserIds: [] },
         marketplace: { enabled: true, excludeUserIds: [] },
+        ssoAutoProvision: { enabled: true, excludeUserIds: [] },
       },
     });
     expect(uiMocks.toast.success).toHaveBeenCalledWith('featureGates.savedAt');
@@ -214,6 +216,7 @@ describe('Admin FeatureGates page', () => {
       gates: {
         createAgent: { enabled: true, excludeUserIds: [] },
         marketplace: { enabled: true, excludeUserIds: [] },
+        ssoAutoProvision: { enabled: true, excludeUserIds: [] },
       },
     });
     expect(uiMocks.toast.success).toHaveBeenCalledWith('featureGates.savedAt');
@@ -318,5 +321,65 @@ describe('Admin FeatureGates page', () => {
 
     expect(uiMocks.toast.success).toHaveBeenCalledWith('featureGates.savedAt');
     expect(state.mutate).toHaveBeenCalledWith(saved, { revalidate: false });
+  });
+
+  it('renders the SSO row open by default with a static not-applicable cell and no exception button', () => {
+    render(<FeatureGates />);
+
+    expect(screen.getByText('featureGates.gate.ssoAutoProvision.name')).toBeInTheDocument();
+    expect(screen.getByText('featureGates.gate.ssoAutoProvision.desc')).toBeInTheDocument();
+    expect(screen.getByText('ssoAutoProvision')).toBeInTheDocument();
+
+    // Three switches: createAgent, marketplace, ssoAutoProvision — all open.
+    const switches = screen.getAllByRole('switch');
+    expect(switches).toHaveLength(3);
+    expect(switches[2]).toHaveAttribute('aria-checked', 'true');
+
+    // Only the two entry gates have an exception button; the SSO row shows a
+    // plain text cell and opens nothing.
+    expect(screen.getAllByRole('button', { name: 'featureGates.exclude.openAria' })).toHaveLength(
+      2,
+    );
+    expect(screen.getByText('featureGates.exclude.unavailable')).toBeInTheDocument();
+    expect(screen.queryByText('featureGates.exclude.adminNote')).not.toBeInTheDocument();
+
+    // Header summary counts all three gates as open.
+    expect(screen.getByText(/featureGates\.summary\.open/)).toBeInTheDocument();
+  });
+
+  it('confirms turning the SSO gate off with its own copy and writes the full three-gate map', async () => {
+    render(<FeatureGates />);
+
+    fireEvent.click(screen.getAllByRole('switch')[2]);
+
+    expect(uiMocks.confirmModal).toHaveBeenCalledTimes(1);
+    const confirm = uiMocks.confirmModal.mock.calls[0][0];
+    expect(confirm.title).toBe('featureGates.confirm.sso.title');
+    expect(confirm.cancelText).toBe('featureGates.confirm.cancel');
+    expect(confirm.okText).toBe('featureGates.confirm.closeAction');
+
+    const content = render(<>{confirm.content}</>);
+    expect(content.getByText('featureGates.confirm.sso.hideList')).toBeInTheDocument();
+    expect(content.getByText('featureGates.confirm.sso.pointNoAccount')).toBeInTheDocument();
+    expect(content.getByText('featureGates.confirm.sso.pointExisting')).toBeInTheDocument();
+    expect(content.getByText('featureGates.confirm.sso.note')).toBeInTheDocument();
+    // Entry-gate copy is not mixed into the SSO confirmation.
+    expect(content.queryByText('featureGates.confirm.hideList')).not.toBeInTheDocument();
+    expect(content.queryByText('featureGates.confirm.excludeNote')).not.toBeInTheDocument();
+
+    await act(async () => {
+      await confirm.onOk();
+    });
+
+    expect(updateMock()).toHaveBeenCalledTimes(1);
+    expect(updateMock()).toHaveBeenCalledWith({
+      expectedUpdatedAt: UPDATED_AT,
+      gates: {
+        createAgent: { enabled: true, excludeUserIds: [] },
+        marketplace: { enabled: true, excludeUserIds: [] },
+        ssoAutoProvision: { enabled: false, excludeUserIds: [] },
+      },
+    });
+    expect(uiMocks.toast.success).toHaveBeenCalledWith('featureGates.savedAt');
   });
 });

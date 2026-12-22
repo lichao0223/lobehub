@@ -10,6 +10,7 @@ import {
   assertFeatureGatesConfig,
   invalidateFeatureGates,
   isFeatureGateEnabledForUser,
+  isSsoAutoProvisionEnabled,
   normalizeFeatureGatesConfig,
   readAdminFeatureGatesConfig,
   resolveFeatureGatesConfig,
@@ -84,6 +85,7 @@ describe('normalizeFeatureGatesConfig', () => {
       gates: {
         createAgent: { enabled: true, excludeUserIds: [] },
         marketplace: { enabled: true, excludeUserIds: [] },
+        ssoAutoProvision: { enabled: true, excludeUserIds: [] },
       },
     });
   });
@@ -93,6 +95,7 @@ describe('normalizeFeatureGatesConfig', () => {
 
     expect(gates.createAgent).toEqual({ enabled: true, excludeUserIds: [] });
     expect(gates.marketplace).toEqual({ enabled: true, excludeUserIds: [] });
+    expect(gates.ssoAutoProvision).toEqual({ enabled: true, excludeUserIds: [] });
   });
 
   it('repairs a hand-edited row instead of throwing', () => {
@@ -110,6 +113,18 @@ describe('normalizeFeatureGatesConfig', () => {
     expect(gates.createAgent).toEqual({ enabled: true, excludeUserIds: [ids.member] });
     expect(gates.marketplace).toEqual({ enabled: true, excludeUserIds: [] });
     expect(gates).not.toHaveProperty('removedUpstreamGate');
+  });
+
+  it('reads a legacy row saved before ssoAutoProvision existed as open', () => {
+    const { gates } = normalizeFeatureGatesConfig({
+      gates: {
+        createAgent: { enabled: false, excludeUserIds: [] },
+        marketplace: { enabled: true, excludeUserIds: [] },
+      },
+    });
+
+    expect(gates.createAgent).toEqual({ enabled: false, excludeUserIds: [] });
+    expect(gates.ssoAutoProvision).toEqual({ enabled: true, excludeUserIds: [] });
   });
 
   it('keeps a closed gate closed and its exception list intact', () => {
@@ -184,6 +199,7 @@ describe('readAdminFeatureGatesConfig', () => {
     expect(result.gates).toEqual({
       createAgent: { enabled: true, excludeUserIds: [] },
       marketplace: { enabled: true, excludeUserIds: [] },
+      ssoAutoProvision: { enabled: true, excludeUserIds: [] },
     });
     expect(result.updatedAt).toBeNull();
     expect(result.updatedBy).toBeNull();
@@ -217,6 +233,7 @@ describe('readAdminFeatureGatesConfig', () => {
       gates: {
         createAgent: { enabled: true, excludeUserIds: [] },
         marketplace: { enabled: true, excludeUserIds: [] },
+        ssoAutoProvision: { enabled: true, excludeUserIds: [] },
       },
     });
   });
@@ -230,12 +247,14 @@ describe('updateAdminFeatureGatesConfig', () => {
         gates: {
           createAgent: { enabled: false, excludeUserIds: [ids.excepted] },
           marketplace: { enabled: true, excludeUserIds: [] },
+          ssoAutoProvision: { enabled: false, excludeUserIds: [] },
         },
       },
       ids.admin,
     );
 
     expect(saved.gates.createAgent).toEqual({ enabled: false, excludeUserIds: [ids.excepted] });
+    expect(saved.gates.ssoAutoProvision).toEqual({ enabled: false, excludeUserIds: [] });
     await expect(readAdminFeatureGatesConfig(serverDB)).resolves.toEqual(saved);
     // The stored slice is the gate map itself; the view adds the row version.
     await expect(readStoredGates()).resolves.toEqual({ gates: saved.gates });
@@ -323,6 +342,7 @@ describe('resolveFeatureGatesForUser', () => {
     await expect(resolveFeatureGatesForUser(serverDB, ids.member)).resolves.toEqual({
       createAgent: { enabled: true, excepted: false },
       marketplace: { enabled: true, excepted: false },
+      ssoAutoProvision: { enabled: true, excepted: false },
     });
   });
 
@@ -342,7 +362,11 @@ describe('resolveFeatureGatesForUser', () => {
     // The contract is the key set: a gate id maps to `{ enabled, excepted }` and
     // nothing else. Returning the ids would leak every excepted account to every
     // user the payload is rendered for.
-    expect(Object.keys(resolved).sort()).toEqual(['createAgent', 'marketplace']);
+    expect(Object.keys(resolved).sort()).toEqual([
+      'createAgent',
+      'marketplace',
+      'ssoAutoProvision',
+    ]);
     expect(Object.keys(resolved.createAgent).sort()).toEqual(['enabled', 'excepted']);
     expect(JSON.stringify(resolved)).not.toContain(ids.excepted);
     expect(JSON.stringify(resolved)).not.toContain(ids.other);
@@ -419,6 +443,64 @@ describe('isFeatureGateEnabledForUser', () => {
     await expect(isFeatureGateEnabledForUser(broken, 'createAgent', ids.member)).resolves.toBe(
       true,
     );
+  });
+});
+
+describe('isSsoAutoProvisionEnabled', () => {
+  it('is true before the row is ever written', async () => {
+    await expect(isSsoAutoProvisionEnabled(serverDB)).resolves.toBe(true);
+  });
+
+  it('turns false after an administrator writes the gate off', async () => {
+    await expect(isSsoAutoProvisionEnabled(serverDB)).resolves.toBe(true);
+
+    await updateAdminFeatureGatesConfig(
+      serverDB,
+      { gates: { ssoAutoProvision: { enabled: false, excludeUserIds: [] } } },
+      ids.admin,
+    );
+
+    await expect(isSsoAutoProvisionEnabled(serverDB)).resolves.toBe(false);
+  });
+
+  it('honours an out-of-band write once the cache is invalidated', async () => {
+    await expect(isSsoAutoProvisionEnabled(serverDB)).resolves.toBe(true);
+
+    await serverDB.insert(adminConsoleSettings).values({
+      config: {
+        featureGates: { gates: { ssoAutoProvision: { enabled: false, excludeUserIds: [] } } },
+      },
+      id: 'singleton',
+      updatedBy: ids.admin,
+    });
+
+    // Cached inside the 5s window, exactly like the rest of the resolver.
+    await expect(isSsoAutoProvisionEnabled(serverDB)).resolves.toBe(true);
+
+    invalidateFeatureGates(serverDB);
+
+    await expect(isSsoAutoProvisionEnabled(serverDB)).resolves.toBe(false);
+  });
+
+  it('reads a legacy row saved before ssoAutoProvision existed as enabled', async () => {
+    await serverDB.insert(adminConsoleSettings).values({
+      config: { featureGates: { gates: { createAgent: { enabled: false, excludeUserIds: [] } } } },
+      id: 'singleton',
+      updatedBy: ids.admin,
+    });
+
+    await expect(isSsoAutoProvisionEnabled(serverDB)).resolves.toBe(true);
+  });
+
+  it('answers true when the settings read fails (fail-open)', async () => {
+    const broken = {
+      ...serverDB,
+      select: () => {
+        throw new Error('db down');
+      },
+    } as unknown as LobeChatDatabase;
+
+    await expect(isSsoAutoProvisionEnabled(broken)).resolves.toBe(true);
   });
 });
 

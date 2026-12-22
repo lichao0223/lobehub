@@ -66,6 +66,7 @@ describe('getFeatureGatesConfig', () => {
       gates: {
         createAgent: { enabled: true, excludeUserIds: [] },
         marketplace: { enabled: true, excludeUserIds: [] },
+        ssoAutoProvision: { enabled: true, excludeUserIds: [] },
       },
       updatedAt: null,
       updatedBy: null,
@@ -97,6 +98,19 @@ describe('updateFeatureGatesConfig', () => {
         gates: { createAgent: { enabled: true, excludeUserIds: [] } },
       }),
     ).rejects.toMatchObject({ code: 'CONFLICT', message: 'CONFIG_CONFLICT' });
+  });
+
+  it('accepts ssoAutoProvision and stores the full three-gate map', async () => {
+    const saved = await admin().updateFeatureGatesConfig({
+      gates: {
+        createAgent: { enabled: true, excludeUserIds: [] },
+        marketplace: { enabled: true, excludeUserIds: [] },
+        ssoAutoProvision: { enabled: false, excludeUserIds: [] },
+      },
+    });
+
+    expect(saved.gates.ssoAutoProvision).toEqual({ enabled: false, excludeUserIds: [] });
+    await expect(admin().getFeatureGatesConfig()).resolves.toEqual(saved);
   });
 
   it('rejects an unknown gate id at the wire schema', async () => {

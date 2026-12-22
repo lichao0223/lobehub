@@ -114,7 +114,11 @@ describe('userRouter.getUserState with feature gates (CUST-030)', () => {
   it('returns one entry per known gate, dense', async () => {
     const state = await readState();
 
-    expect(Object.keys(state.featureGates ?? {}).sort()).toEqual(['createAgent', 'marketplace']);
+    expect(Object.keys(state.featureGates ?? {}).sort()).toEqual([
+      'createAgent',
+      'marketplace',
+      'ssoAutoProvision',
+    ]);
   });
 
   it('never leaks the exception list — only this caller own exception flag', async () => {
@@ -136,6 +140,7 @@ describe('userRouter.getUserState with feature gates (CUST-030)', () => {
 
     expect(state.featureGates?.createAgent).toEqual({ enabled: false, excepted: true });
     expect(state.featureGates?.marketplace).toEqual({ enabled: false, excepted: false });
+    expect(state.featureGates?.ssoAutoProvision).toEqual({ enabled: true, excepted: false });
   });
 
   it('keeps `enabled` raw instead of folding the administrator bypass in', async () => {
@@ -163,6 +168,20 @@ describe('userRouter.getUserState with feature gates (CUST-030)', () => {
     expect(state.featureGates).toEqual({
       createAgent: { enabled: true, excepted: false },
       marketplace: { enabled: true, excepted: false },
+      ssoAutoProvision: { enabled: true, excepted: false },
     });
+  });
+
+  it('reads a legacy row without ssoAutoProvision as open', async () => {
+    // A row saved before the gate existed only carries the two entry gates.
+    givenConfig({
+      createAgent: { enabled: false, excludeUserIds: [] },
+      marketplace: { enabled: true, excludeUserIds: [] },
+    });
+
+    const state = await readState();
+
+    expect(state.featureGates?.createAgent).toEqual({ enabled: false, excepted: false });
+    expect(state.featureGates?.ssoAutoProvision).toEqual({ enabled: true, excepted: false });
   });
 });

@@ -39,4 +39,24 @@ describe('createAuthI18n', () => {
       instance.t('codes.SSO_USER_DISABLED', { defaultValue: 'MISSING', ns: 'authError' }),
     ).toBe(expected);
   });
+
+  // Regression: with ssoAutoProvision off the callback redirects a staff ID that
+  // has no account to `/auth-error?error=SSO_SIGNUP_DISABLED`; without these keys
+  // the page falls back to "unknown error" instead of telling the user why.
+  it.each([
+    [
+      'en-US',
+      'No account exists for this staff ID and SSO self-provisioning is turned off. Please contact your administrator.',
+    ],
+    ['zh-CN', '该工号尚未开通账号，且管理员已关闭 SSO 自动开通，请联系管理员'],
+  ])('loads the sign-up disabled copy for %s', async (locale, expected) => {
+    const { init, instance } = createAuthI18n(locale);
+
+    await init({ initAsync: false });
+    await instance.loadNamespaces('authError');
+
+    expect(
+      instance.t('codes.SSO_SIGNUP_DISABLED', { defaultValue: 'MISSING', ns: 'authError' }),
+    ).toBe(expected);
+  });
 });
