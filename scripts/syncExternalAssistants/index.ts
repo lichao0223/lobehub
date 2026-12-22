@@ -90,8 +90,11 @@ const main = async () => {
 
       console.log(`\n对端返回 ${list.assistants.length} 个助理：`);
       for (const assistant of list.assistants) {
+        const mcpCount = assistant.tools.length;
+        const mcpNames = assistant.tools.map((tool) => tool.name).join(', ');
         console.log(
-          `  - ${assistant.name} (${assistant.id}) skills=${assistant.skills.length} enabled=${assistant.enabled}`,
+          `  - ${assistant.name} (${assistant.id}) skills=${assistant.skills.length} mcp=${mcpCount} enabled=${assistant.enabled}` +
+            (mcpCount > 0 ? `\n      mcp: ${mcpNames}` : ''),
         );
       }
       console.log('\n(dry-run：未写库。去掉 --dry-run 才会真正同步。)');
@@ -116,6 +119,10 @@ const main = async () => {
       if (outcome.skills)
         parts.push(
           `skills(created=${outcome.skills.created} updated=${outcome.skills.updated} failed=${outcome.skills.failed})`,
+        );
+      if (outcome.connectors)
+        parts.push(
+          `connectors(created=${outcome.connectors.created} updated=${outcome.connectors.updated} deleted=${outcome.connectors.deleted})`,
         );
       if (outcome.reason) parts.push(`reason=${outcome.reason}`);
       console.log(`  ${parts.join('  ')}`);
