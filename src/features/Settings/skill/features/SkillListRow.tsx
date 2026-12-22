@@ -80,6 +80,8 @@ interface SkillListRowProps {
   testId?: string;
   title: string;
   titleColor?: string;
+  /** Passive status after the title (e.g. an external-source lock). */
+  titleSuffix?: ReactNode;
 }
 
 export type CatalogConnectRow = Pick<SkillListRowProps, 'icon' | 'onClick' | 'summary' | 'title'>;
@@ -96,6 +98,7 @@ const SkillListRow = memo<SkillListRowProps>(
     testId,
     title,
     titleColor,
+    titleSuffix,
   }) => {
     const variant = use(SkillListVariantContext);
     const isCatalog = variant === 'catalog';
@@ -108,6 +111,7 @@ const SkillListRow = memo<SkillListRowProps>(
           description={description}
           extra={extra}
           icon={icon}
+          slots={titleSuffix ? { titleSuffix } : undefined}
           title={title}
           titleColor={titleColor}
           onClick={onClick}
@@ -140,14 +144,29 @@ const SkillListRow = memo<SkillListRowProps>(
           <IconNode />
         </Center>
         <Flexbox flex={1} gap={2} style={{ minWidth: 0 }}>
-          <Text
-            ellipsis
-            fontSize={compact ? 13 : undefined}
-            lineHeight={compact ? '20px' : undefined}
-            weight={500}
-          >
-            {title}
-          </Text>
+          {titleSuffix ? (
+            <Flexbox horizontal align={'center'} gap={4} style={{ minWidth: 0 }}>
+              <Text
+                ellipsis
+                fontSize={compact ? 13 : undefined}
+                lineHeight={compact ? '20px' : undefined}
+                style={{ minWidth: 0 }}
+                weight={500}
+              >
+                {title}
+              </Text>
+              {titleSuffix}
+            </Flexbox>
+          ) : (
+            <Text
+              ellipsis
+              fontSize={compact ? 13 : undefined}
+              lineHeight={compact ? '20px' : undefined}
+              weight={500}
+            >
+              {title}
+            </Text>
+          )}
           {summary && (
             <Text
               ellipsis

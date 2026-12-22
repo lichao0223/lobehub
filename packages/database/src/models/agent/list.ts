@@ -312,6 +312,7 @@ export const getAgentAvatarsByIds = async (ctx: AgentModelContext, ids: string[]
     .select({
       avatar: agents.avatar,
       backgroundColor: agents.backgroundColor,
+      externalSource: sql<string | null>`${agents.metadata}->>'externalSource'`,
       id: agents.id,
       name: agents.name,
       slug: agents.slug,
@@ -320,7 +321,11 @@ export const getAgentAvatarsByIds = async (ctx: AgentModelContext, ids: string[]
     .from(agents)
     .where(and(ctx.ownership(), inArray(agents.id, ids)));
 
-  return rows.map(({ slug, ...row }) => normalizeInboxAgentMeta(row, { slug }));
+  return rows.map(({ externalSource, slug, ...row }) => ({
+    ...normalizeInboxAgentMeta(row, { slug }),
+    // Only external agents carry the key: ordinary rows keep their old shape.
+    ...(externalSource ? { externalSource } : {}),
+  }));
 };
 
 /**

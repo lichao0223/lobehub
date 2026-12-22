@@ -270,6 +270,9 @@ const connectorCoreRouter = router({
           ...rest,
           ...presentation.get(c.id),
           agentAvatar: meta?.avatar ?? null,
+          // `agents.metadata.externalSource`: the owning agent is mirrored from an
+          // external platform, so every connector it owns is read-only in the UI.
+          agentExternalSource: meta?.externalSource ?? null,
           agentName: meta?.name ?? null,
           agentTitle: meta?.title ?? null,
           oidcConfig: safeOidcConfig,

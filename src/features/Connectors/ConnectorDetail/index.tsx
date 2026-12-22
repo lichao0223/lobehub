@@ -3,7 +3,7 @@ import {
   getLobehubSkillProviderById,
   hasCallableMcpEndpoint,
 } from '@lobechat/const';
-import { Button, confirmModal, Flexbox, Text, toast } from '@lobehub/ui';
+import { Alert, Button, confirmModal, Flexbox, Text, toast } from '@lobehub/ui';
 import { cssVar } from '@lobehub/ui/stylex/cssVar.stylex';
 import * as stylex from '@stylexjs/stylex';
 import { PencilIcon, RefreshCwIcon, Trash2 } from 'lucide-react';
@@ -22,11 +22,13 @@ import { type ConnectorActionError, toConnectorActionError } from '@/utils/conne
 
 import ConnectorActionErrorText from '../ConnectorActionErrorText';
 import CustomConnectorModal from '../CustomConnectorModal';
+import ExternalConnectorLock from '../ExternalConnectorLock';
 import FeishuCliDisconnectButton from '../FeishuCliConnect/DisconnectButton';
 import { isCliConnectorRow } from '../FeishuCliConnect/flow';
 import { useFeishuCliConnect } from '../FeishuCliConnect/useFeishuCliConnect';
 import { useFeishuCliConnection } from '../FeishuCliConnect/useFeishuCliConnection';
 import { formatConnectorActionErrorToast } from '../formatConnectorActionError';
+import { useIsExternalConnector } from '../useIsExternalConnector';
 import ConnectorAccounts from './ConnectorAccounts';
 import ConnectorDetailIcon from './ConnectorDetailIcon';
 import ConnectorOverviewInfo, { getConnectorKind } from './ConnectorOverviewInfo';
@@ -162,6 +164,12 @@ const ConnectorDetail = memo<ConnectorDetailProps>(
     // owner. The server enforces both, this keeps the UI honest about it.
     const { canManage, canManageCredentials, isPending, restrictedByPolicy } =
       useConnectorManageable(connector);
+    // An externally mirrored connector (or one owned by an external agent) is
+    // read-only: the server rejects writes, this keeps the controls honest.
+    const isExternal = useIsExternalConnector(connector);
+    const externalTooltip = isExternal ? t('connector.external.tooltip') : undefined;
+    const canManageConnector = canManage && !isExternal;
+    const canManageConnectorCredentials = canManageCredentials && !isExternal;
     const creatorOnlyTooltip = t(
       'connector.manageOnlyCreator',
       'Only the creator or a workspace owner can manage this connector',
@@ -170,8 +178,9 @@ const ConnectorDetail = memo<ConnectorDetailProps>(
       ? ts('tools.connectorFeedback.manageOnly')
       : creatorOnlyTooltip;
     // While the policy loads the controls are disabled without a reason yet.
-    const manageTooltip = canManage || isPending ? undefined : deniedTooltip;
-    const credentialsTooltip = canManageCredentials || isPending ? undefined : deniedTooltip;
+    const manageTooltip = externalTooltip ?? (canManage || isPending ? undefined : deniedTooltip);
+    const credentialsTooltip =
+      externalTooltip ?? (canManageCredentials || isPending ? undefined : deniedTooltip);
 
     // Deleting/uninstalling revokes the user's authorization; spell out the
     // consequence. For an agent-owned connector it ALSO unpins the tool from
@@ -230,7 +239,7 @@ const ConnectorDetail = memo<ConnectorDetailProps>(
     const syncsFromServer =
       connector?.sourceType === ConnectorSourceType.custom ||
       (isMarketplace && !isPluginProjection && connector?.mcpConnectionType !== 'cloud');
-    const canSync = canManageCredentials || !syncsFromServer;
+    const canSync = (canManageCredentials || !syncsFromServer) && !isExternal;
 
     const handleSync = useCallback(async () => {
       if (!connector) return;
@@ -327,7 +336,7 @@ const ConnectorDetail = memo<ConnectorDetailProps>(
     const actions = isCliConnector ? (
       <ManageTooltip title={manageTooltip}>
         <Button
-          disabled={!canManage}
+          disabled={!canManageConnector}
           icon={<RefreshCwIcon size="1em" />}
           size="small"
           variant={connector.status === 'error' ? 'primary' : undefined}
@@ -354,7 +363,7 @@ const ConnectorDetail = memo<ConnectorDetailProps>(
         {isEditable && (
           <ManageTooltip title={credentialsTooltip}>
             <Button
-              disabled={!canManageCredentials}
+              disabled={!canManageConnectorCredentials}
               icon={<PencilIcon size="1em" />}
               size="small"
               onClick={() => setCustomModalOpen(true)}
@@ -366,8 +375,9 @@ const ConnectorDetail = memo<ConnectorDetailProps>(
       </>
     );
 
-    const hasDangerActions =
-      lifecycleActions !== undefined
+    const hasDangerActions = isExternal
+      ? false
+      : lifecycleActions !== undefined
         ? !!lifecycleActions
         : isMcpConnector || isMarketplace || isCliConnector;
 
@@ -384,7 +394,7 @@ const ConnectorDetail = memo<ConnectorDetailProps>(
                 <ManageTooltip title={manageTooltip}>
                   <Button
                     danger
-                    disabled={!canManage}
+                    disabled={!canManageConnector}
                     size="small"
                     onClick={async () => {
                       setRemoveError(undefined);
@@ -401,7 +411,7 @@ const ConnectorDetail = memo<ConnectorDetailProps>(
                 <ManageTooltip title={manageTooltip}>
                   <Button
                     danger
-                    disabled={!canManage}
+                    disabled={!canManageConnector}
                     icon={<Trash2 size="1em" />}
                     size="small"
                     onClick={() => {
@@ -430,7 +440,7 @@ const ConnectorDetail = memo<ConnectorDetailProps>(
             {isCliConnector && (
               <ManageTooltip title={manageTooltip}>
                 <FeishuCliDisconnectButton
-                  disabled={!canManage}
+                  disabled={!canManageConnector}
                   name={connectorName}
                   onDisconnect={feishuConnection.disconnect}
                   onDisconnected={onDelete}
@@ -441,7 +451,7 @@ const ConnectorDetail = memo<ConnectorDetailProps>(
               <ManageTooltip title={credentialsTooltip}>
                 <Button
                   danger
-                  disabled={!canManageCredentials}
+                  disabled={!canManageConnectorCredentials}
                   icon={<Trash2 size="1em" />}
                   size="small"
                   onClick={handleUninstall}
@@ -457,6 +467,17 @@ const ConnectorDetail = memo<ConnectorDetailProps>(
 
     const overview = (
       <Flexbox gap={24}>
+        {isExternal && (
+          <div data-testid="external-connector-notice">
+            <Alert
+              showIcon
+              description={t('connector.external.sourceLine')}
+              title={t('connector.external.readonlyHint')}
+              type={'info'}
+            />
+          </div>
+        )}
+
         {removeError?.connectorId === connectorId && (
           <ConnectorActionErrorText error={removeError.error} name={connectorName} />
         )}
@@ -489,7 +510,7 @@ const ConnectorDetail = memo<ConnectorDetailProps>(
             connector-level Disconnect / Delete above. */}
         {connector.authKind === 'oauth2' && !isCliConnector && (
           <ConnectorAccounts
-            canManage={canManage}
+            canManage={canManageConnector}
             connector={connector}
             disabledReason={manageTooltip}
             key={connectorId}
@@ -510,7 +531,7 @@ const ConnectorDetail = memo<ConnectorDetailProps>(
           {/* Reset permissions: restore all tools to auto (fully open) */}
           <ManageTooltip title={manageTooltip}>
             <Button
-              disabled={!canManage}
+              disabled={!canManageConnector}
               size="small"
               onClick={async () => {
                 try {
@@ -526,28 +547,28 @@ const ConnectorDetail = memo<ConnectorDetailProps>(
         </Flexbox>
         <div>
           <ToolPermissionGroup
-            disabled={!canManage}
+            disabled={!canManageConnector}
             label={t('connector.readOnlyTools', 'Read-only tools')}
             tools={readTools}
             onBatchPermission={handleBatchPermission}
             onPermissionChange={handlePermissionChange}
           />
           <ToolPermissionGroup
-            disabled={!canManage}
+            disabled={!canManageConnector}
             label={t('connector.createTools', 'Create tools')}
             tools={createTools}
             onBatchPermission={handleBatchPermission}
             onPermissionChange={handlePermissionChange}
           />
           <ToolPermissionGroup
-            disabled={!canManage}
+            disabled={!canManageConnector}
             label={t('connector.updateTools', 'Update tools')}
             tools={updateTools}
             onBatchPermission={handleBatchPermission}
             onPermissionChange={handlePermissionChange}
           />
           <ToolPermissionGroup
-            disabled={!canManage}
+            disabled={!canManageConnector}
             label={t('connector.deleteTools', 'Delete tools')}
             tools={deleteTools}
             onBatchPermission={handleBatchPermission}
@@ -577,7 +598,10 @@ const ConnectorDetail = memo<ConnectorDetailProps>(
             <Flexbox horizontal align={'center'} gap={16} style={{ minWidth: 0 }}>
               <ConnectorDetailIcon connector={connector} size={'large'} />
               <Flexbox gap={4} style={{ minWidth: 0 }}>
-                <h2 {...stylex.props(styles.title)}>{connectorName}</h2>
+                <Flexbox horizontal align={'center'} gap={4} style={{ minWidth: 0 }}>
+                  <h2 {...stylex.props(styles.title)}>{connectorName}</h2>
+                  {isExternal && <ExternalConnectorLock />}
+                </Flexbox>
                 <Flexbox horizontal align={'center'} gap={6} {...stylex.props(styles.meta)}>
                   {author && (
                     <>
