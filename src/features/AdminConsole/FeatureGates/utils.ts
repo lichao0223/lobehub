@@ -40,6 +40,15 @@ export const GATE_COPY = {
     kind: 'entry',
     nameKey: 'featureGates.gate.marketplace.name',
   },
+  subscriptionAccounts: {
+    descKey: 'featureGates.gate.subscriptionAccounts.desc',
+    entryKeys: [
+      'featureGates.gate.subscriptionAccounts.entries.settings',
+      'featureGates.gate.subscriptionAccounts.entries.capacity',
+    ],
+    kind: 'entry',
+    nameKey: 'featureGates.gate.subscriptionAccounts.name',
+  },
   ssoAutoProvision: {
     descKey: 'featureGates.gate.ssoAutoProvision.desc',
     entryKeys: [],

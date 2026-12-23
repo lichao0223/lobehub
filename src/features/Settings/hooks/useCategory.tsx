@@ -114,6 +114,8 @@ export const useCategory = () => {
   // CUST-030: the Skills / MCP shortcuts open the Marketplace, so they follow
   // the same `marketplace` gate as the sidebar entry.
   const marketplaceEnabled = useFeatureGateEnabled('marketplace');
+  // CUST-030: the subscription accounts entry follows its own feature gate.
+  const subscriptionAccountsEnabled = useFeatureGateEnabled('subscriptionAccounts');
   // CUST-009: admin-managed Labs hides the per-user page from normal users.
   const showLabs = useLabsSettingsVisible();
   const codingPlansTab = useCodingPlansTab();
@@ -252,7 +254,7 @@ export const useCategory = () => {
       },
       // The coding-agent subscriptions this member's devices signed in to:
       // the capacity their agents are balanced onto.
-      {
+      subscriptionAccountsEnabled && {
         icon: GaugeIcon,
         key: SettingsTabs.SubscriptionAccounts,
         label: t('tab.subscriptionAccounts'),
@@ -410,6 +412,7 @@ export const useCategory = () => {
     enableOAuthApps,
     enableWebhook,
     marketplaceEnabled,
+    subscriptionAccountsEnabled,
     showLabs,
     avatarUrl,
     username,

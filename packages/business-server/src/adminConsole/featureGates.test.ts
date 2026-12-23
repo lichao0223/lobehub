@@ -85,6 +85,7 @@ describe('normalizeFeatureGatesConfig', () => {
       gates: {
         createAgent: { enabled: true, excludeUserIds: [] },
         marketplace: { enabled: true, excludeUserIds: [] },
+        subscriptionAccounts: { enabled: true, excludeUserIds: [] },
         ssoAutoProvision: { enabled: true, excludeUserIds: [] },
       },
     });
@@ -95,6 +96,7 @@ describe('normalizeFeatureGatesConfig', () => {
 
     expect(gates.createAgent).toEqual({ enabled: true, excludeUserIds: [] });
     expect(gates.marketplace).toEqual({ enabled: true, excludeUserIds: [] });
+    expect(gates.subscriptionAccounts).toEqual({ enabled: true, excludeUserIds: [] });
     expect(gates.ssoAutoProvision).toEqual({ enabled: true, excludeUserIds: [] });
   });
 
@@ -124,6 +126,7 @@ describe('normalizeFeatureGatesConfig', () => {
     });
 
     expect(gates.createAgent).toEqual({ enabled: false, excludeUserIds: [] });
+    expect(gates.subscriptionAccounts).toEqual({ enabled: true, excludeUserIds: [] });
     expect(gates.ssoAutoProvision).toEqual({ enabled: true, excludeUserIds: [] });
   });
 
@@ -199,6 +202,7 @@ describe('readAdminFeatureGatesConfig', () => {
     expect(result.gates).toEqual({
       createAgent: { enabled: true, excludeUserIds: [] },
       marketplace: { enabled: true, excludeUserIds: [] },
+      subscriptionAccounts: { enabled: true, excludeUserIds: [] },
       ssoAutoProvision: { enabled: true, excludeUserIds: [] },
     });
     expect(result.updatedAt).toBeNull();
@@ -233,6 +237,7 @@ describe('readAdminFeatureGatesConfig', () => {
       gates: {
         createAgent: { enabled: true, excludeUserIds: [] },
         marketplace: { enabled: true, excludeUserIds: [] },
+        subscriptionAccounts: { enabled: true, excludeUserIds: [] },
         ssoAutoProvision: { enabled: true, excludeUserIds: [] },
       },
     });
@@ -247,6 +252,7 @@ describe('updateAdminFeatureGatesConfig', () => {
         gates: {
           createAgent: { enabled: false, excludeUserIds: [ids.excepted] },
           marketplace: { enabled: true, excludeUserIds: [] },
+          subscriptionAccounts: { enabled: true, excludeUserIds: [] },
           ssoAutoProvision: { enabled: false, excludeUserIds: [] },
         },
       },
@@ -342,6 +348,7 @@ describe('resolveFeatureGatesForUser', () => {
     await expect(resolveFeatureGatesForUser(serverDB, ids.member)).resolves.toEqual({
       createAgent: { enabled: true, excepted: false },
       marketplace: { enabled: true, excepted: false },
+      subscriptionAccounts: { enabled: true, excepted: false },
       ssoAutoProvision: { enabled: true, excepted: false },
     });
   });
@@ -366,6 +373,7 @@ describe('resolveFeatureGatesForUser', () => {
       'createAgent',
       'marketplace',
       'ssoAutoProvision',
+      'subscriptionAccounts',
     ]);
     expect(Object.keys(resolved.createAgent).sort()).toEqual(['enabled', 'excepted']);
     expect(JSON.stringify(resolved)).not.toContain(ids.excepted);

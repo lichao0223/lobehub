@@ -66,6 +66,7 @@ describe('getFeatureGatesConfig', () => {
       gates: {
         createAgent: { enabled: true, excludeUserIds: [] },
         marketplace: { enabled: true, excludeUserIds: [] },
+        subscriptionAccounts: { enabled: true, excludeUserIds: [] },
         ssoAutoProvision: { enabled: true, excludeUserIds: [] },
       },
       updatedAt: null,
@@ -100,15 +101,17 @@ describe('updateFeatureGatesConfig', () => {
     ).rejects.toMatchObject({ code: 'CONFLICT', message: 'CONFIG_CONFLICT' });
   });
 
-  it('accepts ssoAutoProvision and stores the full three-gate map', async () => {
+  it('accepts ssoAutoProvision and stores the full four-gate map', async () => {
     const saved = await admin().updateFeatureGatesConfig({
       gates: {
         createAgent: { enabled: true, excludeUserIds: [] },
         marketplace: { enabled: true, excludeUserIds: [] },
+        subscriptionAccounts: { enabled: false, excludeUserIds: [] },
         ssoAutoProvision: { enabled: false, excludeUserIds: [] },
       },
     });
 
+    expect(saved.gates.subscriptionAccounts).toEqual({ enabled: false, excludeUserIds: [] });
     expect(saved.gates.ssoAutoProvision).toEqual({ enabled: false, excludeUserIds: [] });
     await expect(admin().getFeatureGatesConfig()).resolves.toEqual(saved);
   });

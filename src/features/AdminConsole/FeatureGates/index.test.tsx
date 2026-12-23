@@ -122,6 +122,7 @@ const makeView = (
   gates: {
     createAgent: { enabled: true, excludeUserIds: [] },
     marketplace: { enabled: true, excludeUserIds: [] },
+    subscriptionAccounts: { enabled: true, excludeUserIds: [] },
     ssoAutoProvision: { enabled: true, excludeUserIds: [] },
     ...gates,
   },
@@ -276,6 +277,7 @@ describe('Admin FeatureGates page', () => {
       gates: {
         createAgent: { enabled: false, excludeUserIds: [] },
         marketplace: { enabled: true, excludeUserIds: [] },
+        subscriptionAccounts: { enabled: true, excludeUserIds: [] },
         ssoAutoProvision: { enabled: true, excludeUserIds: [] },
       },
     });
@@ -300,6 +302,7 @@ describe('Admin FeatureGates page', () => {
       gates: {
         createAgent: { enabled: true, excludeUserIds: [] },
         marketplace: { enabled: true, excludeUserIds: [] },
+        subscriptionAccounts: { enabled: true, excludeUserIds: [] },
         ssoAutoProvision: { enabled: true, excludeUserIds: [] },
       },
     });
@@ -608,15 +611,17 @@ describe('Admin FeatureGates page', () => {
     expect(screen.getByText('featureGates.gate.ssoAutoProvision.desc')).toBeInTheDocument();
     expect(screen.getByText('ssoAutoProvision')).toBeInTheDocument();
 
-    // Three switches: createAgent, marketplace, ssoAutoProvision — all open.
+    // Four switches: createAgent, marketplace, subscriptionAccounts,
+    // ssoAutoProvision — all open.
     const switches = screen.getAllByRole('switch');
-    expect(switches).toHaveLength(3);
+    expect(switches).toHaveLength(4);
     expect(switches[2]).toHaveAttribute('aria-checked', 'true');
+    expect(switches[3]).toHaveAttribute('aria-checked', 'true');
 
-    // Only the two entry gates have an exception button; the SSO row shows a
+    // Only the three entry gates have an exception button; the SSO row shows a
     // plain text cell and opens nothing.
     expect(screen.getAllByRole('button', { name: 'featureGates.exclude.openAria' })).toHaveLength(
-      2,
+      3,
     );
     expect(screen.getByText('featureGates.exclude.unavailable')).toBeInTheDocument();
     expect(screen.queryByText('featureGates.exclude.hint')).not.toBeInTheDocument();
@@ -625,10 +630,10 @@ describe('Admin FeatureGates page', () => {
     expect(screen.getByText(/featureGates\.summary\.open/)).toBeInTheDocument();
   });
 
-  it('confirms turning the SSO gate off with its own copy and writes the full three-gate map', async () => {
+  it('confirms turning the SSO gate off with its own copy and writes the full four-gate map', async () => {
     render(<FeatureGates />);
 
-    fireEvent.click(screen.getAllByRole('switch')[2]);
+    fireEvent.click(screen.getAllByRole('switch')[3]);
 
     expect(uiMocks.confirmModal).toHaveBeenCalledTimes(1);
     const confirm = uiMocks.confirmModal.mock.calls[0][0];
@@ -655,6 +660,7 @@ describe('Admin FeatureGates page', () => {
       gates: {
         createAgent: { enabled: true, excludeUserIds: [] },
         marketplace: { enabled: true, excludeUserIds: [] },
+        subscriptionAccounts: { enabled: true, excludeUserIds: [] },
         ssoAutoProvision: { enabled: false, excludeUserIds: [] },
       },
     });

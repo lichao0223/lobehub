@@ -642,6 +642,13 @@ export default {
     'When off, hides the Marketplace entry in the home sidebar and the "Add assistant from marketplace" menu item.',
   'featureGates.gate.marketplace.entries.sidebar': 'The Marketplace entry in the home sidebar',
   'featureGates.gate.marketplace.entries.menu': 'The "Add assistant from marketplace" menu item',
+  'featureGates.gate.subscriptionAccounts.name': 'Subscription accounts',
+  'featureGates.gate.subscriptionAccounts.desc':
+    'When off, hides the Subscription accounts entry in personal and workspace settings and the team capacity calendar on the home team board.',
+  'featureGates.gate.subscriptionAccounts.entries.settings':
+    'The "Subscription accounts" entry in the personal and workspace settings sidebar',
+  'featureGates.gate.subscriptionAccounts.entries.capacity':
+    'The team capacity calendar on the home team board and its "Manage accounts" button',
   'featureGates.gate.ssoAutoProvision.name': 'SSO single sign-on',
   'featureGates.gate.ssoAutoProvision.desc':
     'When off, staff IDs without an account cannot sign in through SSO and are told to contact their administrator; existing enabled accounts can still sign in.',

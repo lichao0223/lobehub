@@ -16,6 +16,7 @@ import { SettingsGroupKey, useCategory } from './useCategory';
 const mocks = vi.hoisted(() => ({
   codingPlans: false,
   marketplaceEnabled: true,
+  subscriptionAccountsEnabled: true,
 }));
 
 vi.mock('@/business/client/hooks/useCodingPlansTab', () => ({
@@ -25,8 +26,12 @@ vi.mock('@/business/client/hooks/useCodingPlansTab', () => ({
 // The marketplace gate is the server snapshot; mock the hook so a test can
 // close it without building a full user bootstrap.
 vi.mock('@/features/AdminConsole/FeatureGates/useFeatureGates', () => ({
-  useFeatureGateEnabled: (gate: 'createAgent' | 'marketplace') =>
-    gate === 'marketplace' ? mocks.marketplaceEnabled : true,
+  useFeatureGateEnabled: (gate: 'createAgent' | 'marketplace' | 'subscriptionAccounts') =>
+    gate === 'marketplace'
+      ? mocks.marketplaceEnabled
+      : gate === 'subscriptionAccounts'
+        ? mocks.subscriptionAccountsEnabled
+        : true,
 }));
 
 vi.hoisted(() => {
@@ -76,6 +81,7 @@ afterEach(() => {
   cleanup();
   mocks.codingPlans = false;
   mocks.marketplaceEnabled = true;
+  mocks.subscriptionAccountsEnabled = true;
   useUserStore.setState(initialUserStoreState, true);
 });
 
@@ -350,6 +356,17 @@ describe('settings useCategory automations', () => {
       wrapper: createWrapper(true),
     }).result.current.find((group) => group.key === SettingsGroupKey.Connection);
     expect(connection?.items.map((item) => item.key)).toEqual([SettingsTabs.Tfs]);
+  });
+
+  it('hides the Subscription accounts tab when its gate is closed', () => {
+    mocks.subscriptionAccountsEnabled = false;
+
+    const keys = getItemKeys();
+
+    expect(keys).not.toContain(SettingsTabs.SubscriptionAccounts);
+    // The other Resource tabs keep rendering in the same group.
+    expect(keys).toContain(SettingsTabs.Devices);
+    expect(keys).toContain(SettingsTabs.Environments);
   });
 
   it('keeps Automations and Webhooks now that connectors live in the Marketplace', () => {

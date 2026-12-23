@@ -137,6 +137,8 @@ export const useWorkspaceSettingCategory = (): WorkspaceSettingCategoryGroup[] =
   // CUST-030: the Skills / MCP shortcuts open the Marketplace, so they follow
   // the same `marketplace` gate as the sidebar entry.
   const marketplaceEnabled = useFeatureGateEnabled('marketplace');
+  // CUST-030: the subscription accounts entry follows its own feature gate.
+  const subscriptionAccountsEnabled = useFeatureGateEnabled('subscriptionAccounts');
   // CUST-009: admin-managed Labs hides the per-user page from normal users.
   const showLabs = useLabsSettingsVisible();
 
@@ -349,11 +351,12 @@ export const useWorkspaceSettingCategory = (): WorkspaceSettingCategoryGroup[] =
             },
             // The coding-agent accounts are shared capacity every agent routes
             // onto, so taking one in or out of rotation is an admin decision.
-            canManageWorkspace && {
-              icon: GaugeIcon,
-              key: WorkspaceSettingsTabs.SubscriptionAccounts,
-              label: t('tab.subscriptionAccounts'),
-            },
+            canManageWorkspace &&
+              subscriptionAccountsEnabled && {
+                icon: GaugeIcon,
+                key: WorkspaceSettingsTabs.SubscriptionAccounts,
+                label: t('tab.subscriptionAccounts'),
+              },
             // Environments & Vault, always there: what a run starts from and
             // the secrets it reads, in one place. An environment is a definition,
             // written down before anything runs it, so it needs no drive.
@@ -499,6 +502,7 @@ export const useWorkspaceSettingCategory = (): WorkspaceSettingCategoryGroup[] =
       username,
       showLabs,
       marketplaceEnabled,
+      subscriptionAccountsEnabled,
     ],
   );
 };

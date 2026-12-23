@@ -31,6 +31,7 @@ const mocks = vi.hoisted(() => ({
   canManageWorkspace: true,
   canViewBilling: true,
   marketplaceEnabled: true,
+  subscriptionAccountsEnabled: true,
 }));
 
 const permissionFlags: Record<string, () => boolean> = {
@@ -47,8 +48,12 @@ vi.mock('@/business/client/hooks/useCodingPlansTab', () => ({
 }));
 
 vi.mock('@/features/AdminConsole/FeatureGates/useFeatureGates', () => ({
-  useFeatureGateEnabled: (gate: 'createAgent' | 'marketplace') =>
-    gate === 'marketplace' ? mocks.marketplaceEnabled : true,
+  useFeatureGateEnabled: (gate: 'createAgent' | 'marketplace' | 'subscriptionAccounts') =>
+    gate === 'marketplace'
+      ? mocks.marketplaceEnabled
+      : gate === 'subscriptionAccounts'
+        ? mocks.subscriptionAccountsEnabled
+        : true,
 }));
 
 vi.mock('@/hooks/usePermission', () => ({
@@ -87,6 +92,7 @@ beforeEach(() => {
   mocks.canManageWorkspace = true;
   mocks.canViewBilling = true;
   mocks.marketplaceEnabled = true;
+  mocks.subscriptionAccountsEnabled = true;
 });
 
 afterEach(() => {
@@ -225,6 +231,17 @@ describe('workspace settings useCategory', () => {
 
     expect(getItemKeys()).not.toContain(WorkspaceSettingsTabs.SubscriptionAccounts);
     expect(getItemKeys()).toContain(WorkspaceSettingsTabs.Devices);
+  });
+
+  it('hides Subscription Accounts when its feature gate is closed', () => {
+    mocks.subscriptionAccountsEnabled = false;
+
+    const keys = getItemKeys();
+
+    expect(keys).not.toContain(WorkspaceSettingsTabs.SubscriptionAccounts);
+    // The rest of the Runtime group stays.
+    expect(keys).toContain(WorkspaceSettingsTabs.Devices);
+    expect(keys).toContain(WorkspaceSettingsTabs.Environments);
   });
 
   it('shows OAuth Apps when the Labs preference is enabled', () => {

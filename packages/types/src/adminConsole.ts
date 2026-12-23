@@ -232,7 +232,12 @@ export interface AdminConsoleLabsConfigUpdate {
  * rejects a gate id that is not here, and the read path drops one this build
  * no longer knows instead of failing.
  */
-export const ADMIN_FEATURE_GATE_IDS = ['createAgent', 'marketplace', 'ssoAutoProvision'] as const;
+export const ADMIN_FEATURE_GATE_IDS = [
+  'createAgent',
+  'marketplace',
+  'subscriptionAccounts',
+  'ssoAutoProvision',
+] as const;
 
 export type AdminConsoleFeatureGateId = (typeof ADMIN_FEATURE_GATE_IDS)[number];
 
@@ -307,6 +312,7 @@ export const DEFAULT_ADMIN_FEATURE_GATES: AdminConsoleFeatureGatesConfig = {
   gates: {
     createAgent: { enabled: true, excludeUserIds: [] },
     marketplace: { enabled: true, excludeUserIds: [] },
+    subscriptionAccounts: { enabled: true, excludeUserIds: [] },
     ssoAutoProvision: { enabled: true, excludeUserIds: [] },
   },
 };

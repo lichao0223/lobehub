@@ -118,6 +118,7 @@ describe('userRouter.getUserState with feature gates (CUST-030)', () => {
       'createAgent',
       'marketplace',
       'ssoAutoProvision',
+      'subscriptionAccounts',
     ]);
   });
 
@@ -140,6 +141,7 @@ describe('userRouter.getUserState with feature gates (CUST-030)', () => {
 
     expect(state.featureGates?.createAgent).toEqual({ enabled: false, excepted: true });
     expect(state.featureGates?.marketplace).toEqual({ enabled: false, excepted: false });
+    expect(state.featureGates?.subscriptionAccounts).toEqual({ enabled: true, excepted: false });
     expect(state.featureGates?.ssoAutoProvision).toEqual({ enabled: true, excepted: false });
   });
 
@@ -169,6 +171,7 @@ describe('userRouter.getUserState with feature gates (CUST-030)', () => {
       createAgent: { enabled: true, excepted: false },
       marketplace: { enabled: true, excepted: false },
       ssoAutoProvision: { enabled: true, excepted: false },
+      subscriptionAccounts: { enabled: true, excepted: false },
     });
   });
 
@@ -182,6 +185,7 @@ describe('userRouter.getUserState with feature gates (CUST-030)', () => {
     const state = await readState();
 
     expect(state.featureGates?.createAgent).toEqual({ enabled: false, excepted: false });
+    expect(state.featureGates?.subscriptionAccounts).toEqual({ enabled: true, excepted: false });
     expect(state.featureGates?.ssoAutoProvision).toEqual({ enabled: true, excepted: false });
   });
 });
