@@ -87,6 +87,7 @@ export * from './meeting';
 export * from './message';
 export * from './meta';
 export * from './metric';
+export * from './nas';
 export * from './notification';
 export * from './operationAnalysis';
 export * from './plugins';
