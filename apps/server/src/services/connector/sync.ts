@@ -25,6 +25,7 @@ import type { ConnectorToolModel, SyncToolInput } from '@/database/models/connec
 import type { ConnectorCredentials } from '@/database/schemas';
 import { ConnectorMcpConnectionType, ConnectorStatus } from '@/database/schemas';
 import type { AuthConfig, McpTool } from '@/libs/mcp';
+import { resolveRequestHeaders } from '@/libs/mcp/requestHeaders';
 import { createMCPError } from '@/libs/mcp/types';
 import { inferCrudType } from '@/libs/mcp/utils';
 import { resolveConnectorToolPermission } from '@/server/routers/lambda/_helpers/connectorToolPermission';
@@ -107,7 +108,10 @@ export const buildConnectorMcpParams = (
   // the single-kind `credentials` column) so they can coexist with any auth
   // type. Merge them on top of any header-type credential headers (older rows
   // stored custom headers as a 'header' credential before this split).
-  const customHeaders = connector.metadata?.customHeaders as Record<string, string> | undefined;
+  const customHeaders = resolveRequestHeaders(
+    connector.metadata?.customHeaders as Record<string, string> | undefined,
+    { externalUserId: connector.metadata?.externalUserId as string | undefined },
+  );
   const mergedHeaders = headers || customHeaders ? { ...headers, ...customHeaders } : undefined;
   return {
     auth:

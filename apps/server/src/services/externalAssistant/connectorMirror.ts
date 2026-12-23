@@ -69,11 +69,18 @@ const externalSourceOf = (metadata: Record<string, unknown> | null | undefined):
 export const externalConnectorMetadata = (
   tool: NormalizedConnectorTool,
   externalAssistantId: string,
+  externalUserId?: string,
 ): Record<string, unknown> => ({
   [EXTERNAL_CONNECTOR_META_KEYS.allowedTools]: tool.allowedTools,
+  // 模板值（如 `$[yf-userId]`）原样保留，运行期由 `resolveRequestHeaders` 替换。
+  // 空数组也写 `{}`：显式覆盖，避免上次同步留下的旧请求头残留。
+  [EXTERNAL_CONNECTOR_META_KEYS.customHeaders]: tool.requestHeaders,
   [EXTERNAL_CONNECTOR_META_KEYS.externalAssistantId]: externalAssistantId,
   [EXTERNAL_CONNECTOR_META_KEYS.externalSource]: EXTERNAL_AGENT_SOURCE,
   [EXTERNAL_CONNECTOR_META_KEYS.externalToolId]: tool.id,
+  // 当前用户的外部 userId：运行期替换 `customHeaders` 里 `$[yf-userId]` 的值。
+  // 缺失时值为 undefined，JSON 序列化会丢掉该键（连带清掉上次同步的旧值）。
+  [EXTERNAL_CONNECTOR_META_KEYS.externalUserId]: externalUserId,
 });
 
 /**
@@ -87,13 +94,15 @@ export async function mirrorAssistantConnectors(
     agentId: string;
     db: LobeChatDatabase;
     externalAssistantId: string;
+    /** 当前用户的外部 userId（SSO profile），写进 metadata 供运行期替换请求头模板。 */
+    externalUserId?: string;
     tools: NormalizedConnectorTool[];
     userId: string;
     workspaceId?: string;
   },
   deps?: ConnectorMirrorDeps,
 ): Promise<ConnectorMirrorResult> {
-  const { agentId, db, externalAssistantId, tools, userId, workspaceId } = params;
+  const { agentId, db, externalAssistantId, externalUserId, tools, userId, workspaceId } = params;
   const connectors: ConnectorMirrorDeps['connectors'] =
     deps?.connectors ?? new ConnectorModel(db, userId, workspaceId);
   const toolsModel: ConnectorMirrorDeps['tools'] =
@@ -104,7 +113,7 @@ export async function mirrorAssistantConnectors(
   // 写入（建 / 改 / 删）全部在镜像作用域内：后续 connector 只读守卫放行本服务。
   await runAsExternalMirror(async () => {
     for (const tool of tools) {
-      const metadata = externalConnectorMetadata(tool, externalAssistantId);
+      const metadata = externalConnectorMetadata(tool, externalAssistantId, externalUserId);
       const fields = {
         isEnabled: true,
         mcpConnectionType: ConnectorMcpConnectionType.http,

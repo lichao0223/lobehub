@@ -37,6 +37,7 @@ export {
   fetchUserAssistants,
   normalizeAssistant,
   normalizeAssistantTools,
+  normalizeRequestHeaders,
   skillsFingerprint,
 } from './client';
 export {
@@ -136,6 +137,7 @@ export async function syncExternalAssistants(
         assistant,
         db,
         existing: localByExternalId.get(assistant.id),
+        externalUserId,
         fetchSkillsZip,
         mirrorConnectors,
         mirrorSkills,
@@ -195,6 +197,8 @@ async function syncOneAssistant(params: {
   connectorsDeps?: Partial<ConnectorMirrorDeps>;
   db: LobeChatDatabase;
   existing?: { externalAssistantId: string; id: string };
+  /** 当前用户的外部 userId：透传给 connector 镜像，写进 metadata 供运行期替换请求头模板。 */
+  externalUserId: string;
   fetchSkillsZip: typeof fetchAssistantSkillsZip;
   mirrorConnectors: typeof mirrorAssistantConnectors;
   mirrorSkills: typeof mirrorAssistantSkills;
@@ -208,6 +212,7 @@ async function syncOneAssistant(params: {
     connectorsDeps,
     db,
     existing,
+    externalUserId,
     fetchSkillsZip,
     mirrorConnectors,
     mirrorSkills,
@@ -241,6 +246,7 @@ async function syncOneAssistant(params: {
         agentId,
         db,
         externalAssistantId: assistant.id,
+        externalUserId,
         tools: assistant.tools,
         userId,
         workspaceId,

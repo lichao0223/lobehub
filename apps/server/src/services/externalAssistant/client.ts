@@ -21,6 +21,7 @@ import type {
   SkillsZipResult,
   TellhowAssistant,
   TellhowAssistantTool,
+  TellhowToolRequestHeader,
 } from './types';
 
 const log = debug('lobe-chat:service:external-assistant');
@@ -85,12 +86,36 @@ export const skillsFingerprint = (skills: TellhowAssistant['skills']): string =>
 };
 
 /**
+ * 对端 `tools[].requestHeaders` → 落库用的 name→value 映射。
+ *
+ * - `name` trim 后非空、且 `value` 是字符串才收（其余字段如 `source` 忽略）；
+ * - `value` 原样保留（模板占位符如 `$[yf-userId]` 不在解析期替换，运行期由
+ *   `resolveRequestHeaders` 替换）；
+ * - 重名后者覆盖前者；
+ * - 缺字段 / 非数组 / 全是无效项一律返回 `{}`（上层据此显式覆盖旧值）。
+ */
+export const normalizeRequestHeaders = (
+  headers: TellhowAssistantTool['requestHeaders'],
+): Record<string, string> => {
+  if (!Array.isArray(headers)) return {};
+
+  const result: Record<string, string> = {};
+  for (const raw of headers as (TellhowToolRequestHeader | null | undefined)[]) {
+    const name = typeof raw?.name === 'string' ? raw.name.trim() : '';
+    if (!name || typeof raw?.value !== 'string') continue;
+    result[name] = raw.value;
+  }
+  return result;
+};
+
+/**
  * 对端 `tools[]` → 落库用的 MCP 列表。
  *
  * - 缺 `id` 或缺 `endpoint` 的条目丢弃（建不出可用的 connector 行）；
  * - `name` 缺省回落到 `id`（`user_connectors.name` 是 NOT NULL）；
  * - `allowedTools` 只保留非空字符串并去重（顺序保持）；为空时写空数组，
  *   上层据此**跳过** tools 写入，而不是清空本地已有 tools；
+ * - `requestHeaders` 收成 name→value 映射，模板值原样保留；缺字段 / 空数组为 `{}`；
  * - `endpoint` 原样保留（含 `?Authorization=...` 的 query，不裁剪不改编码）；
  * - 同一 `id` 重复出现只取第一条（避免同一 agent 下两行同 identifier）。
  */
@@ -119,7 +144,13 @@ export const normalizeAssistantTools = (
         ]
       : [];
 
-    normalized.push({ allowedTools, endpoint, id, name });
+    normalized.push({
+      allowedTools,
+      endpoint,
+      id,
+      name,
+      requestHeaders: normalizeRequestHeaders(raw?.requestHeaders),
+    });
   }
 
   return normalized;
