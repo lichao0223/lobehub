@@ -30,11 +30,86 @@ describe('TfsInspectors', () => {
       'createPullRequest',
       'createWorkItem',
       'getWorkItem',
+      'listIterations',
       'listMyOpenItems',
       'listProjects',
       'listWorkItemTypes',
       'queryWorkItems',
     ]);
+  });
+
+  it('renders the iteration names a listIterations call found', () => {
+    const iterations = [
+      {
+        finishDate: '2027-01-01T00:00:00Z',
+        hasChildren: false,
+        name: '迭代25-2026',
+        path: 'RSMP\\迭代25-2026',
+        startDate: '2026-12-21T00:00:00Z',
+      },
+      {
+        finishDate: '2027-01-15T00:00:00Z',
+        hasChildren: false,
+        name: '迭代26-2026',
+        path: 'RSMP\\迭代26-2026',
+        startDate: '2027-01-04T00:00:00Z',
+      },
+    ];
+    const { container } = renderInspector('listIterations', {
+      args: { project: 'RSMP' },
+      pluginState: { iterations },
+      result: { content: null, state: { iterations } },
+    });
+
+    expect(screen.getByText('listIterations')).toBeTruthy();
+    expect(screen.getByText('RSMP')).toBeTruthy();
+    expect(container.textContent).toContain('迭代25-2026');
+    expect(container.textContent).toContain('迭代26-2026');
+  });
+
+  // A real project has 100+ iterations; the row names the newest few and counts the rest.
+  it('names the newest iterations first and folds the rest into a +N chip', () => {
+    const iterations = [
+      '迭代24-2026',
+      '迭代25-2026',
+      '迭代26-2026',
+      '迭代27-2026',
+      '迭代28-2026',
+    ].map((name, index) => ({
+      finishDate: '2027-01-15T00:00:00Z',
+      hasChildren: false,
+      name,
+      path: `RSMP\\${name}`,
+      startDate: `2026-${String(index + 1).padStart(2, '0')}-01T00:00:00Z`,
+    }));
+    const { container } = renderInspector('listIterations', {
+      args: { project: 'RSMP' },
+      pluginState: { iterations },
+    });
+
+    expect(container.textContent).toContain('迭代28-2026');
+    expect(container.textContent).toContain('迭代26-2026');
+    expect(container.textContent).not.toContain('迭代24-2026');
+    expect(container.textContent).toContain('+2');
+  });
+
+  // Equal start dates keep the order TFS returned them in, so the row stays stable.
+  it('keeps the returned order when start dates are equal', () => {
+    const iterations = ['迭代25-2026', '迭代26-2026', '迭代27-2026', '迭代28-2026'].map((name) => ({
+      hasChildren: false,
+      name,
+      path: `RSMP\\${name}`,
+      startDate: '2026-12-21T00:00:00Z',
+    }));
+    const { container } = renderInspector('listIterations', {
+      args: { project: 'RSMP' },
+      pluginState: { iterations },
+    });
+
+    expect(container.textContent).toContain('迭代25-2026');
+    expect(container.textContent).toContain('迭代27-2026');
+    expect(container.textContent).not.toContain('迭代28-2026');
+    expect(container.textContent).toContain('+1');
   });
 
   it('shows the localized api name and the project being read', () => {

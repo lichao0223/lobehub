@@ -117,6 +117,34 @@ export interface TfsWorkItemQuery {
   types?: string[];
 }
 
+/** One iteration classification node, flattened to the work item `System.IterationPath` form. */
+export interface TfsIteration {
+  finishDate?: string;
+  hasChildren: boolean;
+  name: string;
+  /** `Project\Iteration`, the value `queryWorkItems.iteration` filters on. */
+  path: string;
+  startDate?: string;
+}
+
+export interface TfsIterations {
+  /** Today falls between startDate and finishDate, both inclusive. */
+  current?: TfsIteration;
+  items: TfsIteration[];
+  /** Largest startDate. */
+  latest?: TfsIteration;
+  /** Smallest startDate later than today. */
+  next?: TfsIteration;
+}
+
+interface TfsIterationNode {
+  attributes?: { finishDate?: string; startDate?: string };
+  children?: TfsIterationNode[];
+  hasChildren?: boolean;
+  name: string;
+  path?: string;
+}
+
 const wiqlResponse = z.object({ workItems: z.array(z.object({ id: z.number() })).optional() });
 const workItemsResponse = z.object({
   value: z.array(
@@ -140,6 +168,19 @@ const typeMetadataResponse = z.object({
   fields: z.array(typeFieldResponse).optional(),
   name: z.string().optional(),
 });
+const iterationNodeResponse: z.ZodType<TfsIterationNode> = z.lazy(() =>
+  z.object({
+    attributes: z
+      .object({ finishDate: z.string().optional(), startDate: z.string().optional() })
+      .optional(),
+    children: z.array(iterationNodeResponse).optional(),
+    hasChildren: z.boolean().optional(),
+    name: z.string(),
+    path: z.string().optional(),
+  }),
+);
+/** `$depth` for the iteration tree: deep enough for real projects, which nest a couple of levels. */
+const ITERATION_DEPTH = '10';
 
 export interface TfsWorkItemTypeFieldMetadata {
   alwaysRequired: boolean;
@@ -409,6 +450,55 @@ export class TfsWorkItemsService {
       name: data.name?.trim() || typeName,
     };
     return { items: [item], total: 1, truncated: false };
+  }
+
+  /**
+   * The project's iteration tree in one read, flattened to the `Project\Iteration`
+   * form work items carry, plus the three dates people ask about: the iteration
+   * containing today, the next one to start and the newest by start date. The
+   * dates travel as TFS returns them (ISO strings); `now` is injectable for tests.
+   */
+  async iterations(project: string, now: Date = new Date()): Promise<TfsIterations> {
+    const projectSegment = encodeURIComponent(tfsSegment.parse(project));
+    const { data } = await this.client.read(
+      `/${projectSegment}/_apis/wit/classificationnodes/Iterations`,
+      iterationNodeResponse,
+      { $depth: ITERATION_DEPTH },
+    );
+    const items: TfsIteration[] = [];
+    // The response root is the project's Iterations folder, not an iteration: its
+    // raw path (`\RSMP\迭代`) also has a level work items do not. Children hang off
+    // the project name instead — `RSMP\迭代25-2026` is what `System.IterationPath`
+    // holds and what `queryWorkItems.iteration` filters on.
+    const walk = (node: TfsIterationNode, parent: string) => {
+      const path = `${parent}\\${node.name}`;
+      items.push({
+        ...(node.attributes?.finishDate && { finishDate: node.attributes.finishDate }),
+        hasChildren: node.hasChildren === true,
+        name: node.name,
+        path,
+        ...(node.attributes?.startDate && { startDate: node.attributes.startDate }),
+      });
+      for (const child of node.children ?? []) walk(child, path);
+    };
+    for (const child of data.children ?? []) walk(child, data.name);
+
+    const today = now.getTime();
+    const time = (value?: string) => (value ? Date.parse(value) : NaN);
+    const dated = items.filter((item) => !Number.isNaN(time(item.startDate)));
+    const current = items.find(
+      (item) => time(item.startDate) <= today && today <= time(item.finishDate ?? item.startDate),
+    );
+    const upcoming = dated
+      .filter((item) => time(item.startDate) > today)
+      .sort((a, b) => time(a.startDate) - time(b.startDate));
+    const latest = dated.sort((a, b) => time(b.startDate) - time(a.startDate))[0];
+    return {
+      ...(current && { current }),
+      items,
+      ...(latest && { latest }),
+      ...(upcoming[0] && { next: upcoming[0] }),
+    };
   }
 
   private async run(

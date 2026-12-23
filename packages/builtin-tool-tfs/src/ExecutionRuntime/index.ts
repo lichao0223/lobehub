@@ -4,10 +4,13 @@ import type {
   CreatePullRequestParams,
   CreateWorkItemParams,
   GetWorkItemParams,
+  ListIterationsParams,
   ListMyOpenItemsParams,
   ListWorkItemTypesParams,
   PullRequestView,
   QueryWorkItemsParams,
+  TfsIterationsView,
+  TfsIterationView,
   TfsProjectView,
   TfsToolErrorCode,
   TfsToolService,
@@ -80,6 +83,26 @@ const stateOf = (list: TfsWorkItemList) => ({
   truncated: list.truncated,
   workItems: list.items,
 });
+
+/** The three lines a reader asks first: which iteration is on, next and newest. */
+const named = (label: string, iteration?: TfsIterationView) =>
+  `${label}: ${iteration ? `${iteration.name} (${iteration.path})` : '无'}`;
+
+const formatIterations = (project: string, result: TfsIterationsView) => {
+  const { current, items, latest, next } = result;
+  const example = latest?.path ?? `${project}\\迭代`;
+  return [
+    named('当前迭代', current),
+    named('下一个', next),
+    named('最新', latest),
+    `项目 ${project} 的迭代树：${items.length} 个`,
+    ...items.map(
+      (item) =>
+        `- ${item.name} (${item.path}) — ${item.startDate ?? '无'} ~ ${item.finishDate ?? '无'}`,
+    ),
+    `把 path 直接传给 queryWorkItems 的 iteration 过滤（例如 ${example}）。`,
+  ].join('\n');
+};
 
 /**
  * Tool-facing half of the TFS read path: validates arguments the manifest only
@@ -156,6 +179,22 @@ export class TfsExecutionRuntime {
                 ),
               ].join('\n'),
         state: { workItemTypes: types },
+        success: true,
+      };
+    } catch (error) {
+      return failure(error);
+    }
+  }
+
+  async listIterations(params: ListIterationsParams): Promise<BuiltinServerRuntimeOutput> {
+    const project = typeof params?.project === 'string' ? params.project.trim() : '';
+    if (!project) return invalid('`project` is required — call listProjects first.');
+
+    try {
+      const result = await this.service.listIterations({ project });
+      return {
+        content: formatIterations(project, result),
+        state: { iterations: result.items },
         success: true,
       };
     } catch (error) {

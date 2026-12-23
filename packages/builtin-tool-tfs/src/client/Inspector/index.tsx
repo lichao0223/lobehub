@@ -27,7 +27,11 @@ const styles = stylex.create({
     textOverflow: 'ellipsis',
     whiteSpace: 'nowrap',
   },
+  iterations: { display: 'inline-flex', gap: 4, alignItems: 'center', minWidth: 0 },
 });
+
+/** A real project holds 100+ iterations; the row names the newest few and counts the rest. */
+const MAX_ITERATION_CHIPS = 3;
 
 type Props = BuiltinInspectorProps<Record<string, any>, TfsToolState>;
 
@@ -50,7 +54,20 @@ const createInspector = (apiName: TfsApiNameType) => {
               .filter((part) => typeof part === 'string' && part)
               .join(' → ')
           : undefined;
-    const parent = apiName === TfsApiName.createWorkItem && (args.parentId ?? undefined);
+    const parent = apiName === TfsApiName.createWorkItem ? (args.parentId ?? undefined) : undefined;
+    // The iteration tree a listIterations call read, so the row shows what was found.
+    const iterations =
+      apiName === TfsApiName.listIterations
+        ? (props.pluginState?.iterations ?? props.result?.state?.iterations)
+        : undefined;
+    const shownIterations = Array.isArray(iterations)
+      ? [...iterations]
+          .sort((a, b) => (b.startDate ?? '').localeCompare(a.startDate ?? ''))
+          .slice(0, MAX_ITERATION_CHIPS)
+      : [];
+    const restIterations = Array.isArray(iterations)
+      ? iterations.length - shownIterations.length
+      : 0;
 
     return (
       <div className={inspectorTextStyles.root}>
@@ -68,6 +85,18 @@ const createInspector = (apiName: TfsApiNameType) => {
         {parent !== undefined && (
           <span {...stylex.props(styles.chip)}>
             {t(`builtins.${TfsIdentifier}.inspector.parent`)}: #{String(parent)}
+          </span>
+        )}
+        {shownIterations.length > 0 && (
+          <span {...stylex.props(styles.iterations)}>
+            {shownIterations.map((iteration) => (
+              <span {...stylex.props(styles.chip)} key={iteration.path}>
+                {iteration.name}
+              </span>
+            ))}
+            {restIterations > 0 && (
+              <span {...stylex.props(styles.chip)}>{`+${restIterations}`}</span>
+            )}
           </span>
         )}
         {typeof code === 'string' && code && <span {...stylex.props(styles.chip)}>{code}</span>}
