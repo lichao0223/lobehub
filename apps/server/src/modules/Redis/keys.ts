@@ -51,6 +51,10 @@ export const RedisKeyNamespace = {
   AGENT_IDENTITY: 'agent-identity',
   INBOUND_WEBHOOK: 'inbound-webhook',
   /**
+   * Opportunistic NAS binding sweep leases.
+   */
+  NAS_SWEEP: 'nas-sweep',
+  /**
    * Bot-wake channel state: when the bot and its owner last spoke, the follow-up window, the
    * silent-wake budget and the per-channel wake scheduler.
    */
@@ -135,6 +139,9 @@ export const RedisKeys = {
     deliveries: (scope: string, minute: number) => `deliveries:v2:${scope}:${minute}`,
     /** Active member count of a workspace, cached for the per-scope delivery limit. */
     members: (workspaceId: string) => `members:v1:${workspaceId}`,
+  },
+  nasSweep: {
+    sweep: () => 'sweep:v1:slot',
   },
   /**
    * Agent Signal spend bounds — see {@link RedisKeyNamespace.AGENT_SIGNAL}. Per-user
@@ -539,6 +546,7 @@ export const RedisKeys = {
 export const RedisKeyScopeNamespace = {
   agentAvailability: RedisKeyNamespace.AGENT_AVAILABILITY,
   inboundWebhook: RedisKeyNamespace.INBOUND_WEBHOOK,
+  nasSweep: RedisKeyNamespace.NAS_SWEEP,
   agentIdentity: RedisKeyNamespace.AGENT_IDENTITY,
   agentRun: RedisKeyNamespace.AGENT_RUN,
   contextReplay: RedisKeyNamespace.AGENT_RUN,

@@ -102,6 +102,7 @@ import { messageRouter } from './message';
 import { messengerRouter } from './messenger';
 import { metricRouter } from './metric';
 import { musicRouter } from './music';
+import { nasRouter } from './nas';
 import { notebookRouter } from './notebook';
 import { notificationRouter } from './notification';
 import { oauthAppRouter } from './oauthApp';
@@ -225,6 +226,7 @@ export const lambdaRouter = router({
   market: marketRouter,
   meeting: meetingRouter,
   message: messageRouter,
+  nas: nasRouter,
   messenger: messengerRouter,
   metric: metricRouter,
   music: musicRouter,

@@ -36,3 +36,38 @@ export const nasSourceDirectoriesInputSchema = z.object({
   path: z.string().max(2048).optional(),
   sourceId: z.string().trim().min(1).optional(),
 });
+
+export const nasFileTypeGroupSchema = z.enum([
+  'documents',
+  'pdf',
+  'spreadsheets',
+  'presentations',
+  'images',
+  'media',
+]);
+
+const nasBindingPathSchema = z
+  .string()
+  .trim()
+  .max(2048)
+  .refine((value) => !value.split(/[\\/]+/u).includes('..'), 'NAS path cannot contain .. .');
+
+export const nasBindingInputSchema = z.object({
+  fileTypes: z.array(nasFileTypeGroupSchema).min(1),
+  frequencyMinutes: z.number().int().min(0),
+  includeSubfolders: z.boolean(),
+  knowledgeBaseId: z.string().trim().min(1),
+  path: nasBindingPathSchema,
+  sourceId: z.string().trim().min(1),
+});
+
+export const nasBindingIdInputSchema = z.object({ id: z.string().trim().min(1) });
+export const nasBindingKnowledgeBaseInputSchema = z.object({
+  knowledgeBaseId: z.string().trim().min(1),
+});
+export const nasBindingUpdateInputSchema = z.object({
+  fileTypes: z.array(nasFileTypeGroupSchema).min(1).optional(),
+  frequencyMinutes: z.number().int().min(0).optional(),
+  includeSubfolders: z.boolean().optional(),
+  path: nasBindingPathSchema.optional(),
+});
