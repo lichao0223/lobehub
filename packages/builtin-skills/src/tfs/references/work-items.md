@@ -37,13 +37,18 @@ listWorkItemTypes({ project: 'Project', type: '任务' })
 - `name`：字段显示名
 - `alwaysRequired`：为 `true` 时，该项目 / 类型要求创建时必须提供
 - `helpText`：可选的字段说明
+- `allowedValues`：TFS 为该字段声明的可选值列表（只有声明了才有；取值必须从里面选）
+- `defaultValue`：TFS 声明的默认值（只有声明了才有；用户未指定时可直接采用）
 
 使用规则：
 
 - `alwaysRequired: true` 的字段必须收齐；`System.Title` 通过 `title` 参数传入，服务端托管的只读字段（如 `System.Id`、`System.State`、`System.WorkItemType`）由 TFS 负责，既不需要也不能从 `fields` 传入
 - 提交时把字段放进 `createWorkItem` 的 `fields` 对象，键必须是元数据里出现的 `referenceName`；值只能是字符串、有限数字或布尔值（`false` 和 `0` 都会原样保留）
 - 不要提交任意 JSON Patch 路径、元数据未定义的字段、受保护字段或 `System.Title`；服务端会拒绝且不会写入
-- 缺少必填字段时，服务端一次性返回全部缺口与提示，且**不提交任何内容**；把缺口全部告诉用户并询问真实值，不要自己填默认值
+- 缺少必填字段时，服务端一次性返回全部缺口与提示（含每个字段的 `allowedValues` / `defaultValue`），且**不提交任何内容**；有 `allowedValues` 的只能从列表里选，有 `defaultValue` 且用户未指定时可采用，两者都没有才去问用户，而且一次把全部缺口问完
+- 传了可选列表之外的值，TFS 会以 `TF401320` + `invalidListValue` 拒收。这时回到 `allowedValues` 重选，**不要换个近义词反复试**
+- **项目自定义字段**：很多项目的必填字段里有自定义字段，它们的 `referenceName` 不是可读英文，而是 `Custom.` 后面跟一段 GUID（形如 `Custom.<guid>`），显示名（如「优先级别」「版本」「需求来源」「是否涉及重点模块」）由项目的字段实例决定。名字可能改、GUID 随项目而变，**不要背任何字段的 GUID 或必填清单**，一切以 `listWorkItemTypes` 返回的元数据为准；自定义字段同样适用 `alwaysRequired` / `allowedValues` / `defaultValue` 规则
+- 字段看起来可选（如「说明」「验收条件」）但只要元数据标了 `alwaysRequired: true` 就是必填；反之亦然
 - 元数据读取失败（`TFS_METADATA_UNAVAILABLE` 或请求失败）时禁止创建；不要把它当成「没有必填字段」，也不要盲目重试写请求
 - 传入 `parentId` 时，只有该类型元数据定义了的区域路径、迭代路径、指派人、目标日期才会从父项继承；用户显式传的值优先，父项补不上的字段仍要向用户确认
 - 用户确认前不要调用 `createWorkItem`：先回显类型、标题、父项和每个 `fields` 条目
@@ -95,7 +100,16 @@ Project 里指派给我的 Bug
 
 已知 id 查详情
 → getWorkItem({ ids: [101, 102] })
+
+某项目现在 / 下一个 / 最新迭代
+→ listIterations({ project: 'Project' })          # 直接给 current / next / latest + 起止日期
+
+某个迭代（含子迭代）下的任务
+→ listIterations({ project: 'Project' }) 拿 path → queryWorkItems({ project: 'Project', iteration: path, types: ['任务'] })
 ```
+
+- **迭代日期只能来自 `listIterations` 的返回**（每项的 `startDate` / `finishDate`）：不要从迭代名字（序号、年份）推断日期，名字和日期没有必然关系
+- `iteration` 传 `listIterations` 返回的 `path` 原样即可；工具按 `UNDER` 匹配，包含子迭代
 
 拼装后的 WIQL 长这样，便于对照排错：
 
@@ -134,6 +148,6 @@ ORDER BY [System.ChangedDate] DESC
 - 返回 `401` / `403` → 绑定账号失效或没有该集合权限，让用户去「设置 → TFS / Azure DevOps」重连
 - 返回 `404` 且是 JSON（如 `TF401232`）→ 工作项不存在或绑定账号无权读取该 id；也可能是接口层级用错（collection 级 vs project 级）
 - 返回 `404` 且是 HTML 错误页（IIS 的「找不到文件或目录」）→ 请求被 IIS 在进入 TFS API 前拒绝，常见于单次请求过大（`top` 太高、命中太多，详情请求 URL 过长）；把 `top` 降到 100 以内或收窄条件后重试一次，不要原样重发、也不要把 HTML 贴给用户
-- 返回 `TF401320` → 字段校验失败：按 `listWorkItemTypes` 返回的 `alwaysRequired` 与字段说明补齐真实值，再一次性提交
+- 返回 `TF401320` → 字段校验失败：按 `listWorkItemTypes` 返回的 `alwaysRequired` 与字段说明补齐真实值，再一次性提交。若 `RuleValidationErrors` 里是 `invalidListValue`，说明该字段的值不在可选列表里：回到 `allowedValues` 重选后再提交，别换近义词重试（曾出现同一字段连续 6 次被拒）
 - 返回 `TFS_METADATA_UNAVAILABLE` → 读不到类型字段元数据，本次没有创建任何工作项；告诉用户哪个项目 / 类型元数据不可用
 - 返回 `truncated: true` → 不是错误，是分页到了上限，见上文「查询套路」

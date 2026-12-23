@@ -313,6 +313,103 @@ describe('TfsWorkItemsService.types', () => {
 
     await expect(service.types('Contoso', 'Bug')).rejects.toThrow('TFS_METADATA_UNAVAILABLE');
   });
+
+  it('keeps the single fast request and parses the declared defaults from the type fields', async () => {
+    vi.mocked(requestTfs).mockResolvedValue(
+      json({
+        fields: [
+          {
+            alwaysRequired: true,
+            defaultValue: '新建',
+            name: '状态',
+            referenceName: 'System.State',
+          },
+          {
+            alwaysRequired: true,
+            defaultValue: null,
+            name: '说明',
+            referenceName: 'System.Description',
+          },
+          {
+            allowedValues: [],
+            alwaysRequired: false,
+            name: '空选项',
+            referenceName: 'Custom.Empty',
+          },
+        ],
+        name: '用户情景',
+      }),
+    );
+
+    const result = await service.types('Contoso', '用户情景');
+
+    expect(result.items[0].fields).toEqual([
+      { alwaysRequired: true, defaultValue: '新建', name: '状态', referenceName: 'System.State' },
+      { alwaysRequired: true, name: '说明', referenceName: 'System.Description' },
+      { alwaysRequired: false, name: '空选项', referenceName: 'Custom.Empty' },
+    ]);
+    // The fast path never pays the seconds-long `$expand=allowedValues` read.
+    expect(vi.mocked(requestTfs)).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(requestTfs).mock.calls[0][2]).toBe(
+      `/Contoso/_apis/wit/workitemtypes/${encodeURIComponent('用户情景')}`,
+    );
+    expect(vi.mocked(requestTfs).mock.calls[0][3]).not.toHaveProperty('$expand');
+  });
+});
+
+describe('TfsWorkItemsService.fieldChoices', () => {
+  it('asks for the expanded picklists once and only returns the requested fields', async () => {
+    vi.mocked(requestTfs).mockResolvedValue(
+      json({
+        value: [
+          {
+            allowedValues: ['0-紧急', '1-高', '2-中', '3-低'],
+            alwaysRequired: true,
+            defaultValue: null,
+            name: '优先级别',
+            referenceName: 'Custom.Prio',
+          },
+          {
+            allowedValues: ['产品规划', '项目可研范围内', '项目可研范围外'],
+            alwaysRequired: true,
+            defaultValue: '产品规划',
+            name: '需求来源',
+            referenceName: 'Custom.Source',
+          },
+          {
+            allowedValues: ['否', '是'],
+            alwaysRequired: false,
+            name: '是否已自测',
+            referenceName: 'Custom.Self',
+          },
+        ],
+      }),
+    );
+
+    const choices = await service.fieldChoices('RSMP', '用户情景', [
+      'Custom.Prio',
+      'Custom.Source',
+    ]);
+
+    expect(choices).toEqual([
+      { allowedValues: ['0-紧急', '1-高', '2-中', '3-低'], referenceName: 'Custom.Prio' },
+      {
+        allowedValues: ['产品规划', '项目可研范围内', '项目可研范围外'],
+        defaultValue: '产品规划',
+        referenceName: 'Custom.Source',
+      },
+    ]);
+    expect(vi.mocked(requestTfs)).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(requestTfs).mock.calls[0][2]).toBe(
+      `/RSMP/_apis/wit/workitemtypes/${encodeURIComponent('用户情景')}/fields`,
+    );
+    expect(vi.mocked(requestTfs).mock.calls[0][3]).toMatchObject({ $expand: 'allowedValues' });
+  });
+
+  it('does not call TFS when no referenceName was requested', async () => {
+    await expect(service.fieldChoices('RSMP', '用户情景', [])).resolves.toEqual([]);
+    expect(requestTfs).not.toHaveBeenCalled();
+  });
 });
 
 describe('TfsWorkItemsService.resources', () => {
@@ -473,5 +570,150 @@ describe('TfsWorkItemsService.attachments', () => {
       total: 0,
       truncated: false,
     });
+  });
+});
+
+describe('TfsWorkItemsService.iterations', () => {
+  const node = (
+    name: string,
+    extra: Record<string, unknown> = {},
+    children?: Record<string, unknown>[],
+  ) => ({ name, ...extra, ...(children && { children }) });
+  const tree = {
+    children: [
+      node('迭代25-2026', {
+        attributes: {
+          finishDate: '2027-01-01T00:00:00Z',
+          startDate: '2026-12-21T00:00:00Z',
+        },
+        hasChildren: false,
+      }),
+      node('迭代24-2026', {
+        attributes: {
+          finishDate: '2026-12-18T00:00:00Z',
+          startDate: '2026-12-07T00:00:00Z',
+        },
+        hasChildren: false,
+      }),
+      node('迭代26-2026', {
+        attributes: {
+          finishDate: '2027-01-15T00:00:00Z',
+          startDate: '2027-01-04T00:00:00Z',
+        },
+        hasChildren: false,
+      }),
+    ],
+    hasChildren: true,
+    name: 'RSMP',
+    path: '\\RSMP\\迭代',
+    structureType: 'iteration',
+  };
+  const now = new Date('2026-12-23T10:00:00Z');
+
+  it('reads the iteration tree at depth 10 and flattens it to work item paths', async () => {
+    vi.mocked(requestTfs).mockResolvedValue(json(tree));
+
+    const result = await service.iterations('RSMP', now);
+
+    const call = vi.mocked(requestTfs).mock.calls[0];
+    expect(call[2]).toBe('/RSMP/_apis/wit/classificationnodes/Iterations');
+    expect(call[3]).toMatchObject({ $depth: '10' });
+    expect(result.items).toEqual([
+      {
+        finishDate: '2027-01-01T00:00:00Z',
+        hasChildren: false,
+        name: '迭代25-2026',
+        path: 'RSMP\\迭代25-2026',
+        startDate: '2026-12-21T00:00:00Z',
+      },
+      {
+        finishDate: '2026-12-18T00:00:00Z',
+        hasChildren: false,
+        name: '迭代24-2026',
+        path: 'RSMP\\迭代24-2026',
+        startDate: '2026-12-07T00:00:00Z',
+      },
+      {
+        finishDate: '2027-01-15T00:00:00Z',
+        hasChildren: false,
+        name: '迭代26-2026',
+        path: 'RSMP\\迭代26-2026',
+        startDate: '2027-01-04T00:00:00Z',
+      },
+    ]);
+  });
+
+  it('picks current, next and latest by the dates the nodes carry', async () => {
+    vi.mocked(requestTfs).mockResolvedValue(json(tree));
+
+    const { current, latest, next } = await service.iterations('RSMP', now);
+
+    expect(current).toMatchObject({ name: '迭代25-2026', path: 'RSMP\\迭代25-2026' });
+    expect(next).toMatchObject({ name: '迭代26-2026', path: 'RSMP\\迭代26-2026' });
+    expect(latest).toMatchObject({ name: '迭代26-2026', path: 'RSMP\\迭代26-2026' });
+  });
+
+  it('treats a start or finish date of today as current and leaves next empty', async () => {
+    vi.mocked(requestTfs).mockResolvedValue(json(tree));
+
+    const onStart = await service.iterations('RSMP', new Date('2026-12-21T00:00:00Z'));
+    expect(onStart.current?.name).toBe('迭代25-2026');
+
+    const onFinish = await service.iterations('RSMP', new Date('2027-01-01T00:00:00Z'));
+    expect(onFinish.current?.name).toBe('迭代25-2026');
+
+    // After the newest finish date: no current, no next, latest still the max start.
+    const after = await service.iterations('RSMP', new Date('2027-06-01T00:00:00Z'));
+    expect(after.current).toBeUndefined();
+    expect(after.next).toBeUndefined();
+    expect(after.latest?.name).toBe('迭代26-2026');
+  });
+
+  it('keeps nested iterations with a full path and reports hasChildren', async () => {
+    vi.mocked(requestTfs).mockResolvedValue(
+      json({
+        children: [
+          node('迭代1', { hasChildren: true }, [
+            node('迭代1-子1', {
+              attributes: {
+                finishDate: '2026-12-31T00:00:00Z',
+                startDate: '2026-12-01T00:00:00Z',
+              },
+            }),
+          ]),
+        ],
+        hasChildren: true,
+        name: 'Contoso',
+      }),
+    );
+
+    const result = await service.iterations('Contoso', now);
+
+    expect(result.items[0]).toEqual({
+      hasChildren: true,
+      name: '迭代1',
+      path: 'Contoso\\迭代1',
+    });
+    expect(result.items[1]).toMatchObject({
+      hasChildren: false,
+      name: '迭代1-子1',
+      path: 'Contoso\\迭代1\\迭代1-子1',
+    });
+    expect(result.current?.path).toBe('Contoso\\迭代1\\迭代1-子1');
+    // The parent has no startDate, so it is neither current nor latest.
+    expect(result.latest?.path).toBe('Contoso\\迭代1\\迭代1-子1');
+  });
+
+  it('returns an empty list for a project without iteration nodes', async () => {
+    vi.mocked(requestTfs).mockResolvedValue(
+      json({ children: [], hasChildren: false, name: 'Empty' }),
+    );
+
+    await expect(service.iterations('Empty', now)).resolves.toEqual({ items: [] });
+  });
+
+  it('rejects a project name that is a path traversal without calling TFS', async () => {
+    await expect(service.iterations('..')).rejects.toThrow();
+    expect(requestTfs).not.toHaveBeenCalled();
   });
 });

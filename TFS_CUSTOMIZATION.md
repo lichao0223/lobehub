@@ -279,3 +279,71 @@ console.log("repositories:", (await client.repositories(project)).items.length);
 ### 尚未验收的边界
 
 本机没有 Docker，也没有可用的完整 Postgres/Redis 和 3010/9876 应用服务；acceptance 预检未通过，未登录实际页面、未生成真实产品截图 / 验收报告。真实云沙箱内网连通性、Docker 镜像构建、公司服务器 PAT 和 HTTPS 认证尚未实测。NTLM 的 TypeScript REST 与本机 Git 检出实测成功，不能代替这些门禁。正式部署前按上面的清单完成验收。
+
+## 7. TFS REST 接口探测清单（2026-12-23，只读实测）
+
+用绑定账号（NTLM）对 `http://dev.tellhowsoft.com/DefaultCollection` 的 `RSMP` 只读实测，全部 GET（WIQL 用 POST），零写入。下表路径是 `{collection}` 之后的相对路径，`api-version` 未特别注明时均为 `6.0`；状态码和条数是本次实测值。
+
+### 项目
+
+| 路径                                 | 状态 | 实测                 |
+| ------------------------------------ | ---- | -------------------- |
+| `/_apis/projects?$top=100`           | 200  | 20 个                |
+| `/_apis/projects/{p}`                | 200  |                      |
+| `/{p}/_apis/projects/{p}/properties` | 404  | 项目属性不在这个层级 |
+
+### 团队
+
+| 路径                                                                 | 状态 | 实测                                                                                                         |
+| -------------------------------------------------------------------- | ---- | ------------------------------------------------------------------------------------------------------------ |
+| `/_apis/projects/{p}/teams?api-version=5.1-preview.3`                | 200  | 7 个。本次 `6.0` 也返回 200，`6.0-preview.4` 404（TF200016：`RSMP/teams` 不存在）。写 `5.1-preview.3` 最稳妥 |
+| `/_apis/projects/{p}/teams/{team}/members?api-version=5.1-preview.1` | 200  | `6.0` 同为 200                                                                                               |
+
+### 迭代与区域
+
+| 路径                                                                   | 状态 | 实测                                                                                          |
+| ---------------------------------------------------------------------- | ---- | --------------------------------------------------------------------------------------------- |
+| `/{p}/_apis/wit/classificationnodes/Iterations?$depth=10`              | 200  | 168 个节点（不含根），每个节点自带 `startDate` / `finishDate`，`path` 形如 `RSMP\迭代25-2026` |
+| `/{p}/_apis/wit/classificationnodes/Areas?$depth=10`                   | 200  | 17 个节点                                                                                     |
+| `/{p}/_apis/wit/classificationnodes/Iterations/{name}`                 | 200  | 单节点，同样带日期                                                                            |
+| `/{p}/{team}/_apis/work/teamsettings/iterations?api-version=6.0`       | 200  | 168 条，带 `timeFrame`（past / current / future）                                             |
+| `.../teamsettings/iterations?$timeframe=current`                       | 200  | 1 条 → `迭代25-2026`（2026-12-21 \~ 2027-01-01）                                              |
+| `.../teamsettings/iterations/{id}/workitems?api-version=6.0-preview.1` | 200  | `6.0` 报「请求版本处于预览状态」400                                                           |
+| `.../teamsettings/iterations/{id}/capacities`                          | 200  | 15 条                                                                                         |
+| `.../teamsettings`、`.../teamfieldvalues`                              | 200  |                                                                                               |
+| `/{p}/{team}/_apis/work/boards`                                        | 200  | 3 个                                                                                          |
+| `/{p}/{team}/_apis/work/backlogs`                                      | 200  | 4 条；`6.0` 400（预览态），要 `6.0-preview.1`                                                 |
+
+### 工作项
+
+| 路径                                                                         | 状态 | 实测                                                                                               |
+| ---------------------------------------------------------------------------- | ---- | -------------------------------------------------------------------------------------------------- |
+| `POST /_apis/wit/wiql`                                                       | 200  | **GET 返回 405**「不支持 http method GET」，只能用 POST                                            |
+| `GET /_apis/wit/workitems?ids=&fields=`                                      | 200  | 批量读                                                                                             |
+| `GET /_apis/wit/workItems/{id}` / `?$expand=relations`                       | 200  |                                                                                                    |
+| `GET /{p}/_apis/wit/workItems/{id}/comments?api-version=5.1-preview.3`       | 200  | `6.0` 400（预览态），`6.0-preview.1` 404（路由不存在）                                             |
+| `GET /{p}/_apis/wit/workItems/{id}/revisions`、`/updates`                    | 200  |                                                                                                    |
+| `GET /{p}/_apis/wit/workitemtypes`                                           | 200  | 23 种                                                                                              |
+| `GET /{p}/_apis/wit/workitemtypes/{type}`                                    | 200  | 用户情景 93 字段 / 任务 67 / Bug 90；**不含 allowedValues**                                        |
+| `GET /{p}/_apis/wit/workitemtypes/{type}/fields?$expand=allowedValues`       | 200  | 用户情景 18 个 allowedValues、4 个 defaultValue，约 5.8s；任务 8 / 2，约 4.7s；Bug 23 / 7，约 5.4s |
+| `GET /{p}/_apis/wit/workitemtypes/{type}/fields/{ref}?$expand=allowedValues` | 200  | 单字段约 150–350ms，逐个查 12 个要 11.7s                                                           |
+| `GET /{p}/_apis/wit/workitemtypes/{type}?$expand=allowedValues`              | 200  | 类型级 expand 不返回 allowedValues（字段里是 `undefined`），别指望它                               |
+| `GET /_apis/wit/fields`                                                      | 200  | 537（集合级）；项目级 `/{p}/_apis/wit/fields` 255                                                  |
+| `GET /{p}/_apis/wit/queries?$depth=2`                                        | 200  | 2 个共享查询                                                                                       |
+| `GET /{p}/_apis/wit/reporting/workitemrevisions`                             | 200  |                                                                                                    |
+| `GET /{p}/_apis/wit/workitemtypes/{type}/states`                             | 200  | 4 个状态；`6.0` 400（预览态），用 `5.1-preview.1`                                                  |
+
+### 其他（一行一个，均为 200）
+
+- Git：`/{p}/_apis/git/repositories`
+- 构建：`/{p}/_apis/build/definitions`（1 个）、`/{p}/_apis/build/builds`（1 个）、`.../builds/{id}/logs`、`.../builds/{id}/timeline`
+- 发布：`/{p}/_apis/release/definitions`（1 个）、`/{p}/_apis/release/releases`（1 个，单条详情可读）
+- TFVC：`/{p}/_apis/tfvc/changesets`
+- 身份：`/_apis/Identities?searchFilter=General&filterValue=…`
+- 进程模板：`/_apis/work/processes?api-version=6.0-preview.1`（14 个；`6.0` 报预览态 400）、`/_apis/work/processes/lists?api-version=6.0-preview.1`（123 个 picklist；`6.0` 同为 400）
+
+### 三条结论
+
+1. **「最新迭代」只能按日期算，不能按名字推断。** 正确取法是 `GET /{p}/_apis/wit/classificationnodes/Iterations?$depth=10`：一次拿到整棵迭代树，每个节点自带 `startDate` / `finishDate`，在服务端按日期求「当前（start ≤ 今天 ≤ finish）/ 下一个（start 晚于今天的最小者）/ 最新（start 最大）」——`listIterations` 就是这么实现的。另一条路 `.../teamsettings/iterations?$timeframe=current` 只能拿到「当前」，还要先解析 team，且它返回的 `timeFrame` 由 TFS 自己算，覆盖不了 latest /next。名字里的序号或年份和日期没有必然关系（实测存在 `迭代25-2026` 这种命名），禁止从命名推断。
+2. **字段可选值只能从 `workitemtypes/{type}/fields?$expand=allowedValues` 拿。** 类型元数据（`workitemtypes/{type}`）不返回 allowedValues，类型级 `$expand=allowedValues` 也拿不到；只能走嵌套的 `/fields?$expand=allowedValues`。它一次约 5 秒，所以只在创建缺字段时查一次（`fieldChoices`），不要放进 `types()` 的快路径，也别改成逐字段查（12 个要 11.7 秒）。
+3. **一批接口必须带 preview 版本，否则 400「请求版本处于预览状态」：** `teams` 用 `5.1-preview.3`、`comments` 用 `5.1-preview.3`、`states` 用 `5.1-preview.1`、`backlogs` / `processes` / `processes/lists` / `teamsettings/iterations/{id}/workitems` 用 `6.0-preview.1`。另外 `wiql` 只接受 POST（GET 405），`teams` 的 `6.0-preview.4` 路由不存在（404）。

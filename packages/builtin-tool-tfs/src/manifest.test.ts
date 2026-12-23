@@ -7,12 +7,48 @@ const apiParameters = (name: string) =>
   TfsManifest.api.find((entry) => entry.name === name)!.parameters as any;
 
 describe('TfsManifest', () => {
+  it('registers listIterations with only a required project', () => {
+    const parameters = apiParameters(TfsApiName.listIterations);
+    const entry = TfsManifest.api.find((item) => item.name === TfsApiName.listIterations)!;
+
+    expect(parameters.required).toEqual(['project']);
+    expect(Object.keys(parameters.properties)).toEqual(['project']);
+    expect(entry.description).toContain('current');
+    expect(entry.description).toContain('next');
+    expect(entry.description).toContain('latest');
+    expect(entry.description).toContain('queryWorkItems');
+    expect(entry.description).toContain('iteration');
+    expect(entry.description).toContain('path');
+    expect(TfsManifest.systemRole).toContain('listIterations');
+  });
+
   it('lets listWorkItemTypes read optional field metadata for one type', () => {
     const parameters = apiParameters(TfsApiName.listWorkItemTypes);
 
     expect(parameters.required).toEqual(['project']);
     expect(parameters.properties.type?.type).toBe('string');
     expect(parameters.properties.type?.description).toMatch(/alwaysRequired|metadata/i);
+    expect(parameters.properties.type?.description).toMatch(/allowedValues/);
+    expect(parameters.properties.type?.description).toMatch(/defaultValue/);
+    const description = TfsManifest.api.find(
+      (entry) => entry.name === TfsApiName.listWorkItemTypes,
+    )!.description;
+    expect(description).toMatch(/allowedValues/);
+    expect(description).toMatch(/defaultValue/);
+  });
+
+  it('tells the model not to guess values when createWorkItem reports missing fields', () => {
+    const description = TfsManifest.api.find(
+      (entry) => entry.name === TfsApiName.createWorkItem,
+    )!.description;
+    expect(description).toMatch(/allowedValues/);
+    expect(description).toMatch(/defaultValue/);
+    expect(description).toMatch(/never guess/i);
+    expect(description).toMatch(/defaulted/);
+    expect(TfsManifest.systemRole).toMatch(/allowedValues/);
+    expect(TfsManifest.systemRole).toMatch(/defaultValue/);
+    expect(TfsManifest.systemRole).toMatch(/never invent one/i);
+    expect(TfsManifest.systemRole).toMatch(/defaulted/);
   });
 
   it('creates work items from a metadata-keyed fields map, not a fixed field list', () => {

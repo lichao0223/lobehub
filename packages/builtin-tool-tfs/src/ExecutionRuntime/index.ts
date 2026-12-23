@@ -4,14 +4,19 @@ import type {
   CreatePullRequestParams,
   CreateWorkItemParams,
   GetWorkItemParams,
+  ListIterationsParams,
   ListMyOpenItemsParams,
   ListWorkItemTypesParams,
   PullRequestView,
   QueryWorkItemsParams,
+  TfsIterationsView,
+  TfsIterationView,
   TfsProjectView,
+  TfsRequiredFieldView,
   TfsToolErrorCode,
   TfsToolService,
   TfsWorkItemList,
+  TfsWorkItemTypeFieldView,
   TfsWorkItemTypeView,
   TfsWorkItemView,
 } from '../types';
@@ -81,6 +86,49 @@ const stateOf = (list: TfsWorkItemList) => ({
   workItems: list.items,
 });
 
+/** Real picklist values and the declared default, when TFS gave them for this field. */
+const choiceSummary = (field: { allowedValues?: string[]; defaultValue?: unknown }): string => {
+  const parts: string[] = [];
+  if (field.defaultValue !== undefined && field.defaultValue !== null)
+    parts.push(`默认值「${String(field.defaultValue)}」，用户未指定时可直接采用`);
+  if (field.allowedValues?.length) parts.push(`可选值 [${field.allowedValues.join(' | ')}]`);
+  return parts.join('；');
+};
+
+const typeFieldLine = (field: TfsWorkItemTypeFieldView) => {
+  const choice = field.alwaysRequired ? choiceSummary(field) || '无固定可选值/默认值' : '';
+  return `- ${field.name} (${field.referenceName})${field.alwaysRequired ? ' [alwaysRequired]' : ''}${choice ? ` ${choice}` : ''}${field.helpText ? ` — ${field.helpText}` : ''}`;
+};
+
+const missingFieldLine = (field: TfsRequiredFieldView) => {
+  const choice = choiceSummary(field);
+  const hint = field.hint.replaceAll(/[。.；;]\s*$/g, '');
+  // TFS declared a picklist or a default: offer it. Otherwise say so plainly
+  // instead of leaving the model to guess a value.
+  const detail = choice || `TFS 未声明可选值，${hint}`;
+  return `- ${field.label}（${field.field}）: ${detail}；不要自行编造值。`;
+};
+
+/** The three lines a reader asks first: which iteration is on, next and newest. */
+const named = (label: string, iteration?: TfsIterationView) =>
+  `${label}: ${iteration ? `${iteration.name} (${iteration.path})` : '无'}`;
+
+const formatIterations = (project: string, result: TfsIterationsView) => {
+  const { current, items, latest, next } = result;
+  const example = latest?.path ?? `${project}\\迭代`;
+  return [
+    named('当前迭代', current),
+    named('下一个', next),
+    named('最新', latest),
+    `项目 ${project} 的迭代树：${items.length} 个`,
+    ...items.map(
+      (item) =>
+        `- ${item.name} (${item.path}) — ${item.startDate ?? '无'} ~ ${item.finishDate ?? '无'}`,
+    ),
+    `把 path 直接传给 queryWorkItems 的 iteration 过滤（例如 ${example}）。`,
+  ].join('\n');
+};
+
 /**
  * Tool-facing half of the TFS read path: validates arguments the manifest only
  * hints at, calls the injected service, and turns the result into
@@ -135,10 +183,7 @@ export class TfsExecutionRuntime {
             `Work item fields for ${type} in ${project}: ${fields.length}`,
             ...types.flatMap((item) => [
               `${item.name}${item.description ? ` — ${item.description}` : ''}`,
-              ...(item.fields ?? []).map(
-                (field) =>
-                  `- ${field.name} (${field.referenceName})${field.alwaysRequired ? ' [alwaysRequired]' : ''}${field.helpText ? ` — ${field.helpText}` : ''}`,
-              ),
+              ...(item.fields ?? []).map(typeFieldLine),
             ]),
           ].join('\n'),
           state: { workItemTypes: types },
@@ -156,6 +201,22 @@ export class TfsExecutionRuntime {
                 ),
               ].join('\n'),
         state: { workItemTypes: types },
+        success: true,
+      };
+    } catch (error) {
+      return failure(error);
+    }
+  }
+
+  async listIterations(params: ListIterationsParams): Promise<BuiltinServerRuntimeOutput> {
+    const project = typeof params?.project === 'string' ? params.project.trim() : '';
+    if (!project) return invalid('`project` is required — call listProjects first.');
+
+    try {
+      const result = await this.service.listIterations({ project });
+      return {
+        content: formatIterations(project, result),
+        state: { iterations: result.items },
         success: true,
       };
     } catch (error) {
@@ -288,9 +349,19 @@ export class TfsExecutionRuntime {
         type,
       });
       if (result.missing) {
+        const defaulted = result.defaulted ?? [];
         const message = [
           `REQUIRED_FIELDS_MISSING: ${project} 的「${type}」还需要 ${result.missing.length} 个字段，本次没有提交任何内容。`,
-          ...result.missing.map((field) => `- ${field.label}（${field.field}）: ${field.hint}`),
+          ...(defaulted.length > 0
+            ? [
+                '已按 TFS 自己声明的默认值预填（要改就传对应字段的真实值）：',
+                ...defaulted.map(
+                  ({ field, label, value }) =>
+                    `- ${label}（${field}）: 默认值「${String(value)}」，用户未指定时可直接采用`,
+                ),
+              ]
+            : []),
+          ...result.missing.map(missingFieldLine),
           '请向用户确认这些值；不要自行填默认值。',
         ].join('\n');
         return {
@@ -301,7 +372,10 @@ export class TfsExecutionRuntime {
             missingFields: result.missing,
             type: 'REQUIRED_FIELDS_MISSING',
           },
-          state: { missingFields: result.missing },
+          state: {
+            ...(defaulted.length > 0 && { defaultedFields: defaulted }),
+            missingFields: result.missing,
+          },
           success: false,
         };
       }
@@ -313,6 +387,7 @@ export class TfsExecutionRuntime {
           `URL: ${created.url}`,
           created.inherited.length > 0 &&
             `Inherited from the parent: ${created.inherited.join(', ')}`,
+          created.defaulted.length > 0 && `Defaulted from TFS: ${created.defaulted.join(', ')}`,
           'Submitted fields:',
           ...created.submitted.map(({ field, value }) => `- ${field}: ${JSON.stringify(value)}`),
         ]

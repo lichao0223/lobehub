@@ -1009,6 +1009,7 @@ export default {
   'builtins.lobe-tfs.apiName.createPullRequest': 'Create pull request',
   'builtins.lobe-tfs.apiName.createWorkItem': 'Create work item',
   'builtins.lobe-tfs.apiName.getWorkItem': 'Read work items',
+  'builtins.lobe-tfs.apiName.listIterations': 'List iterations',
   'builtins.lobe-tfs.apiName.listMyOpenItems': 'List my open work items',
   'builtins.lobe-tfs.apiName.listProjects': 'List TFS projects',
   'builtins.lobe-tfs.apiName.listWorkItemTypes': 'List work item types',

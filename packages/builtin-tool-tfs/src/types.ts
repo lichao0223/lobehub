@@ -3,6 +3,7 @@ export const TfsIdentifier = 'lobe-tfs';
 export const TfsApiName = {
   listProjects: 'listProjects',
   listWorkItemTypes: 'listWorkItemTypes',
+  listIterations: 'listIterations',
   listMyOpenItems: 'listMyOpenItems',
   queryWorkItems: 'queryWorkItems',
   getWorkItem: 'getWorkItem',
@@ -26,7 +27,11 @@ export interface TfsProjectView {
 }
 
 export interface TfsWorkItemTypeFieldView {
+  /** Real picklist values TFS accepts, when the metadata carries them. */
+  allowedValues?: string[];
   alwaysRequired: boolean;
+  /** A default TFS declares for the field; absent when the field has none. */
+  defaultValue?: unknown;
   helpText?: string;
   name: string;
   referenceName: string;
@@ -73,6 +78,30 @@ export interface ListMyOpenItemsParams {
   types?: string[];
 }
 
+/** One iteration as the tool reports it; dates stay the ISO strings TFS returned. */
+export interface TfsIterationView {
+  finishDate?: string;
+  hasChildren: boolean;
+  name: string;
+  /** `Project\Iteration`, the value to pass as `queryWorkItems.iteration`. */
+  path: string;
+  startDate?: string;
+}
+
+export interface TfsIterationsView {
+  /** The iteration today falls in, when one does. */
+  current?: TfsIterationView;
+  items: TfsIterationView[];
+  /** The iteration with the largest start date. */
+  latest?: TfsIterationView;
+  /** The iteration starting soonest after today. */
+  next?: TfsIterationView;
+}
+
+export interface ListIterationsParams {
+  project: string;
+}
+
 export interface QueryWorkItemsParams {
   areaPath?: string;
   assignedTo?: string;
@@ -91,6 +120,10 @@ export interface GetWorkItemParams {
 
 /** One field a creation cannot proceed without, with where a real value may come from. */
 export interface TfsRequiredFieldView {
+  /** Real picklist values TFS accepts; never guess one of these. */
+  allowedValues?: string[];
+  /** A default TFS itself declares; the user may adopt it as-is when they leave it unset. */
+  defaultValue?: unknown;
   field: string;
   hint: string;
   label: string;
@@ -106,7 +139,16 @@ export interface CreateWorkItemParams {
   type: string;
 }
 
+/** One field prefilled from a default TFS itself declares. */
+export interface TfsDefaultedFieldView {
+  field: string;
+  label: string;
+  value: unknown;
+}
+
 export interface CreatedWorkItemView {
+  /** Fields filled from TFS's own declared defaults instead of the caller. */
+  defaulted: string[];
   id: number;
   /** Fields the service filled from the parent item instead of the caller. */
   inherited: string[];
@@ -121,7 +163,7 @@ export interface CreatedWorkItemView {
  */
 export type CreateWorkItemResult =
   | { created: CreatedWorkItemView; missing?: undefined }
-  | { created?: undefined; missing: TfsRequiredFieldView[] };
+  | { created?: undefined; defaulted?: TfsDefaultedFieldView[]; missing: TfsRequiredFieldView[] };
 
 /** Branch names are short (`fix/x`); the server adds `refs/heads/`. */
 export interface CreatePullRequestParams {
@@ -152,6 +194,7 @@ export interface TfsToolService {
   createPullRequest: (params: CreatePullRequestParams) => Promise<PullRequestView>;
   createWorkItem: (params: CreateWorkItemParams) => Promise<CreateWorkItemResult>;
   getWorkItem: (params: GetWorkItemParams) => Promise<TfsWorkItemList>;
+  listIterations: (params: ListIterationsParams) => Promise<TfsIterationsView>;
   listMyOpenItems: (params: ListMyOpenItemsParams) => Promise<TfsWorkItemList>;
   listProjects: () => Promise<TfsProjectView[]>;
   listWorkItemTypes: (params: ListWorkItemTypesParams) => Promise<TfsWorkItemTypeView[]>;
@@ -161,6 +204,9 @@ export interface TfsToolService {
 /** Result domain only: what the tool read, nothing about the connection. */
 export interface TfsToolState {
   createdWorkItem?: CreatedWorkItemView;
+  defaultedFields?: TfsDefaultedFieldView[];
+  /** The iteration tree of the project read by listIterations. */
+  iterations?: TfsIterationView[];
   missingFields?: TfsRequiredFieldView[];
   projects?: TfsProjectView[];
   pullRequest?: PullRequestView;

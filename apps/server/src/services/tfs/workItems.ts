@@ -117,6 +117,34 @@ export interface TfsWorkItemQuery {
   types?: string[];
 }
 
+/** One iteration classification node, flattened to the work item `System.IterationPath` form. */
+export interface TfsIteration {
+  finishDate?: string;
+  hasChildren: boolean;
+  name: string;
+  /** `Project\Iteration`, the value `queryWorkItems.iteration` filters on. */
+  path: string;
+  startDate?: string;
+}
+
+export interface TfsIterations {
+  /** Today falls between startDate and finishDate, both inclusive. */
+  current?: TfsIteration;
+  items: TfsIteration[];
+  /** Largest startDate. */
+  latest?: TfsIteration;
+  /** Smallest startDate later than today. */
+  next?: TfsIteration;
+}
+
+interface TfsIterationNode {
+  attributes?: { finishDate?: string; startDate?: string };
+  children?: TfsIterationNode[];
+  hasChildren?: boolean;
+  name: string;
+  path?: string;
+}
+
 const wiqlResponse = z.object({ workItems: z.array(z.object({ id: z.number() })).optional() });
 const workItemsResponse = z.object({
   value: z.array(
@@ -128,7 +156,9 @@ const typesResponse = z.object({
 });
 const typeFieldResponse = z
   .object({
+    allowedValues: z.array(z.string()).nullish(),
     alwaysRequired: z.boolean().optional(),
+    defaultValue: z.unknown().optional(),
     helpText: z.string().optional(),
     name: z.string().optional(),
     referenceName: z.string().optional(),
@@ -140,9 +170,25 @@ const typeMetadataResponse = z.object({
   fields: z.array(typeFieldResponse).optional(),
   name: z.string().optional(),
 });
+const typeFieldsResponse = z.object({ value: z.array(typeFieldResponse) });
+const iterationNodeResponse: z.ZodType<TfsIterationNode> = z.lazy(() =>
+  z.object({
+    attributes: z
+      .object({ finishDate: z.string().optional(), startDate: z.string().optional() })
+      .optional(),
+    children: z.array(iterationNodeResponse).optional(),
+    hasChildren: z.boolean().optional(),
+    name: z.string(),
+    path: z.string().optional(),
+  }),
+);
+/** `$depth` for the iteration tree: deep enough for real projects, which nest a couple of levels. */
+const ITERATION_DEPTH = '10';
 
 export interface TfsWorkItemTypeFieldMetadata {
+  allowedValues?: string[];
   alwaysRequired: boolean;
+  defaultValue?: unknown;
   helpText?: string;
   name: string;
   referenceName: string;
@@ -154,6 +200,26 @@ export interface TfsWorkItemTypeMetadata {
   name: string;
 }
 
+/** What only the expanded fields read knows: the picklist values and the declared default. */
+export interface TfsFieldChoice {
+  allowedValues?: string[];
+  defaultValue?: unknown;
+  referenceName: string;
+}
+
+/** TFS sends null for "no default" and `[]` for "no picklist": both mean absent here. */
+const defaultValueOf = (value: unknown): unknown => {
+  if (typeof value === 'string') return value.trim() || undefined;
+  if (typeof value === 'boolean') return value;
+  if (typeof value === 'number' && Number.isFinite(value)) return value;
+  return undefined;
+};
+
+const allowedValuesOf = (values: string[] | null | undefined): string[] | undefined => {
+  const choices = (values ?? []).filter((value) => value.trim() !== '');
+  return choices.length > 0 ? choices : undefined;
+};
+
 const normalizeTypeFields = (
   rows: z.infer<typeof typeFieldResponse>[] | undefined,
 ): TfsWorkItemTypeFieldMetadata[] => {
@@ -163,8 +229,12 @@ const normalizeTypeFields = (
     const referenceName = row.referenceName?.trim();
     if (!referenceName || seen.has(referenceName)) continue;
     seen.add(referenceName);
+    const allowedValues = allowedValuesOf(row.allowedValues);
+    const defaultValue = defaultValueOf(row.defaultValue);
     fields.push({
+      ...(allowedValues && { allowedValues }),
       alwaysRequired: row.alwaysRequired === true,
+      ...(defaultValue !== undefined && { defaultValue }),
       ...(row.helpText?.trim() && { helpText: row.helpText.trim() }),
       name: row.name?.trim() || referenceName,
       referenceName,
@@ -409,6 +479,84 @@ export class TfsWorkItemsService {
       name: data.name?.trim() || typeName,
     };
     return { items: [item], total: 1, truncated: false };
+  }
+
+  /**
+   * Picklist values and defaults for the requested fields of one type. Only the
+   * `/fields?$expand=allowedValues` read carries them (the type read never does)
+   * and it takes seconds, so the create path asks for it once when fields are
+   * missing — never inside `types`.
+   */
+  async fieldChoices(
+    project: string,
+    type: string,
+    referenceNames: string[],
+  ): Promise<TfsFieldChoice[]> {
+    const wanted = new Set(referenceNames);
+    if (wanted.size === 0) return [];
+    const projectSegment = encodeURIComponent(tfsSegment.parse(project));
+    const typeName = tfsSegment.parse(type);
+    const { data } = await this.client.read(
+      `/${projectSegment}/_apis/wit/workitemtypes/${encodeURIComponent(typeName)}/fields`,
+      typeFieldsResponse,
+      { $expand: 'allowedValues' },
+    );
+    return normalizeTypeFields(data.value)
+      .filter((field) => wanted.has(field.referenceName))
+      .map(({ allowedValues, defaultValue, referenceName }) => ({
+        ...(allowedValues && { allowedValues }),
+        ...(defaultValue !== undefined && { defaultValue }),
+        referenceName,
+      }));
+  }
+
+  /**
+   * The project's iteration tree in one read, flattened to the `Project\Iteration`
+   * form work items carry, plus the three dates people ask about: the iteration
+   * containing today, the next one to start and the newest by start date. The
+   * dates travel as TFS returns them (ISO strings); `now` is injectable for tests.
+   */
+  async iterations(project: string, now: Date = new Date()): Promise<TfsIterations> {
+    const projectSegment = encodeURIComponent(tfsSegment.parse(project));
+    const { data } = await this.client.read(
+      `/${projectSegment}/_apis/wit/classificationnodes/Iterations`,
+      iterationNodeResponse,
+      { $depth: ITERATION_DEPTH },
+    );
+    const items: TfsIteration[] = [];
+    // The response root is the project's Iterations folder, not an iteration: its
+    // raw path (`\RSMP\迭代`) also has a level work items do not. Children hang off
+    // the project name instead — `RSMP\迭代25-2026` is what `System.IterationPath`
+    // holds and what `queryWorkItems.iteration` filters on.
+    const walk = (node: TfsIterationNode, parent: string) => {
+      const path = `${parent}\\${node.name}`;
+      items.push({
+        ...(node.attributes?.finishDate && { finishDate: node.attributes.finishDate }),
+        hasChildren: node.hasChildren === true,
+        name: node.name,
+        path,
+        ...(node.attributes?.startDate && { startDate: node.attributes.startDate }),
+      });
+      for (const child of node.children ?? []) walk(child, path);
+    };
+    for (const child of data.children ?? []) walk(child, data.name);
+
+    const today = now.getTime();
+    const time = (value?: string) => (value ? Date.parse(value) : NaN);
+    const dated = items.filter((item) => !Number.isNaN(time(item.startDate)));
+    const current = items.find(
+      (item) => time(item.startDate) <= today && today <= time(item.finishDate ?? item.startDate),
+    );
+    const upcoming = dated
+      .filter((item) => time(item.startDate) > today)
+      .sort((a, b) => time(a.startDate) - time(b.startDate));
+    const latest = dated.sort((a, b) => time(b.startDate) - time(a.startDate))[0];
+    return {
+      ...(current && { current }),
+      items,
+      ...(latest && { latest }),
+      ...(upcoming[0] && { next: upcoming[0] }),
+    };
   }
 
   private async run(

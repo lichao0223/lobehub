@@ -93,6 +93,34 @@ describe('TfsSkill', () => {
     expect(TfsSkill.content).toContain('codeReviewId');
   });
 
+  it('uses TFS-declared picklists and defaults instead of guessing values', () => {
+    // Creation failed six times in a row on one picklist field whose allowed
+    // values the type metadata never carries: the guide has to say where the
+    // real choices come from and forbid trying near-synonyms.
+    expect(TfsSkill.content).toContain('allowedValues');
+    expect(TfsSkill.content).toContain('defaultValue');
+    expect(TfsSkill.content).toContain('invalidListValue');
+    expect(TfsSkill.content).toContain('绝不猜');
+    expect(TfsSkill.content).toContain('一次问完');
+    const reference = TfsSkill.resources?.['references/work-items.md']?.content ?? '';
+    expect(reference).toContain('allowedValues');
+    expect(reference).toContain('defaultValue');
+    expect(reference).toContain('invalidListValue');
+    expect(reference).toContain('项目自定义字段');
+    expect(reference).toContain('GUID');
+  });
+
+  it('reads iterations from the tool instead of inferring dates from their names', () => {
+    expect(TfsSkill.content).toContain('listIterations');
+    expect(TfsSkill.content).toContain('current');
+    expect(TfsSkill.content).toContain('next');
+    expect(TfsSkill.content).toContain('latest');
+    expect(TfsSkill.content).toMatch(/不许靠迭代命名规律推断日期/);
+    const reference = TfsSkill.resources?.['references/work-items.md']?.content ?? '';
+    expect(reference).toContain('listIterations');
+    expect(reference).toContain('startDate'); // returned by listIterations
+  });
+
   it('stays generic: no project-specific files, references, examples or hard-coded required sets', () => {
     const resourceEntries = Object.entries(TfsSkill.resources ?? {});
     expect(resourceEntries.map(([path]) => path)).toEqual(['references/work-items.md']);

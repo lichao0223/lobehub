@@ -15,7 +15,7 @@ export const TfsManifest: BuiltinToolManifest = {
     },
     {
       description:
-        "List the work item types a TFS project defines (需求 / 任务 / Bug …), with their descriptions. Pass `type` to also read that type's field metadata for this project: each field's `referenceName`, `name`, `alwaysRequired` and `helpText`. Read the metadata before creating a work item of that type.",
+        "List the work item types a TFS project defines (需求 / 任务 / Bug …), with their descriptions. Pass `type` to also read that type's field metadata for this project: each field's `referenceName`, `name`, `alwaysRequired`, `helpText`, and — where TFS declares them — `defaultValue` and the real `allowedValues` (required fields). Read the metadata before creating a work item of that type.",
       name: TfsApiName.listWorkItemTypes,
       parameters: {
         additionalProperties: false,
@@ -26,7 +26,23 @@ export const TfsManifest: BuiltinToolManifest = {
           },
           type: {
             description:
-              "Optional work item type name. When set, returns the field metadata of that type in this project (referenceName, name, alwaysRequired, helpText); omit it to list the project's work item types only.",
+              "Optional work item type name. When set, returns the field metadata of that type in this project (referenceName, name, alwaysRequired, helpText, defaultValue, allowedValues); omit it to list the project's work item types only.",
+            type: 'string',
+          },
+        },
+        required: ['project'],
+        type: 'object',
+      },
+    },
+    {
+      description:
+        'Read a TFS project\'s iteration tree with each iteration\'s start and finish dates, and which one is current, next and latest. Answers "某项目最新迭代是哪个". Pass a returned `path` straight to queryWorkItems `iteration` to filter; never infer dates from iteration names.',
+      name: TfsApiName.listIterations,
+      parameters: {
+        additionalProperties: false,
+        properties: {
+          project: {
+            description: 'Team project name, as listProjects reports it.',
             type: 'string',
           },
         },
@@ -114,7 +130,7 @@ export const TfsManifest: BuiltinToolManifest = {
     },
     {
       description:
-        "Create ONE work item. First call listWorkItemTypes with this project and type to read the type's field metadata and collect every field marked alwaysRequired. Echo the exact fields you are about to submit and wait for the user to confirm. When a required field is missing, nothing is submitted and all gaps come back — ask the user for them; never invent a default. If the metadata cannot be read, nothing is submitted. Batch creation and state transitions are out of scope.",
+        "Create ONE work item. First call listWorkItemTypes with this project and type to read the type's field metadata and collect every field marked alwaysRequired. Echo the exact fields you are about to submit and wait for the user to confirm. TFS's own declared defaults for unset required fields are filled in and reported as `defaulted`. When a required field is missing, nothing is submitted and every gap comes back with the real `allowedValues` / `defaultValue` TFS accepts — ask the user and choose from those lists; never guess or invent a value. If the metadata cannot be read, nothing is submitted. Batch creation and state transitions are out of scope.",
       name: TfsApiName.createWorkItem,
       parameters: {
         additionalProperties: false,
