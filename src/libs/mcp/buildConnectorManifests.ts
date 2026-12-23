@@ -5,6 +5,8 @@ import { connectorConnectVia, connectorDeviceBinding } from '@lobechat/utils/mcp
 import type { DecryptedConnector } from '@/database/models/connector';
 import type { UserConnectorToolItem } from '@/database/schemas';
 
+import { resolveRequestHeaders } from './requestHeaders';
+
 /**
  * Convert connector DB rows into ToolManifest entries suitable for
  * injection into the server AgentToolsEngine as additionalManifests.
@@ -98,7 +100,10 @@ function buildMcpParams(connector: DecryptedConnector) {
   // single-kind `credentials` column) so they can coexist with bearer/no-auth.
   // Merge them on top of any header-type credential headers (legacy rows), to
   // mirror the sync/callTool path in services/connector/sync.ts.
-  const customHeaders = connector.metadata?.customHeaders as Record<string, string> | undefined;
+  const customHeaders = resolveRequestHeaders(
+    connector.metadata?.customHeaders as Record<string, string> | undefined,
+    { externalUserId: connector.metadata?.externalUserId as string | undefined },
+  );
   const mergedHeaders = headers || customHeaders ? { ...headers, ...customHeaders } : undefined;
 
   // A marketplace stdio server the market hosts: the tool executor calls it

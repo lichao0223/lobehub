@@ -12,7 +12,13 @@ const assistant = (
   id: string,
   name: string,
   skills: { id: string; name: string }[] = [],
-  tools: { allowedTools: string[]; endpoint: string; id: string; name: string }[] = [],
+  tools: {
+    allowedTools: string[];
+    endpoint: string;
+    id: string;
+    name: string;
+    requestHeaders?: Record<string, string>;
+  }[] = [],
 ) => ({
   constraints: "'越权'",
   description: `${name} 的描述`,
@@ -21,7 +27,8 @@ const assistant = (
   name,
   personality: `${name} 的人格`,
   skills,
-  tools,
+  // 归一化后的 tool 一定带 requestHeaders（缺省 `{}`）
+  tools: tools.map((tool) => ({ requestHeaders: {}, ...tool })),
 });
 
 /**
@@ -476,6 +483,52 @@ describe('syncExternalAssistants — MCP 镜像（§5.1）', () => {
 
     expect(mirrorConnectors).toHaveBeenCalledWith(
       expect.objectContaining({ agentId: 'local-remote-a', workspaceId: 'ws-1' }),
+      undefined,
+    );
+  });
+
+  it('externalUserId 透传给 mirrorConnectors（供运行期替换 $[yf-userId]）', async () => {
+    const agents = createAgentStore();
+    const remote = assistant(
+      'remote-a',
+      '项目文档助理',
+      [],
+      [
+        {
+          allowedTools: ['get_design'],
+          endpoint: 'http://192.168.63.31:7456/mcp',
+          id: 'cb84a3f646184b1d871b79996406720f',
+          name: 'open-design',
+          requestHeaders: { 'X-OD-Actor-User-Id': '$[yf-userId]' },
+        },
+      ],
+    );
+
+    await syncExternalAssistants(
+      { externalUserId: '30505607882985485e17', userId: 'user-1' },
+      {
+        agents,
+        db,
+        fetchList: async () => ({ assistants: [remote], ok: true }),
+        fetchSkillsZip,
+        mirrorConnectors,
+        mirrorSkills,
+      },
+    );
+
+    expect(mirrorConnectors).toHaveBeenCalledWith(
+      expect.objectContaining({
+        agentId: 'local-remote-a',
+        externalAssistantId: 'remote-a',
+        externalUserId: '30505607882985485e17',
+        tools: [
+          expect.objectContaining({
+            id: 'cb84a3f646184b1d871b79996406720f',
+            requestHeaders: { 'X-OD-Actor-User-Id': '$[yf-userId]' },
+          }),
+        ],
+        userId: 'user-1',
+      }),
       undefined,
     );
   });

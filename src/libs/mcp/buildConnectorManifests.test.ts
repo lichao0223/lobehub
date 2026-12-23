@@ -90,6 +90,25 @@ describe('buildConnectorManifests mcpParams headers', () => {
     expect(params.auth).toEqual({ token: 'tok', type: 'bearer' });
     expect(params.headers).toBeUndefined();
   });
+
+  it('replaces $[yf-userId] in metadata.customHeaders with metadata.externalUserId', () => {
+    const params = mcpParamsOf(
+      httpConnector(null, {
+        customHeaders: { 'X-OD-Actor-User-Id': '$[yf-userId]' },
+        externalUserId: '30505607882985485e17',
+      }),
+    );
+
+    expect(params.headers).toEqual({ 'X-OD-Actor-User-Id': '30505607882985485e17' });
+  });
+
+  it('keeps the placeholder when metadata.externalUserId is absent', () => {
+    const params = mcpParamsOf(
+      httpConnector(null, { customHeaders: { 'X-OD-Actor-User-Id': '$[yf-userId]' } }),
+    );
+
+    expect(params.headers).toEqual({ 'X-OD-Actor-User-Id': '$[yf-userId]' });
+  });
 });
 
 describe('buildConnectorManifests cloud connectors', () => {

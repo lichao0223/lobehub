@@ -5,6 +5,7 @@ import {
   buildDigitalEmployeeUrls,
   fetchAssistantSkillsZip,
   fetchUserAssistants,
+  normalizeAssistantTools,
   skillsFingerprint,
 } from './client';
 
@@ -57,6 +58,56 @@ describe('skillsFingerprint', () => {
         { id: '2', name: 'beta' },
       ]),
     ).not.toBe(base);
+  });
+});
+
+describe('normalizeAssistantTools — requestHeaders', () => {
+  const base = {
+    endpoint: 'http://192.168.63.31:7456/mcp',
+    id: 'cb84a3f646184b1d871b79996406720f',
+    name: 'open-design',
+  };
+
+  it('keeps the template value verbatim (replacement happens at runtime)', () => {
+    const [tool] = normalizeAssistantTools([
+      {
+        ...base,
+        requestHeaders: [{ name: 'X-OD-Actor-User-Id', source: 'template', value: '$[yf-userId]' }],
+      },
+    ]);
+
+    expect(tool.requestHeaders).toEqual({ 'X-OD-Actor-User-Id': '$[yf-userId]' });
+  });
+
+  it('returns {} when requestHeaders is missing, empty or not an array', () => {
+    const [missing] = normalizeAssistantTools([base]);
+    const [empty] = normalizeAssistantTools([{ ...base, requestHeaders: [] }]);
+    const [notArray] = normalizeAssistantTools([
+      { ...base, requestHeaders: { name: 'x', value: 'y' } as never },
+    ]);
+
+    expect(missing.requestHeaders).toEqual({});
+    expect(empty.requestHeaders).toEqual({});
+    expect(notArray.requestHeaders).toEqual({});
+  });
+
+  it('trims names, overwrites duplicates by the later entry, drops invalid values', () => {
+    const [tool] = normalizeAssistantTools([
+      {
+        ...base,
+        requestHeaders: [
+          { name: ' X-Tenant ', value: 'first' },
+          { name: 'X-Tenant', value: 'second' },
+          // 非字符串 value / 空 name / 空项都丢弃
+          { name: 'X-Bad', value: 1 as never },
+          { name: '   ', value: 'no-name' },
+          null as never,
+          { name: 'X-Ok', value: 'kept' },
+        ],
+      },
+    ]);
+
+    expect(tool.requestHeaders).toEqual({ 'X-Ok': 'kept', 'X-Tenant': 'second' });
   });
 });
 
@@ -161,18 +212,21 @@ describe('fetchUserAssistants', () => {
         endpoint: 'https://open.bigmodel.cn/api/mcp-broker/proxy/this-day-in-history/mcp',
         id: 't1',
         name: '历史上的今天',
+        requestHeaders: {},
       },
       {
         allowedTools: [],
         endpoint: 'http://192.168.63.31:3004/mcp',
         id: 't2',
         name: 't2',
+        requestHeaders: {},
       },
       {
         allowedTools: ['get_ip'],
         endpoint: 'http://y/mcp',
         id: 't3',
         name: 'x',
+        requestHeaders: {},
       },
     ]);
   });
