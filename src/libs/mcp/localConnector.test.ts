@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { takeLocalConnectorAccount } from './localConnector';
+import { localConnectorHttpParams, takeLocalConnectorAccount } from './localConnector';
 
 const tools = [{ inputSchema: { properties: { x: {} } } }];
 const holding = (count: number) => ({
@@ -43,5 +43,38 @@ describe('takeLocalConnectorAccount', () => {
     expect(() =>
       takeLocalConnectorAccount(holding(2), tools, '{"link_id":"lnk_0"}', 'lnk_1'),
     ).toThrow('Conflicting account selections');
+  });
+});
+
+describe('localConnectorHttpParams — request headers', () => {
+  const connector = (metadata: Record<string, unknown>) => ({
+    identifier: 'open-design',
+    mcpServerUrl: 'http://192.168.63.31:7456/mcp',
+    metadata,
+  });
+
+  it('replaces $[yf-userId] in metadata.customHeaders with metadata.externalUserId', () => {
+    const http = localConnectorHttpParams(
+      connector({
+        customHeaders: { 'X-OD-Actor-User-Id': '$[yf-userId]' },
+        externalUserId: '30505607882985485e17',
+      }),
+    );
+
+    expect(http.headers).toEqual({ 'X-OD-Actor-User-Id': '30505607882985485e17' });
+  });
+
+  it('keeps the placeholder when metadata.externalUserId is absent', () => {
+    const http = localConnectorHttpParams(
+      connector({ customHeaders: { 'X-OD-Actor-User-Id': '$[yf-userId]' } }),
+    );
+
+    expect(http.headers).toEqual({ 'X-OD-Actor-User-Id': '$[yf-userId]' });
+  });
+
+  it('returns no headers when customHeaders is empty', () => {
+    const http = localConnectorHttpParams(connector({ customHeaders: {} }));
+
+    expect(http.headers).toBeUndefined();
   });
 });

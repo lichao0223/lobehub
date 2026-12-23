@@ -1,6 +1,8 @@
 import { resolveConnectorLinkParam, splitConnectorLinkArg } from '@lobechat/mecha';
 import { toRecord } from '@lobechat/utils/object';
 
+import { resolveRequestHeaders } from './requestHeaders';
+
 /** Reuse the same credential/header mapping for local HTTP calls and resource reads. */
 export const localConnectorHttpParams = (connector: {
   credentials?: unknown;
@@ -18,7 +20,10 @@ export const localConnectorHttpParams = (connector: {
         : undefined;
   const rawHeaders = {
     ...(credentials.type === 'header' ? toRecord(credentials.headers) : {}),
-    ...toRecord(connector.metadata?.customHeaders),
+    ...resolveRequestHeaders(
+      toRecord(connector.metadata?.customHeaders) as Record<string, string> | undefined,
+      { externalUserId: connector.metadata?.externalUserId as string | undefined },
+    ),
   };
   const headers = Object.fromEntries(
     Object.entries(rawHeaders).filter(

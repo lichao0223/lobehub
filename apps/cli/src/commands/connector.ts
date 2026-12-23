@@ -2,6 +2,7 @@ import { isLocalOrPrivateUrl } from '@lobechat/utils/url';
 import type { Command } from 'commander';
 import pc from 'picocolors';
 
+import { resolveRequestHeaders } from '../../../../src/libs/mcp/requestHeaders';
 import { getChannelApi } from '../api/channel';
 import { getTrpcClient } from '../api/client';
 import { resolveServerUrl } from '../settings';
@@ -212,8 +213,14 @@ export function buildLocalMcpParams(detail: ConnectorDetail): LocalMcpParams {
     | { token: string; type: 'bearer' }
     | null
     | undefined;
-  const customHeaders = (detail.metadata as Record<string, unknown> | null | undefined)
-    ?.customHeaders as Record<string, string> | undefined;
+  const customHeaders = resolveRequestHeaders(
+    (detail.metadata as Record<string, unknown> | null | undefined)?.customHeaders as
+      Record<string, string> | undefined,
+    {
+      externalUserId: (detail.metadata as Record<string, unknown> | null | undefined)
+        ?.externalUserId as string | undefined,
+    },
+  );
   const headers: Record<string, string> = {
     ...(credentials?.type === 'header' ? credentials.headers : undefined),
     ...customHeaders,
