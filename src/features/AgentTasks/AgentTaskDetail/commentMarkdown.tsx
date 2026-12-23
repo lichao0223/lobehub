@@ -6,8 +6,8 @@ import { visit } from 'unist-util-visit';
 import { useWorkspaceMemberProfiles } from '@/business/client/hooks/useWorkspaceMemberProfiles';
 import { MENTION_TAG } from '@/const/plugin';
 import { parseFileLinkHref } from '@/features/Conversation/Markdown/plugins/FileLink/parse';
-import { getCurrentOrigins } from '@/features/Conversation/Markdown/plugins/FileLink/rehypePlugin';
 import { createRemarkSelfClosingTagPlugin } from '@/features/Conversation/Markdown/plugins/remarkPlugins/createRemarkSelfClosingTagPlugin';
+import { getFileLinkOrigins } from '@/helpers/fileLinkOrigin';
 import { useUserStore } from '@/store/user';
 import { userProfileSelectors } from '@/store/user/selectors';
 import { mentionTokens } from '@/styles/mention.stylex';
@@ -55,7 +55,7 @@ CommentMention.displayName = 'TaskCommentMention';
  * renderer (and its click-to-zoom preview) in place.
  */
 export const rehypeCommentImageSrc = () => (tree: any) => {
-  const origins = getCurrentOrigins();
+  const origins = getFileLinkOrigins();
 
   visit(tree, 'element', (node: any) => {
     if (node.tagName !== 'img') return;

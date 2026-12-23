@@ -24,7 +24,10 @@ import { agentManagementRuntime } from './agentManagement';
 import { agentSignalFeedbackIntentRuntime } from './agentSignalFeedbackIntent';
 import { agentSignalReflectionRuntime } from './agentSignalReflection';
 import { agentSignalReviewRuntime } from './agentSignalReview';
-import { agentSignalSkillManagementRuntime } from './agentSignalSkillManagement';
+import {
+  agentSignalSkillCuratorRuntime,
+  agentSignalSkillManagementRuntime,
+} from './agentSignalSkillManagement';
 import { artboardRuntime } from './artboard';
 import { attachmentsRuntime } from './attachments';
 import { auvRuntime } from './auv';
@@ -127,6 +130,7 @@ registerRuntimes([
   lobeAgentRuntime,
   selfFeedbackIntentRuntime,
   agentSignalSkillManagementRuntime,
+  agentSignalSkillCuratorRuntime,
   agentSignalReviewRuntime,
   agentSignalReflectionRuntime,
   agentSignalFeedbackIntentRuntime,

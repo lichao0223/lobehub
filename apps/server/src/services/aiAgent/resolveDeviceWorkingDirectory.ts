@@ -1,7 +1,7 @@
 import path from 'node:path';
 
 import type { WorkingDirConfig, WorkingDirConfigValue } from '@lobechat/types';
-import { getWorkingDirEffectivePath } from '@lobechat/types';
+import { getWorkingDirEffectivePath, isCheckoutOfSource } from '@lobechat/types';
 
 /**
  * A project directory binding on the device this run lands on
@@ -126,6 +126,14 @@ export const resolveDeviceWorkingDirectoryResolution = (params: {
   deviceDefaultCwd?: string | null;
   deviceId?: string;
   devicePlatform?: string | null;
+  /**
+   * The agent's author fixed the directory for members
+   * (`isWorkingDirectorySelectionFixed` on the run's EFFECTIVE config). The
+   * member-chosen sources — the topic pin and a new topic's initial directory —
+   * are then skipped, so the run lands in the agent's own directory whatever a
+   * member picked for the conversation.
+   */
+  fixedToAgentDirectory?: boolean;
   initialWorkingDirectory?: string;
   initialWorkingDirectoryConfig?: WorkingDirConfig;
   /** The project's directories on this device, ordered or not; see `pickProjectDirectory`. */
@@ -145,9 +153,45 @@ export const resolveDeviceWorkingDirectoryResolution = (params: {
   const isRepoIdentifier = (value?: string): boolean =>
     !!value && (params.repos ?? []).includes(value);
 
+  const agentChoice = toWorkingDirConfig(
+    params.deviceId ? params.workingDirByDevice?.[params.deviceId] : undefined,
+  );
   const topicPin =
     params.topicWorkingDirectoryConfig ??
     (params.topicWorkingDirectory ? { path: params.topicWorkingDirectory } : undefined);
+
+  if (params.fixedToAgentDirectory) {
+    // The author's own pick is trusted as-is. `repos` is topic metadata a
+    // member can write, so it must not be able to discard the fixed directory
+    // as a "repo identifier" and drop the run into the device default.
+    const fixed =
+      agentChoice ?? (params.deviceDefaultCwd ? { path: params.deviceDefaultCwd } : undefined);
+    // A conversation's own worktree of the fixed repo still counts as that
+    // repo: keep the pin (and its `git` state) when its source is the same
+    // path AND every place a run may actually start from it — the session
+    // path a CLI spawns in, the active worktree — is a checkout of that repo.
+    // Comparing `path` alone would let a member-written `sessionPath` move
+    // the run anywhere on the device.
+    const sameSource = (config?: WorkingDirConfig) => {
+      if (!fixed || config?.path !== fixed.path) return undefined;
+      const alternates = [config.sessionPath, config.git?.activeWorktree].filter(
+        (value): value is string => !!value,
+      );
+      return alternates.every((alternate) => isCheckoutOfSource(alternate, fixed.path))
+        ? config
+        : undefined;
+    };
+    const sameSourceMatch =
+      (topicPinFitsDevice(topicPin?.path, params) ? sameSource(topicPin) : undefined) ??
+      sameSource(params.initialWorkingDirectoryConfig);
+    if (sameSourceMatch) return { config: sameSourceMatch, source: 'topic' };
+    if (agentChoice) return { config: agentChoice, source: 'agent' };
+    if (params.deviceDefaultCwd) {
+      return { config: { path: params.deviceDefaultCwd }, source: 'deviceDefault' };
+    }
+    return {};
+  }
+
   if (topicPin && topicPinFitsDevice(topicPin.path, params) && !isRepoIdentifier(topicPin.path)) {
     return { config: topicPin, source: 'topic' };
   }
@@ -160,9 +204,6 @@ export const resolveDeviceWorkingDirectoryResolution = (params: {
     return { config: { path: params.initialWorkingDirectory }, source: 'initial' };
   }
 
-  const agentChoice = toWorkingDirConfig(
-    params.deviceId ? params.workingDirByDevice?.[params.deviceId] : undefined,
-  );
   if (agentChoice) return { config: agentChoice, source: 'agent' };
   if (params.deviceDefaultCwd) {
     return { config: { path: params.deviceDefaultCwd }, source: 'deviceDefault' };

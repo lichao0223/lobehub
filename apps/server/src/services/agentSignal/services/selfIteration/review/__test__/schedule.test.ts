@@ -22,11 +22,11 @@ const mocks = vi.hoisted(() => ({
   listActiveAgentTargets: vi.fn(),
   listEligibleUsers: vi.fn(),
   modelConstructor: vi.fn(),
-  resolveSelfLearningGate: vi.fn(),
+  resolveNightlyReviewGate: vi.fn(),
 }));
 
 vi.mock('@/business/server/adminConsole/labs', () => ({
-  resolveSelfLearningGate: mocks.resolveSelfLearningGate,
+  resolveNightlyReviewGate: mocks.resolveNightlyReviewGate,
 }));
 
 vi.mock('@/database/models/agentSignal/nightlyReview', () => ({
@@ -68,7 +68,7 @@ const createDeps = () => ({
 beforeEach(() => {
   vi.clearAllMocks();
   // `user` mode (the upstream default) keeps the per-user SQL filter.
-  mocks.resolveSelfLearningGate.mockResolvedValue(undefined);
+  mocks.resolveNightlyReviewGate.mockResolvedValue(undefined);
   mocks.listEligibleUsers.mockResolvedValue([]);
 });
 
@@ -479,26 +479,26 @@ describe('nightlyReviewScheduleService', () => {
     // CUST-009: in admin-managed Labs mode the switch is deployment-wide and
     // leaves the per-user SQL predicate to the model's degraded branch.
     it('passes the admin-enabled deployment switch to the user query', async () => {
-      mocks.resolveSelfLearningGate.mockResolvedValue(true);
+      mocks.resolveNightlyReviewGate.mockResolvedValue(true);
 
       await createServerNightlyReviewScheduleService({} as LobeChatDatabase).listEligibleUsersPage({
         limit: 10,
       });
 
       expect(mocks.listEligibleUsers).toHaveBeenCalledWith(
-        expect.objectContaining({ selfLearningEnabled: true }),
+        expect.objectContaining({ nightlyReviewEnabled: true }),
       );
     });
 
     it('passes the admin-disabled deployment switch to the user query', async () => {
-      mocks.resolveSelfLearningGate.mockResolvedValue(false);
+      mocks.resolveNightlyReviewGate.mockResolvedValue(false);
 
       await createServerNightlyReviewScheduleService({} as LobeChatDatabase).listEligibleUsersPage({
         limit: 10,
       });
 
       expect(mocks.listEligibleUsers).toHaveBeenCalledWith(
-        expect.objectContaining({ selfLearningEnabled: false }),
+        expect.objectContaining({ nightlyReviewEnabled: false }),
       );
     });
 
@@ -508,7 +508,7 @@ describe('nightlyReviewScheduleService', () => {
       });
 
       expect(mocks.listEligibleUsers).toHaveBeenCalledWith(
-        expect.objectContaining({ selfLearningEnabled: undefined }),
+        expect.objectContaining({ nightlyReviewEnabled: undefined }),
       );
     });
   });

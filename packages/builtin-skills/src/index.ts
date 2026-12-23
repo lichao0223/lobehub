@@ -8,6 +8,7 @@ import { TfsSkill } from './tfs';
 export { AgentBrowserIdentifier } from './agent-browser';
 export { ArtifactsIdentifier } from './artifacts';
 export { LobeHubIdentifier } from './lobehub';
+export { SkillCurationIdentifier } from './skill-curation';
 export { TfsIdentifier } from './tfs';
 export {
   buildReactArtifactProject,

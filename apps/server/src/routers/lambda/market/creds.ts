@@ -29,6 +29,7 @@ import { SandboxExecutionBlockedError } from '@/server/services/sandbox/errors';
 import { resolveCredKey } from '@/server/utils/credKey';
 
 import { throwSandboxExecutionBlocked } from '../_helpers/sandboxExecutionBlocked';
+import { marketPathParam } from './pathParam';
 
 const log = debug('lambda-router:market:creds');
 
@@ -318,7 +319,7 @@ export const credsRouter = router({
 
   // Get skill credential status
   getSkillCredStatus: credsProcedure
-    .input(z.object({ skillIdentifier: z.string() }))
+    .input(z.object({ skillIdentifier: marketPathParam }))
     .query(async ({ ctx, input }) => {
       log('getSkillCredStatus input: %O', input);
 
@@ -546,7 +547,7 @@ export const credsRouter = router({
     .input(
       z.object({
         sandbox: z.boolean().optional().default(true),
-        skillIdentifier: z.string(),
+        skillIdentifier: marketPathParam,
       }),
     )
     .mutation(async ({ ctx, input }) => {

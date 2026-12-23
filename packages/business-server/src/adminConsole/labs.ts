@@ -173,11 +173,12 @@ export const resolveLabsForUserState = async (
 };
 
 /**
- * `enableSelfLearning` as the background scheduler must see it:
+ * `enableNightlyReview` as the background scheduler must see it:
  * `undefined` = per-user SQL filter (upstream), `true` / `false` = deployment-wide.
  */
-export const resolveSelfLearningGate = async (db: LobeChatDatabase): Promise<boolean | undefined> =>
-  resolveLabGate(db, 'enableSelfLearning');
+export const resolveNightlyReviewGate = async (
+  db: LobeChatDatabase,
+): Promise<boolean | undefined> => resolveLabGate(db, 'enableNightlyReview');
 
 /** Admin write; `flags` replaces the stored map, omitted keeps it. */
 export const updateAdminLabsConfig = async (

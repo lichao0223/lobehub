@@ -1,6 +1,9 @@
 import type { UserPreference } from '@lobechat/types';
 
-import { resolveEffectiveLabForPreference } from '@/business/server/adminConsole/labs';
+import {
+  resolveEffectiveLabForPreference,
+  resolveNightlyReviewGate,
+} from '@/business/server/adminConsole/labs';
 import { UserModel } from '@/database/models/user';
 import type { LobeChatDatabase } from '@/database/type';
 
@@ -103,4 +106,58 @@ export const isAgentSignalEnabledForUser = async (
   userGateCache.set(userId, { expiresAt: now + USER_GATE_CACHE_TTL_MS, value });
 
   return value;
+};
+
+/**
+ * Reads the nightly-review switch out of a loaded user preference.
+ *
+ * Nightly review is on by default: it runs once a night per active agent and only
+ * dispatches a review when the day carries a skill signal (see the nightly handler), so it
+ * does not add a model call to every message the way the realtime path does.
+ * `lab.enableNightlyReview` is its own switch, and only an explicit `false` turns it off.
+ *
+ * CUST-009: in admin-managed Labs mode the deployment flag replaces the user's own switch,
+ * so the resolved lab answers here instead of the stored row. An unset admin flag is off.
+ *
+ * Returns:
+ * - `false` only when nightly review is switched off
+ */
+export const isNightlyReviewEnabledInPreference = async (
+  db: LobeChatDatabase,
+  preference: Pick<UserPreference, 'lab'> | null | undefined,
+): Promise<boolean> => {
+  try {
+    // CUST-009: in admin-managed Labs mode the deployment flag owns the switch
+    // (unset = off); user mode keeps upstream's default-on per-user switch.
+    const adminGate = await resolveNightlyReviewGate(db);
+    if (adminGate !== undefined) return adminGate;
+
+    return preference?.lab?.enableNightlyReview !== false;
+  } catch (error) {
+    console.error('[AgentSignal] Failed to read the nightly review Labs switch:', error);
+    return false;
+  }
+};
+
+/**
+ * Resolves whether nightly review may run for one user.
+ *
+ * Use when:
+ * - A nightly-review entrypoint (scheduler, workflow, review handler, brief approval) gates work
+ *
+ * Returns:
+ * - `true` unless nightly review is switched off; read failures resolve to `false`
+ */
+export const isNightlyReviewEnabledForUser = async (
+  db: LobeChatDatabase,
+  userId: string,
+): Promise<boolean> => {
+  try {
+    const preference = await new UserModel(db, userId).getUserPreference();
+
+    return isNightlyReviewEnabledInPreference(db, preference);
+  } catch (error) {
+    console.error('[AgentSignal] Failed to read the nightly review switch:', error);
+    return false;
+  }
 };

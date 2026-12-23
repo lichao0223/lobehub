@@ -23,7 +23,7 @@ const enabledUserWithoutTimezoneId = 'nightly-review-enabled-user-utc';
 const disabledUserId = 'nightly-review-disabled-user';
 const otherUserId = 'nightly-review-other-user';
 
-/** Users the nightly scan may list: Labs → Self-evolving is the user-level gate. */
+/** A user with Labs → Self-evolving on; nightly review lists them by default as well. */
 const SELF_LEARNING_ON = { lab: { enableSelfLearning: true } };
 
 const withSelfLearning = <T extends object>(rows: T | T[]) =>
@@ -36,13 +36,13 @@ beforeEach(async () => {
 describe('AgentSignalNightlyReviewModel', () => {
   describe('listEligibleUsers', () => {
     /**
-     * The Labs → Self-evolving switch replaced the per-user `agent_self_iteration` flag lookup
-     * that ran after the scan; filtering in SQL keeps opted-out users out of the fan-out.
+     * Nightly review is on by default: only an explicit `lab.enableNightlyReview = false` keeps a
+     * user out of the fan-out. The Labs → Self-evolving switch no longer gates it either way.
      *
      * @example
-     * expect(result.map((user) => user.id)).toEqual([enabledUserId, enabledUserWithoutTimezoneId]);
+     * expect(result.map((user) => user.id)).toEqual([enabledUserId, enabledUserWithoutTimezoneId, otherUserId]);
      */
-    it('lists only users who turned Self-evolving on in Labs', async () => {
+    it('lists every user except those who switched nightly review off', async () => {
       await serverDB.insert(users).values(
         withSelfLearning([
           {
@@ -52,11 +52,13 @@ describe('AgentSignalNightlyReviewModel', () => {
           {
             createdAt: new Date('2026-05-02T00:00:00.000Z'),
             id: enabledUserWithoutTimezoneId,
+            // Labs off does not turn nightly review off.
+            preference: { lab: { enableSelfLearning: false } },
           },
           {
             createdAt: new Date('2026-05-03T00:00:00.000Z'),
             id: disabledUserId,
-            preference: { lab: { enableSelfLearning: false } },
+            preference: { lab: { enableNightlyReview: false, enableSelfLearning: true } },
           },
           {
             createdAt: new Date('2026-05-04T00:00:00.000Z'),
@@ -85,13 +87,32 @@ describe('AgentSignalNightlyReviewModel', () => {
           id: enabledUserWithoutTimezoneId,
           timezone: 'UTC',
         },
+        {
+          createdAt: new Date('2026-05-04T00:00:00.000Z'),
+          id: otherUserId,
+          timezone: 'UTC',
+        },
       ]);
     });
 
-    it('drops whitelisted users whose Self-evolving switch is off', async () => {
+    it('lists users with no stored preference (nightly review defaults on)', async () => {
       await serverDB
         .insert(users)
-        .values([{ createdAt: new Date('2026-05-01T00:00:00.000Z'), id: disabledUserId }]);
+        .values([{ createdAt: new Date('2026-05-01T00:00:00.000Z'), id: otherUserId }]);
+
+      const model = new AgentSignalNightlyReviewModel(serverDB);
+
+      expect((await model.listEligibleUsers()).map((user) => user.id)).toEqual([otherUserId]);
+    });
+
+    it('drops whitelisted users who switched nightly review off', async () => {
+      await serverDB.insert(users).values([
+        {
+          createdAt: new Date('2026-05-01T00:00:00.000Z'),
+          id: disabledUserId,
+          preference: { lab: { enableNightlyReview: false } },
+        },
+      ]);
 
       const model = new AgentSignalNightlyReviewModel(serverDB);
 
@@ -160,8 +181,8 @@ describe('AgentSignalNightlyReviewModel', () => {
       expect(nextPage.map((user) => user.id)).toEqual(['nightly-review-microsecond-next']);
     });
 
-    // CUST-009: in admin-managed Labs mode the switch is deployment-wide, so the
-    // per-row `preference.lab` SQL predicate must not decide the page.
+    // CUST-009: in admin-managed Labs mode the nightly review switch is deployment-wide,
+    // so the per-row `preference.lab` SQL predicate must not decide the page.
     it('admin mode (on): selects every user regardless of their own lab preference', async () => {
       await serverDB.insert(users).values([
         {
@@ -178,7 +199,7 @@ describe('AgentSignalNightlyReviewModel', () => {
 
       const model = new AgentSignalNightlyReviewModel(serverDB);
 
-      const result = await model.listEligibleUsers({ selfLearningEnabled: true });
+      const result = await model.listEligibleUsers({ nightlyReviewEnabled: true });
 
       expect(result.map((user) => user.id)).toEqual([enabledUserId, disabledUserId]);
     });
@@ -188,13 +209,13 @@ describe('AgentSignalNightlyReviewModel', () => {
         {
           createdAt: new Date('2026-05-01T00:00:00.000Z'),
           id: enabledUserId,
-          preference: SELF_LEARNING_ON,
+          preference: { lab: { enableNightlyReview: true } },
         },
       ]);
 
       const model = new AgentSignalNightlyReviewModel(serverDB);
 
-      expect(await model.listEligibleUsers({ selfLearningEnabled: false })).toEqual([]);
+      expect(await model.listEligibleUsers({ nightlyReviewEnabled: false })).toEqual([]);
     });
   });
 

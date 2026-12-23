@@ -1,4 +1,5 @@
 import {
+  AGENT_SIGNAL_SOURCE_TYPES,
   type AgentSignalSourceType,
   createSourceEvent,
   getSourceEventScopeKey,
@@ -11,7 +12,12 @@ import { normalizeWorkspaceId } from '@/database/utils/workspace';
 import { AgentSignalWorkflow } from '@/server/workflows/agentSignal';
 
 import type { AgentSignalExecutionContext, AgentSignalSourceEventInput } from './emitter';
-import { isSelfLearningEnabledInPreference, primeAgentSignalUserGateCache } from './featureGate';
+import {
+  isNightlyReviewEnabledForUser,
+  isNightlyReviewEnabledInPreference,
+  isSelfLearningEnabledInPreference,
+  primeAgentSignalUserGateCache,
+} from './featureGate';
 import { isAgentSignalScenarioEnabled } from './scenarios/meta';
 
 const log = debug('lobe-server:agent-signal:service');
@@ -48,7 +54,9 @@ export interface EnqueueAgentSignalSourceEventOptions {
    * When given, the self-iteration gate reads the switch from it (a failed
    * read gates closed, like the live read) instead of reading the row again.
    */
-  userPreference?: Promise<{ lab?: { enableSelfLearning?: boolean } } | undefined>;
+  userPreference?: Promise<
+    { lab?: { enableNightlyReview?: boolean; enableSelfLearning?: boolean } } | undefined
+  >;
 }
 
 /**
@@ -119,9 +127,17 @@ export const enqueueAgentSignalSourceEvent = async <TSourceType extends AgentSig
   if (options.userPreference) {
     primeAgentSignalUserGateCache(db, context.userId, knownPreference);
   }
-  const selfIterationEnabled = options.userPreference
-    ? await isSelfLearningEnabledInPreference(db, knownPreference)
-    : await isAgentSignalScenarioEnabled('self-iteration', { db, userId: context.userId });
+  // Nightly review has its own switch: on by default for a user's own labs,
+  // while admin-managed Labs (CUST-009) follow the deployment flag instead.
+  const isNightlyReview =
+    input.sourceType === AGENT_SIGNAL_SOURCE_TYPES.agentNightlyReviewRequested;
+  const selfIterationEnabled = isNightlyReview
+    ? options.userPreference
+      ? await isNightlyReviewEnabledInPreference(db, knownPreference)
+      : await isNightlyReviewEnabledForUser(db, context.userId)
+    : options.userPreference
+      ? await isSelfLearningEnabledInPreference(db, knownPreference)
+      : await isAgentSignalScenarioEnabled('self-iteration', { db, userId: context.userId });
   if (!selfIterationEnabled) {
     return {
       accepted: false,

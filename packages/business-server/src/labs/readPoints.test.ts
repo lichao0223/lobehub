@@ -80,7 +80,7 @@ const READ_POINTS: Record<string, ReadPoint> = {
   },
   'packages/database/src/models/agentSignal/nightlyReview.ts': {
     reason:
-      'nightly review SQL predicate: resolves through options.selfLearningEnabled (admin mode drops the per-row filter)',
+      'nightly review SQL predicate: resolves through options.nightlyReviewEnabled (admin mode drops the per-row filter)',
     via: 'caller-tri-state',
   },
 };
@@ -196,7 +196,7 @@ describe('lab flag read points', () => {
         // The SQL predicate cannot await: it must branch on the resolved
         // tri-state, keeping the per-row filter only for `undefined`.
         expect(read.text, `${read.path} must branch on the resolved tri-state`).toMatch(
-          /selfLearningEnabled === undefined|selfLearningEnabled !== undefined/,
+          /nightlyReviewEnabled === undefined|nightlyReviewEnabled !== undefined/,
         );
         continue;
       }

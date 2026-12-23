@@ -89,7 +89,7 @@ export interface ListAgentSignalNightlyReviewUsersOptions {
    */
   localHourWindow?: ListAgentSignalNightlyReviewUsersLocalHourWindow;
   /** CUST-009: undefined keeps the per-user SQL filter; true selects all, false selects none. */
-  selfLearningEnabled?: boolean;
+  nightlyReviewEnabled?: boolean;
   /** Optional user allowlist for backfills, tests, and targeted runs. */
   whitelist?: string[];
 }
@@ -154,7 +154,7 @@ export interface AgentSignalNightlyReviewTarget {
  * - Nightly review needs active agent targets for a local-day window
  *
  * Expects:
- * - The user-level Labs → Self-evolving switch is applied by `listEligibleUsers`
+ * - The user-level nightly review switch (on by default) is applied by `listEligibleUsers`
  * - There is no agent-level opt-in; every active non-virtual agent (and Lobe AI) is a target
  *
  * Returns:
@@ -175,8 +175,9 @@ export class AgentSignalNightlyReviewModel {
    * - Backfills need to restrict scheduling to a user allowlist
    *
    * Expects:
-   * - Only users with Labs → Self-evolving on (`preference.lab.enableSelfLearning = true`) are
-   *   listed, whitelist runs included; the enqueue path re-checks the same switch
+   * - Users who switched nightly review off (`preference.lab.enableNightlyReview = false`) are
+   *   left out, whitelist runs included; everyone else is listed (it is on by default), and
+   *   the enqueue path re-checks the same switch
    * - Missing user timezone falls back to UTC
    * - `activeSince` is supplied by the scheduler; it is a superset of the per-user review
    *   window re-applied downstream, and it is skipped for whitelist runs
@@ -233,10 +234,10 @@ export class AgentSignalNightlyReviewModel {
 
     // CUST-009: admin mode owns the switch globally; only user mode keeps the
     // per-row SQL predicate (and its index-friendly plan).
-    const selfLearningCondition =
-      options.selfLearningEnabled === undefined
-        ? sql`${users.preference}->'lab'->>'enableSelfLearning' = 'true'`
-        : options.selfLearningEnabled
+    const nightlyReviewCondition =
+      options.nightlyReviewEnabled === undefined
+        ? sql`COALESCE(${users.preference}->'lab'->>'enableNightlyReview', 'true') <> 'false'`
+        : options.nightlyReviewEnabled
           ? undefined
           : sql`false`;
 
@@ -257,9 +258,10 @@ export class AgentSignalNightlyReviewModel {
       .leftJoin(userSettings, eq(users.id, userSettings.id))
       .where(
         and(
-          // Labs → Self-evolving is the user-level gate for all background self-iteration.
-          // Filtering here keeps users who never turned it on out of the fan-out entirely.
-          selfLearningCondition,
+          // Nightly review has its own switch, on unless the user set it to `false`; in
+          // admin-managed Labs mode CUST-009 resolves it deployment-wide instead. The
+          // activity join above already narrows the fan-out to users active in the window.
+          nightlyReviewCondition,
           cursorCondition,
           whitelistCondition,
           localHourCondition,
