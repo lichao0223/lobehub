@@ -51,6 +51,7 @@ import {
 } from '@/server/modules/Redis';
 import type { RunFacts } from '@/server/services/aiAgent/runFacts';
 import { assertCanPerformResourceAction } from '@/server/services/resourcePermission';
+import { ensureAgentPluginMarketSkills } from '@/server/services/skill/ensure';
 import { merge } from '@/utils/merge';
 
 import {
@@ -171,6 +172,16 @@ export class AgentService {
         this.userId,
       );
     }
+
+    if (config?.plugins?.length) {
+      await ensureAgentPluginMarketSkills({
+        db: this.db,
+        plugins: config.plugins,
+        userId: this.userId,
+        workspaceId: this.workspaceId,
+      });
+    }
+
     return { agentId: agent.id };
   }
 
