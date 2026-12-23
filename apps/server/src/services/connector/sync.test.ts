@@ -187,6 +187,37 @@ describe('buildConnectorMcpParams', () => {
     });
   });
 
+  it('replaces $[yf-userId] in metadata.customHeaders with metadata.externalUserId', () => {
+    expect(
+      buildConnectorMcpParams(
+        httpConnector(null, {
+          customHeaders: { 'X-OD-Actor-User-Id': '$[yf-userId]' },
+          externalUserId: '30505607882985485e17',
+        }),
+      ),
+    ).toEqual({
+      auth: undefined,
+      headers: { 'X-OD-Actor-User-Id': '30505607882985485e17' },
+      name: 'my-conn',
+      type: 'http',
+      url: 'https://mcp.example.com',
+    });
+  });
+
+  it('keeps the placeholder when metadata.externalUserId is absent', () => {
+    expect(
+      buildConnectorMcpParams(
+        httpConnector(null, { customHeaders: { 'X-OD-Actor-User-Id': '$[yf-userId]' } }),
+      ),
+    ).toEqual({
+      auth: undefined,
+      headers: { 'X-OD-Actor-User-Id': '$[yf-userId]' },
+      name: 'my-conn',
+      type: 'http',
+      url: 'https://mcp.example.com',
+    });
+  });
+
   it('builds http params with no auth when credentials are absent', () => {
     expect(buildConnectorMcpParams(httpConnector(null))).toEqual({
       auth: undefined,

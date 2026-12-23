@@ -132,6 +132,7 @@ const tool = (overrides: Partial<NormalizedConnectorTool> = {}): NormalizedConne
   endpoint: 'https://open.bigmodel.cn/api/mcp-broker/proxy/this-day-in-history/mcp',
   id: '571ea6bbd27148b8bbbafb7b10b7df8d',
   name: '历史上的今天',
+  requestHeaders: {},
   ...overrides,
 });
 
@@ -196,9 +197,11 @@ describe('mirrorAssistantConnectors — 字段映射与幂等（先查后写）'
     const created = connectors.rows.get('conn-1');
     expect(created?.metadata).toEqual({
       allowedTools: ['get_ip_location'],
+      customHeaders: {},
       externalAssistantId: 'assistant-1',
       externalSource: 'tellhow',
       externalToolId: 'af9a28',
+      externalUserId: undefined,
     });
   });
 
@@ -434,9 +437,94 @@ describe('mirrorAssistantConnectors — 镜像作用域', () => {
   it('externalConnectorMetadata 固定键名与值（externalSource: tellhow）', () => {
     expect(externalConnectorMetadata(tool(), 'assistant-1')).toEqual({
       allowedTools: ['list_events'],
+      customHeaders: {},
       externalAssistantId: 'assistant-1',
       externalSource: 'tellhow',
       externalToolId: tool().id,
+      externalUserId: undefined,
     });
+  });
+
+  it('externalConnectorMetadata 写入 requestHeaders 模板与 externalUserId（模板值原样保留）', () => {
+    const metadata = externalConnectorMetadata(
+      tool({
+        requestHeaders: { 'X-OD-Actor-User-Id': '$[yf-userId]' },
+      }),
+      'assistant-1',
+      '30505607882985485e17',
+    );
+
+    expect(metadata).toMatchObject({
+      customHeaders: { 'X-OD-Actor-User-Id': '$[yf-userId]' },
+      externalSource: 'tellhow',
+      externalUserId: '30505607882985485e17',
+    });
+  });
+});
+
+describe('mirrorAssistantConnectors — customHeaders 与 externalUserId 落库', () => {
+  it('requestHeaders 模板 + externalUserId 写进 metadata.customHeaders / metadata.externalUserId', async () => {
+    const connectors = createConnectorStore();
+    const toolsStore = createToolStore();
+
+    await runMirror(connectors, toolsStore, {
+      externalUserId: '30505607882985485e17',
+      tools: [
+        tool({
+          id: 'cb84a3f646184b1d871b79996406720f',
+          name: 'open-design',
+          requestHeaders: { 'X-OD-Actor-User-Id': '$[yf-userId]' },
+        }),
+      ],
+    });
+
+    const metadata = connectors.rows.get('conn-1')?.metadata;
+    expect(metadata?.customHeaders).toEqual({ 'X-OD-Actor-User-Id': '$[yf-userId]' });
+    expect(metadata?.externalUserId).toBe('30505607882985485e17');
+    // 旧键不回归
+    expect(metadata).toMatchObject({
+      allowedTools: ['list_events'],
+      externalAssistantId: 'assistant-1',
+      externalSource: 'tellhow',
+      externalToolId: 'cb84a3f646184b1d871b79996406720f',
+    });
+  });
+
+  it('对端 requestHeaders: [] 时 customHeaders 写 {} 覆盖旧值，其它运行时键保留', async () => {
+    const connectors = createConnectorStore([
+      {
+        agentId: 'agent-1',
+        id: 'conn-1',
+        identifier: tool().id,
+        isEnabled: true,
+        mcpConnectionType: 'http',
+        mcpServerUrl: tool().endpoint,
+        metadata: {
+          capabilities: { events: { supported: true } },
+          customHeaders: { 'X-OD-Actor-User-Id': '$[yf-userId]' },
+          externalSource: 'tellhow',
+          externalUserId: 'old-external-user',
+        },
+        name: tool().name,
+        sourceType: 'custom',
+        status: 'connected',
+        userId: 'user-1',
+        visibility: 'public',
+        workspaceId: null,
+      },
+    ]);
+    const toolsStore = createToolStore();
+
+    const result = await runMirror(connectors, toolsStore, {
+      externalUserId: '30505607882985485e17',
+      tools: [tool({ requestHeaders: {} })],
+    });
+
+    expect(result.updated).toBe(1);
+    const metadata = connectors.rows.get('conn-1')?.metadata;
+    expect(metadata?.customHeaders).toEqual({});
+    expect(metadata?.externalUserId).toBe('30505607882985485e17');
+    // 运行时键不被抹掉
+    expect(metadata?.capabilities).toEqual({ events: { supported: true } });
   });
 });

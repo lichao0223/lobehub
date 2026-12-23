@@ -32,20 +32,37 @@ export const EXTERNAL_AGENT_META_KEYS = {
 export const EXTERNAL_CONNECTOR_META_KEYS = {
   /** 对端 `tools[].allowedTools`，原样记一份便于排查与删除对比。 */
   allowedTools: 'allowedTools',
+  /**
+   * 对端 `tools[].requestHeaders` 的 name→value 映射（模板值如 `$[yf-userId]` 原样存）。
+   * 运行期由 `resolveRequestHeaders` 替换后合并进 MCP 请求头；空数组写 `{}` 以覆盖旧值。
+   */
+  customHeaders: 'customHeaders',
   /** 对端助理 id：同一 MCP 被多个助理配置时，各 agent 行靠它区分来源。 */
   externalAssistantId: 'externalAssistantId',
   /** 前端 / 路由层判定「外部镜像」的键：固定 `'externalSource'`，值 `'tellhow'`。 */
   externalSource: 'externalSource',
   /** 对端 `tools[].id`（与 `identifier` 相同，留一份便于对账）。 */
   externalToolId: 'externalToolId',
+  /** 当前用户的外部 userId：运行期替换 `customHeaders` 里 `$[yf-userId]` 的值。 */
+  externalUserId: 'externalUserId',
 } as const;
 
-/** 对端助理 `tools[]` 里的一个自定义 MCP（实测形状：`id / name / endpoint / allowedTools`）。 */
+/** 对端 `tools[].requestHeaders[]` 的一项（实测形状：`name / value / source`）。 */
+export interface TellhowToolRequestHeader {
+  name?: string | null;
+  /** 对端来源标记（实测恒为 `template`），本地不使用。 */
+  source?: string | null;
+  /** 可以是模板占位符（如 `$[yf-userId]`），落库原样保留，运行期替换。 */
+  value?: string | null;
+}
+
+/** 对端助理 `tools[]` 里的一个自定义 MCP（实测形状：`id / name / endpoint / allowedTools / requestHeaders`）。 */
 export interface TellhowAssistantTool {
   allowedTools?: string[] | null;
   endpoint?: string | null;
   id?: string | null;
   name?: string | null;
+  requestHeaders?: TellhowToolRequestHeader[] | null;
 }
 
 /** 对端助理列表项里我们用到的字段（对端还有 knowledgeBases，暂不使用）。 */
@@ -75,6 +92,8 @@ export interface NormalizedConnectorTool {
   endpoint: string;
   id: string;
   name: string;
+  /** 对端 `requestHeaders` 的 name→value 映射；缺字段 / 空数组均为 `{}`，模板值原样保留。 */
+  requestHeaders: Record<string, string>;
 }
 
 /** 通过校验的对端助理：`id` / `name` 一定存在，可以直接落库。 */
