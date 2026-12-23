@@ -28,6 +28,10 @@ import type {
   AdminWhoamiResult,
   AdminWorkspaceMemberCandidate,
   DeviceClient,
+  NasConnectionTestResult,
+  NasDirectoryEntry,
+  NasSourceInput,
+  NasSourceItemView,
 } from '@lobechat/types';
 
 import { createKeepaliveLambdaClient, lambdaClient } from '@/libs/trpc/client';
@@ -36,6 +40,37 @@ export type AdminTerminalTarget = AdminDeviceTarget & {
   client?: DeviceClient;
   id: string;
 };
+
+/** One knowledge base bound to a source, as the delete confirmation shows it. */
+export interface NasSourceBindingImpact {
+  fileCount: number;
+  knowledgeBaseId: string;
+  knowledgeBaseName: string;
+  path: string;
+}
+
+/**
+ * Impact of deleting a NAS source. The server service defines this shape on its
+ * return value; it is mirrored here because the client stub cannot import the
+ * business-server package.
+ */
+export interface NasSourceDeleteImpact {
+  bindings: NasSourceBindingImpact[];
+  host: string;
+  share: string;
+  sourceName: string;
+}
+
+export interface NasSourceTestInput {
+  draft?: Partial<NasSourceInput>;
+  id?: string;
+}
+
+export interface NasSourceDirectoriesInput {
+  draft?: Partial<NasSourceInput>;
+  path?: string;
+  sourceId?: string;
+}
 
 class AdminConsoleService {
   whoami = async (): Promise<AdminWhoamiResult> => lambdaClient.adminConsole.whoami.query();
@@ -156,6 +191,41 @@ class AdminConsoleService {
     input: AdminConsoleNetworkProxyTestInput = {},
   ): Promise<AdminConsoleNetworkProxyTestResult> =>
     lambdaClient.adminConsole.testNetworkProxyConnection.mutate(input);
+
+  // ── NAS (SMB) sources (CUST-031) ──────────────────────────────────────────
+
+  /** Never contains the password: the server exposes `credentialConfigured` only. */
+  listNasSources = async (): Promise<NasSourceItemView[]> =>
+    lambdaClient.adminConsole.listNasSources.query();
+
+  /** `password` is plaintext on the wire and is never echoed back. */
+  createNasSource = async (
+    input: NasSourceInput & { password: string },
+  ): Promise<NasSourceItemView> => lambdaClient.adminConsole.createNasSource.mutate(input);
+
+  /** Leaving `password` out keeps the stored ciphertext unchanged. */
+  updateNasSource = async (input: NasSourceInput & { id: string }): Promise<NasSourceItemView> =>
+    lambdaClient.adminConsole.updateNasSource.mutate(input);
+
+  deleteNasSource = async (id: string): Promise<void> =>
+    lambdaClient.adminConsole.deleteNasSource.mutate({ id });
+
+  getNasSourceDeleteImpact = async (id: string): Promise<NasSourceDeleteImpact> =>
+    lambdaClient.adminConsole.getNasSourceDeleteImpact.query({ id });
+
+  /**
+   * One real smbclient probe. Saves nothing, and a failure is the answer — it
+   * must not block a save.
+   */
+  testNasSourceConnection = async (
+    input: NasSourceTestInput = {},
+  ): Promise<NasConnectionTestResult> =>
+    lambdaClient.adminConsole.testNasSourceConnection.mutate(input);
+
+  listNasDirectories = async (
+    input: NasSourceDirectoriesInput = {},
+  ): Promise<{ entries: NasDirectoryEntry[] }> =>
+    lambdaClient.adminConsole.listNasDirectories.query(input);
 
   // ── Device overview (CUST-010) ────────────────────────────────────────────
   // Read-only: presence is resolved server-side per page, so `online` filters

@@ -1,10 +1,11 @@
 'use client';
 
-import { Flexbox } from '@lobehub/ui';
+import { Flexbox, Tag } from '@lobehub/ui';
 import {
   Building2,
   CalendarClock,
   FlaskConical,
+  HardDrive,
   MonitorSmartphone,
   Network,
   Server,
@@ -24,12 +25,14 @@ const DEVICES_PATH = '/admin/devices';
 const WORKSPACES_PATH = '/admin/workspaces';
 const MODEL_SERVICE_PATH = '/admin/model-service';
 const NETWORK_PROXY_PATH = '/admin/network-proxy';
+const NAS_SOURCES_PATH = '/admin/nas-sources';
 const LABS_PATH = '/admin/labs';
 const TASK_TEMPLATES_PATH = '/admin/task-templates';
 const FEATURE_GATES_PATH = '/admin/feature-gates';
 
 const Body = memo(() => {
   const { t } = useTranslation('adminConsole');
+  const { t: tCommon } = useTranslation('common');
   const { pathname } = useActiveLocation();
 
   const usersActive = pathname === USERS_PATH || pathname.startsWith(`${USERS_PATH}/users`);
@@ -37,6 +40,7 @@ const Body = memo(() => {
   const workspacesActive = pathname.startsWith(WORKSPACES_PATH);
   const modelServiceActive = pathname.startsWith(MODEL_SERVICE_PATH);
   const networkProxyActive = pathname.startsWith(NETWORK_PROXY_PATH);
+  const nasSourcesActive = pathname.startsWith(NAS_SOURCES_PATH);
   const labsActive = pathname.startsWith(LABS_PATH);
   const taskTemplatesActive = pathname.startsWith(TASK_TEMPLATES_PATH);
   const featureGatesActive = pathname.startsWith(FEATURE_GATES_PATH);
@@ -59,6 +63,20 @@ const Body = memo(() => {
         </Link>
         <Link to={NETWORK_PROXY_PATH}>
           <NavItem active={networkProxyActive} icon={Network} title={t('nav.networkProxy')} />
+        </Link>
+        <Link to={NAS_SOURCES_PATH}>
+          <NavItem
+            active={nasSourcesActive}
+            icon={HardDrive}
+            title={t('nav.nasSources')}
+            slots={{
+              titleSuffix: (
+                <Tag size={'small'} variant={'borderless'}>
+                  {tCommon('new')}
+                </Tag>
+              ),
+            }}
+          />
         </Link>
         <Link to={TASK_TEMPLATES_PATH}>
           <NavItem
