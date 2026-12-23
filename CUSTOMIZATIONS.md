@@ -1757,7 +1757,7 @@ T-100 修复（2026-11-26，分支 `feat/cust011-f-session-default-model`，提�
   - `externalUserId` 由 `syncExternalAssistants({ externalUserId, userId })` → `syncOneAssistant` → `mirrorAssistantConnectors` 透传（不是查库）。
   - `$[yf-userId]` 同步时**原样落库不预替换**；运行期用共享纯函数 `resolveRequestHeaders(headers, { externalUserId })`（`src/libs/mcp/requestHeaders.ts`，常量 `YF_EXTERNAL_USER_ID_PLACEHOLDER`）在**三处**统一替换：`apps/server/src/services/connector/sync.ts` 的 `buildConnectorMcpParams`、`src/libs/mcp/buildConnectorManifests.ts` 的 `buildMcpParams`、`src/libs/mcp/localConnector.ts` 的 `localConnectorHttpParams`（桌面端本地 / 设备侧调用）；CLI `apps/cli/src/commands/connector.ts` 的 `buildLocalMcpParams` 同样调用它。
   - 边界：headers 为空 / 非 record / 过滤后为空返回 `undefined`（保持调用点原语义）；`externalUserId` 缺失或空白时占位符原样保留、不抛错；`replaceAll` 用函数式替换避免 `$&` 模式；先铺 customHeaders 再写 auth，不覆盖 `Authorization`。
-  4. 回归：`apps/server/src/services/externalAssistant/connectorMirror.test.ts`、`apps/server/src/routers/lambda/__tests__/connector.externalReadonly.test.ts`、`composio.workspaceScope.test.ts`、`ConnectorDetail/index.test.tsx`、`externalConnector.test.ts`。
+  - 回归：`apps/server/src/services/externalAssistant/connectorMirror.test.ts`、`apps/server/src/routers/lambda/__tests__/connector.externalReadonly.test.ts`、`composio.workspaceScope.test.ts`、`ConnectorDetail/index.test.tsx`、`externalConnector.test.ts`。
 
 - 新增：`src/libs/mcp/requestHeaders.ts`（+ `requestHeaders.test.ts`）；修改：`apps/server/src/services/externalAssistant/{client,client.test,types,connectorMirror,connectorMirror.test,index,index.test}.ts`、`apps/server/src/services/connector/sync.ts`（+ 测试）、`src/libs/mcp/{buildConnectorManifests,localConnector}.ts`（+ 测试）、`apps/cli/src/commands/connector.ts`（+ 测试）、`packages/types/src/connector.ts`。
 
