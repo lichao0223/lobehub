@@ -53,4 +53,35 @@ describe('resolveRequestHeaders', () => {
 
     expect(template).toEqual({ 'X-OD-Actor-User-Id': '$[yf-userId]' });
   });
+
+  it('drops non-string values and returns undefined when none remain', () => {
+    expect(
+      resolveRequestHeaders({ 'X-Bad': 1 as never }, { externalUserId: 'u-1' }),
+    ).toBeUndefined();
+    expect(
+      resolveRequestHeaders(
+        { 'X-Bad': 1 as never, 'X-Ok': '$[yf-userId]' },
+        { externalUserId: 'u-1' },
+      ),
+    ).toEqual({ 'X-Ok': 'u-1' });
+  });
+
+  it('ignores non-record headers and non-string externalUserId', () => {
+    expect(resolveRequestHeaders('X: 1' as never, { externalUserId: 'u-1' })).toBeUndefined();
+    expect(
+      resolveRequestHeaders(['$[yf-userId]'] as never, { externalUserId: 'u-1' }),
+    ).toBeUndefined();
+    expect(
+      resolveRequestHeaders(
+        { 'X-OD-Actor-User-Id': '$[yf-userId]' },
+        { externalUserId: 123 as never },
+      ),
+    ).toEqual({ 'X-OD-Actor-User-Id': '$[yf-userId]' });
+  });
+
+  it('treats replacement text literally (externalUserId with $ patterns)', () => {
+    expect(
+      resolveRequestHeaders({ 'X-A': 'a-$[yf-userId]-b' }, { externalUserId: 'b$&c' }),
+    ).toEqual({ 'X-A': 'a-b$&c-b' });
+  });
 });

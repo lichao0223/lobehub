@@ -85,10 +85,13 @@ export const skillsFingerprint = (skills: TellhowAssistant['skills']): string =>
   return parts.join('|');
 };
 
+/** Header name 必须是 RFC 9110 token；value 不得含 CR/LF（同 `connectorEval` 的校验）。 */
+const HEADER_NAME_RE = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/;
+
 /**
  * 对端 `tools[].requestHeaders` → 落库用的 name→value 映射。
  *
- * - `name` trim 后非空、且 `value` 是字符串才收（其余字段如 `source` 忽略）；
+ * - `name` trim 后必须是合法 header 名、且 `value` 是无换行的字符串才收（其余字段如 `source` 忽略）；
  * - `value` 原样保留（模板占位符如 `$[yf-userId]` 不在解析期替换，运行期由
  *   `resolveRequestHeaders` 替换）；
  * - 重名后者覆盖前者；
@@ -102,7 +105,13 @@ export const normalizeRequestHeaders = (
   const result: Record<string, string> = {};
   for (const raw of headers as (TellhowToolRequestHeader | null | undefined)[]) {
     const name = typeof raw?.name === 'string' ? raw.name.trim() : '';
-    if (!name || typeof raw?.value !== 'string') continue;
+    if (
+      !name ||
+      !HEADER_NAME_RE.test(name) ||
+      typeof raw?.value !== 'string' ||
+      /[\r\n]/.test(raw.value)
+    )
+      continue;
     result[name] = raw.value;
   }
   return result;

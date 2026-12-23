@@ -6,6 +6,7 @@ import {
   fetchAssistantSkillsZip,
   fetchUserAssistants,
   normalizeAssistantTools,
+  normalizeRequestHeaders,
   skillsFingerprint,
 } from './client';
 
@@ -108,6 +109,22 @@ describe('normalizeAssistantTools — requestHeaders', () => {
     ]);
 
     expect(tool.requestHeaders).toEqual({ 'X-Ok': 'kept', 'X-Tenant': 'second' });
+  });
+
+  it('drops headers with an invalid name token or a CR/LF value', () => {
+    const [tool] = normalizeAssistantTools([
+      {
+        ...base,
+        requestHeaders: [
+          { name: 'X Bad', value: 'v' },
+          { name: 'X-Newline', value: 'a\nb' },
+          { name: 'X-CR', value: 'a\rb' },
+          { name: 'X-Ok', value: 'kept' },
+        ],
+      },
+    ]);
+
+    expect(tool.requestHeaders).toEqual({ 'X-Ok': 'kept' });
   });
 });
 
@@ -357,5 +374,28 @@ describe('fetchAssistantSkillsZip', () => {
     expect(result.ok).toBe(false);
     if (result.ok) return;
     expect(result.reason).toContain('empty');
+  });
+});
+
+describe('normalizeRequestHeaders', () => {
+  it('returns {} for missing or non-array input', () => {
+    expect(normalizeRequestHeaders(undefined)).toEqual({});
+    expect(normalizeRequestHeaders(null)).toEqual({});
+    expect(normalizeRequestHeaders({ name: 'x' } as never)).toEqual({});
+  });
+
+  it('keeps valid template headers and drops invalid names or values', () => {
+    expect(
+      normalizeRequestHeaders([
+        { name: ' X-OD-Actor-User-Id ', source: 'template', value: '$[yf-userId]' },
+        { name: 'X-Dup', value: 'first' },
+        { name: 'X-Dup', value: 'second' },
+        { name: 'Bad Name', value: 'v' },
+        { name: 'X-LF', value: 'a\nb' },
+        { name: '', value: 'v' },
+        { name: 'X-NoValue' },
+        null as never,
+      ]),
+    ).toEqual({ 'X-Dup': 'second', 'X-OD-Actor-User-Id': '$[yf-userId]' });
   });
 });

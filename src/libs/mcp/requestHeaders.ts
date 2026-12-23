@@ -16,29 +16,33 @@ export const YF_EXTERNAL_USER_ID_PLACEHOLDER = '$[yf-userId]';
 /**
  * 解析一份请求头模板。
  *
- * - `headers` 为空（`undefined` / `null` / `{}`）→ 返回 `undefined`，保持调用点
- *   原有「没有自定义头就不传 headers」的语义；
+ * - `headers` 为空（`undefined` / `null` / `{}` / 非 record）→ 返回 `undefined`，
+ *   保持调用点原有「没有自定义头就不传 headers」的语义；
+ * - 只保留字符串 value（jsonb 脏数据里非字符串直接丢弃），过滤后为空 → `undefined`；
  * - `$[yf-userId]` 全部替换为 `vars.externalUserId`（可多次出现）；
- * - `externalUserId` 缺失（或空白）时占位符原样保留，不抛错 —— 便于排查「为什么
- *   发出去的还是模板值」；
+ * - `externalUserId` 缺失（或空白 / 非字符串）时占位符原样保留，不抛错 —— 便于
+ *   排查「为什么发出去的还是模板值」；
+ * - 用函数式替换，避免 externalUserId 里的 `$&` / `$1` 被当作替换模式；
  * - 不含占位符的值原样返回。
  */
 export const resolveRequestHeaders = (
   headers: Record<string, string> | null | undefined,
   vars?: { externalUserId?: string },
 ): Record<string, string> | undefined => {
-  const entries = Object.entries(headers ?? {}).filter(
+  if (!headers || typeof headers !== 'object' || Array.isArray(headers)) return undefined;
+
+  const entries = Object.entries(headers).filter(
     (entry): entry is [string, string] => typeof entry[1] === 'string',
   );
   if (entries.length === 0) return undefined;
 
-  const externalUserId = vars?.externalUserId?.trim();
+  const externalUserId = typeof vars?.externalUserId === 'string' ? vars.externalUserId.trim() : '';
   if (!externalUserId) return Object.fromEntries(entries);
 
   return Object.fromEntries(
     entries.map(([name, value]) => [
       name,
-      value.replaceAll(YF_EXTERNAL_USER_ID_PLACEHOLDER, externalUserId),
+      value.replaceAll(YF_EXTERNAL_USER_ID_PLACEHOLDER, () => externalUserId),
     ]),
   );
 };

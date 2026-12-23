@@ -255,6 +255,29 @@ describe('connector command', () => {
         'missing stdio config',
       );
     });
+
+    it('replaces $[yf-userId] in metadata.customHeaders with metadata.externalUserId', () => {
+      expect(
+        buildLocalMcpParams({
+          mcpConnectionType: 'http',
+          mcpServerUrl: 'http://192.168.63.31:7456/mcp',
+          metadata: {
+            customHeaders: { 'X-OD-Actor-User-Id': '$[yf-userId]' },
+            externalUserId: '30505607882985485e17',
+          },
+        } as any).headers,
+      ).toEqual({ 'X-OD-Actor-User-Id': '30505607882985485e17' });
+    });
+
+    it('keeps the placeholder when metadata.externalUserId is absent', () => {
+      expect(
+        buildLocalMcpParams({
+          mcpConnectionType: 'http',
+          mcpServerUrl: 'http://192.168.63.31:7456/mcp',
+          metadata: { customHeaders: { 'X-OD-Actor-User-Id': '$[yf-userId]' } },
+        } as any).headers,
+      ).toEqual({ 'X-OD-Actor-User-Id': '$[yf-userId]' });
+    });
   });
 
   describe('resolveConnectorId', () => {
