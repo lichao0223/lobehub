@@ -1,4 +1,7 @@
+import { mutate } from '@/libs/swr';
 import { getDeviceStoreState } from '@/store/device';
+
+import { OWN_DEVICE_QUOTA_KEY } from './useOwnDeviceQuota';
 
 /**
  * Re-fetch the device lists. The scope list lives in the device store's replica
@@ -9,3 +12,10 @@ import { getDeviceStoreState } from '@/store/device';
  */
 export const refreshDeviceList = () =>
   Promise.all([getDeviceStoreState().refreshDevices(), getDeviceStoreState().refreshAllDevices()]);
+
+/**
+ * Revalidate cached own-device quota entries across scopes after adding,
+ * sharing, or removing a device so the connect wizard and list pill stay in sync.
+ */
+export const refreshOwnDeviceQuota = () =>
+  mutate((key) => Array.isArray(key) && key[0] === OWN_DEVICE_QUOTA_KEY);
