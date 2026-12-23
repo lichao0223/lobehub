@@ -59,14 +59,40 @@ export const createTfsToolService = (
     // ponytail: first page only (100 projects); page with `next` if a collection ever exceeds it.
     listProjects: async () =>
       (await (await getClient()).projects()).items.map(({ id, name }) => ({ id, name })),
-    listWorkItemTypes: async ({ project, type }) =>
-      (await (await service).workItems.types(project, type)).items.map(
-        ({ description, fields, name }) => ({
-          description,
-          ...(fields ? { fields } : {}),
-          name,
+    listWorkItemTypes: async ({ project, type }) => {
+      const { workItems } = await service;
+      const list = await workItems.types(project, type);
+      // `types` stays one fast request; only an explicit type read pays the bulk
+      // picklist read (`fields?$expand=allowedValues`) so the model sees real choices.
+      const required = list.items[0]?.fields?.filter((field) => field.alwaysRequired) ?? [];
+      const choices =
+        type && required.length > 0
+          ? await workItems
+              .fieldChoices(
+                project,
+                type,
+                required.map((field) => field.referenceName),
+              )
+              .catch(() => [])
+          : [];
+      const choiceOf = new Map(choices.map((choice) => [choice.referenceName, choice]));
+      return list.items.map(({ description, fields, name }) => ({
+        description,
+        ...(fields && {
+          fields: fields.map((field) => {
+            const choice = choiceOf.get(field.referenceName);
+            const allowedValues = field.allowedValues ?? choice?.allowedValues;
+            const defaultValue = field.defaultValue ?? choice?.defaultValue;
+            return {
+              ...field,
+              ...(allowedValues && { allowedValues }),
+              ...(defaultValue !== undefined && { defaultValue }),
+            };
+          }),
         }),
-      ),
+        name,
+      }));
+    },
     queryWorkItems: async (params) => toList(await (await service).workItems.query(params)),
   };
 };
