@@ -6,7 +6,7 @@ import type {
   NasSourceItemView,
 } from '@lobechat/types';
 import { TRPCError } from '@trpc/server';
-import { asc, eq } from 'drizzle-orm';
+import { asc, eq, inArray } from 'drizzle-orm';
 
 import { knowledgeBases, nasSources, nasSyncBindings } from '@/database/schemas';
 import type { LobeChatDatabase } from '@/database/type';
@@ -108,7 +108,45 @@ export class NasSourcesService {
 
   listSources = async (): Promise<NasSourceItemView[]> => {
     const rows = await this.db.select().from(nasSources).orderBy(asc(nasSources.name));
-    return rows.map(toView);
+    if (rows.length === 0) return [];
+
+    const bindings = await this.db
+      .select({
+        lastSyncAt: nasSyncBindings.lastSyncAt,
+        sourceId: nasSyncBindings.sourceId,
+        stats: nasSyncBindings.stats,
+      })
+      .from(nasSyncBindings)
+      .where(
+        inArray(
+          nasSyncBindings.sourceId,
+          rows.map((row) => row.id),
+        ),
+      );
+
+    // The row shows the latest completed run across the source's bindings.
+    const latest = new Map<string, (typeof bindings)[number]>();
+    for (const binding of bindings) {
+      if (!binding.lastSyncAt) continue;
+      const current = latest.get(binding.sourceId);
+      if (!current || binding.lastSyncAt.getTime() > current.lastSyncAt!.getTime()) {
+        latest.set(binding.sourceId, binding);
+      }
+    }
+
+    return rows.map((row) => {
+      const view = toView(row);
+      const summary = latest.get(row.id);
+      if (!summary) return view;
+
+      return {
+        ...view,
+        added: summary.stats?.added ?? 0,
+        lastSyncAt: summary.lastSyncAt!.toISOString(),
+        removed: summary.stats?.removed ?? 0,
+        updated: summary.stats?.updated ?? 0,
+      };
+    });
   };
 
   createSource = async (input: NasSourceInput): Promise<NasSourceItemView> => {

@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { eq } from 'drizzle-orm';
+import { eq, inArray } from 'drizzle-orm';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { getTestDB } from '@/database/core/getTestDB';
@@ -33,7 +33,9 @@ const input = {
 
 const cleanup = async () => {
   await db.delete(nasSources).where(eq(nasSources.createdBy, actor));
-  await db.delete(knowledgeBases).where(eq(knowledgeBases.id, 'nas-kb-test'));
+  await db
+    .delete(knowledgeBases)
+    .where(inArray(knowledgeBases.id, ['nas-kb-test', 'nas-kb-test-2']));
   await db.delete(users).where(eq(users.id, actor));
 };
 
@@ -149,6 +151,81 @@ describe('connection and directory operations', () => {
       sourceName: 'Office NAS',
       bindings: [{ knowledgeBaseId: 'nas-kb-test', knowledgeBaseName: 'NAS KB', fileCount: 3 }],
     });
+  });
+});
+
+describe('source list sync summary', () => {
+  it('reports the latest completed binding sync on each source row', async () => {
+    await db.insert(nasSources).values({
+      basePath: input.basePath,
+      createdBy: actor,
+      host: input.host,
+      id: sourceId,
+      name: input.name,
+      passwordCipher: 'cipher',
+      port: input.port,
+      protocol: input.protocol,
+      share: input.share,
+      username: input.username,
+    });
+    await db.insert(knowledgeBases).values({ id: 'nas-kb-test', name: 'NAS KB', userId: actor });
+    await db
+      .insert(knowledgeBases)
+      .values({ id: 'nas-kb-test-2', name: 'NAS KB 2', userId: actor });
+    await db.insert(nasSyncBindings).values([
+      {
+        id: 'nas-binding-old',
+        knowledgeBaseId: 'nas-kb-test',
+        lastSyncAt: new Date('2026-12-15T00:00:00.000Z'),
+        sourceId,
+        stats: { added: 1, failed: 0, removed: 0, skipped: 0, updated: 0 },
+        userId: actor,
+      },
+      {
+        id: 'nas-binding-new',
+        knowledgeBaseId: 'nas-kb-test-2',
+        lastSyncAt: new Date('2026-12-16T00:00:00.000Z'),
+        sourceId,
+        stats: { added: 12, failed: 0, removed: 1, skipped: 1, updated: 3 },
+        userId: actor,
+      },
+      {
+        id: 'nas-binding-pending',
+        knowledgeBaseId: 'nas-kb-test',
+        lastSyncAt: null,
+        sourceId,
+        userId: actor,
+      },
+    ]);
+
+    const [view] = await service().listSources();
+
+    expect(view).toMatchObject({
+      added: 12,
+      lastSyncAt: '2026-12-16T00:00:00.000Z',
+      removed: 1,
+      updated: 3,
+    });
+  });
+
+  it('omits sync fields for a source that has never synced', async () => {
+    await db.insert(nasSources).values({
+      basePath: input.basePath,
+      createdBy: actor,
+      host: input.host,
+      id: sourceId,
+      name: input.name,
+      passwordCipher: 'cipher',
+      port: input.port,
+      protocol: input.protocol,
+      share: input.share,
+      username: input.username,
+    });
+
+    const [view] = await service().listSources();
+
+    expect(view.lastSyncAt).toBeUndefined();
+    expect(view.added).toBeUndefined();
   });
 });
 

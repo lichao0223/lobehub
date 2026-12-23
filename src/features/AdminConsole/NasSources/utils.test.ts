@@ -23,7 +23,6 @@ import {
   toDirectoryInput,
   toDraft,
   toInput,
-  toRow,
   toTestInput,
   validateDraft,
 } from './utils';
@@ -345,8 +344,7 @@ describe('row sync info', () => {
       username: 'svc',
     };
 
-    expect(toRow(source)).toBe(source);
-    expect(rowSyncStats(toRow(source))).toBeUndefined();
+    expect(rowSyncStats(source)).toBeUndefined();
   });
 
   it('fills missing counters with zero once any counter is present', () => {

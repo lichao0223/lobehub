@@ -23,7 +23,6 @@ import {
   statusColor,
   statusLabelKey,
   summarizeSources,
-  toRow,
 } from './utils';
 
 const SourceRow = memo<{
@@ -33,9 +32,8 @@ const SourceRow = memo<{
   source: NasSourceItemView;
 }>(({ last, onDelete, onEdit, source }) => {
   const { t, i18n } = useTranslation('adminConsole');
-  const row = toRow(source);
-  const stats = rowSyncStats(row);
-  const lastSyncAt = row.lastSyncAt;
+  const stats = rowSyncStats(source);
+  const lastSyncAt = source.lastSyncAt;
   const paused = source.status === 'error';
 
   return (

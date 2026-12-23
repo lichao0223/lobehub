@@ -212,20 +212,11 @@ export const formatRelativeTime = (value: string | null | undefined, locale?: st
 };
 
 /**
- * Sync counters a row can show. The S2 source view does not carry them yet, so
- * they stay optional: a row without `lastSyncAt` reads "never synced", and the
- * counters appear once the server includes them.
+ * Sync counters a row can show: the server fills `lastSyncAt` / `added` /
+ * `updated` / `removed` from the source's most recent binding sync. A source
+ * that has never synced carries none, and reads "never synced".
  */
-export interface NasSourceSyncInfo {
-  added?: number;
-  lastSyncAt?: string | null;
-  removed?: number;
-  updated?: number;
-}
-
-export type NasSourceRow = NasSourceItemView & NasSourceSyncInfo;
-
-export const toRow = (source: NasSourceItemView): NasSourceRow => source;
+export type NasSourceRow = NasSourceItemView;
 
 export interface NasRowSyncStats {
   added: number;

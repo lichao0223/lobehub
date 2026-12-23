@@ -155,7 +155,12 @@ describe('NasSources page', () => {
 
   it('renders a row per source with its status tag, and an error alert for a failed source', () => {
     state.data = [
-      makeSource(),
+      makeSource({
+        added: 12,
+        lastSyncAt: new Date(Date.now() - 2 * 60 * 1000).toISOString(),
+        removed: 1,
+        updated: 3,
+      }),
       makeSource({
         host: '192.168.1.20',
         id: 'src_2',
@@ -175,8 +180,9 @@ describe('NasSources page', () => {
     expect(screen.getByText('设计部素材')).toBeInTheDocument();
     expect(screen.getByText('192.168.1.20:445')).toBeInTheDocument();
     expect(screen.getAllByText('/knowledge').length).toBeGreaterThan(0);
-    // S2 source views carry no sync counters yet: every row reads "never synced".
-    expect(screen.getAllByText('nasSources.row.neverSynced')).toHaveLength(3);
+    // The synced row reads its counters; the two never-synced rows say so.
+    expect(screen.getByText('nasSources.row.syncStats')).toBeInTheDocument();
+    expect(screen.getAllByText('nasSources.row.neverSynced')).toHaveLength(2);
 
     expect(screen.getByText('nasSources.status.ok')).toBeInTheDocument();
     expect(screen.getAllByText('nasSources.status.error').length).toBeGreaterThan(0);
