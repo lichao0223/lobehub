@@ -36,6 +36,22 @@ export const TfsManifest: BuiltinToolManifest = {
     },
     {
       description:
+        'Read a TFS project\'s iteration tree with each iteration\'s start and finish dates, and which one is current, next and latest. Answers "某项目最新迭代是哪个". Pass a returned `path` straight to queryWorkItems `iteration` to filter; never infer dates from iteration names.',
+      name: TfsApiName.listIterations,
+      parameters: {
+        additionalProperties: false,
+        properties: {
+          project: {
+            description: 'Team project name, as listProjects reports it.',
+            type: 'string',
+          },
+        },
+        required: ['project'],
+        type: 'object',
+      },
+    },
+    {
+      description:
         'Read the work items assigned to the signed-in user that are still open (closed states are excluded by default). Answers "我有哪些没完成的任务".',
       name: TfsApiName.listMyOpenItems,
       parameters: {

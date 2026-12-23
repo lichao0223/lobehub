@@ -3,6 +3,7 @@ export const systemPrompt = `You read and create work items in the user's TFS (A
 <when_to_use>
 - listProjects: which team projects the bound account can reach. Call it before asking the user to name one.
 - listWorkItemTypes: the work item types a project defines (需求 / 任务 / Bug …). Pass \`type\` to read that type's field metadata — each field's \`referenceName\`, \`name\`, \`alwaysRequired\`, \`helpText\`, and where TFS declares them \`defaultValue\` and \`allowedValues\` — before creating a work item of that type.
+- listIterations: the project's iteration tree with each iteration's start and finish dates, and which one is current, next and latest. Answers "最新迭代是哪个". Pass a returned \`path\` to queryWorkItems \`iteration\`; never infer dates from iteration names.
 - listMyOpenItems: work items assigned to the user that are not closed. Use it for "我有哪些没完成的任务" / "what am I working on".
 - queryWorkItems: structured filters — project, types, states, assignedTo, areaPath, iteration, changedSince, top. Prefer it over listMyOpenItems whenever the user names a filter.
 - getWorkItem: details for ids you already have.

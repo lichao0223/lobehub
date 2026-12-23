@@ -3,6 +3,7 @@ export const TfsIdentifier = 'lobe-tfs';
 export const TfsApiName = {
   listProjects: 'listProjects',
   listWorkItemTypes: 'listWorkItemTypes',
+  listIterations: 'listIterations',
   listMyOpenItems: 'listMyOpenItems',
   queryWorkItems: 'queryWorkItems',
   getWorkItem: 'getWorkItem',
@@ -75,6 +76,30 @@ export interface ListMyOpenItemsParams {
   project?: string;
   top?: number;
   types?: string[];
+}
+
+/** One iteration as the tool reports it; dates stay the ISO strings TFS returned. */
+export interface TfsIterationView {
+  finishDate?: string;
+  hasChildren: boolean;
+  name: string;
+  /** `Project\Iteration`, the value to pass as `queryWorkItems.iteration`. */
+  path: string;
+  startDate?: string;
+}
+
+export interface TfsIterationsView {
+  /** The iteration today falls in, when one does. */
+  current?: TfsIterationView;
+  items: TfsIterationView[];
+  /** The iteration with the largest start date. */
+  latest?: TfsIterationView;
+  /** The iteration starting soonest after today. */
+  next?: TfsIterationView;
+}
+
+export interface ListIterationsParams {
+  project: string;
 }
 
 export interface QueryWorkItemsParams {
@@ -169,6 +194,7 @@ export interface TfsToolService {
   createPullRequest: (params: CreatePullRequestParams) => Promise<PullRequestView>;
   createWorkItem: (params: CreateWorkItemParams) => Promise<CreateWorkItemResult>;
   getWorkItem: (params: GetWorkItemParams) => Promise<TfsWorkItemList>;
+  listIterations: (params: ListIterationsParams) => Promise<TfsIterationsView>;
   listMyOpenItems: (params: ListMyOpenItemsParams) => Promise<TfsWorkItemList>;
   listProjects: () => Promise<TfsProjectView[]>;
   listWorkItemTypes: (params: ListWorkItemTypesParams) => Promise<TfsWorkItemTypeView[]>;
@@ -179,6 +205,8 @@ export interface TfsToolService {
 export interface TfsToolState {
   createdWorkItem?: CreatedWorkItemView;
   defaultedFields?: TfsDefaultedFieldView[];
+  /** The iteration tree of the project read by listIterations. */
+  iterations?: TfsIterationView[];
   missingFields?: TfsRequiredFieldView[];
   projects?: TfsProjectView[];
   pullRequest?: PullRequestView;

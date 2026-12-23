@@ -7,6 +7,21 @@ const apiParameters = (name: string) =>
   TfsManifest.api.find((entry) => entry.name === name)!.parameters as any;
 
 describe('TfsManifest', () => {
+  it('registers listIterations with only a required project', () => {
+    const parameters = apiParameters(TfsApiName.listIterations);
+    const entry = TfsManifest.api.find((item) => item.name === TfsApiName.listIterations)!;
+
+    expect(parameters.required).toEqual(['project']);
+    expect(Object.keys(parameters.properties)).toEqual(['project']);
+    expect(entry.description).toContain('current');
+    expect(entry.description).toContain('next');
+    expect(entry.description).toContain('latest');
+    expect(entry.description).toContain('queryWorkItems');
+    expect(entry.description).toContain('iteration');
+    expect(entry.description).toContain('path');
+    expect(TfsManifest.systemRole).toContain('listIterations');
+  });
+
   it('lets listWorkItemTypes read optional field metadata for one type', () => {
     const parameters = apiParameters(TfsApiName.listWorkItemTypes);
 

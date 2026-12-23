@@ -13,12 +13,28 @@ const service = (overrides: Partial<TfsToolService> = {}): TfsToolService => ({
   createPullRequest: vi.fn().mockResolvedValue(pullRequest),
   createWorkItem: vi.fn().mockResolvedValue({ created }),
   getWorkItem: vi.fn().mockResolvedValue(list()),
+  listIterations: vi.fn().mockResolvedValue({ items: [] }),
   listMyOpenItems: vi.fn().mockResolvedValue(list()),
   listProjects: vi.fn().mockResolvedValue([]),
   listWorkItemTypes: vi.fn().mockResolvedValue([]),
   queryWorkItems: vi.fn().mockResolvedValue(list()),
   ...overrides,
 });
+
+const iteration25 = {
+  finishDate: '2027-01-01T00:00:00Z',
+  hasChildren: false,
+  name: '迭代25-2026',
+  path: 'RSMP\\迭代25-2026',
+  startDate: '2026-12-21T00:00:00Z',
+};
+const iteration26 = {
+  finishDate: '2027-01-15T00:00:00Z',
+  hasChildren: false,
+  name: '迭代26-2026',
+  path: 'RSMP\\迭代26-2026',
+  startDate: '2027-01-04T00:00:00Z',
+};
 
 const created = {
   defaulted: ['Custom.Source'],
@@ -183,6 +199,54 @@ describe('TfsExecutionRuntime', () => {
     expect(empty.success).toBe(false);
     expect(empty.error.code).toBe('TFS_REQUEST_FAILED');
     expect(empty.content).toContain('TFS_METADATA_UNAVAILABLE');
+  });
+
+  it('requires `project` for listIterations', async () => {
+    const listIterations = vi.fn();
+    const runtime = new TfsExecutionRuntime(service({ listIterations }));
+
+    const result = await runtime.listIterations({ project: '  ' } as any);
+
+    expect(result.success).toBe(false);
+    expect(result.error.code).toBe('INVALID_ARGUMENTS');
+    expect(listIterations).not.toHaveBeenCalled();
+  });
+
+  // The model reads current/next/latest first, then the list, then how to filter.
+  it('puts current, next and latest on top and lists every iteration with its dates', async () => {
+    const listIterations = vi.fn().mockResolvedValue({
+      current: iteration25,
+      items: [iteration25, iteration26],
+      latest: iteration26,
+      next: iteration26,
+    });
+    const runtime = new TfsExecutionRuntime(service({ listIterations }));
+
+    const result = await runtime.listIterations({ project: 'RSMP' });
+
+    expect(listIterations).toHaveBeenCalledWith({ project: 'RSMP' });
+    expect(result.success).toBe(true);
+    const lines = result.content.split('\n');
+    expect(lines[0]).toBe('当前迭代: 迭代25-2026 (RSMP\\迭代25-2026)');
+    expect(lines[1]).toBe('下一个: 迭代26-2026 (RSMP\\迭代26-2026)');
+    expect(lines[2]).toBe('最新: 迭代26-2026 (RSMP\\迭代26-2026)');
+    expect(result.content).toContain(
+      '- 迭代25-2026 (RSMP\\迭代25-2026) — 2026-12-21T00:00:00Z ~ 2027-01-01T00:00:00Z',
+    );
+    expect(result.content).toContain('iteration');
+    expect(result.content).toContain('queryWorkItems');
+    expect(result.state).toEqual({ iterations: [iteration25, iteration26] });
+  });
+
+  it('writes 无 for any of the three an empty project does not have', async () => {
+    const runtime = new TfsExecutionRuntime(service());
+
+    const result = await runtime.listIterations({ project: 'Empty' });
+
+    expect(result.success).toBe(true);
+    const lines = result.content.split('\n');
+    expect(lines.slice(0, 3)).toEqual(['当前迭代: 无', '下一个: 无', '最新: 无']);
+    expect(result.state).toEqual({ iterations: [] });
   });
 
   it('formats open work items and reports truncation', async () => {

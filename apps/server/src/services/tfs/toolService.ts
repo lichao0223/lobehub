@@ -55,6 +55,7 @@ export const createTfsToolService = (
     createPullRequest: async (params) => (await getClient()).createPullRequest(params),
     createWorkItem: async (params) => (await service).create.create(params),
     getWorkItem: async ({ ids }) => toList(await (await service).workItems.get(ids)),
+    listIterations: async ({ project }) => await (await service).workItems.iterations(project),
     listMyOpenItems: async (params) => toList(await (await service).workItems.myOpenItems(params)),
     // ponytail: first page only (100 projects); page with `next` if a collection ever exceeds it.
     listProjects: async () =>
