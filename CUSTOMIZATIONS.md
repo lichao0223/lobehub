@@ -1761,7 +1761,7 @@ T-100 修复（2026-11-26，分支 `feat/cust011-f-session-default-model`，提�
 
 - 新增：`src/libs/mcp/requestHeaders.ts`（+ `requestHeaders.test.ts`）；修改：`apps/server/src/services/externalAssistant/{client,client.test,types,connectorMirror,connectorMirror.test,index,index.test}.ts`、`apps/server/src/services/connector/sync.ts`（+ 测试）、`src/libs/mcp/{buildConnectorManifests,localConnector}.ts`（+ 测试）、`apps/cli/src/commands/connector.ts`（+ 测试）、`packages/types/src/connector.ts`。
 
-- 2026-12-23 实测（T-435，真库 `lobechat`）：对赵辉 `user_obOYNa1ccRQu5aOZBKqL8oFcrl9` / `30505607882985485e17` 跑同步后 open-design 镜像行 `metadata` 含 `customHeaders: {"X-OD-Actor-User-Id":"$[yf-userId]"}` 与 `externalUserId`，其余 4 个 MCP 为 `customHeaders: {}`；二次同步幂等；单测与 `buildConnectorMcpParams` / `buildConnectorManifests` 直接调用观察到 `headers["X-OD-Actor-User-Id"] === "30505607882985485e17"`。
+- 2026-12-23 实测（T-435，真库 `lobechat`）：对赵辉 `user_obOYNa1ccRQu5aOZBKqL8oFcrl9` / `30505607882985485e17` 跑同步后 open-design 镜像行 `metadata` 含 `customHeaders: {"X-OD-Actor-User-Id":"$[yf-userId]"}` 与 `externalUserId`，其余 4 个 MCP 为 `customHeaders: {}`；二次同步幂等；单测与 `buildConnectorMcpParams` / `buildConnectorManifests` 直接调用观察到 `headers["X-OD-Actor-User-Id"] === "30505607882985485e17"`。合并提交 `cf283843b6`，文档 `6e82157dc0` + 列表编号修正 `2e03ba9ea9`，均已在 `origin/canary`（ls-remote 实测）；同一批清理了本轮及上轮已合并的 10 个 worktree 与对应分支（保留主工作区、`marketplace-gate-entries`、`sso-auto-provision`）。
 
 - 遗留 / 合并检查点：
   1. 桌面端本地 / 设备侧运行期（`localConnectorHttpParams`）与 CLI 已接入同一个 `resolveRequestHeaders`；`resolveLocalConnectorHttpParams` 是两侧唯一入口。合并上游时确认 `localConnectorHttpParams` 仍调用 `resolveRequestHeaders`，CLI 的相对导入路径会被哪些 import 改用别的方式要同步。
