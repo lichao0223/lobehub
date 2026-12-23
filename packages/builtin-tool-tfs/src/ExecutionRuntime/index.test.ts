@@ -21,6 +21,7 @@ const service = (overrides: Partial<TfsToolService> = {}): TfsToolService => ({
 });
 
 const created = {
+  defaulted: ['Custom.Source'],
   id: 9001,
   inherited: ['System.AreaPath'],
   submitted: [{ field: 'System.Title', value: 't' }],
@@ -118,6 +119,52 @@ describe('TfsExecutionRuntime', () => {
     expect(detailed.content).toContain('Description (System.Description)');
     expect(detailed.state).toEqual({
       workItemTypes: [{ description: '', fields, name: 'Bug' }],
+    });
+  });
+
+  it('summarises real allowed values and defaults on the alwaysRequired fields', async () => {
+    const fields = [
+      {
+        alwaysRequired: true,
+        allowedValues: ['0-紧急', '1-高', '2-中', '3-低'],
+        name: '优先级别',
+        referenceName: 'Custom.Prio',
+      },
+      {
+        allowedValues: ['产品规划', '项目可研范围内', '项目可研范围外'],
+        alwaysRequired: true,
+        defaultValue: '产品规划',
+        name: '需求来源',
+        referenceName: 'Custom.Source',
+      },
+      { alwaysRequired: true, name: '说明', referenceName: 'System.Description' },
+      {
+        allowedValues: ['否', '是'],
+        alwaysRequired: false,
+        name: '是否已自测',
+        referenceName: 'Custom.SelfTest',
+      },
+    ];
+    const listWorkItemTypes = vi
+      .fn()
+      .mockResolvedValue([{ description: '', fields, name: '用户情景' }]);
+    const runtime = new TfsExecutionRuntime(service({ listWorkItemTypes }));
+
+    const result = await runtime.listWorkItemTypes({ project: 'Contoso', type: '用户情景' });
+
+    expect(result.success).toBe(true);
+    expect(result.content).toContain(
+      '- 优先级别 (Custom.Prio) [alwaysRequired] 可选值 [0-紧急 | 1-高 | 2-中 | 3-低]',
+    );
+    expect(result.content).toContain(
+      '- 需求来源 (Custom.Source) [alwaysRequired] 默认值「产品规划」，用户未指定时可直接采用；可选值 [产品规划 | 项目可研范围内 | 项目可研范围外]',
+    );
+    expect(result.content).toContain('- 说明 (System.Description) [alwaysRequired]');
+    // An optional field's picklist is metadata, not part of the required-field summary line.
+    expect(result.content).toContain('- 是否已自测 (Custom.SelfTest)');
+    expect(result.content).not.toContain('是否已自测 (Custom.SelfTest) 可选值');
+    expect(result.state).toEqual({
+      workItemTypes: [{ description: '', fields, name: '用户情景' }],
     });
   });
 
@@ -256,6 +303,79 @@ describe('TfsExecutionRuntime', () => {
     expect(result.content).toContain('不要自行填默认值');
   });
 
+  it('puts the real allowed values and declared defaults on every missing field line', async () => {
+    const missing = [
+      {
+        allowedValues: ['0-紧急', '1-高', '2-中', '3-低'],
+        field: 'Custom.33013e1b-308c-4fff-bc66-986d9c3eb11f',
+        hint: '向用户确认该字段的真实值。',
+        label: '优先级别',
+      },
+      {
+        allowedValues: ['产品规划', '项目可研范围内', '项目可研范围外'],
+        defaultValue: '产品规划',
+        field: 'Custom.c0bbbe4f-ce7f-48ef-bda0-02b9ba20fdc0',
+        hint: '向用户确认该字段的真实值。',
+        label: '需求来源',
+      },
+      { field: 'System.Description', hint: '向用户确认该字段的真实值。', label: '说明' },
+    ];
+    const runtime = new TfsExecutionRuntime(
+      service({ createWorkItem: vi.fn().mockResolvedValue({ missing }) }),
+    );
+
+    const result = await runtime.createWorkItem({
+      project: 'Contoso',
+      title: 't',
+      type: '用户情景',
+    });
+
+    expect(result.success).toBe(false);
+    expect(result.error.code).toBe('REQUIRED_FIELDS_MISSING');
+    expect(result.content).toContain(
+      '- 优先级别（Custom.33013e1b-308c-4fff-bc66-986d9c3eb11f）: 可选值 [0-紧急 | 1-高 | 2-中 | 3-低]；不要自行编造值。',
+    );
+    expect(result.content).toContain(
+      '- 需求来源（Custom.c0bbbe4f-ce7f-48ef-bda0-02b9ba20fdc0）: 默认值「产品规划」，用户未指定时可直接采用；可选值 [产品规划 | 项目可研范围内 | 项目可研范围外]；不要自行编造值。',
+    );
+    // A field with neither choices nor default says so plainly and keeps the anti-guessing rule.
+    expect(result.content).toContain(
+      '- 说明（System.Description）: TFS 未声明可选值，向用户确认该字段的真实值；不要自行编造值。',
+    );
+    expect(result.state).toEqual({ missingFields: missing });
+  });
+
+  it('reports TFS-declared defaults prefilled before the gap list', async () => {
+    const missing = [
+      {
+        allowedValues: ['0-紧急', '1-高', '2-中', '3-低'],
+        field: 'Custom.Prio',
+        hint: 'h',
+        label: '优先级别',
+      },
+    ];
+    const defaulted = [{ field: 'Custom.Source', label: '需求来源', value: '产品规划' }];
+    const runtime = new TfsExecutionRuntime(
+      service({ createWorkItem: vi.fn().mockResolvedValue({ defaulted, missing }) }),
+    );
+
+    const result = await runtime.createWorkItem({
+      project: 'Contoso',
+      title: 't',
+      type: '用户情景',
+    });
+
+    expect(result.success).toBe(false);
+    expect(result.error.code).toBe('REQUIRED_FIELDS_MISSING');
+    expect(result.content).toContain(
+      '- 需求来源（Custom.Source）: 默认值「产品规划」，用户未指定时可直接采用',
+    );
+    expect(result.content).toContain(
+      '- 优先级别（Custom.Prio）: 可选值 [0-紧急 | 1-高 | 2-中 | 3-低]；不要自行编造值。',
+    );
+    expect(result.state).toEqual({ defaultedFields: defaulted, missingFields: missing });
+  });
+
   it('reports the new id, browser link and the exact submitted fields', async () => {
     const runtime = new TfsExecutionRuntime(service());
 
@@ -265,8 +385,22 @@ describe('TfsExecutionRuntime', () => {
     expect(result.content).toContain('Work item created: #9001');
     expect(result.content).toContain('_workitems/edit/9001');
     expect(result.content).toContain('Inherited from the parent: System.AreaPath');
+    expect(result.content).toContain('Defaulted from TFS: Custom.Source');
     expect(result.content).toContain('System.Title: "t"');
     expect(result.state).toEqual({ createdWorkItem: created });
+  });
+
+  it('omits the Defaulted from TFS line when nothing was defaulted', async () => {
+    const createdWithoutDefaults = { ...created, defaulted: [] };
+    const runtime = new TfsExecutionRuntime(
+      service({ createWorkItem: vi.fn().mockResolvedValue({ created: createdWithoutDefaults }) }),
+    );
+
+    const result = await runtime.createWorkItem({ project: 'Contoso', title: 't', type: '任务' });
+
+    expect(result.success).toBe(true);
+    expect(result.content).not.toContain('Defaulted from TFS');
+    expect(result.state).toEqual({ createdWorkItem: createdWithoutDefaults });
   });
 
   it('forwards the metadata-keyed fields map to createWorkItem', async () => {

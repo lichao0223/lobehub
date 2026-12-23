@@ -313,6 +313,103 @@ describe('TfsWorkItemsService.types', () => {
 
     await expect(service.types('Contoso', 'Bug')).rejects.toThrow('TFS_METADATA_UNAVAILABLE');
   });
+
+  it('keeps the single fast request and parses the declared defaults from the type fields', async () => {
+    vi.mocked(requestTfs).mockResolvedValue(
+      json({
+        fields: [
+          {
+            alwaysRequired: true,
+            defaultValue: '新建',
+            name: '状态',
+            referenceName: 'System.State',
+          },
+          {
+            alwaysRequired: true,
+            defaultValue: null,
+            name: '说明',
+            referenceName: 'System.Description',
+          },
+          {
+            allowedValues: [],
+            alwaysRequired: false,
+            name: '空选项',
+            referenceName: 'Custom.Empty',
+          },
+        ],
+        name: '用户情景',
+      }),
+    );
+
+    const result = await service.types('Contoso', '用户情景');
+
+    expect(result.items[0].fields).toEqual([
+      { alwaysRequired: true, defaultValue: '新建', name: '状态', referenceName: 'System.State' },
+      { alwaysRequired: true, name: '说明', referenceName: 'System.Description' },
+      { alwaysRequired: false, name: '空选项', referenceName: 'Custom.Empty' },
+    ]);
+    // The fast path never pays the seconds-long `$expand=allowedValues` read.
+    expect(vi.mocked(requestTfs)).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(requestTfs).mock.calls[0][2]).toBe(
+      `/Contoso/_apis/wit/workitemtypes/${encodeURIComponent('用户情景')}`,
+    );
+    expect(vi.mocked(requestTfs).mock.calls[0][3]).not.toHaveProperty('$expand');
+  });
+});
+
+describe('TfsWorkItemsService.fieldChoices', () => {
+  it('asks for the expanded picklists once and only returns the requested fields', async () => {
+    vi.mocked(requestTfs).mockResolvedValue(
+      json({
+        value: [
+          {
+            allowedValues: ['0-紧急', '1-高', '2-中', '3-低'],
+            alwaysRequired: true,
+            defaultValue: null,
+            name: '优先级别',
+            referenceName: 'Custom.Prio',
+          },
+          {
+            allowedValues: ['产品规划', '项目可研范围内', '项目可研范围外'],
+            alwaysRequired: true,
+            defaultValue: '产品规划',
+            name: '需求来源',
+            referenceName: 'Custom.Source',
+          },
+          {
+            allowedValues: ['否', '是'],
+            alwaysRequired: false,
+            name: '是否已自测',
+            referenceName: 'Custom.Self',
+          },
+        ],
+      }),
+    );
+
+    const choices = await service.fieldChoices('RSMP', '用户情景', [
+      'Custom.Prio',
+      'Custom.Source',
+    ]);
+
+    expect(choices).toEqual([
+      { allowedValues: ['0-紧急', '1-高', '2-中', '3-低'], referenceName: 'Custom.Prio' },
+      {
+        allowedValues: ['产品规划', '项目可研范围内', '项目可研范围外'],
+        defaultValue: '产品规划',
+        referenceName: 'Custom.Source',
+      },
+    ]);
+    expect(vi.mocked(requestTfs)).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(requestTfs).mock.calls[0][2]).toBe(
+      `/RSMP/_apis/wit/workitemtypes/${encodeURIComponent('用户情景')}/fields`,
+    );
+    expect(vi.mocked(requestTfs).mock.calls[0][3]).toMatchObject({ $expand: 'allowedValues' });
+  });
+
+  it('does not call TFS when no referenceName was requested', async () => {
+    await expect(service.fieldChoices('RSMP', '用户情景', [])).resolves.toEqual([]);
+    expect(requestTfs).not.toHaveBeenCalled();
+  });
 });
 
 describe('TfsWorkItemsService.resources', () => {

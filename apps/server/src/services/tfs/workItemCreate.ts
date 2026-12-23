@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 import type { TfsClient } from './client';
 import { tfsSegment } from './workItemGuard';
-import type { TfsWorkItemsService } from './workItems';
+import type { TfsWorkItemsService, TfsWorkItemTypeFieldMetadata } from './workItems';
 
 /**
  * What a caller may ask for. Only project, type and title are unconditional;
@@ -20,12 +20,25 @@ export interface TfsCreateWorkItemInput {
 
 /** One field the creation cannot proceed without, with where a real value may come from. */
 export interface TfsRequiredField {
+  /** Real picklist values TFS accepts for this field, when it declares any. */
+  allowedValues?: string[];
+  /** A default TFS itself declares for this field; the caller may adopt it as-is. */
+  defaultValue?: unknown;
   field: string;
   hint: string;
   label: string;
 }
 
+/** A field prefilled from TFS's own declared default; reported so the caller can review or change it. */
+export interface TfsDefaultedField {
+  field: string;
+  label: string;
+  value: unknown;
+}
+
 export interface TfsCreatedWorkItem {
+  /** Fields filled from TFS's own declared defaults instead of the caller. */
+  defaulted: string[];
   id: number;
   /** Fields filled from the parent item instead of the caller. */
   inherited: string[];
@@ -34,7 +47,8 @@ export interface TfsCreatedWorkItem {
   url: string;
 }
 
-export type TfsCreateOutcome = { created: TfsCreatedWorkItem } | { missing: TfsRequiredField[] };
+export type TfsCreateOutcome =
+  { created: TfsCreatedWorkItem } | { defaulted: TfsDefaultedField[]; missing: TfsRequiredField[] };
 
 /** The parent fields worth inheriting; also the field list requested from TFS. */
 const INHERITED_FIELDS = [
@@ -154,8 +168,21 @@ const asIdentity = (value: unknown): string | undefined => {
 
 const defaultHint = (referenceName: string) =>
   (INHERITED_FIELDS as readonly string[]).includes(referenceName)
-    ? '可由父项继承（传 parentId），或由用户提供真实值；不要编造默认值。'
-    : '向用户确认该字段的值；不要自行填默认值。';
+    ? '可由父项继承（传 parentId），或由用户提供真实值。'
+    : '向用户确认该字段的真实值。';
+
+/** TFS sends null for "no default" and blank for "empty default": both mean absent here. */
+const meaningfulDefault = (value: unknown) => {
+  if (value === undefined || value === null) return undefined;
+  if (typeof value === 'string' && value.trim() === '') return undefined;
+  return value;
+};
+
+/** TFS's own default, usable only where the field is still unset and not server-managed. */
+const tfsDefaultOf = (field: TfsWorkItemTypeFieldMetadata) => {
+  if (!field.alwaysRequired || isProtectedField(field.referenceName)) return undefined;
+  return meaningfulDefault(field.defaultValue);
+};
 
 const patchResult = z.object({ id: z.number(), rev: z.number().optional() });
 
@@ -205,19 +232,53 @@ export class TfsWorkItemCreateService {
 
     const inherited = parentId ? await this.inherit(parentId, values, available) : [];
 
-    const missing: TfsRequiredField[] = metadataFields
-      .filter(
-        (field) =>
-          field.alwaysRequired &&
-          !isProtectedField(field.referenceName) &&
-          !values.has(field.referenceName),
-      )
-      .map((field) => ({
+    // TFS's own declared defaults are a fact, not a guess; they still get reported separately.
+    const defaulted: TfsDefaultedField[] = [];
+    for (const field of metadataFields) {
+      if (values.has(field.referenceName)) continue;
+      const value = tfsDefaultOf(field);
+      if (value === undefined) continue;
+      values.set(field.referenceName, value);
+      defaulted.push({
         field: field.referenceName,
-        hint: field.helpText?.trim() || defaultHint(field.referenceName),
         label: field.name?.trim() || field.referenceName,
-      }));
-    if (missing.length > 0) return { missing };
+        value,
+      });
+    }
+
+    const gaps = metadataFields.filter(
+      (field) =>
+        field.alwaysRequired &&
+        !isProtectedField(field.referenceName) &&
+        !values.has(field.referenceName),
+    );
+    if (gaps.length > 0) {
+      // One bulk read for every gap at once; per-field reads cost seconds each. A failed
+      // read still leaves the gap list usable, just without picklists.
+      const choices = await this.workItems
+        .fieldChoices(
+          project,
+          type,
+          gaps.map((field) => field.referenceName),
+        )
+        .catch(() => []);
+      const choiceOf = new Map(choices.map((field) => [field.referenceName, field]));
+      return {
+        defaulted,
+        missing: gaps.map((field) => {
+          const choice = choiceOf.get(field.referenceName);
+          const allowedValues = choice?.allowedValues ?? field.allowedValues;
+          const defaultValue = meaningfulDefault(choice?.defaultValue ?? field.defaultValue);
+          return {
+            ...(allowedValues?.length && { allowedValues }),
+            ...(defaultValue !== undefined && { defaultValue }),
+            field: field.referenceName,
+            hint: field.helpText?.trim() || defaultHint(field.referenceName),
+            label: field.name?.trim() || field.referenceName,
+          };
+        }),
+      };
+    }
 
     const submitted = [...values.entries()];
     for (const [referenceName] of submitted) {
@@ -245,6 +306,7 @@ export class TfsWorkItemCreateService {
     );
     return {
       created: {
+        defaulted: defaulted.map(({ field }) => field),
         id,
         inherited,
         submitted: [

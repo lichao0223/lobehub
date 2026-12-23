@@ -27,6 +27,7 @@ const field = (referenceName: string, name = referenceName, alwaysRequired = fal
 
 const typePath = (project: string, type: string) =>
   `/${encodeURIComponent(project)}/_apis/wit/workitemtypes/${encodeURIComponent(type)}`;
+const choicesPath = (project: string, type: string) => `${typePath(project, type)}/fields`;
 
 type MetadataResponse = unknown[] | Error | Record<string, unknown>;
 
@@ -49,9 +50,11 @@ type Call = {
  * returning an empty `value`.
  */
 const mockTfs = ({
+  choices = {},
   parent = parentFields,
   types = {},
 }: {
+  choices?: Record<string, MetadataResponse>;
   parent?: Record<string, unknown> | null;
   types?: Record<string, MetadataResponse>;
 } = {}) => {
@@ -59,15 +62,24 @@ const mockTfs = ({
   vi.mocked(requestTfs).mockImplementation(
     async (_base, _credentials, path, query, _accept, write) => {
       calls.push({ path, query: query ?? {}, write });
-      if (Object.prototype.hasOwnProperty.call(types, path)) {
-        const result = types[path];
+      const routes: Record<string, MetadataResponse> = { ...types, ...choices };
+      if (Object.prototype.hasOwnProperty.call(routes, path)) {
+        const result = routes[path];
         if (result instanceof Error) throw result;
         return json(
           Array.isArray(result)
-            ? { description: '', fields: result, name: decodeURIComponent(path.split('/').at(-1)!) }
+            ? path.endsWith('/fields')
+              ? { value: result }
+              : {
+                  description: '',
+                  fields: result,
+                  name: decodeURIComponent(path.split('/').at(-1)!),
+                }
             : result,
         );
       }
+      // The bulk picklist read still happens when fields are missing; default: no choices.
+      if (path.endsWith('/fields')) return json({ value: [] });
       if (path === '/_apis/wit/workitems')
         return json({ value: parent ? [{ fields: parent, id: 123 }] : [] });
       if (path.includes('/_apis/wit/workitems/$')) return json({ id: 9001, rev: 1 });
@@ -318,6 +330,214 @@ describe('TfsWorkItemCreateService.create – dynamic fields', () => {
     );
 
     expect(missing.map((gap) => gap.field)).toEqual(['Custom.RequiredText']);
+    expect(writes(calls)).toHaveLength(0);
+  });
+});
+
+describe('TfsWorkItemCreateService.create – TFS-declared defaults', () => {
+  const metadata: MetadataResponse = [
+    field('System.Title', 'Title', true),
+    {
+      alwaysRequired: true,
+      defaultValue: '新建',
+      name: 'State',
+      referenceName: 'System.State',
+    },
+    {
+      alwaysRequired: true,
+      defaultValue: '1',
+      name: 'Area ID',
+      referenceName: 'System.AreaId',
+    },
+    {
+      alwaysRequired: true,
+      defaultValue: '1',
+      name: 'Iteration ID',
+      referenceName: 'System.IterationId',
+    },
+    field('System.Description', 'Description', true),
+    {
+      alwaysRequired: true,
+      defaultValue: '产品规划',
+      name: '需求来源',
+      referenceName: 'Custom.Source',
+    },
+    {
+      alwaysRequired: true,
+      defaultValue: null,
+      name: '版本',
+      referenceName: 'Custom.Version',
+    },
+    {
+      defaultValue: '否',
+      name: '是否已自测',
+      referenceName: 'Custom.SelfTest',
+    },
+  ];
+  const types = { [typePath('Alpha', '用户情景')]: metadata };
+
+  it('prefills a TFS-declared default only for an unset, non-read-only required field', async () => {
+    const calls = mockTfs({ types });
+    const result = createdOf(
+      await service.create({
+        fields: {
+          'Custom.Version': 'V1.0',
+          'System.Description': 'd',
+        },
+        project: 'Alpha',
+        title: 't',
+        type: '用户情景',
+      }),
+    );
+
+    const body = patch(calls);
+    const value = (name: string) => body.find((entry) => entry.path === `/fields/${name}`)?.value;
+
+    // The declared default lands in the patch and is reported separately.
+    expect(value('Custom.Source')).toBe('产品规划');
+    expect(result.defaulted).toEqual(['Custom.Source']);
+    // Caller-supplied, read-only and non-required fields are never counted as defaulted.
+    expect(result.defaulted).not.toContain('Custom.Version');
+    expect(result.defaulted).not.toContain('Custom.SelfTest');
+    expect(result.defaulted).not.toContain('System.State');
+    expect(result.defaulted).not.toContain('System.AreaId');
+    expect(result.defaulted).not.toContain('System.IterationId');
+    // A read-only field is never prefilled, even with a declared default.
+    expect(value('System.State')).toBeUndefined();
+    expect(value('System.AreaId')).toBeUndefined();
+    expect(value('System.IterationId')).toBeUndefined();
+    // The caller's value is kept, not overwritten by the metadata default.
+    expect(value('Custom.Version')).toBe('V1.0');
+  });
+
+  it('reports defaulted apart from inherited, never in both', async () => {
+    const calls = mockTfs({
+      types: {
+        [typePath('Alpha', '用户情景')]: [
+          field('System.Title', 'Title', true),
+          {
+            alwaysRequired: true,
+            defaultValue: '项目默认区域',
+            name: 'Area Path',
+            referenceName: 'System.AreaPath',
+          },
+          field('System.IterationPath', 'Iteration Path'),
+          field('System.Description', 'Description', true),
+          {
+            alwaysRequired: true,
+            defaultValue: '产品规划',
+            name: '需求来源',
+            referenceName: 'Custom.Source',
+          },
+        ],
+      },
+    });
+
+    const result = createdOf(
+      await service.create({
+        fields: { 'System.Description': 'd' },
+        parentId: 123,
+        project: 'Alpha',
+        title: 't',
+        type: '用户情景',
+      }),
+    );
+
+    // AreaPath comes from the parent; the default does not apply to it.
+    expect(result.inherited).toContain('System.AreaPath');
+    expect(result.defaulted).toEqual(['Custom.Source']);
+    expect(result.inherited).not.toContain('Custom.Source');
+    const body = patch(calls);
+    expect(body.find((entry) => entry.path === '/fields/System.AreaPath')?.value).toBe(
+      'Project\\平台',
+    );
+  });
+
+  it('asks once for the picklists of every gap and returns them with the gap list', async () => {
+    const calls = mockTfs({
+      choices: {
+        [choicesPath('Alpha', '用户情景')]: [
+          { allowedValues: ['0-紧急', '1-高', '2-中', '3-低'], referenceName: 'Custom.Prio' },
+          {
+            allowedValues: ['产品规划', '项目可研范围内', '项目可研范围外'],
+            defaultValue: '产品规划',
+            referenceName: 'Custom.Source',
+          },
+          { allowedValues: ['否', '是'], referenceName: 'Custom.SelfTest' },
+          { allowedValues: ['别的不该出现'], referenceName: 'Custom.Unrelated' },
+        ],
+      },
+      types: {
+        [typePath('Alpha', '用户情景')]: [
+          field('System.Title', 'Title', true),
+          field('Custom.Prio', '优先级别', true),
+          field('Custom.Source', '需求来源', true),
+          field('Custom.SelfTest', '是否涉及重点模块', true),
+          {
+            alwaysRequired: true,
+            defaultValue: ' ',
+            name: '空默认',
+            referenceName: 'Custom.Blank',
+          },
+          field('System.Description', 'Description', true),
+        ],
+      },
+    });
+
+    const missing = missingOf(
+      await service.create({ project: 'Alpha', title: 't', type: '用户情景' }),
+    );
+
+    expect(missing.map((gap) => gap.field)).toEqual([
+      'Custom.Prio',
+      'Custom.Source',
+      'Custom.SelfTest',
+      'Custom.Blank',
+      'System.Description',
+    ]);
+    expect(missing[0]).toMatchObject({
+      allowedValues: ['0-紧急', '1-高', '2-中', '3-低'],
+      field: 'Custom.Prio',
+      label: '优先级别',
+    });
+    expect(missing[1]).toMatchObject({
+      allowedValues: ['产品规划', '项目可研范围内', '项目可研范围外'],
+      defaultValue: '产品规划',
+      field: 'Custom.Source',
+    });
+    expect(missing[2].allowedValues).toEqual(['否', '是']);
+    // A blank declared default is not a usable default and stays a gap.
+    expect(missing[3].defaultValue).toBeUndefined();
+    // No picklists were declared for the description; no choice fields leak in.
+    expect(missing[4].allowedValues).toBeUndefined();
+    expect(missing[4].defaultValue).toBeUndefined();
+    expect(JSON.stringify(missing)).not.toContain('Custom.Unrelated');
+
+    const choiceCalls = calls.filter((call) => call.path === choicesPath('Alpha', '用户情景'));
+    expect(choiceCalls).toHaveLength(1);
+    expect(choiceCalls[0].query).toMatchObject({ $expand: 'allowedValues' });
+    expect(writes(calls)).toHaveLength(0);
+  });
+
+  it('still reports the gaps when the picklist read fails, without writing', async () => {
+    const calls = mockTfs({
+      choices: {
+        [choicesPath('Alpha', '用户情景')]: new Error('TFS_REQUEST_FAILED (HTTP 503): busy'),
+      },
+      types: {
+        [typePath('Alpha', '用户情景')]: [
+          field('System.Title', 'Title', true),
+          field('Custom.Prio', '优先级别', true),
+        ],
+      },
+    });
+
+    const missing = missingOf(
+      await service.create({ project: 'Alpha', title: 't', type: '用户情景' }),
+    );
+
+    expect(missing.map((gap) => gap.field)).toEqual(['Custom.Prio']);
+    expect(missing[0].allowedValues).toBeUndefined();
     expect(writes(calls)).toHaveLength(0);
   });
 });

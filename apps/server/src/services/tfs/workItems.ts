@@ -128,7 +128,9 @@ const typesResponse = z.object({
 });
 const typeFieldResponse = z
   .object({
+    allowedValues: z.array(z.string()).nullish(),
     alwaysRequired: z.boolean().optional(),
+    defaultValue: z.unknown().optional(),
     helpText: z.string().optional(),
     name: z.string().optional(),
     referenceName: z.string().optional(),
@@ -140,9 +142,12 @@ const typeMetadataResponse = z.object({
   fields: z.array(typeFieldResponse).optional(),
   name: z.string().optional(),
 });
+const typeFieldsResponse = z.object({ value: z.array(typeFieldResponse) });
 
 export interface TfsWorkItemTypeFieldMetadata {
+  allowedValues?: string[];
   alwaysRequired: boolean;
+  defaultValue?: unknown;
   helpText?: string;
   name: string;
   referenceName: string;
@@ -154,6 +159,26 @@ export interface TfsWorkItemTypeMetadata {
   name: string;
 }
 
+/** What only the expanded fields read knows: the picklist values and the declared default. */
+export interface TfsFieldChoice {
+  allowedValues?: string[];
+  defaultValue?: unknown;
+  referenceName: string;
+}
+
+/** TFS sends null for "no default" and `[]` for "no picklist": both mean absent here. */
+const defaultValueOf = (value: unknown): unknown => {
+  if (typeof value === 'string') return value.trim() || undefined;
+  if (typeof value === 'boolean') return value;
+  if (typeof value === 'number' && Number.isFinite(value)) return value;
+  return undefined;
+};
+
+const allowedValuesOf = (values: string[] | null | undefined): string[] | undefined => {
+  const choices = (values ?? []).filter((value) => value.trim() !== '');
+  return choices.length > 0 ? choices : undefined;
+};
+
 const normalizeTypeFields = (
   rows: z.infer<typeof typeFieldResponse>[] | undefined,
 ): TfsWorkItemTypeFieldMetadata[] => {
@@ -163,8 +188,12 @@ const normalizeTypeFields = (
     const referenceName = row.referenceName?.trim();
     if (!referenceName || seen.has(referenceName)) continue;
     seen.add(referenceName);
+    const allowedValues = allowedValuesOf(row.allowedValues);
+    const defaultValue = defaultValueOf(row.defaultValue);
     fields.push({
+      ...(allowedValues && { allowedValues }),
       alwaysRequired: row.alwaysRequired === true,
+      ...(defaultValue !== undefined && { defaultValue }),
       ...(row.helpText?.trim() && { helpText: row.helpText.trim() }),
       name: row.name?.trim() || referenceName,
       referenceName,
@@ -409,6 +438,35 @@ export class TfsWorkItemsService {
       name: data.name?.trim() || typeName,
     };
     return { items: [item], total: 1, truncated: false };
+  }
+
+  /**
+   * Picklist values and defaults for the requested fields of one type. Only the
+   * `/fields?$expand=allowedValues` read carries them (the type read never does)
+   * and it takes seconds, so the create path asks for it once when fields are
+   * missing — never inside `types`.
+   */
+  async fieldChoices(
+    project: string,
+    type: string,
+    referenceNames: string[],
+  ): Promise<TfsFieldChoice[]> {
+    const wanted = new Set(referenceNames);
+    if (wanted.size === 0) return [];
+    const projectSegment = encodeURIComponent(tfsSegment.parse(project));
+    const typeName = tfsSegment.parse(type);
+    const { data } = await this.client.read(
+      `/${projectSegment}/_apis/wit/workitemtypes/${encodeURIComponent(typeName)}/fields`,
+      typeFieldsResponse,
+      { $expand: 'allowedValues' },
+    );
+    return normalizeTypeFields(data.value)
+      .filter((field) => wanted.has(field.referenceName))
+      .map(({ allowedValues, defaultValue, referenceName }) => ({
+        ...(allowedValues && { allowedValues }),
+        ...(defaultValue !== undefined && { defaultValue }),
+        referenceName,
+      }));
   }
 
   private async run(
