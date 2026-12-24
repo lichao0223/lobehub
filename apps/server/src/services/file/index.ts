@@ -498,7 +498,9 @@ export class FileService {
      * is removed again when it rejects.
      */
     beforeRecord?: (trx: Transaction) => Promise<void>,
-    recordOptions?: Pick<FileItem, 'source' | 'visibility'>,
+    recordOptions?: Pick<FileItem, 'source' | 'visibility'> & {
+      metadata?: Record<string, unknown>;
+    },
   ): Promise<{ fileId: string; key: string; url: string }> {
     // Use uploadBuffer with explicit contentType so S3 Content-Type matches
     // the actual bytes (e.g. PNG buffer won't get image/jpeg from .jpg pathname)
@@ -519,16 +521,17 @@ export class FileService {
       {
         fileHash: hash,
         fileType: mimeType,
+        name,
+        size,
+        url: key,
+        ...recordOptions,
         metadata: {
           date: new Date().toISOString().slice(0, 10),
           dirname,
           filename,
           path: pathname,
+          ...recordOptions?.metadata,
         },
-        name,
-        size,
-        url: key,
-        ...recordOptions,
       },
       beforeRecord,
     ).catch(async (error) => {
