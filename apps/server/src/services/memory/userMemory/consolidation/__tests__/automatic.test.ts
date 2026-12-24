@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('../../auto/runtime', () => ({ getAutoMemoryRuntime: mocks.getAutoMemoryRuntime }));
 vi.mock('@/server/services/memory/userMemory/extract', () => ({
+  resolveCompanyProviderCredential: vi.fn().mockResolvedValue(undefined),
   resolveRuntimeAgentConfig: mocks.resolveRuntimeAgentConfig,
 }));
 vi.mock('@/server/services/aiProviderAccess', () => ({
