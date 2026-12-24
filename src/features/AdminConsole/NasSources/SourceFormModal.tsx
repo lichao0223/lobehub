@@ -169,7 +169,12 @@ export const SourceForm = memo<SourceFormProps>(({ source, onSaved, onClose }) =
         await nasSourcesService.update(source.id, input);
         toast.success(t('nasSources.form.saved'));
       } else {
-        await nasSourcesService.create({ ...input, password: draft.password });
+        const created = await nasSourcesService.create({ ...input, password: draft.password });
+        // The pre-save probe had no id to record against; replay it on the stored
+        // source so a connection that just succeeded is persisted as `ok`.
+        if (testResult?.ok && created.id) {
+          await nasSourcesService.test({ id: created.id }).catch(() => undefined);
+        }
         toast.success(t('nasSources.form.created'));
       }
       await onSaved?.();

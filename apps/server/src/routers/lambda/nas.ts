@@ -1,5 +1,4 @@
 import type { NasDirectoryEntry, NasSourceStatus } from '@lobechat/types';
-import { z } from 'zod';
 
 import { createNasSourcesService } from '@/business/server/nas/nasSources';
 import { withScopedPermission } from '@/business/server/trpc-middlewares/rbacPermission';
@@ -14,6 +13,7 @@ import {
   nasBindingInputSchema,
   nasBindingKnowledgeBaseInputSchema,
   nasBindingUpdateInputSchema,
+  nasDirectoriesInputSchema,
 } from './_schema/nas';
 
 const nasProcedure = wsCompatProcedure.use(serverDatabase).use(({ ctx, next }) =>
@@ -48,16 +48,13 @@ export const nasRouter = router({
     .input(nasBindingKnowledgeBaseInputSchema)
     .query(({ ctx, input }) => ctx.nasBindingService.listBindings(input.knowledgeBaseId)),
 
-  listNasDirectories: nasProcedure
-    .input(
-      z.object({
-        path: z.string().max(2048).optional(),
-        sourceId: z.string().trim().min(1),
-      }),
-    )
-    .query(({ ctx, input }): Promise<{ entries: NasDirectoryEntry[] }> =>
-      ctx.nasSourcesService.listDirectories(input),
-    ),
+  listNasDirectories: nasWriteProcedure
+    .input(nasDirectoriesInputSchema)
+    .query(async ({ ctx, input }): Promise<{ entries: NasDirectoryEntry[] }> => {
+      const { knowledgeBaseId, ...listing } = input;
+      await ctx.nasBindingService.assertKnowledgeBaseAccess(knowledgeBaseId);
+      return ctx.nasSourcesService.listDirectories({ ...listing, withinBasePath: true });
+    }),
 
   listNasSources: nasProcedure.query(
     async ({

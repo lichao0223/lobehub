@@ -1,3 +1,4 @@
+import { FileSource } from '@lobechat/types';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -135,12 +136,12 @@ const baseProps = {
 
 describe('FileListItem', () => {
   it('hands the row origin to the name so a NAS import can be tagged', () => {
-    const { container, rerender } = render(<FileListItem {...baseProps} source={'nas'} />);
+    const { container, rerender } = render(<FileListItem {...baseProps} source={FileSource.Nas} />);
 
     expect(container.querySelector('[data-source="nas"]')).toBeInTheDocument();
 
     // Every other origin stays untagged.
-    rerender(<FileListItem {...baseProps} source={'page-editor'} />);
+    rerender(<FileListItem {...baseProps} source={FileSource.PageEditor} />);
     expect(container.querySelector('[data-source="nas"]')).not.toBeInTheDocument();
   });
 

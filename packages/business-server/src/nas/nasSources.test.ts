@@ -236,3 +236,75 @@ describe('validation', () => {
     await expect(service().createSource({ ...input, password: '' })).rejects.toThrow();
   });
 });
+
+describe('binding directory listing confinement', () => {
+  const seedSource = async () => {
+    await db.insert(nasSources).values({
+      basePath: input.basePath,
+      createdBy: actor,
+      host: input.host,
+      id: sourceId,
+      name: input.name,
+      passwordCipher: 'cipher-secret',
+      port: input.port,
+      protocol: input.protocol,
+      share: input.share,
+      username: input.username,
+    });
+  };
+
+  it('resolves an empty or base request to the source base directory', async () => {
+    await seedSource();
+    const listDirectory = vi
+      .fn()
+      .mockResolvedValue([{ isDir: true, name: '报销流程', path: 'knowledge/报销流程' }]);
+
+    await service({ listDirectory }).listDirectories({ sourceId, withinBasePath: true });
+    expect(listDirectory).toHaveBeenLastCalledWith(
+      expect.objectContaining({ basePath: 'knowledge' }),
+      'knowledge',
+    );
+
+    await service({ listDirectory }).listDirectories({
+      path: 'knowledge',
+      sourceId,
+      withinBasePath: true,
+    });
+    expect(listDirectory).toHaveBeenLastCalledWith(expect.anything(), 'knowledge');
+  });
+
+  it('allows a subdirectory inside the source base path', async () => {
+    await seedSource();
+    const listDirectory = vi.fn().mockResolvedValue([]);
+
+    await service({ listDirectory }).listDirectories({
+      path: 'knowledge/报销流程',
+      sourceId,
+      withinBasePath: true,
+    });
+
+    expect(listDirectory).toHaveBeenLastCalledWith(expect.anything(), 'knowledge/报销流程');
+  });
+
+  it('rejects a path outside the source base directory and any parent traversal', async () => {
+    await seedSource();
+    const listDirectory = vi.fn().mockResolvedValue([]);
+    const svc = service({ listDirectory });
+
+    for (const path of ['other', 'knowledgeX', 'knowledge/../other', '..', 'knowledge/..']) {
+      await expect(
+        svc.listDirectories({ path, sourceId, withinBasePath: true }),
+      ).rejects.toMatchObject({ code: 'BAD_REQUEST' });
+    }
+    expect(listDirectory).not.toHaveBeenCalled();
+  });
+
+  it('leaves the admin browse unrestricted when withinBasePath is not set', async () => {
+    await seedSource();
+    const listDirectory = vi.fn().mockResolvedValue([]);
+
+    await service({ listDirectory }).listDirectories({ path: 'other', sourceId });
+
+    expect(listDirectory).toHaveBeenLastCalledWith(expect.anything(), 'other');
+  });
+});

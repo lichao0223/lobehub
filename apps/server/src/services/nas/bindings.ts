@@ -106,10 +106,15 @@ export class NasBindingService {
     this.scheduleSweep = options.scheduleSweep ?? scheduleNasSweep;
   }
 
-  createBinding = async (input: NasBindingInput): Promise<NasBindingItem> => {
-    const knowledgeBase = await this.knowledgeBaseModel.findById(input.knowledgeBaseId);
+  /** Verify the caller can write this knowledge base before a NAS read is made on its behalf. */
+  assertKnowledgeBaseAccess = async (knowledgeBaseId: string): Promise<void> => {
+    const knowledgeBase = await this.knowledgeBaseModel.findById(knowledgeBaseId);
     if (!knowledgeBase)
       throw new TRPCError({ code: 'NOT_FOUND', message: 'Knowledge base not found.' });
+  };
+
+  createBinding = async (input: NasBindingInput): Promise<NasBindingItem> => {
+    await this.assertKnowledgeBaseAccess(input.knowledgeBaseId);
     await this.assertSourceExists(input.sourceId);
 
     const now = this.now();
@@ -134,9 +139,7 @@ export class NasBindingService {
   };
 
   listBindings = async (knowledgeBaseId: string): Promise<NasBindingItem[]> => {
-    const knowledgeBase = await this.knowledgeBaseModel.findById(knowledgeBaseId);
-    if (!knowledgeBase)
-      throw new TRPCError({ code: 'NOT_FOUND', message: 'Knowledge base not found.' });
+    await this.assertKnowledgeBaseAccess(knowledgeBaseId);
 
     const rows = await this.db
       .select({ binding: nasSyncBindings, sourceName: nasSources.name })

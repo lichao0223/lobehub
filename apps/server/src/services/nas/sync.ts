@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { MAX_FILE_PARSE_SIZE } from '@lobechat/const';
 import type { NasFileTypeGroup, NasSyncStats } from '@lobechat/types';
 import { FileSource } from '@lobechat/types';
-import { and, eq, ne } from 'drizzle-orm';
+import { and, eq, lt, ne, or } from 'drizzle-orm';
 import { nanoid } from 'nanoid';
 
 import { NasSourcesService, type NasSourceWithSecret } from '@/business/server/nas/nasSources';
@@ -17,6 +17,9 @@ import { downloadFile, listDirectory, type NasSmbSource } from '@/server/service
 import { normalizeBindingPath } from './bindings';
 
 const MAX_PROGRESS_WRITE_INTERVAL = 5;
+
+/** A binding stuck in `syncing` longer than this is treated as a crashed run and reclaimed. */
+export const NAS_SYNC_STALE_MS = 10 * 60_000;
 
 const EXTENSIONS_BY_GROUP: Record<NasFileTypeGroup, readonly string[]> = {
   documents: ['doc', 'docx', 'md', 'markdown', 'txt', 'rtf', 'epub'],
@@ -259,10 +262,22 @@ export const syncBinding = async (
     .limit(1);
   if (!binding) return;
 
+  const claimedAt = now();
+  const staleBefore = new Date(claimedAt.getTime() - NAS_SYNC_STALE_MS);
   const [claimed] = await db
     .update(nasSyncBindings)
-    .set({ lastError: null, progress: { done: 0, total: 0 }, status: 'syncing', updatedAt: now() })
-    .where(and(eq(nasSyncBindings.id, bindingId), ne(nasSyncBindings.status, 'syncing')))
+    .set({
+      lastError: null,
+      progress: { done: 0, total: 0 },
+      status: 'syncing',
+      updatedAt: claimedAt,
+    })
+    .where(
+      and(
+        eq(nasSyncBindings.id, bindingId),
+        or(ne(nasSyncBindings.status, 'syncing'), lt(nasSyncBindings.updatedAt, staleBefore)),
+      ),
+    )
     .returning({ id: nasSyncBindings.id });
   if (!claimed) {
     return {

@@ -262,6 +262,8 @@ describe('SourceForm', () => {
     });
 
     await waitFor(() => expect(mocks.create).toHaveBeenCalledTimes(1));
+    // The successful probe is replayed on the saved source so the list shows `ok`.
+    await waitFor(() => expect(mocks.test).toHaveBeenLastCalledWith({ id: 'src_1' }));
     expect(onSaved).toHaveBeenCalledTimes(1);
     expect(mocks.close).toHaveBeenCalledTimes(1);
   });
@@ -296,6 +298,7 @@ describe('SourceForm', () => {
       fireEvent.click(save);
     });
     await waitFor(() => expect(mocks.create).toHaveBeenCalledTimes(1));
+    expect(mocks.test).not.toHaveBeenCalledWith({ id: 'src_1' });
   });
 
   it('edits a stored source by id when the password is left blank, and never echoes it', async () => {

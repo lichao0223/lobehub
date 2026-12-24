@@ -72,6 +72,33 @@ const validateProtocol = (value: NasProtocol | undefined): NasProtocol => {
   return protocol;
 };
 
+/**
+ * Resolve a share-relative directory listing request that must stay inside the
+ * source base directory. An empty request resolves to the base directory itself.
+ */
+const resolveWithinBasePath = (basePath: string, requestedPath?: string): string => {
+  const baseSegments = normalizePathSegments(basePath);
+  const requestedSegments = normalizePathSegments(requestedPath);
+  if (requestedSegments.includes('..')) {
+    throw new TRPCError({ code: 'BAD_REQUEST', message: 'NAS path cannot contain .. .' });
+  }
+  const base = baseSegments.join('/');
+  const target = requestedSegments.join('/');
+  if (base && target && target !== base && !target.startsWith(`${base}/`)) {
+    throw new TRPCError({
+      code: 'BAD_REQUEST',
+      message: 'Path is outside the source base directory.',
+    });
+  }
+  return target || base;
+};
+
+const normalizePathSegments = (value?: string): string[] =>
+  (value ?? '')
+    .trim()
+    .split(/[\\/]+/u)
+    .filter((segment) => segment && segment !== '.');
+
 const toView = (row: typeof nasSources.$inferSelect): NasSourceItemView => ({
   basePath: row.basePath,
   createdAt: row.createdAt.toISOString(),
@@ -288,13 +315,18 @@ export class NasSourcesService {
     draft?: Partial<NasSourceInput>;
     path?: string;
     sourceId?: string;
+    withinBasePath?: boolean;
   }): Promise<{ entries: NasDirectoryEntry[] }> => {
     const source = input.sourceId
       ? await this.getSourceWithSecret(input.sourceId)
       : this.toSmbSource(this.validateInput(input.draft ?? {}, true), input.draft?.password);
     if (!source.password)
       throw new TRPCError({ code: 'BAD_REQUEST', message: 'Password is required.' });
-    return { entries: await this.listDirectoryImpl(source, input.path ?? source.basePath) };
+
+    const targetPath = input.withinBasePath
+      ? resolveWithinBasePath(source.basePath, input.path)
+      : (input.path ?? source.basePath);
+    return { entries: await this.listDirectoryImpl(source, targetPath) };
   };
 
   private getStoredSource = async (id: string) => {

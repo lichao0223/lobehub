@@ -29,6 +29,7 @@ class NasService {
   listSources = async (): Promise<NasSourceOption[]> => lambdaClient.nas.listNasSources.query();
 
   listDirectories = async (params: {
+    knowledgeBaseId: string;
     path?: string;
     sourceId: string;
   }): Promise<NasDirectoryEntry[]> => {

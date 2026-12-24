@@ -135,4 +135,24 @@ describe('NAS binding validation', () => {
 
     await expect(service.createBinding(validInput)).rejects.toMatchObject({ code: 'NOT_FOUND' });
   });
+
+  it('checks knowledge base access before a directory listing on its behalf', async () => {
+    mockFindById.mockResolvedValue(undefined);
+    const service = new NasBindingService(new FakeBindingDb() as never, 'user-1');
+
+    await expect(service.assertKnowledgeBaseAccess('kb-other')).rejects.toMatchObject({
+      code: 'NOT_FOUND',
+    });
+    expect(mockFindById).toHaveBeenCalledWith('kb-other');
+
+    mockFindById.mockResolvedValue({ id: 'kb-1' });
+    await expect(service.assertKnowledgeBaseAccess('kb-1')).resolves.toBeUndefined();
+  });
+
+  it('refuses to list bindings of a knowledge base the caller cannot access', async () => {
+    mockFindById.mockResolvedValue(undefined);
+    const service = new NasBindingService(new FakeBindingDb() as never, 'user-1');
+
+    await expect(service.listBindings('kb-other')).rejects.toMatchObject({ code: 'NOT_FOUND' });
+  });
 });

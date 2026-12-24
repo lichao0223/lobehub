@@ -1,3 +1,4 @@
+import { FileSource } from '@lobechat/types';
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -36,7 +37,7 @@ const baseProps = {
 
 describe('FileListItemName', () => {
   it('tags a NAS-mirrored file beside its name', () => {
-    render(<FileListItemName {...baseProps} source={'nas'} />);
+    render(<FileListItemName {...baseProps} source={FileSource.Nas} />);
 
     expect(screen.getByText('报销流程.pdf')).toBeInTheDocument();
     expect(screen.getByText('nas.badge')).toBeInTheDocument();

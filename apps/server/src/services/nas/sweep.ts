@@ -1,4 +1,4 @@
-import { and, asc, inArray, lte } from 'drizzle-orm';
+import { and, asc, eq, inArray, lt, lte, or } from 'drizzle-orm';
 
 import { getServerDB } from '@/database/core/db-adaptor';
 import { nasSyncBindings } from '@/database/schemas';
@@ -6,7 +6,7 @@ import type { LobeChatDatabase } from '@/database/type';
 import { redisService } from '@/server/services/redis';
 import { afterUnscoped } from '@/server/utils/scheduleAfterResponse';
 
-import { syncBinding } from './sync';
+import { NAS_SYNC_STALE_MS, syncBinding } from './sync';
 
 export interface NasSweepSummary {
   failed: number;
@@ -23,12 +23,16 @@ export const sweepNasBindings = async (
   db: LobeChatDatabase,
   { limit = 5, now = new Date() }: NasSweepOptions = {},
 ): Promise<NasSweepSummary> => {
+  const staleBefore = new Date(now.getTime() - NAS_SYNC_STALE_MS);
   const rows = await db
     .select()
     .from(nasSyncBindings)
     .where(
       and(
-        inArray(nasSyncBindings.status, ['pending', 'idle', 'error']),
+        or(
+          inArray(nasSyncBindings.status, ['pending', 'idle', 'error']),
+          and(eq(nasSyncBindings.status, 'syncing'), lt(nasSyncBindings.updatedAt, staleBefore)),
+        ),
         lte(nasSyncBindings.nextSyncAt, now),
       ),
     )

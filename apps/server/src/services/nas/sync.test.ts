@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { files, nasFileLinks, nasSyncBindings } from '@/database/schemas';
 import type { NasSmbSource } from '@/server/services/nas/smb';
 
-import { type NasSyncDeps, syncBinding } from './sync';
+import { NAS_SYNC_STALE_MS, type NasSyncDeps, syncBinding } from './sync';
 
 const { mockAddFiles, mockRemoveFiles, mockParse } = vi.hoisted(() => ({
   mockAddFiles: vi.fn(),
@@ -141,7 +141,11 @@ class FakeSyncDb {
           if (table === nasSyncBindings) {
             const binding = this.bindings.find(({ id }) => id === this.activeBindingId);
             if (!binding) return [];
-            if (values.status === 'syncing' && binding.status === 'syncing') return [];
+            if (values.status === 'syncing' && binding.status === 'syncing') {
+              const claimedAt = values.updatedAt as Date;
+              const staleBefore = new Date(claimedAt.getTime() - NAS_SYNC_STALE_MS);
+              if (binding.updatedAt >= staleBefore) return [];
+            }
             Object.assign(binding, values);
             return [binding];
           }
@@ -473,5 +477,34 @@ describe('syncBinding', () => {
     expect(fixture.downloads).toHaveLength(1);
     expect(fixture.uploads).toHaveLength(1);
     expect(fixture.parses).toEqual(['file_new_1']);
+  });
+
+  it('skips while a fresh sync is running and reclaims a stale syncing row', async () => {
+    const freshDb = new FakeSyncDb(makeBinding({ status: 'syncing', updatedAt: baseTime }));
+    const fresh = await syncBinding(freshDb as never, bindingId, makeDeps(freshDb, []).deps);
+
+    expect(fresh?.status).toBe('skipped');
+    expect(freshDb.bindings[0]).toMatchObject({ status: 'syncing' });
+
+    const staleDb = new FakeSyncDb(
+      makeBinding({
+        status: 'syncing',
+        updatedAt: new Date(baseTime.getTime() - NAS_SYNC_STALE_MS - 60_000),
+      }),
+    );
+    const fixture = makeDeps(staleDb, [
+      {
+        mtime: '2026-12-23T09:30:00.000Z',
+        name: 'guide.md',
+        path: 'knowledge/inbox/guide.md',
+        size: 5,
+      },
+    ]);
+
+    const reclaimed = await syncBinding(staleDb as never, bindingId, fixture.deps);
+
+    expect(reclaimed?.status).toBe('idle');
+    expect(reclaimed?.stats).toMatchObject({ added: 1 });
+    expect(staleDb.bindings[0]).toMatchObject({ fileCount: 1, status: 'idle' });
   });
 });

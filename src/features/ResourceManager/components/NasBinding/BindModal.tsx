@@ -82,6 +82,7 @@ const BindModal = memo<BindModalProps>(({ knowledgeBaseId, onCreated }) => {
         // The server lists relative to the share root and rejects a leading `/`;
         // the tree shows `/knowledge` while the base directory has no path at all.
         const entries = await nasService.listDirectories({
+          knowledgeBaseId,
           path: path === '/' ? undefined : normalizeNasPath(path),
           sourceId,
         });
@@ -96,7 +97,7 @@ const BindModal = memo<BindModalProps>(({ knowledgeBaseId, onCreated }) => {
         });
       }
     },
-    [sourceId],
+    [knowledgeBaseId, sourceId],
   );
 
   // The first source, so the tree is usable without an extra click.

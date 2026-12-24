@@ -65,6 +65,13 @@ export const nasBindingIdInputSchema = z.object({ id: z.string().trim().min(1) }
 export const nasBindingKnowledgeBaseInputSchema = z.object({
   knowledgeBaseId: z.string().trim().min(1),
 });
+
+/** Directory listing for the binding picker: scoped to a knowledge base the caller can write. */
+export const nasDirectoriesInputSchema = z.object({
+  knowledgeBaseId: z.string().trim().min(1),
+  path: z.string().max(2048).optional(),
+  sourceId: z.string().trim().min(1),
+});
 export const nasBindingUpdateInputSchema = z.object({
   fileTypes: z.array(nasFileTypeGroupSchema).min(1).optional(),
   frequencyMinutes: z.number().int().min(0).optional(),

@@ -3,10 +3,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { nasSyncBindings } from '@/database/schemas';
 
 import { sweepNasBindings } from './sweep';
+import { NAS_SYNC_STALE_MS } from './sync';
 
 const { mockSyncBinding } = vi.hoisted(() => ({ mockSyncBinding: vi.fn() }));
 
-vi.mock('./sync', () => ({ syncBinding: mockSyncBinding }));
+vi.mock('./sync', () => ({ NAS_SYNC_STALE_MS: 10 * 60_000, syncBinding: mockSyncBinding }));
 
 type BindingRow = typeof nasSyncBindings.$inferSelect;
 const now = new Date('2026-12-23T10:00:00.000Z');
@@ -37,6 +38,7 @@ class FakeSweepDb {
   constructor(private readonly rows: BindingRow[]) {}
 
   select() {
+    const staleBefore = new Date(now.getTime() - NAS_SYNC_STALE_MS);
     return {
       from: () => ({
         where: () => ({
@@ -45,7 +47,8 @@ class FakeSweepDb {
               this.rows
                 .filter(
                   (row) =>
-                    ['pending', 'idle', 'error'].includes(row.status) &&
+                    (['pending', 'idle', 'error'].includes(row.status) ||
+                      (row.status === 'syncing' && row.updatedAt < staleBefore)) &&
                     row.nextSyncAt !== null &&
                     row.nextSyncAt <= now,
                 )
@@ -87,6 +90,28 @@ describe('sweepNasBindings', () => {
       'due-error',
     ]);
     expect(result).toEqual({ failed: 0, processed: 2, synced: 2 });
+  });
+
+  it('reclaims a stale syncing row while leaving a fresh run alone', async () => {
+    const rows = [
+      makeBinding({
+        id: 'stale-syncing',
+        nextSyncAt: new Date(now.getTime() - 60_000),
+        status: 'syncing',
+        updatedAt: new Date(now.getTime() - NAS_SYNC_STALE_MS - 60_000),
+      }),
+      makeBinding({
+        id: 'fresh-syncing',
+        nextSyncAt: new Date(now.getTime() - 60_000),
+        status: 'syncing',
+        updatedAt: new Date(now.getTime() - 60_000),
+      }),
+    ];
+
+    const result = await sweepNasBindings(new FakeSweepDb(rows) as never, { limit: 5, now });
+
+    expect(mockSyncBinding.mock.calls.map(([, bindingId]) => bindingId)).toEqual(['stale-syncing']);
+    expect(result).toEqual({ failed: 0, processed: 1, synced: 1 });
   });
 
   it('isolates one binding failure and continues the bounded sweep', async () => {
