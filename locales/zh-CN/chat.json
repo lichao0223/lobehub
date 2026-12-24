@@ -606,7 +606,7 @@
   "extendParams.urlContext.title": "提取网页链接内容",
   "external.badge": "外部",
   "external.duplicateAsMine": "复制为我的助手",
-  "external.readonlyHint": "此助理由外部平台同步，不可修改",
+  "external.readonlyHint": "此助理由外部平台同步：标题、角色与技能不可修改，可以修改运行设备",
   "external.sourceLine": "来源 · 御风平台数字助理 · 每次登录自动同步",
   "external.tooltip": "外部 · 来自御风平台数字助理",
   "floatingChatPanel.collapse": "收起聊天",

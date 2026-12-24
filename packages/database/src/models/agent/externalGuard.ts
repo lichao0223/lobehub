@@ -17,7 +17,11 @@
  *
  * 1. **置顶 / 取消置顶**：`updateAgentPinned` 走的就是 `update(agentId, { pinned })`。
  *    置顶是用户自己的侧边栏偏好，不是对助理的编辑 —— 只含 `pinned` 的补丁放行。
- * 2. **复制**：`duplicate` 走 insert 且不复制 `metadata`，副本是普通 agent，可以随意
+ * 2. **设备绑定 / 执行目标**：`agencyConfig.executionTarget` 与 `agencyConfig.boundDeviceId`
+ *    是**本地运行环境**，对端平台没有这个概念 —— 镜像同步只写 title / description /
+ *    systemRole / metadata，从不碰 `agencyConfig`，所以改运行设备不会被下一次同步覆盖。
+ *    补丁只触及这两个键时放行（见 {@link isRuntimeEnvOnlyPatch}）。
+ * 3. **复制**：`duplicate` 走 insert 且不复制 `metadata`，副本是普通 agent，可以随意
  *    编辑；由 `__tests__/agent.externalReadonly.test.ts` 守住。
  *
  * ## 唯一的合法外部写入方
@@ -118,6 +122,38 @@ export const isPinOnlyPatch = (patch: object | null | undefined): boolean => {
     .every((key) => key === 'pinned');
 };
 
+/** 运行环境键：本地执行目标与绑定的设备，对端平台没有对应概念。 */
+const RUNTIME_ENV_AGENCY_KEYS = new Set(['boundDeviceId', 'executionTarget']);
+
+const isRuntimeEnvAgencyConfig = (value: unknown): boolean => {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+
+  const record = value as Record<string, unknown>;
+  const keys = Object.keys(record).filter((key) => record[key] !== undefined);
+
+  // 空的 `agencyConfig` 不算运行环境补丁：没有指定任何运行环境键，不放行。
+  return keys.length > 0 && keys.every((key) => RUNTIME_ENV_AGENCY_KEYS.has(key));
+};
+
+/**
+ * 只触及运行环境键的补丁（`agencyConfig.executionTarget` / `agencyConfig.boundDeviceId`）。
+ *
+ * `updateConfig` 对 `agencyConfig` 做 partial deep-merge，所以只认「补丁里只有
+ * `agencyConfig` 这一个外层键，且里面只出现两个运行环境键」：同时带
+ * `heterogeneousProvider`、`workingDirByDevice` 等其它键，或外层还带 title /
+ * description / systemRole / metadata / avatar / slug 的补丁一律不算，继续拦。
+ */
+export const isRuntimeEnvOnlyPatch = (patch: object | null | undefined): boolean => {
+  if (!patch) return false;
+
+  const record = patch as Record<string, unknown>;
+  const keys = Object.keys(record).filter((key) => record[key] !== undefined);
+
+  return (
+    keys.length === 1 && keys[0] === 'agencyConfig' && isRuntimeEnvAgencyConfig(record.agencyConfig)
+  );
+};
+
 /** 只在调用方自己的作用域内读 metadata；看不到的行返回 `undefined`。 */
 const readScopedMetadata = async (
   ctx: Pick<AgentModelContext, 'db' | 'trashScope'>,
@@ -135,8 +171,10 @@ const readScopedMetadata = async (
 /**
  * 外部助理一律拒绝写入；否则立即返回。
  *
- * `patch` 用来识别置顶例外：只含 `pinned` 的补丁放行。传 `undefined` 表示该方法
- * 不存在「无副作用补丁」的情形（改 slug、改可见性、挂知识库、删除），一律拦。
+ * `patch` 用来识别 §7.4 的例外：只含 `pinned`（置顶）或只触及运行环境键
+ * （`agencyConfig.executionTarget` / `boundDeviceId`，见 {@link isRuntimeEnvOnlyPatch}）
+ * 的补丁放行。传 `undefined` 表示该方法不存在「无副作用补丁」的情形（改 slug、
+ * 改可见性、挂知识库、删除），一律拦。
  *
  * 读不到这一行时（不存在 / 不在调用方作用域内）不抛错：真正那条写语句有自己的作用域
  * 谓词，会自然变成 0 行，这里没必要替它决定。用 `trashScope()` 而非 `ownership()`，
@@ -149,6 +187,7 @@ export const assertExternalAgentWritable = async (
 ): Promise<void> => {
   if (isExternalMirrorWrite()) return;
   if (isPinOnlyPatch(patch)) return;
+  if (isRuntimeEnvOnlyPatch(patch)) return;
 
   const metadata = await readScopedMetadata(ctx, agentId);
   if (!isExternalAgentMetadata(metadata)) return;
