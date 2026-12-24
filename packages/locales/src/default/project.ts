@@ -540,7 +540,11 @@ export default {
   'environment.add.noPublished':
     'No published environments to add. A shared project only uses published environments.',
   'environment.add.title': 'Add environment',
+  'artboard.card.boards_one': '{{count}} screen',
+  'artboard.card.boards_other': '{{count}} screens',
   'artboard.card.openBoard': 'Open board',
+  'artboard.card.pending_one': '{{count}} choice waiting for you',
+  'artboard.card.pending_other': '{{count}} choices waiting for you',
   'artboard.card.summary': '{{groups}} groups · {{boards}} screens',
   'artboard.card.updated': 'Board updated · revision {{revision}}',
   'artboard.chat.quote': 'Re: {{target}}',
