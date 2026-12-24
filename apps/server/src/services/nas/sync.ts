@@ -193,16 +193,20 @@ const defaultUpload = async (
   },
 ): Promise<NasSyncUploadResult> => {
   const pathname = `nas/${sourceId}/${nanoid(8)}-${safeFileName(args.fileName)}`;
+  // The stored key is ASCII-only, but the library row keeps the NAS file's real name.
+  const name = args.fileName.split('/').pop() || 'nas-file';
   const result = await new FileService(
     db,
     binding.userId,
     binding.workspaceId ?? undefined,
   ).uploadFromBuffer(args.bytes, args.mimeType, pathname, undefined, {
     metadata: {
+      filename: name,
       nasBindingId: binding.id,
       nasRelativePath: args.relativePath,
       nasSourceId: sourceId,
     },
+    name,
     source: FileSource.Nas,
     visibility: 'private',
   });

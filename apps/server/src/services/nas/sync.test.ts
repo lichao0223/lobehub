@@ -29,7 +29,13 @@ vi.mock('@/server/services/chunk', () => ({
     return { asyncParseFileToChunks: mockParse };
   }),
 }));
-vi.mock('@/server/services/file', () => ({ FileService: vi.fn() }));
+const { mockUploadFromBuffer } = vi.hoisted(() => ({ mockUploadFromBuffer: vi.fn() }));
+
+vi.mock('@/server/services/file', () => ({
+  FileService: vi.fn(function () {
+    return { uploadFromBuffer: mockUploadFromBuffer };
+  }),
+}));
 vi.mock('@/server/services/nas/smb', () => ({
   downloadFile: vi.fn(),
   listDirectory: vi.fn(),
@@ -328,6 +334,30 @@ describe('syncBinding', () => {
     expect(fixture.downloads).toHaveLength(0);
     expect(fixture.uploads).toHaveLength(0);
     expect(mockAddFiles).not.toHaveBeenCalled();
+  });
+
+  it('keeps the NAS file name (Chinese included) on the created file row', async () => {
+    const db = new FakeSyncDb(makeBinding());
+    mockUploadFromBuffer.mockImplementation(async () => {
+      db.files.set('file_uploaded', { id: 'file_uploaded', isDeleted: false });
+      return { fileId: 'file_uploaded', key: 'nas/key', url: 'http://x/key' };
+    });
+    const fixture = makeDeps(db, [
+      {
+        mtime: '2026-12-23T09:30:00.000Z',
+        name: '报销流程说明.md',
+        path: 'knowledge/inbox/报销流程说明.md',
+        size: 5,
+      },
+    ]);
+
+    await syncBinding(db as never, bindingId, { ...fixture.deps, upload: undefined });
+
+    expect(mockUploadFromBuffer).toHaveBeenCalledTimes(1);
+    expect(mockUploadFromBuffer.mock.calls[0][4]).toMatchObject({
+      name: '报销流程说明.md',
+      source: 'nas',
+    });
   });
 
   it('skips files larger than 64 MiB before download or upload', async () => {

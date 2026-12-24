@@ -170,6 +170,26 @@ describe('FileService record transaction', () => {
     },
   );
 
+  it('writes the display name the caller passes instead of the key basename', async () => {
+    await service.uploadFromBuffer(
+      Buffer.from('image'),
+      'text/markdown',
+      'nas/nass_x/abc-____.md',
+      undefined,
+      { name: '报销流程说明.md', source: 'nas', visibility: 'private' },
+    );
+
+    expect(mocks.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        metadata: expect.objectContaining({ filename: '报销流程说明.md' }),
+        name: '报销流程说明.md',
+        source: 'nas',
+      }),
+      false,
+      mocks.transaction,
+    );
+  });
+
   it('preserves the committed object when access URL generation fails', async () => {
     const error = new Error('URL generation failed');
     vi.spyOn(service, 'getFileAccessUrl').mockRejectedValue(error);
