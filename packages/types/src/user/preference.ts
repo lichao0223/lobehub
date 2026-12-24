@@ -181,6 +181,7 @@ export interface WorkspaceUserPreference {
 
 export interface LobeUser {
   avatar?: string;
+  bio?: string | null;
   email?: string | null;
   firstName?: string | null;
   fullName?: string | null;
@@ -502,6 +503,7 @@ export type ReferralStatusString =
 export interface UserInitializationState {
   agentOnboarding?: UserAgentOnboarding;
   avatar?: string;
+  bio?: string | null;
   canEnablePWAGuide?: boolean;
   canEnableTrace?: boolean;
   /** Account creation time in ms since epoch. */

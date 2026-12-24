@@ -17,6 +17,7 @@ import { useUserStore } from '@/store/user';
 import { authSelectors, userProfileSelectors } from '@/store/user/selectors';
 
 import AvatarRow from './features/AvatarRow';
+import BioRow from './features/BioRow';
 import ComposioAuthorizationList from './features/ComposioAuthorizationList';
 import EmailRow from './features/EmailRow';
 import FullNameRow from './features/FullNameRow';
@@ -82,6 +83,10 @@ const ProfileSetting = ({ showSettingHeader = true }: ProfileSettingProps) => {
           <Divider style={{ margin: 0 }} />
 
           <FullNameRow />
+
+          <Divider style={{ margin: 0 }} />
+
+          <BioRow />
 
           {isLogin && userProfile?.email && (
             <>

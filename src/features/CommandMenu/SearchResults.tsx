@@ -44,6 +44,7 @@ import { styles } from './styles';
 import { goalResultStatusKey } from './utils/goalResults';
 import { shouldShowMarketplaceFallback } from './utils/marketplaceFallback';
 import { type ValidSearchType } from './utils/queryParser';
+import { getResultGroupOrder } from './utils/resultGroupOrder';
 import { taskResultStatusKey } from './utils/taskResults';
 import { createVisibleResultPositionMap } from './utils/visibleResultPosition';
 
@@ -89,7 +90,7 @@ const SearchResults = memo<SearchResultsProps>(
     // A closed `marketplace` gate removes every marketplace row and route out of
     // the menu: non-marketplace search keeps working untouched (CUST-030).
     const marketplaceEnabled = useFeatureGateEnabled('marketplace');
-    const { menuContext } = useCommandMenuContext();
+    const { activeAgentId, menuContext } = useCommandMenuContext();
     const imageTopics = useImageStore(imageGenerationTopicSelectors.generationTopics);
     const activeImageTopicId = useImageStore((s) => s.activeGenerationTopicId);
     const videoTopics = useVideoStore(videoGenerationTopicSelectors.generationTopics);
@@ -426,43 +427,37 @@ const SearchResults = memo<SearchResultsProps>(
       localImageTopicResults.length > 0 || localVideoTopicResults.length > 0;
 
     // Group results by type
-    const messageResults = results.filter((r) => r.type === 'message');
-    const chatGroupResults = results.filter((r) => r.type === 'chatGroup');
-    const agentResults = results.filter((r) => r.type === 'agent');
-    const topicResults = results.filter((r) => r.type === 'topic');
-    const fileResults = results.filter((r) => r.type === 'file');
-    const folderResults = results.filter((r) => r.type === 'folder');
-    const pageResults = results.filter((r) => r.type === 'page');
-    const memoryResults = results.filter((r) => r.type === 'memory');
-    const mcpResults = results.filter((r) => r.type === 'mcp');
-    const pluginResults = results.filter((r) => r.type === 'plugin');
-    const knowledgeBaseResults = results.filter((r) => r.type === 'knowledgeBase');
-    const taskResults = results.filter((r) => r.type === 'task');
-    const goalResults = results.filter((r) => r.type === 'goal');
-    const assistantResults = results.filter((r) => r.type === 'communityAgent');
+    const resultsByType: Record<ValidSearchType, FtsSearchResult[]> = {
+      agent: results.filter((r) => r.type === 'agent'),
+      chatGroup: results.filter((r) => r.type === 'chatGroup'),
+      communityAgent: results.filter((r) => r.type === 'communityAgent'),
+      file: results.filter((r) => r.type === 'file'),
+      folder: results.filter((r) => r.type === 'folder'),
+      goal: results.filter((r) => r.type === 'goal'),
+      knowledgeBase: results.filter((r) => r.type === 'knowledgeBase'),
+      mcp: results.filter((r) => r.type === 'mcp'),
+      memory: results.filter((r) => r.type === 'memory'),
+      message: results.filter((r) => r.type === 'message'),
+      page: results.filter((r) => r.type === 'page'),
+      plugin: results.filter((r) => r.type === 'plugin'),
+      task: results.filter((r) => r.type === 'task'),
+      topic: results.filter((r) => r.type === 'topic'),
+    };
     // Typed searches (`type:mcp`) still return marketplace rows from the server;
-    // a closed gate drops them here so nothing market-shaped is left on screen.
-    const visibleMcpResults = marketplaceEnabled ? mcpResults : [];
-    const visiblePluginResults = marketplaceEnabled ? pluginResults : [];
-    const visibleAssistantResults = marketplaceEnabled ? assistantResults : [];
+    // a closed `marketplace` gate drops them here so nothing market-shaped is left
+    // on screen (CUST-030).
+    if (!marketplaceEnabled) {
+      resultsByType.communityAgent = [];
+      resultsByType.mcp = [];
+      resultsByType.plugin = [];
+    }
+    const orderedGroups = getResultGroupOrder(Boolean(activeAgentId)).map((type) => ({
+      items: resultsByType[type],
+      type,
+    }));
     const localResultCount = localImageTopicResults.length + localVideoTopicResults.length;
     const visibleResultPositions = createVisibleResultPositionMap<FtsSearchResult>(
-      [
-        taskResults,
-        goalResults,
-        messageResults,
-        agentResults,
-        chatGroupResults,
-        topicResults,
-        pageResults,
-        memoryResults,
-        fileResults,
-        folderResults,
-        knowledgeBaseResults,
-        visibleMcpResults,
-        visiblePluginResults,
-        visibleAssistantResults,
-      ],
+      orderedGroups.map(({ items }) => items),
       localResultCount,
     );
     const visibleResultCount = localResultCount + visibleResultPositions.size;
@@ -522,9 +517,6 @@ const SearchResults = memo<SearchResultsProps>(
 
     // Marketplace types are absent from the aggregate response (it is DB-only),
     // so their "Search More" entries must not depend on a non-zero result count.
-    // A closed `marketplace` gate empties the rows below and the fallback group,
-    // which also keeps the `/marketplace/...` cases of `handleNavigate`
-    // unreachable from the menu (CUST-030).
     const MARKETPLACE_TYPES: ValidSearchType[] = ['mcp', 'plugin', 'communityAgent'];
 
     // Helper to render "Search More" button
@@ -639,102 +631,14 @@ const SearchResults = memo<SearchResultsProps>(
         )}
 
         {/* Render search results grouped by type without headers */}
-        {taskResults.length > 0 && (
-          <Command.Group forceMount>
-            {taskResults.map((result) => renderResultItem(result))}
-            {renderSearchMore('task', taskResults.length)}
-          </Command.Group>
-        )}
-
-        {goalResults.length > 0 && (
-          <Command.Group forceMount>
-            {goalResults.map((result) => renderResultItem(result))}
-            {renderSearchMore('goal', goalResults.length)}
-          </Command.Group>
-        )}
-
-        {messageResults.length > 0 && (
-          <Command.Group forceMount>
-            {messageResults.map((result) => renderResultItem(result))}
-            {renderSearchMore('message', messageResults.length)}
-          </Command.Group>
-        )}
-
-        {agentResults.length > 0 && (
-          <Command.Group forceMount>
-            {agentResults.map((result) => renderResultItem(result))}
-            {renderSearchMore('agent', agentResults.length)}
-          </Command.Group>
-        )}
-
-        {chatGroupResults.length > 0 && (
-          <Command.Group forceMount>
-            {chatGroupResults.map((result) => renderResultItem(result))}
-            {renderSearchMore('chatGroup', chatGroupResults.length)}
-          </Command.Group>
-        )}
-
-        {topicResults.length > 0 && (
-          <Command.Group forceMount>
-            {topicResults.map((result) => renderResultItem(result))}
-            {renderSearchMore('topic', topicResults.length)}
-          </Command.Group>
-        )}
-
-        {pageResults.length > 0 && (
-          <Command.Group forceMount>
-            {pageResults.map((result) => renderResultItem(result))}
-            {renderSearchMore('page', pageResults.length)}
-          </Command.Group>
-        )}
-
-        {memoryResults.length > 0 && (
-          <Command.Group forceMount>
-            {memoryResults.map((result) => renderResultItem(result))}
-            {renderSearchMore('memory', memoryResults.length)}
-          </Command.Group>
-        )}
-
-        {fileResults.length > 0 && (
-          <Command.Group forceMount>
-            {fileResults.map((result) => renderResultItem(result))}
-            {renderSearchMore('file', fileResults.length)}
-          </Command.Group>
-        )}
-
-        {folderResults.length > 0 && (
-          <Command.Group forceMount>
-            {folderResults.map((result) => renderResultItem(result))}
-            {renderSearchMore('folder', folderResults.length)}
-          </Command.Group>
-        )}
-
-        {knowledgeBaseResults.length > 0 && (
-          <Command.Group forceMount>
-            {knowledgeBaseResults.map((result) => renderResultItem(result))}
-            {renderSearchMore('knowledgeBase', knowledgeBaseResults.length)}
-          </Command.Group>
-        )}
-
-        {visibleMcpResults.length > 0 && (
-          <Command.Group forceMount>
-            {visibleMcpResults.map((result) => renderResultItem(result))}
-            {renderSearchMore('mcp', visibleMcpResults.length)}
-          </Command.Group>
-        )}
-
-        {visiblePluginResults.length > 0 && (
-          <Command.Group forceMount>
-            {visiblePluginResults.map((result) => renderResultItem(result))}
-            {renderSearchMore('plugin', visiblePluginResults.length)}
-          </Command.Group>
-        )}
-
-        {visibleAssistantResults.length > 0 && (
-          <Command.Group forceMount>
-            {visibleAssistantResults.map((result) => renderResultItem(result))}
-            {renderSearchMore('communityAgent', visibleAssistantResults.length)}
-          </Command.Group>
+        {orderedGroups.map(
+          ({ items, type }) =>
+            items.length > 0 && (
+              <Command.Group forceMount key={type}>
+                {items.map((result) => renderResultItem(result))}
+                {renderSearchMore(type, items.length)}
+              </Command.Group>
+            ),
         )}
 
         {/* Marketplace typed-search entries as the no-result fallback; see
@@ -747,9 +651,9 @@ const SearchResults = memo<SearchResultsProps>(
           typeFilter,
         }) && (
           <Command.Group forceMount>
-            {renderSearchMore('mcp', visibleMcpResults.length)}
-            {renderSearchMore('plugin', visiblePluginResults.length)}
-            {renderSearchMore('communityAgent', visibleAssistantResults.length)}
+            {renderSearchMore('mcp', resultsByType.mcp.length)}
+            {renderSearchMore('plugin', resultsByType.plugin.length)}
+            {renderSearchMore('communityAgent', resultsByType.communityAgent.length)}
           </Command.Group>
         )}
 

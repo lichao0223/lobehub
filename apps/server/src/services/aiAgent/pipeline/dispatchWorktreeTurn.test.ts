@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
   authorize: vi.fn(),
   createCheckout: vi.fn(),
   devices: vi.fn(),
+  endRunMeter: vi.fn(),
   execAgent: vi.fn(),
   listBranches: vi.fn(),
   message: vi.fn(),
@@ -38,6 +39,9 @@ vi.mock('@/database/models/topic', () => ({
   TopicModel: class {
     recordFirstSendWorktreeCheckout = mocks.saveCheckout;
   },
+}));
+vi.mock('@/server/services/agentRuntime/runMeterReport', () => ({
+  endRunMeter: mocks.endRunMeter,
 }));
 vi.mock('@/server/services/aiAgent', () => ({
   AiAgentService: class {
@@ -294,6 +298,9 @@ describe('dispatchWorktreeTurn', () => {
       retryable: false,
       success: false,
     });
+    expect(mocks.endRunMeter).toHaveBeenCalledWith(
+      expect.objectContaining({ operationId: 'op_1', reason: 'error' }),
+    );
     expect(mocks.recordDispatchFailure).toHaveBeenCalledWith(
       run.operationId,
       'Could not prepare the resume session',
