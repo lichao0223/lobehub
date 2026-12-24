@@ -1768,6 +1768,7 @@
   "heteroAgent.executionTarget.scope.workspace": "Workspace default",
   "heteroAgent.executionTarget.selectRequired.desc": "Pick one below the input box, then send your message.",
   "heteroAgent.executionTarget.selectRequired.title": "Choose where to run",
+  "heteroAgent.executionTarget.sharedGroup": "Shared devices",
   "heteroAgent.executionTarget.sharedLocalUnavailable": "Only you can reach it. Pick it under Only me, or publish it to the workspace first",
   "heteroAgent.executionTarget.sharedNotice": "Changes the default for the workspace. Members who chose Only me keep their own.",
   "heteroAgent.executionTarget.switchProjectTopic.content": "This topic will run in the project directory \"{{directory}}\" on {{device}}. Its next turn starts a fresh session there.",

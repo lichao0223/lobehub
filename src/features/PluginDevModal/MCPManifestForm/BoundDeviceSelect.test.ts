@@ -20,10 +20,22 @@ const ids = (groups: ReturnType<typeof bindableMcpDeviceGroups>) => ({
 });
 
 describe('bindableMcpDeviceGroups', () => {
-  it('offers a personal server the personal devices', () => {
+  // A personal server runs as the caller: like `devicePoolForAgent`, it can
+  // reach the caller's own machines, their own private workspace enrollments
+  // and the workspace devices shared with them.
+  it('offers a personal server the caller’s own devices and the shared workspace devices', () => {
     expect(ids(bindableMcpDeviceGroups(devices, false))).toEqual({
+      private: ['laptop', 'my-private'],
+      shared: ['office-nas'],
+    });
+  });
+
+  it('lists a shared workspace device under shared in a personal context', () => {
+    expect(
+      ids(bindableMcpDeviceGroups([device('office-nas', 'workspace', 'public')], false)),
+    ).toEqual({
       private: [],
-      shared: ['laptop'],
+      shared: ['office-nas'],
     });
   });
 

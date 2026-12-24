@@ -1768,6 +1768,7 @@
   "heteroAgent.executionTarget.scope.workspace": "工作区默认",
   "heteroAgent.executionTarget.selectRequired.desc": "在输入框下方选好后即可发送消息。",
   "heteroAgent.executionTarget.selectRequired.title": "选择执行环境",
+  "heteroAgent.executionTarget.sharedGroup": "共享设备",
   "heteroAgent.executionTarget.sharedLocalUnavailable": "只有你能用：可在「仅我」下选择，或先发布到工作区",
   "heteroAgent.executionTarget.sharedNotice": "修改工作区默认；已选「仅我」的成员保持自己的选择",
   "heteroAgent.executionTarget.switchProjectTopic.content": "本话题将改到「{{device}}」上的项目目录「{{directory}}」运行，下一轮会在那里开启新会话。",

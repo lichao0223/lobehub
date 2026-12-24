@@ -1179,6 +1179,7 @@ export default {
   'heteroAgent.executionTarget.cloudMachinesGroup': 'Cloud machines',
   'heteroAgent.executionTarget.otherDevicesGroup': 'Personal devices',
   'heteroAgent.executionTarget.personalGroup': 'Private devices',
+  'heteroAgent.executionTarget.sharedGroup': 'Shared devices',
   'heteroAgent.executionTarget.sandbox': 'Cloud sandbox',
   'heteroAgent.executionTarget.sandboxDesc': 'Runs in the cloud, no machine needed',
   'heteroAgent.executionTarget.sandboxFreeTag': 'Free for now',
