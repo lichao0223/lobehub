@@ -15,6 +15,7 @@ import {
 import { useFetchResources, useResourceStore } from '@/store/file/slices/resource/hooks';
 
 import { KnowledgeBaseListProvider } from '../KnowledgeBaseListProvider';
+import SyncCard from '../NasBinding/SyncCard';
 import EmptyPlaceholder from './EmptyPlaceholder';
 import FileDetailPanel from './FileDetailPanel';
 import Header from './Header';
@@ -145,6 +146,11 @@ const ResourceExplorer = memo<ResourceExplorerProps>(({ hero }) => {
       <Flexbox height={'100%'}>
         <Header />
         {hero}
+        {/*
+          NAS sync lives at a library's root only: the card is about the whole
+          library, and mounting it deeper would start a second poll per folder.
+        */}
+        {libraryId && hero && <SyncCard knowledgeBaseId={libraryId} />}
         <Flexbox horizontal flex={1} style={{ minHeight: 0, overflow: 'hidden' }}>
           <div style={{ flex: 1, overflow: 'hidden', position: 'relative', minWidth: 0 }}>
             {/*

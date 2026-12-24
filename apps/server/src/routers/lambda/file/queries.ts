@@ -96,6 +96,7 @@ export const queriesRouter = router({
         name: item.name,
         parentId: item.parentId,
         size: item.size,
+        source: item.source ?? null,
         sourceType: 'file' as const,
         updatedAt: item.updatedAt,
         url: await ctx.fileService.getFileAccessUrl(item),

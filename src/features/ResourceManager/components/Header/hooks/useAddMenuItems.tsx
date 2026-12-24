@@ -1,7 +1,7 @@
 import { Notion } from '@lobehub/icons';
-import { type DropdownItem, Icon } from '@lobehub/ui';
+import { type DropdownItem, Icon, Tag } from '@lobehub/ui';
 import { type TFunction } from 'i18next';
-import { FilePenLine, FileUp, FolderIcon, FolderUp, Link } from 'lucide-react';
+import { FilePenLine, FileUp, FolderIcon, FolderUp, HardDrive, Link } from 'lucide-react';
 import { useMemo } from 'react';
 
 interface UseAddMenuItemsOptions {
@@ -9,6 +9,11 @@ interface UseAddMenuItemsOptions {
   onCreateFolder: () => void;
   onCreatePage: () => void;
   onOpenFileUpload: () => void;
+  /**
+   * Opens the NAS bind flow. Passed only where a library is in context: a NAS
+   * directory can only be bound to one, so the entry stays hidden elsewhere.
+   */
+  onOpenNasBind?: () => void;
   onOpenNotionGuide: () => void;
   showCreateFolder?: boolean;
   t: TFunction<'file'>;
@@ -20,6 +25,7 @@ const useAddMenuItems = ({
   onCreatePage,
   onOpenFileUpload,
   onOpenNotionGuide,
+  onOpenNasBind,
   showCreateFolder = true,
   t,
 }: UseAddMenuItemsOptions) =>
@@ -61,6 +67,23 @@ const useAddMenuItems = ({
       },
       {
         children: [
+          ...(onOpenNasBind
+            ? [
+                {
+                  icon: <Icon icon={HardDrive} />,
+                  key: 'connect-nas',
+                  label: (
+                    <span style={{ alignItems: 'center', display: 'inline-flex', gap: 6 }}>
+                      {t('nas.entry.dataSource')}
+                      <Tag color={'blue'} size={'small'}>
+                        {t('new', { ns: 'common' })}
+                      </Tag>
+                    </span>
+                  ),
+                  onClick: onOpenNasBind,
+                },
+              ]
+            : []),
           {
             icon: <Notion />,
             key: 'connect-notion',
@@ -79,6 +102,7 @@ const useAddMenuItems = ({
       onCreateFolder,
       onCreatePage,
       onOpenFileUpload,
+      onOpenNasBind,
       onOpenNotionGuide,
       showCreateFolder,
       t,

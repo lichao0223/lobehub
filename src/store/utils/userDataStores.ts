@@ -20,6 +20,7 @@ import { useKnowledgeBaseStore } from '@/store/library';
 import { mcpAppActions } from '@/store/mcpApp/action';
 import { useMentionStore } from '@/store/mention';
 import { messengerActions } from '@/store/messenger';
+import { nasActions } from '@/store/nas';
 import { useNotebookStore } from '@/store/notebook';
 import { pageActions } from '@/store/page';
 import { projectFileActions } from '@/store/projectFile';
@@ -70,6 +71,7 @@ const resetableActions: ResetableStore[] = [
   expertiseActions,
   integrationActions,
   messengerActions,
+  nasActions,
   documentCommentActions,
   pageActions,
   projectFileActions,

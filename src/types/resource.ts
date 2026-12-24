@@ -1,4 +1,5 @@
 import {
+  type FileSource,
   type FilesTabs,
   type FileUploader,
   type ResourceSourceFilter,
@@ -56,6 +57,8 @@ export interface ResourceItem {
   // MIME type or custom/folder, custom/document
   size: number;
   slug?: string | null;
+  /** Origin of the backing files row (`'nas'` for NAS-imported files). */
+  source?: FileSource | null;
   // bytes for files, char count for documents
   sourceType: 'file' | 'document';
   title?: string;

@@ -1,5 +1,7 @@
-import { Center, Flexbox, Icon, Input, stopPropagation, Tooltip } from '@lobehub/ui';
+import type { FileSource } from '@lobechat/types';
+import { Center, Flexbox, Icon, Input, stopPropagation, Tag, Tooltip } from '@lobehub/ui';
 import { FileText, FolderIcon, LockIcon } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 
 import FileIcon from '@/components/FileIcon';
 import { ICON_SIZE } from '@/const/iconSize';
@@ -30,6 +32,8 @@ interface FileListItemNameProps {
   onRenamingValueChange: (value: string) => void;
   privateTooltip: string;
   renamingValue: string;
+  /** Origin of the backing files row; a NAS-mirrored file is tagged beside its name. */
+  source?: FileSource | null;
 }
 
 const FileListItemName = ({
@@ -48,60 +52,70 @@ const FileListItemName = ({
   onRenamingValueChange,
   privateTooltip,
   renamingValue,
-}: FileListItemNameProps) => (
-  <Flexbox horizontal align={'center'} className={styles.nameContainer}>
-    <Flexbox
-      align={'center'}
-      justify={'center'}
-      style={{ fontSize: 24, marginInline: 8, width: 24 }}
-    >
-      {isPrivate ? (
-        <Tooltip title={privateTooltip}>
-          <Center height={24} width={24}>
-            <Icon icon={LockIcon} size={ICON_SIZE.xxl} />
-          </Center>
-        </Tooltip>
-      ) : isFolder ? (
-        <Icon icon={FolderIcon} size={ICON_SIZE.xxl} />
-      ) : isPage ? (
-        emoji ? (
-          <span style={{ fontSize: 24 }}>{emoji}</span>
+  source,
+}: FileListItemNameProps) => {
+  const { t } = useTranslation('file');
+
+  return (
+    <Flexbox horizontal align={'center'} className={styles.nameContainer}>
+      <Flexbox
+        align={'center'}
+        justify={'center'}
+        style={{ fontSize: 24, marginInline: 8, width: 24 }}
+      >
+        {isPrivate ? (
+          <Tooltip title={privateTooltip}>
+            <Center height={24} width={24}>
+              <Icon icon={LockIcon} size={ICON_SIZE.xxl} />
+            </Center>
+          </Tooltip>
+        ) : isFolder ? (
+          <Icon icon={FolderIcon} size={ICON_SIZE.xxl} />
+        ) : isPage ? (
+          emoji ? (
+            <span style={{ fontSize: 24 }}>{emoji}</span>
+          ) : (
+            <Center height={24} width={24}>
+              <Icon icon={FileText} size={ICON_SIZE.xxl} />
+            </Center>
+          )
         ) : (
-          <Center height={24} width={24}>
-            <Icon icon={FileText} size={ICON_SIZE.xxl} />
-          </Center>
-        )
+          <FileIcon fileName={name} fileType={fileType} size={ICON_SIZE.xxl} />
+        )}
+      </Flexbox>
+      {isRenaming && isFolder ? (
+        <Input
+          ref={inputRef}
+          size="small"
+          style={{ flex: 1, maxWidth: 400 }}
+          value={renamingValue}
+          onBlur={onRenameConfirm}
+          onChange={(e) => onRenamingValueChange(e.target.value)}
+          onClick={stopPropagation}
+          onPointerDown={stopPropagation}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              onRenameConfirm();
+            } else if (e.key === 'Escape') {
+              e.preventDefault();
+              onRenameCancel();
+            }
+          }}
+        />
       ) : (
-        <FileIcon fileName={name} fileType={fileType} size={ICON_SIZE.xxl} />
+        <>
+          <TruncatedFileName className={styles.name} name={name || fallbackName} />
+          {source === 'nas' && (
+            <Tag color={'info'} size={'small'} style={{ flexShrink: 0 }} variant={'filled'}>
+              {t('nas.badge')}
+            </Tag>
+          )}
+          <LibraryTags knowledgeBaseIds={knowledgeBaseIds} />
+        </>
       )}
     </Flexbox>
-    {isRenaming && isFolder ? (
-      <Input
-        ref={inputRef}
-        size="small"
-        style={{ flex: 1, maxWidth: 400 }}
-        value={renamingValue}
-        onBlur={onRenameConfirm}
-        onChange={(e) => onRenamingValueChange(e.target.value)}
-        onClick={stopPropagation}
-        onPointerDown={stopPropagation}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter') {
-            e.preventDefault();
-            onRenameConfirm();
-          } else if (e.key === 'Escape') {
-            e.preventDefault();
-            onRenameCancel();
-          }
-        }}
-      />
-    ) : (
-      <>
-        <TruncatedFileName className={styles.name} name={name || fallbackName} />
-        <LibraryTags knowledgeBaseIds={knowledgeBaseIds} />
-      </>
-    )}
-  </Flexbox>
-);
+  );
+};
 
 export default FileListItemName;

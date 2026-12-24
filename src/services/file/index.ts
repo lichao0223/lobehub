@@ -151,6 +151,7 @@ export class FileService {
         parentId: doc.parentId,
         size: backingFile?.size || doc.totalCharCount || 0,
         slug: doc.slug,
+        source: backingFile?.source ?? null,
         sourceType: DERIVED_DOCUMENT_SOURCE_TYPE,
         updatedAt: doc.updatedAt ? new Date(doc.updatedAt) : new Date(),
         url: backingFile?.url || doc.source || '',
