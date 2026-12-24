@@ -146,11 +146,6 @@ const DeviceField = ({ cloudHost, onChange, value }: DeviceFieldProps) => {
                 </Flexbox>
               </Tag>
             )}
-            {option === 'sandbox' && (
-              <Tag color={'green'} size={'small'} style={{ flex: 'none' }}>
-                {t('settingAgent.device.sandbox.free')}
-              </Tag>
-            )}
           </Flexbox>
           <Text fontSize={12} type={'secondary'}>
             {t(`settingAgent.device.${option}.desc`)}

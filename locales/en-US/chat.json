@@ -1760,7 +1760,6 @@
   "heteroAgent.executionTarget.reconnectFailed": "Could not reconnect this device. Make sure the desktop app is running, then try again.",
   "heteroAgent.executionTarget.sandbox": "Cloud sandbox",
   "heteroAgent.executionTarget.sandboxDesc": "Runs in the cloud, no machine needed",
-  "heteroAgent.executionTarget.sandboxFreeTag": "Free for now",
   "heteroAgent.executionTarget.sandboxUnsupported": "{{name}} currently runs only on a local or connected device",
   "heteroAgent.executionTarget.scope.fixedNote": "Admins fixed the environment for everyone.",
   "heteroAgent.executionTarget.scope.ownPickNote": "You use Only me, so this changes the default for others, not for you.",

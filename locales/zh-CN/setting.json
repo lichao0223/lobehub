@@ -1977,7 +1977,6 @@
   "settingAgent.device.local.title": "这台电脑",
   "settingAgent.device.preboundDesc": "新建的 Agent 将直接在这台设备上读写文件和运行命令。",
   "settingAgent.device.sandbox.desc": "临时环境，会话结束后文件不保留。",
-  "settingAgent.device.sandbox.free": "限时免费",
   "settingAgent.device.sandbox.title": "云端沙箱",
   "settingAgent.devicePolicy.noPublicDevice": "暂无公开设备",
   "settingAgent.devicePolicy.privateDeviceFixed": "固定的执行环境只能使用公开的工作区设备",

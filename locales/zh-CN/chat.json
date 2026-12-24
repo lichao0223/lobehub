@@ -1760,7 +1760,6 @@
   "heteroAgent.executionTarget.reconnectFailed": "无法重新连接此设备。请确认桌面端正在运行，然后重试。",
   "heteroAgent.executionTarget.sandbox": "云端沙箱",
   "heteroAgent.executionTarget.sandboxDesc": "云端运行，不占用机器",
-  "heteroAgent.executionTarget.sandboxFreeTag": "限时免费",
   "heteroAgent.executionTarget.sandboxUnsupported": "{{name}} 目前仅支持在本地设备或已连接设备上运行",
   "heteroAgent.executionTarget.scope.fixedNote": "管理员已为所有人固定执行环境",
   "heteroAgent.executionTarget.scope.ownPickNote": "你在用「仅我」，这里改的是其他成员的默认，不影响你",

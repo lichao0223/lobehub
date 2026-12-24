@@ -1895,7 +1895,6 @@ export default {
   'settingAgent.device.sandbox.title': 'Cloud sandbox',
   'settingAgent.device.sandbox.desc':
     'A temporary environment; its files are discarded when the session ends.',
-  'settingAgent.device.sandbox.free': 'Free for now',
   'settingAgent.device.local.title': 'This computer',
   'settingAgent.device.local.desc': 'Uses the files and tools on this computer.',
   'settingAgent.device.auto.title': 'Auto',

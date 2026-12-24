@@ -1977,7 +1977,6 @@
   "settingAgent.device.local.title": "This computer",
   "settingAgent.device.preboundDesc": "The new agent will run its files and commands on this device.",
   "settingAgent.device.sandbox.desc": "A temporary environment; its files are discarded when the session ends.",
-  "settingAgent.device.sandbox.free": "Free for now",
   "settingAgent.device.sandbox.title": "Cloud sandbox",
   "settingAgent.devicePolicy.noPublicDevice": "No public devices",
   "settingAgent.devicePolicy.privateDeviceFixed": "A fixed environment can only use public workspace devices",
