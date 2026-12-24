@@ -1834,6 +1834,13 @@
       "tag": "9005_onboarding_completed_for_existing_users",
       "version": "7",
       "when": 1798030560005
+    },
+    {
+      "breakpoints": true,
+      "idx": 9006,
+      "tag": "9006_nas_sources",
+      "version": "7",
+      "when": 1798030560006
     }
   ],
   "version": "6"

@@ -25,7 +25,13 @@ const JOURNAL_PATH = path.join(META_DIR, '_journal.json');
 const FORK_IDX_START = 9000;
 
 /** Fork 自己拥有的表：快照里必须有，其余表必须与上游最新快照保持一致。新增 fork 表时在这里补一行。 */
-const FORK_TABLES = ['public.deploy_resume_queue', 'public.admin_console_settings'];
+const FORK_TABLES = [
+  'public.deploy_resume_queue',
+  'public.admin_console_settings',
+  'public.nas_sources',
+  'public.nas_sync_bindings',
+  'public.nas_file_links',
+];
 
 const SNAPSHOT_FILE = /^(\d+)_snapshot\.json$/;
 
