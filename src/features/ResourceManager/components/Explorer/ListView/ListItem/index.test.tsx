@@ -67,7 +67,9 @@ vi.mock('./FileListItemActions', () => ({
 }));
 
 vi.mock('./FileListItemName', () => ({
-  default: ({ name }: { name: string }) => <span>{name}</span>,
+  default: ({ name, source }: { name: string; source?: string | null }) => (
+    <span data-source={source ?? ''}>{name}</span>
+  ),
 }));
 
 vi.mock('./useFileListItemDrag', () => ({
@@ -132,6 +134,16 @@ const baseProps = {
 };
 
 describe('FileListItem', () => {
+  it('hands the row origin to the name so a NAS import can be tagged', () => {
+    const { container, rerender } = render(<FileListItem {...baseProps} source={'nas'} />);
+
+    expect(container.querySelector('[data-source="nas"]')).toBeInTheDocument();
+
+    // Every other origin stays untagged.
+    rerender(<FileListItem {...baseProps} source={'page-editor'} />);
+    expect(container.querySelector('[data-source="nas"]')).not.toBeInTheDocument();
+  });
+
   it('hides uploader identity when the private resource library is active', () => {
     render(<FileListItem {...baseProps} showUploader={false} />);
 

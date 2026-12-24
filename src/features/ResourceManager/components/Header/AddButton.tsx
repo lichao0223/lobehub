@@ -11,6 +11,7 @@ import { type ChangeEvent } from 'react';
 import { useCallback, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { openNasBindModal } from '@/features/ResourceManager/components/NasBinding/BindModal';
 import { useCurrentFolderId } from '@/features/ResourceManager/hooks/useCurrentFolderId';
 import { useTopLevelFileUpload } from '@/features/ResourceManager/hooks/useTopLevelFileUpload';
 import { useResourceManagerStore } from '@/features/ResourceManager/store';
@@ -243,11 +244,20 @@ const AddButton = ({ iconOnly, rootLevel }: AddButtonProps = {}) => {
     onUpload: handleUploadFiles,
   });
 
+  // A NAS directory binds to one library, so the entry only exists at library
+  // level. `createBinding` already refetches the bindings and the file list.
+  const handleOpenNasBind = useCallback(() => {
+    if (!libraryId) return;
+    setMenuOpen(false);
+    openNasBindModal({ knowledgeBaseId: libraryId });
+  }, [libraryId]);
+
   const items = useAddMenuItems({
     folderUploadInputId,
     onCreateFolder: handleCreateFolder,
     onCreatePage: handleOpenPageEditor,
     onOpenFileUpload: handleOpenFileUpload,
+    onOpenNasBind: libraryId ? handleOpenNasBind : undefined,
     onOpenNotionGuide: handleOpenNotionGuide,
     showCreateFolder: Boolean(libraryId),
     t,

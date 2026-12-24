@@ -192,6 +192,7 @@ const FileListItem = ({
   selected,
   showUploader = true,
   size,
+  source,
   sourceType,
   uploader,
   url,
@@ -426,6 +427,7 @@ const FileListItem = ({
             name={name}
             privateTooltip={t('resources.visibility.privateTooltip', { ns: 'chat' })}
             renamingValue={renamingValue}
+            source={source}
             onRenameCancel={handleRenameCancel}
             onRenameConfirm={handleRenameConfirm}
             onRenamingValueChange={setRenamingValue}

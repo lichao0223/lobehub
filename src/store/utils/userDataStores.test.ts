@@ -8,6 +8,7 @@ const pageReset = vi.hoisted(() => vi.fn());
 const resourcePermissionReset = vi.hoisted(() => vi.fn());
 const sandboxReset = vi.hoisted(() => vi.fn());
 const statsReset = vi.hoisted(() => vi.fn());
+const nasReset = vi.hoisted(() => vi.fn());
 const tfsReset = vi.hoisted(() => vi.fn());
 const workReset = vi.hoisted(() => vi.fn());
 const channelReset = vi.hoisted(() => vi.fn());
@@ -40,6 +41,7 @@ vi.mock('@/store/image', () => ({ useImageStore: fakeStore() }));
 vi.mock('@/store/integration', () => ({ integrationActions: { reset: vi.fn() } }));
 vi.mock('@/store/library', () => ({ useKnowledgeBaseStore: fakeStore() }));
 vi.mock('@/store/mcpApp/action', () => ({ mcpAppActions: { reset: mcpAppReset } }));
+vi.mock('@/store/nas', () => ({ nasActions: { reset: nasReset } }));
 vi.mock('@/store/mention', () => ({ useMentionStore: fakeStore() }));
 vi.mock('@/store/messenger', () => ({ messengerActions: { reset: vi.fn() } }));
 vi.mock('@/store/notebook', () => ({ useNotebookStore: fakeStore() }));
@@ -72,6 +74,7 @@ describe('stores.reset', () => {
     resourcePermissionReset.mockClear();
     sandboxReset.mockClear();
     statsReset.mockClear();
+    nasReset.mockClear();
     tfsReset.mockClear();
     workReset.mockClear();
     channelReset.mockClear();
@@ -96,6 +99,8 @@ describe('stores.reset', () => {
     expect(sandboxReset).toHaveBeenCalledTimes(1);
     // Another identity must not paint the previous one's usage numbers.
     expect(statsReset).toHaveBeenCalledTimes(1);
+    // A binding, its 3s poll and the last sync's stats are the old user's.
+    expect(nasReset).toHaveBeenCalledTimes(1);
     expect(tfsReset).toHaveBeenCalledTimes(1);
     expect(workReset).toHaveBeenCalledTimes(1);
     // Channel lists and drafts belong to the old identity too.
