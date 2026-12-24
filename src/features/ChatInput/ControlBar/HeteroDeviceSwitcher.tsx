@@ -58,6 +58,7 @@ import { formatLockedControlTooltip } from '../utils/lockedControlTooltip';
 import { autoDispatchPool, summarizeAutoTarget } from './autoTargetSummary';
 import DeviceGroupSubmenu from './DeviceGroupSubmenu';
 import DeviceOptionRow from './DeviceOptionRow';
+import { useDevicePickerOpen } from './devicePickerOpen';
 import { getDevicePoolStatus } from './devicePoolStatus';
 import { type DeviceSwitcherPlacement } from './deviceSwitcherPlacement';
 import ExecutionScopeSwitch from './ExecutionScopeSwitch';
@@ -199,7 +200,7 @@ interface HeteroDeviceSwitcherProps {
 
 const HeteroDeviceSwitcher = memo<HeteroDeviceSwitcherProps>(({ agentId, placement }) => {
   const { t } = useTranslation(['chat', 'setting', 'device']);
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useDevicePickerOpen();
   const navigate = useWorkspaceAwareNavigate();
   const { canUseResource } = useChatInputResourceAccess();
 
@@ -347,6 +348,7 @@ const HeteroDeviceSwitcher = memo<HeteroDeviceSwitcherProps>(({ agentId, placeme
     canShowExecutionTargetSelector,
     executionTarget,
     isWorkspacePreferenceLoading,
+    setOpen,
     supportsSandbox,
     targetUnselected,
   ]);
@@ -396,7 +398,7 @@ const HeteroDeviceSwitcher = memo<HeteroDeviceSwitcherProps>(({ agentId, placeme
       }
       await selectTarget(target, deviceId, localSandbox, afterApply);
     },
-    [editsOthersDefault, selectExecutionTarget, selectTarget],
+    [editsOthersDefault, selectExecutionTarget, selectTarget, setOpen],
   );
 
   // The drive is gone, so the cloud sandbox is always temporary — but a
