@@ -210,11 +210,8 @@ const ManageModal = memo<{ knowledgeBaseId: string }>(({ knowledgeBaseId }) => {
     <>
       <Flexbox gap={12} paddingBlock={12} paddingInline={20}>
         <div {...sx(styles.manageCard)}>
-          <div {...sx(styles.cardHead)}>
-            <div {...sx(styles.cardHeaderText)}>
-              <span {...sx(styles.manageTitle)}>{t('nas.manage.title')}</span>
-              <span {...sx(styles.manageDesc)}>{t('nas.manage.desc')}</span>
-            </div>
+          {/* The modal header already carries the title and description. */}
+          <Flexbox horizontal justify={'flex-end'}>
             <Button
               icon={Plus}
               size={'small'}
@@ -223,7 +220,7 @@ const ManageModal = memo<{ knowledgeBaseId: string }>(({ knowledgeBaseId }) => {
             >
               {t('nas.manage.addBinding')}
             </Button>
-          </div>
+          </Flexbox>
 
           {!bindings ? null : bindings.length === 0 ? (
             <Empty

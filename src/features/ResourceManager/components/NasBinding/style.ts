@@ -342,17 +342,6 @@ export const styles = stylex.create({
     maxWidth: 960,
     padding: densityTokens['--lobe-density-card-padding'],
   },
-  manageDesc: {
-    color: cssVar.colorTextSecondary,
-    fontSize: 12,
-    lineHeight: 1.6,
-  },
-  manageTitle: {
-    color: cssVar.colorText,
-    fontSize: densityTokens['--lobe-density-page-title-font-size'],
-    fontWeight: 600,
-    lineHeight: 1.5,
-  },
   mono: {
     fontFamily: cssVar.fontFamilyCode,
     fontSize: 12,
