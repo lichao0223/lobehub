@@ -47,10 +47,21 @@ export interface NasSourceItem {
 }
 
 /**
- * Admin-console view of a source: adds whether a stored credential exists.
+ * Admin-console view of a source: adds whether a stored credential exists and,
+ * once any binding has completed a sync, the most recent run's time and counters.
  * The password itself is write-only and never leaves the server.
  */
-export type NasSourceItemView = NasSourceItem & { credentialConfigured: boolean };
+export type NasSourceItemView = NasSourceItem & {
+  /** Files added by the most recent sync across this source's bindings. */
+  added?: number;
+  credentialConfigured: boolean;
+  /** ISO timestamp of the most recent sync across this source's bindings. */
+  lastSyncAt?: string | null;
+  /** Files removed by the most recent sync across this source's bindings. */
+  removed?: number;
+  /** Files updated by the most recent sync across this source's bindings. */
+  updated?: number;
+};
 
 /**
  * Create / edit payload for a source.
