@@ -628,18 +628,32 @@ export class ToolExecutionService {
         // Unbound connector credentials can only go to devices in the connector's pool.
         const deviceWorkspaceId = context.userId ? await resolveRunWorkspaceId(context) : undefined;
         const connectorWorkspaceId = relayConnector?.workspaceId;
+        // A workspace connector's credentials belong to its workspace pool, so
+        // the device must be addressed through that same principal. A personal
+        // connector carries the caller's own credentials and may run on any
+        // device the caller can reach — their own machine, or a machine shared
+        // into one of their workspaces — inside a workspace conversation or not.
         const wrongPool =
-          relayConnector !== undefined && deviceWorkspaceId !== connectorWorkspaceId;
+          connectorWorkspaceId !== undefined && deviceWorkspaceId !== connectorWorkspaceId;
+        const personalConnector =
+          relayConnector !== undefined && connectorWorkspaceId === undefined;
+        log(
+          'Device-only MCP %s:%s pool check: deviceWorkspaceId=%s connectorWorkspaceId=%s activeDeviceId=%s wrongPool=%s',
+          identifier,
+          apiName,
+          deviceWorkspaceId ?? 'personal',
+          connectorWorkspaceId ?? 'personal',
+          context.activeDeviceId ?? 'none',
+          wrongPool,
+        );
         const tunnelTarget =
           context.userId && !wrongPool
-            ? await this.resolveMcpTunnelTarget(context, deviceWorkspaceId)
+            ? await this.resolveMcpTunnelTarget(context, deviceWorkspaceId, personalConnector)
             : undefined;
         if (!tunnelTarget) {
-          const message = !wrongPool
-            ? mcpDeviceUnavailableMessage(identifier)
-            : connectorWorkspaceId
-              ? `MCP server '${identifier}' requires a workspace device. Select a device in this workspace and try again.`
-              : `MCP server '${identifier}' requires a personal device. Switch to a personal device for this chat or bind the connector to one in Settings > Connectors, then try again.`;
+          const message = wrongPool
+            ? `MCP server '${identifier}' requires a workspace device. Select a device in this workspace and try again.`
+            : mcpDeviceUnavailableMessage(identifier);
           log('Device-only MCP %s:%s unavailable: %s', identifier, apiName, message);
           return {
             content: message,
@@ -805,7 +819,16 @@ export class ToolExecutionService {
         serverDB: context.serverDB,
         userId: context.userId,
       });
-      return { ...target, workspaceId: binding.workspaceId };
+      // `workspaceId` stays the scope the binding routes within (unset for a
+      // personal binding); the pool the device actually answers under rides in
+      // `pool`, so a personal connector bound to a machine shared into one of
+      // the caller's workspaces is addressed through `workspace:<id>`.
+      return {
+        clientKinds: target.clientKinds,
+        deviceId: target.deviceId,
+        pool: { resolved: true, workspaceId: target.workspaceId },
+        workspaceId: binding.workspaceId,
+      };
     } catch (error) {
       if (error instanceof McpBoundDeviceUnavailableError) return { error: error.message };
       throw error;
@@ -819,8 +842,11 @@ export class ToolExecutionService {
    * device execution plan (`resolveExecutionPlan` returns `kind: 'none'` for
    * chat) even though the user's MCP connectors are still enabled — without a
    * fallback every stdio / local-HTTP tool call in a plain chat would fail.
-   * Fall back to the user's most recently active online PERSONAL device —
-   * workspace runs get no implicit fallback (see inline comment).
+   * Fall back to the user's most recently active online PERSONAL device, or a
+   * machine shared into one of their workspaces (addressed through its own
+   * principal at the gateway). A personal connector's runs are the caller's
+   * own, so it keeps that fallback inside a workspace conversation too; a
+   * workspace pool requires a selected device (see inline comment).
    *
    * Deliberately NOT gated on `context.deviceCapable`: that flag governs the
    * device-TOOL surface (local-system shell/file access). Tunneling an MCP
@@ -831,6 +857,7 @@ export class ToolExecutionService {
   private async resolveMcpTunnelTarget(
     context: ToolExecutionContext,
     workspaceId: string | undefined,
+    personalConnector = false,
   ): Promise<McpTunnelTarget | undefined> {
     if (context.activeDeviceId) {
       // The desktop app and an `lh connect` that reports MCP support run the
@@ -869,15 +896,25 @@ export class ToolExecutionService {
       log('Active device %s cannot run MCP calls; not tunneling to it', context.activeDeviceId);
     }
     // A workspace pool requires a selected device. Only personal pools have
-    // an implicit fallback to another device in the same pool.
-    if (workspaceId) return undefined;
+    // an implicit fallback to another device in the same pool: a personal run,
+    // or a personal connector inside a workspace conversation (its runs are the
+    // caller's, not the workspace's). A workspace connector or plugin MCP in a
+    // workspace run fails closed.
+    if (workspaceId && !personalConnector) return undefined;
     // The scoped device lookup (not the raw gateway pool) is mandatory here: it
     // applies device visibility and merges DB state. No serverDB → can't
     // apply visibility → fail closed.
     if (!context.userId || !context.serverDB) return undefined;
     const device = await findPersonalMcpDevice(context.serverDB, context.userId);
     return device
-      ? { clientKinds: device.clientKinds, deviceId: device.deviceId, workspaceId: undefined }
+      ? {
+          clientKinds: device.clientKinds,
+          deviceId: device.deviceId,
+          // Address the pool the scoped read found it in: a machine shared into
+          // one of the caller's workspaces answers only under workspace:<id>.
+          pool: device.pool,
+          workspaceId: undefined,
+        }
       : undefined;
   }
 
@@ -952,13 +989,22 @@ export class ToolExecutionService {
             toolMessageId: context.toolMessageId,
           }
         : undefined;
+    // Elicitation callbacks authenticate the invocation in its own scope: the
+    // device answers them under the pool it is addressed through, so a
+    // personal run (no workspace scope) on a shared workspace device can never
+    // pass the identity check there. Run such a call plainly instead of
+    // failing it, and delegate only when the invocation's scope IS that pool.
+    const devicePoolWorkspaceId = deviceAddressOf(target);
+    const canRelayElicitation =
+      !devicePoolWorkspaceId || context.workspaceId === devicePoolWorkspaceId;
+    const elicitationWorkspaceId = context.workspaceId ?? devicePoolWorkspaceId;
     const delegation =
-      identity && target.workspaceId
+      identity && canRelayElicitation && devicePoolWorkspaceId
         ? await signMcpDeviceGrant(
             {
               ...identity,
               userId: context.userId!,
-              workspaceId: target.workspaceId,
+              workspaceId: devicePoolWorkspaceId,
               deviceId: target.deviceId,
             },
             deadline,
@@ -974,15 +1020,16 @@ export class ToolExecutionService {
         params: {
           ...toGatewayMcpParams(mcpParams),
           ...(mcpApps && { mcpCall: { mcpApps: true } }),
-          ...(identity && {
-            elicitation: {
-              delegation,
-              identity,
-              deadline,
-              workspaceId: context.workspaceId ?? target.workspaceId,
-              continuation: context.mcpContinuation,
-            },
-          }),
+          ...(identity &&
+            canRelayElicitation && {
+              elicitation: {
+                delegation,
+                identity,
+                deadline,
+                workspaceId: elicitationWorkspaceId,
+                continuation: context.mcpContinuation,
+              },
+            }),
         },
         // Pin the client resolved for this device, so the call never lands on
         // one of its clients that cannot run it.

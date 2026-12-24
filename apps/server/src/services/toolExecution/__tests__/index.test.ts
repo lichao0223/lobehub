@@ -21,6 +21,7 @@ vi.mock('@/server/services/deviceGateway', () => ({
     isConfigured: false,
     queryDeviceList: vi.fn().mockResolvedValue([]),
     // An `lh connect` that predates MCP support reports no `mcp` call type.
+    readDeviceList: vi.fn().mockResolvedValue({ devices: [], ok: true }),
     readDeviceSystemInfo: vi.fn().mockResolvedValue({ ok: true, systemInfo: {} }),
   },
 }));
@@ -516,6 +517,12 @@ describe('ToolExecutionService', () => {
         success: true,
       } as any);
       vi.mocked(getScopedOnlineDevices).mockResolvedValue([]);
+      // Channel probes read through `readDeviceList` (ok/devices); keep it
+      // mirroring each test's `queryDeviceList` fixture.
+      vi.mocked(deviceGateway.readDeviceList).mockImplementation(async (userId, workspaceId) => ({
+        devices: await vi.mocked(deviceGateway.queryDeviceList)(userId, workspaceId),
+        ok: true,
+      }));
     });
 
     it('tunnels a stdio MCP call to the plan-routed device', async () => {
@@ -734,7 +741,7 @@ describe('ToolExecutionService', () => {
         ),
       );
 
-      expect(deviceGateway.queryDeviceList).toHaveBeenCalledWith('user-1', 'ws-1');
+      expect(deviceGateway.readDeviceList).toHaveBeenCalledWith('user-1', 'ws-1');
       expect(deviceGateway.executeMcpCall).not.toHaveBeenCalled();
       expect((result.error as any)?.code).toBe('MCP_DEVICE_UNAVAILABLE');
     });

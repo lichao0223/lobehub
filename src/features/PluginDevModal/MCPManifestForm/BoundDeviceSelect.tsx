@@ -6,12 +6,12 @@ import { useTranslation } from 'react-i18next';
 
 import { useActiveWorkspaceId } from '@/business/client/hooks/useActiveWorkspaceId';
 import AsyncError from '@/components/AsyncError';
+import { useScopedDeviceList } from '@/features/DeviceManager/useScopedDeviceList';
 import {
   ExecutionTargetLabel,
   executionTargetSelectClassNames,
   groupExecutionTargetDevices,
 } from '@/features/ExecutionTargetPicker';
-import { useDeviceList } from '@/store/device';
 
 const AUTO = 'auto';
 const STATUS_PREFIX = 'status:';
@@ -21,7 +21,9 @@ const STATUS_PREFIX = 'status:';
  * the picker lists them. They follow who runs the server, the same split as
  * connector loading:
  *
- * - personal server: the user's personal devices;
+ * - personal server: every device the caller's own runs can reach, like
+ *   `devicePoolForAgent`: their personal devices, their own private workspace
+ *   enrollments, and the workspace devices shared with them;
  * - shared workspace server: the workspace's public devices (a private
  *   enrollment only resolves for the member who enrolled it, while every
  *   member's runs use the server);
@@ -38,7 +40,15 @@ export const bindableMcpDeviceGroups = (
   privateConnector = false,
 ): { private: DeviceListItem[]; shared: DeviceListItem[] } => {
   const groups = groupExecutionTargetDevices(devices);
-  if (!workspaceScoped) return { private: [], shared: groups.personal };
+  if (!workspaceScoped) {
+    // The personal list carries the caller's own private rows only, so
+    // `privateWorkspace` here is theirs. A machine shared into one of their
+    // workspaces is bindable too — the server checks the same rule on save.
+    return {
+      private: [...groups.personal, ...groups.privateWorkspace],
+      shared: groups.publicWorkspace,
+    };
+  }
   return {
     private: privateConnector ? groups.privateWorkspace : [],
     shared: groups.publicWorkspace,
@@ -62,7 +72,11 @@ interface BoundDeviceSelectProps {
 const BoundDeviceSelect = memo<BoundDeviceSelectProps>(({ onChange, privateConnector, value }) => {
   const { t } = useTranslation(['plugin', 'chat']);
   const workspaceScoped = !!useActiveWorkspaceId();
-  const { data, error, isConfirmed, isLoading, mutate } = useDeviceList();
+  // Personal scope reads the cross-workspace aggregate: a machine shared into
+  // one of the caller's workspaces is bindable from a personal connector too.
+  const { data, error, isConfirmed, isLoading, mutate } = useScopedDeviceList(
+    workspaceScoped ? 'workspace' : 'personal',
+  );
   const groups = useMemo(
     () => bindableMcpDeviceGroups(data, workspaceScoped, privateConnector),
     [data, privateConnector, workspaceScoped],
@@ -135,6 +149,16 @@ const BoundDeviceSelect = memo<BoundDeviceSelectProps>(({ onChange, privateConne
               },
             ];
 
+    // In a personal context the shared group lists machines shared into the
+    // caller's workspaces: omit it when they have none, the private group
+    // already explains the empty list.
+    const showSharedGroup = workspaceScoped || groups.shared.length > 0 || devices.length === 0;
+    const sharedGroupLabel = workspaceScoped
+      ? t('chat:heteroAgent.executionTarget.workspaceGroup')
+      : devices.length === 0
+        ? t('chat:heteroAgent.executionTarget.personalGroup')
+        : t('chat:heteroAgent.executionTarget.sharedGroup');
+
     return [
       { label: renderAuto(), title: t('dev.mcp.boundDevice.auto'), value: AUTO },
       ...(isMissing
@@ -157,13 +181,11 @@ const BoundDeviceSelect = memo<BoundDeviceSelectProps>(({ onChange, privateConne
               options: groups.private.map(toOption),
             },
           ]),
-      ...(error
+      ...(error || !showSharedGroup
         ? []
         : [
             {
-              label: workspaceScoped
-                ? t('chat:heteroAgent.executionTarget.workspaceGroup')
-                : t('chat:heteroAgent.executionTarget.personalGroup'),
+              label: sharedGroupLabel,
               options: deviceOptions,
             },
           ]),

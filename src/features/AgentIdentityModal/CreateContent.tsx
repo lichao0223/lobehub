@@ -295,7 +295,13 @@ const CreateAgentIdentityContent = memo<CreateAgentIdentityContentProps>(
             </div>
           </Flexbox>
         ) : (
-          <DeviceField cloudHost={form.cloudHost} value={form.device} onChange={form.setDevice} />
+          <DeviceField
+            cloudHost={form.cloudHost}
+            selectedDeviceId={form.selectedDeviceId}
+            value={form.device}
+            onChange={form.setDevice}
+            onSelectDevice={form.setSelectedDevice}
+          />
         )}
         <CreateVisibilityField state={visibilityState} />
         {!boundDevice && (

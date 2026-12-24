@@ -1892,10 +1892,13 @@ export default {
   'settingAgent.device.cloudHost.desc':
     'Keeps its files, keeps running while you are away, sleeps when idle.',
   'settingAgent.device.cloudHost.locked': 'Plus and up',
+  'settingAgent.device.existing.title': 'Existing devices',
+  'settingAgent.device.existing.empty': 'No devices yet.',
+  'settingAgent.device.existing.emptyWorkspace': 'No devices are shared to this workspace yet.',
+  'settingAgent.device.existing.selectedDesc': 'The new agent will always run on this machine.',
   'settingAgent.device.sandbox.title': 'Cloud sandbox',
   'settingAgent.device.sandbox.desc':
     'A temporary environment; its files are discarded when the session ends.',
-  'settingAgent.device.sandbox.free': 'Free for now',
   'settingAgent.device.local.title': 'This computer',
   'settingAgent.device.local.desc': 'Uses the files and tools on this computer.',
   'settingAgent.device.auto.title': 'Auto',

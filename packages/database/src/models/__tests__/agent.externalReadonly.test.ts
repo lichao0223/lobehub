@@ -1,9 +1,10 @@
 // @vitest-environment node
 import { eq } from 'drizzle-orm';
+import type { PartialDeep } from 'type-fest';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { getTestDB } from '../../core/getTestDB';
-import { agents, users } from '../../schemas';
+import { type AgentItem, agents, users } from '../../schemas';
 import type { LobeChatDatabase } from '../../type';
 import { AgentModel } from '../agent';
 import { createAgentModelContext } from '../agent/context';
@@ -14,6 +15,7 @@ import {
   assertExternalAgentWritable,
   isExternalAgentMetadata,
   isPinOnlyPatch,
+  isRuntimeEnvOnlyPatch,
   runAsExternalMirror,
 } from '../agent/externalGuard';
 
@@ -71,6 +73,39 @@ describe('isPinOnlyPatch', () => {
   });
 });
 
+describe('isRuntimeEnvOnlyPatch', () => {
+  it('只含 executionTarget / boundDeviceId 的补丁放行', () => {
+    expect(isRuntimeEnvOnlyPatch({ agencyConfig: { executionTarget: 'device' } })).toBe(true);
+    expect(
+      isRuntimeEnvOnlyPatch({
+        agencyConfig: { boundDeviceId: 'dev-1', executionTarget: 'device' },
+      }),
+    ).toBe(true);
+    expect(isRuntimeEnvOnlyPatch({ agencyConfig: { boundDeviceId: 'dev-1' } })).toBe(true);
+    expect(isRuntimeEnvOnlyPatch({ agencyConfig: { boundDeviceId: undefined } })).toBe(false);
+  });
+
+  it('带其他 agencyConfig 键或外层字段的补丁不算运行环境', () => {
+    expect(
+      isRuntimeEnvOnlyPatch({
+        agencyConfig: { executionTarget: 'device', heterogeneousProvider: { type: 'codex' } },
+      }),
+    ).toBe(false);
+    expect(
+      isRuntimeEnvOnlyPatch({ agencyConfig: { heterogeneousProvider: { type: 'codex' } } }),
+    ).toBe(false);
+    expect(isRuntimeEnvOnlyPatch({ agencyConfig: { executionTarget: 'device', other: 'x' } })).toBe(
+      false,
+    );
+    expect(isRuntimeEnvOnlyPatch({ title: 'x', agencyConfig: { boundDeviceId: 'dev-1' } })).toBe(
+      false,
+    );
+    expect(isRuntimeEnvOnlyPatch({ agencyConfig: null })).toBe(false);
+    expect(isRuntimeEnvOnlyPatch({ agencyConfig: {} })).toBe(false);
+    expect(isRuntimeEnvOnlyPatch(undefined)).toBe(false);
+  });
+});
+
 describe('assertExternalAgentWritable', () => {
   const guardCtx = () => createAgentModelContext({ db: serverDB, userId });
 
@@ -110,6 +145,23 @@ describe('assertExternalAgentWritable', () => {
     ).resolves.toBeUndefined();
   });
 
+  it('只含运行环境键的补丁放行', async () => {
+    await expect(
+      assertExternalAgentWritable(guardCtx(), EXTERNAL_ID, {
+        agencyConfig: { boundDeviceId: 'dev-1', executionTarget: 'device' },
+      }),
+    ).resolves.toBeUndefined();
+  });
+
+  it('运行环境键混入其他字段仍拦', async () => {
+    await expect(
+      assertExternalAgentWritable(guardCtx(), EXTERNAL_ID, {
+        agencyConfig: { boundDeviceId: 'dev-1' },
+        title: '本地改名',
+      }),
+    ).rejects.toThrow(AgentExternalReadOnlyError);
+  });
+
   it('镜像同步作用域内放行', async () => {
     await runAsExternalMirror(() => assertExternalAgentWritable(guardCtx(), EXTERNAL_ID));
   });
@@ -131,6 +183,30 @@ describe('外部助理的写路径被硬拦', () => {
 
     expect(error).toBeInstanceOf(AgentExternalReadOnlyError);
     expect((await readAgent(EXTERNAL_ID))?.title).toBe('外部助理');
+  });
+
+  it('updateConfig 带运行环境键 + 镜像字段仍抛 AGENT_EXTERNAL_READONLY', async () => {
+    const model = new AgentModel(serverDB, userId);
+    const patches: PartialDeep<AgentItem>[] = [
+      { agencyConfig: { boundDeviceId: 'dev-1' }, title: '本地改名' },
+      { agencyConfig: { boundDeviceId: 'dev-1' }, description: '本地描述' },
+      { agencyConfig: { boundDeviceId: 'dev-1' }, systemRole: '本地角色' },
+      { agencyConfig: { boundDeviceId: 'dev-1' }, metadata: { externalSource: 'tellhow' } },
+      { agencyConfig: { boundDeviceId: 'dev-1' }, avatar: 'avatar://x' },
+      { agencyConfig: { boundDeviceId: 'dev-1' }, slug: 'renamed' },
+      { agencyConfig: { heterogeneousProvider: { type: 'codex' } } },
+      { agencyConfig: { executionTarget: 'device', heterogeneousProvider: { type: 'codex' } } },
+    ];
+
+    for (const patch of patches) {
+      await expect(model.updateConfig(EXTERNAL_ID, patch)).rejects.toThrow(
+        AgentExternalReadOnlyError,
+      );
+    }
+
+    const row = await readAgent(EXTERNAL_ID);
+    expect(row?.title).toBe('外部助理');
+    expect(row?.agencyConfig).toBeFalsy();
   });
 
   it('update(title) 抛 AGENT_EXTERNAL_READONLY', async () => {
@@ -201,6 +277,33 @@ describe('§7.4 必须放行的例外', () => {
     await expect(model.update(EXTERNAL_ID, { pinned: true, title: '改名' })).rejects.toThrow(
       AgentExternalReadOnlyError,
     );
+  });
+
+  it('updateConfig 只改运行环境键（执行目标 + 设备绑定）允许', async () => {
+    const model = new AgentModel(serverDB, userId);
+    await model.updateConfig(EXTERNAL_ID, {
+      agencyConfig: { executionTarget: 'device', boundDeviceId: 'dev-1' },
+    });
+
+    const row = await readAgent(EXTERNAL_ID);
+    expect(row?.agencyConfig?.executionTarget).toBe('device');
+    expect(row?.agencyConfig?.boundDeviceId).toBe('dev-1');
+    // 镜像字段没有被这次写入带偏
+    expect(row?.title).toBe('外部助理');
+    expect(row?.metadata).toEqual(EXTERNAL_SOURCE);
+  });
+
+  it('之后再改运行设备只带 agencyConfig 运行环境键照样允许', async () => {
+    const model = new AgentModel(serverDB, userId);
+    await model.updateConfig(EXTERNAL_ID, {
+      agencyConfig: { executionTarget: 'device', boundDeviceId: 'dev-1' },
+    });
+    await model.updateConfig(EXTERNAL_ID, {
+      agencyConfig: { executionTarget: 'device', boundDeviceId: 'dev-2' },
+    });
+
+    const row = await readAgent(EXTERNAL_ID);
+    expect(row?.agencyConfig?.boundDeviceId).toBe('dev-2');
   });
 
   it('duplicate 出来的副本不带 externalSource', async () => {
