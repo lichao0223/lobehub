@@ -21,6 +21,7 @@ import {
   type CreateAgentDevice,
   createAgentDeviceAgencyConfig,
   type PreboundAgentDevice,
+  type SelectedAgentDevice,
 } from './createDevice';
 
 /** Uploaded avatars go through a server action, which caps the body at 1MB. */
@@ -84,10 +85,18 @@ const resolveLocalDeviceId = async (): Promise<string | undefined> => {
 const isWorkspaceLocalDevice = (device: CreateAgentDevice) =>
   device === 'local' && !!getActiveWorkspaceId();
 
-const isWorkspacePrivatePreboundOnPublicAgent = (
-  boundDevice: PreboundAgentDevice | undefined,
+const isWorkspacePrivateDeviceOnPublicAgent = (
+  device: Pick<PreboundAgentDevice, 'visibility'> | undefined,
   visibility: 'private' | 'public' | undefined,
-) => boundDevice?.visibility === 'private' && visibility === 'public' && !!getActiveWorkspaceId();
+) => device?.visibility === 'private' && visibility === 'public' && !!getActiveWorkspaceId();
+
+/**
+ * A workspace agent cannot bind a personal device (its id carries another
+ * identity); the device pool already excludes those rows, so a stale pick from
+ * before a workspace switch falls back to the built-in target instead.
+ */
+const isBindableSelectedDevice = (device: SelectedAgentDevice | undefined) =>
+  !!device && !(getActiveWorkspaceId() && device.scope === 'personal');
 
 /**
  * Drives the create-agent form: avatar, the identity fields the edit form has,
@@ -126,10 +135,12 @@ export const useCreateAgentIdentityForm = ({
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [slug, setSlug] = useState('');
-  const [device, setDevice] = useState<CreateAgentDevice>(isDesktop ? 'local' : 'auto');
+  const [device, setDeviceState] = useState<CreateAgentDevice>(isDesktop ? 'local' : 'auto');
+  const [selectedDevice, setSelectedDeviceState] = useState<SelectedAgentDevice>();
   const [createdAgentId, setCreatedAgentId] = useState<string>();
   const [createdVisibility, setCreatedVisibility] = useState<'private' | 'public'>();
   const [createdDevice, setCreatedDevice] = useState<CreateAgentDevice | 'device'>();
+  const [createdDeviceId, setCreatedDeviceId] = useState<string>();
   // The cloud host already created for this agent: a bind that failed is retried
   // on the next submit instead of asking for a second host.
   const provisionedDeviceIdRef = useRef<string>(undefined);
@@ -140,6 +151,18 @@ export const useCreateAgentIdentityForm = ({
   const setAvatar = (next?: string) => {
     setAvatarState(next || initialAvatar);
   };
+
+  const setDevice = (next: CreateAgentDevice) => {
+    setSelectedDeviceState(undefined);
+    setDeviceState(next);
+  };
+
+  const selectDevice = (next: SelectedAgentDevice | undefined) => {
+    setSelectedDeviceState(next);
+  };
+
+  const bindableSelectedDevice = () =>
+    isBindableSelectedDevice(selectedDevice) ? selectedDevice : undefined;
 
   /** Resolves to the reason the image was not applied, for the caller to show under the picker. */
   const uploadAvatar = async (file: File): Promise<'failed' | 'tooLarge' | void> => {
@@ -185,11 +208,17 @@ export const useCreateAgentIdentityForm = ({
 
   /** Write the device pick onto an agent that already exists. */
   const persistDevice = async (agentId: string) => {
-    const agencyConfig = createAgentDeviceAgencyConfig(
-      device,
-      device === 'local' ? await resolveLocalDeviceId() : undefined,
-    );
-    if (isWorkspaceLocalDevice(device)) {
+    const selected = bindableSelectedDevice();
+    const agencyConfig = selected
+      ? createAgentDeviceAgencyConfig('device', selected.deviceId)
+      : createAgentDeviceAgencyConfig(
+          device,
+          device === 'local' ? await resolveLocalDeviceId() : undefined,
+        );
+    const memberOverride = selected
+      ? isWorkspacePrivateDeviceOnPublicAgent(selected, visibility)
+      : isWorkspaceLocalDevice(device);
+    if (memberOverride) {
       const { updateWorkspaceUserPreference, workspaceUserPreference } = useUserStore.getState();
       const overrides = workspaceUserPreference.agentDeviceOverrides;
       await updateWorkspaceUserPreference({
@@ -201,7 +230,8 @@ export const useCreateAgentIdentityForm = ({
     } else {
       await updateAgentConfigById(agentId, { agencyConfig }, { rethrow: true });
     }
-    setCreatedDevice(device);
+    setCreatedDevice(selected ? 'device' : device);
+    setCreatedDeviceId(selected?.deviceId);
   };
 
   const submit = async () => {
@@ -215,6 +245,7 @@ export const useCreateAgentIdentityForm = ({
         title: title.trim(),
       };
 
+      const selected = bindableSelectedDevice();
       let agentId = createdAgentId;
       if (agentId) {
         await updateAgentMeta(agentId, meta);
@@ -224,7 +255,10 @@ export const useCreateAgentIdentityForm = ({
           await agentService.setAgentVisibility(agentId, visibility);
           setCreatedVisibility(visibility);
         }
-        if (!boundDevice && device !== createdDevice && device !== 'cloudHost') {
+        const deviceChanged = selected
+          ? selected.deviceId !== createdDeviceId
+          : device !== createdDevice && device !== 'cloudHost';
+        if (!boundDevice && deviceChanged) {
           await persistDevice(agentId);
         }
       } else {
@@ -233,15 +267,17 @@ export const useCreateAgentIdentityForm = ({
         // write, to the member's override. A cloud host is provisioned once
         // the agent it is for exists (below, after the slug), so the agent is
         // created chat-only: an unset target would fall back to a machine.
-        const workspaceLocal = !boundDevice && isWorkspaceLocalDevice(device);
-        const workspacePrivateOverride = isWorkspacePrivatePreboundOnPublicAgent(
-          boundDevice,
-          visibility,
-        );
-        const agencyConfig = boundDevice
+        const directDeviceId = boundDevice?.deviceId ?? selected?.deviceId;
+        const workspacePrivateOverride = boundDevice
+          ? isWorkspacePrivateDeviceOnPublicAgent(boundDevice, visibility)
+          : selected
+            ? isWorkspacePrivateDeviceOnPublicAgent(selected, visibility)
+            : false;
+        const workspaceLocal = !directDeviceId && isWorkspaceLocalDevice(device);
+        const agencyConfig = directDeviceId
           ? workspacePrivateOverride
             ? undefined
-            : { boundDeviceId: boundDevice.deviceId, executionTarget: 'device' as const }
+            : createAgentDeviceAgencyConfig('device', directDeviceId)
           : workspaceLocal
             ? undefined
             : createAgentDeviceAgencyConfig(
@@ -255,7 +291,7 @@ export const useCreateAgentIdentityForm = ({
         }));
         setCreatedAgentId(agentId);
         setCreatedVisibility(visibility);
-        if (boundDevice) {
+        if (directDeviceId) {
           if (workspacePrivateOverride) {
             const { updateWorkspaceUserPreference, workspaceUserPreference } =
               useUserStore.getState();
@@ -265,13 +301,14 @@ export const useCreateAgentIdentityForm = ({
                 ...overrides,
                 [agentId]: {
                   ...overrides?.[agentId],
-                  boundDeviceId: boundDevice.deviceId,
+                  boundDeviceId: directDeviceId,
                   executionTarget: 'device',
                 },
               },
             });
           }
           setCreatedDevice('device');
+          setCreatedDeviceId(directDeviceId);
         } else if (workspaceLocal) await persistDevice(agentId);
         else if (device !== 'cloudHost') setCreatedDevice(device);
       }
@@ -292,11 +329,12 @@ export const useCreateAgentIdentityForm = ({
 
       // The host comes last: its dialog is the one step that is not the form's
       // own, and the agent it is for must be complete before it opens.
-      const landedDevice: CreateAgentDevice | 'device' = boundDevice
-        ? 'device'
-        : device === 'cloudHost' && createdDevice !== 'cloudHost'
-          ? await provisionCloudHost(agentId)
-          : device;
+      const landedDevice: CreateAgentDevice | 'device' =
+        boundDevice || selected
+          ? 'device'
+          : device === 'cloudHost' && createdDevice !== 'cloudHost'
+            ? await provisionCloudHost(agentId)
+            : device;
 
       await refreshAgentList();
       onCreated(agentId, { device: landedDevice });
@@ -323,9 +361,11 @@ export const useCreateAgentIdentityForm = ({
       title,
     },
     saving,
+    selectedDeviceId: selectedDevice?.deviceId,
     setAvatar,
     setDescription,
     setDevice,
+    setSelectedDevice: selectDevice,
     setName,
     setSlug: (value: string) => {
       setSlug(value);
