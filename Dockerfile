@@ -50,7 +50,31 @@ RUN if [ "$INSTALL_TFS_CURL" = true ]; then \
       rm -rf /var/lib/apt/lists/* /tmp/curl-dependencies; \
     fi
 
-## Builder image, install all the dependencies and build the app
+# smbclient is invoked by the NAS service from the scratch runtime. Keep its ELF
+# loader, direct libraries, and Samba's dlopen modules together so BusyBox's libc
+# never replaces the Debian-built dependency closure.
+RUN set -e && \
+      apt-get update && apt-get install --no-install-recommends -y smbclient && \
+      ldd /usr/bin/smbclient > /tmp/smbclient-dependencies && \
+      ! grep -q 'not found' /tmp/smbclient-dependencies && \
+      mkdir -p /distroless/usr/bin /distroless/opt/smb/bin /distroless/opt/smb/lib && \
+      cp /usr/bin/smbclient /distroless/opt/smb/bin/ && \
+      cp -L $(awk '$3 ~ /^\// { print $3 }' /tmp/smbclient-dependencies) /distroless/opt/smb/lib/ && \
+      cp -L $(awk '$1 ~ /^\// { print $1 }' /tmp/smbclient-dependencies) /distroless/opt/smb/ld.so && \
+      for samba_dir in /usr/lib/*/samba /lib/*/samba; do \
+        if [ -d "$samba_dir" ]; then \
+          arch_dir="$(basename "$(dirname "$samba_dir")")"; \
+          target="/distroless/opt/smb/lib/$arch_dir/samba"; \
+          mkdir -p "$target"; \
+          cp -a "$samba_dir"/. "$target/"; \
+          mkdir -p "/distroless/usr/lib/$arch_dir"; \
+          ln -sfn "/opt/smb/lib/$arch_dir/samba" "/distroless/usr/lib/$arch_dir/samba"; \
+        fi; \
+      done && \
+      printf '#!/bin/sh\nfor samba_dir in /opt/smb/lib/*/samba; do\n  if [ -d "$samba_dir" ]; then\n    exec /opt/smb/ld.so --library-path "/opt/smb/lib:$samba_dir" /opt/smb/bin/smbclient "$@"\n  fi\ndone\nexec /opt/smb/ld.so --library-path /opt/smb/lib /opt/smb/bin/smbclient "$@"\n' > /distroless/usr/bin/smbclient && \
+      chmod 755 /distroless/usr/bin/smbclient && \
+      rm -rf /var/lib/apt/lists/* /tmp/smbclient-dependencies
+
 FROM base AS builder
 
 ARG USE_CN_MIRROR
@@ -213,7 +237,8 @@ ENV APP_URL="" \
     DEFAULT_AGENT_CONFIG="" \
     SYSTEM_AGENT="" \
     FEATURE_FLAGS="" \
-    PROXY_URL=""
+    PROXY_URL="" \
+    SMB_CLIENT_BIN="/usr/bin/smbclient"
 
 # Database
 ENV KEY_VAULTS_SECRET="" \

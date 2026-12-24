@@ -8,6 +8,7 @@ import { adminDeviceShareProcedures } from './deviceShare';
 import { adminFeatureGateProcedures } from './featureGates';
 import { adminLabsProcedures } from './labs';
 import { adminModelServiceProcedures } from './modelService';
+import { adminNasSourceProcedures } from './nasSources';
 import { adminNetworkProxyProcedures } from './networkProxy';
 import { adminTaskTemplateProcedures } from './taskTemplates';
 import { adminUserProcedures } from './users';
@@ -24,6 +25,7 @@ export const adminConsoleRouter = router({
   ...adminUserProcedures,
   ...adminModelServiceProcedures,
   ...adminNetworkProxyProcedures,
+  ...adminNasSourceProcedures,
   ...adminLabsProcedures,
   ...adminFeatureGateProcedures,
   ...adminTaskTemplateProcedures,
