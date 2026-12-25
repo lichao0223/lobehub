@@ -86,6 +86,22 @@ describe('LobeAzureAI', () => {
       });
     });
 
+    it('should strip the internal family field before sending to Azure AI', async () => {
+      const mockPost = vi.fn().mockResolvedValue({ body: { choices: [] } });
+
+      vi.spyOn(instance.client, 'path').mockReturnValue({ post: mockPost } as any);
+
+      await instance.chat({
+        family: 'deepseek',
+        messages: [{ content: 'Hello', role: 'user' }],
+        model: 'gpt-4',
+        stream: false,
+      });
+
+      const requestBody = mockPost.mock.calls[0][0].body;
+      expect(requestBody).not.toHaveProperty('family');
+    });
+
     it('should handle generic errors', async () => {
       const mockError = new Error('Network error');
 
