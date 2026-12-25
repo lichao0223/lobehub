@@ -113,6 +113,8 @@ const fileArmColumns = {
   editorData: d.editorData,
   embeddingTaskId: f.embeddingTaskId,
   fileId: sql<string | null>`${f.id}`.as('file_id'),
+  /** Origin column of the files table (`'nas'` for NAS-imported files); null for pages. */
+  fileSource: sql<string | null>`${f.source}`.as('file_source'),
   fileType: f.fileType,
   folderRank: sql<number>`CASE WHEN ${f.fileType} = 'custom/folder' THEN 0 ELSE 1 END`.as(
     'folder_rank',
@@ -168,6 +170,7 @@ const documentArmColumns = {
   editorData: d.editorData,
   embeddingTaskId: sql<string | null>`NULL::uuid`.as('embedding_task_id'),
   fileId: d.fileId,
+  fileSource: sql<string | null>`NULL::text`.as('file_source'),
   fileType: d.fileType,
   folderRank: sql<number>`CASE WHEN ${d.fileType} = 'custom/folder' THEN 0 ELSE 1 END`.as(
     'folder_rank',
@@ -223,6 +226,8 @@ interface KnowledgeRow {
   editorData: Record<string, any> | null;
   embeddingTaskId: string | null;
   fileId: string | null;
+  /** Origin of the backing file row (`'nas'` for NAS imports); pages have none. */
+  fileSource: string | null;
   fileType: string;
   folderRank: number;
   hasChildren: boolean;
@@ -277,6 +282,11 @@ export interface KnowledgeItem {
   editorData?: Record<string, any> | null;
   embeddingTaskId?: string | null;
   fileId?: string | null;
+  /**
+   * Origin of the backing file row (`'nas'` for NAS imports); absent for
+   * documents that do not back a file. UI reads it to badge rows.
+   */
+  fileSource?: string | null;
   fileType: string;
   /**
    * Whether any document or file row names this row as its parent. Folders are
@@ -366,6 +376,7 @@ const toKnowledgeItem = (row: KnowledgeRow): KnowledgeItem => ({
   editorData: row.editorData,
   embeddingTaskId: row.embeddingTaskId,
   fileId: row.fileId,
+  fileSource: row.fileSource,
   fileType: row.fileType,
   hasChildren: Boolean(row.hasChildren),
   id: row.id,

@@ -1,6 +1,7 @@
-import type { LobeAgentAgencyConfig } from '@lobechat/types';
+import type { DeviceListItem, DeviceScope, LobeAgentAgencyConfig } from '@lobechat/types';
 
 import type { CreateAgentCloudHostState } from '@/business/client/hooks/useBusinessCreateAgentCloudHost';
+import { devicePoolForAgent } from '@/features/ExecutionTargetPicker';
 
 /**
  * Where a new agent runs, as the create form offers it. `cloudHost` is a
@@ -14,6 +15,16 @@ export interface PreboundAgentDevice {
   deviceId: string;
   displayName?: string | null;
   isCloud?: boolean;
+  visibility?: 'private' | 'public';
+}
+
+/**
+ * An existing device picked on the create form's device list. It is bound
+ * directly (`executionTarget: 'device'`) instead of a built-in target row.
+ */
+export interface SelectedAgentDevice {
+  deviceId: string;
+  scope?: DeviceScope;
   visibility?: 'private' | 'public';
 }
 
@@ -34,6 +45,30 @@ export const resolveCreateAgentDeviceOptions = (
   if (cloudHost === 'available') return ['cloudHost', ...base];
   if (cloudHost === 'locked') return [...base, 'cloudHost'];
   return base;
+};
+
+/**
+ * The existing devices the create form offers: the ones the new agent's runs
+ * can reach (`devicePoolForAgent`). A workspace agent only sees its own
+ * workspace's pool, so a row naming another workspace is dropped even if a
+ * caller passed the cross-workspace aggregate.
+ */
+export const resolveCreateAgentDevicePool = (
+  devices: DeviceListItem[] | undefined,
+  workspaceAgent: boolean,
+  activeWorkspaceId?: string,
+): DeviceListItem[] => {
+  const scoped =
+    workspaceAgent && activeWorkspaceId
+      ? (devices ?? []).filter(
+          (device) =>
+            device.scope !== 'workspace' ||
+            !device.workspaceId ||
+            device.workspaceId === activeWorkspaceId,
+        )
+      : devices;
+
+  return devicePoolForAgent(scoped, workspaceAgent);
 };
 
 /**
@@ -65,14 +100,15 @@ export const stepCreateAgentDevice = (
  * machine's gateway device id when it is known, so a run dispatched from the
  * web can still route to this desktop. `cloudHost` binds the host once it is
  * provisioned; until then the agent runs on `auto`, as it does when the user
- * leaves the provisioning without a host. No pick writes `none`: an agent in
- * agent mode always has somewhere to run (`keepsNoneTarget`).
+ * leaves the provisioning without a host. `device` binds an existing device
+ * picked on the form. No pick writes `none`: an agent in agent mode always has
+ * somewhere to run (`keepsNoneTarget`).
  */
 export const createAgentDeviceAgencyConfig = (
-  device: CreateAgentDevice,
+  device: CreateAgentDevice | 'device',
   boundDeviceId?: string,
 ): LobeAgentAgencyConfig => {
-  if (device === 'cloudHost') {
+  if (device === 'cloudHost' || device === 'device') {
     return boundDeviceId
       ? { boundDeviceId, executionTarget: 'device' }
       : { executionTarget: 'auto' };

@@ -300,7 +300,7 @@ export const updateConfig = async (
   input: PartialDeep<AgentItem> | undefined | null,
   replaceWorkingDirDeviceIds?: string[],
 ) => {
-  await assertExternalAgentWritable(ctx, agentId);
+  await assertExternalAgentWritable(ctx, agentId, input);
   if (!input || Object.keys(input).length === 0) return;
 
   const data = stripImmutableFields(input);

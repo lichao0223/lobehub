@@ -27,6 +27,7 @@ import {
   ownCredentialRun,
 } from './managedCredentialCommand';
 import { mcpDeviceRelay } from './mcpDeviceRelay';
+import { nasSweep } from './nasSweep';
 import { openapi } from './openapi';
 import { pageCollab } from './pageCollab';
 import { qqPassive } from './qqPassive';
@@ -63,6 +64,7 @@ export const redisService = {
   heteroControl,
   heteroTraceLog,
   inboundWebhook,
+  nasSweep,
   linear,
   managedCredentialCommand,
   managedCredentialRun,

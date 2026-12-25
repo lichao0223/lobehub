@@ -1,11 +1,32 @@
+import type { DeviceListItem } from '@lobechat/types';
 import { describe, expect, it } from 'vitest';
 
 import {
   createAgentDeviceAgencyConfig,
   resolveCreateAgentDeviceOptions,
+  resolveCreateAgentDevicePool,
   resolveCreatedAgentPath,
   stepCreateAgentDevice,
 } from './createDevice';
+
+const device = (overrides: Partial<DeviceListItem>): DeviceListItem =>
+  ({
+    channels: [],
+    defaultCwd: null,
+    deviceId: 'device',
+    enroller: null,
+    friendlyName: null,
+    hostname: null,
+    identitySource: null,
+    lastSeen: '',
+    online: true,
+    platform: null,
+    registered: true,
+    scope: 'personal',
+    visibility: null,
+    workingDirs: [],
+    ...overrides,
+  }) as DeviceListItem;
 
 describe('resolveCreateAgentDeviceOptions', () => {
   it('leads with auto, lists no cloud host by default, and never offers this computer on the web', () => {
@@ -86,6 +107,65 @@ describe('createAgentDeviceAgencyConfig', () => {
       executionTarget: 'device',
     });
     expect(createAgentDeviceAgencyConfig('cloudHost')).toEqual({ executionTarget: 'auto' });
+  });
+
+  it('binds a picked existing device as a device target', () => {
+    expect(createAgentDeviceAgencyConfig('device', 'dev-shared')).toEqual({
+      boundDeviceId: 'dev-shared',
+      executionTarget: 'device',
+    });
+    expect(createAgentDeviceAgencyConfig('device')).toEqual({ executionTarget: 'auto' });
+  });
+});
+
+describe('resolveCreateAgentDevicePool', () => {
+  it('gives a personal agent its own devices, then the workspace devices shared with it', () => {
+    const own = device({ deviceId: 'own' });
+    const shared = device({
+      deviceId: 'shared',
+      scope: 'workspace',
+      visibility: 'public',
+      workspaceId: 'ws-1',
+    });
+
+    expect(resolveCreateAgentDevicePool([shared, own], false).map((item) => item.deviceId)).toEqual(
+      ['own', 'shared'],
+    );
+  });
+
+  it('keeps a workspace agent on its own workspace and never lists another workspace or a personal device', () => {
+    const privateRow = device({
+      deviceId: 'ws-private',
+      scope: 'workspace',
+      visibility: 'private',
+      workspaceId: 'ws-1',
+    });
+    const publicRow = device({
+      deviceId: 'ws-public',
+      scope: 'workspace',
+      visibility: 'public',
+      workspaceId: 'ws-1',
+    });
+    const otherWorkspace = device({
+      deviceId: 'other-ws',
+      scope: 'workspace',
+      visibility: 'public',
+      workspaceId: 'ws-2',
+    });
+    const personal = device({ deviceId: 'own' });
+
+    expect(
+      resolveCreateAgentDevicePool(
+        [personal, otherWorkspace, publicRow, privateRow],
+        true,
+        'ws-1',
+      ).map((item) => item.deviceId),
+    ).toEqual(['ws-private', 'ws-public']);
+  });
+
+  it('returns an empty pool for an empty device list', () => {
+    expect(resolveCreateAgentDevicePool(undefined, false)).toEqual([]);
+    expect(resolveCreateAgentDevicePool([], true, 'ws-1')).toEqual([]);
   });
 });
 

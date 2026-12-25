@@ -29,7 +29,12 @@ const EnvironmentEditor = memo(() => {
   const agentId = useAgentStore((s) => s.activeAgentId || '');
   const isExternal = useIsExternalAgent(agentId);
   const { allowed: hasEditPermission } = usePermission('edit_own_content');
-  const canEdit = hasEditPermission && !isExternal;
+  // CUST-029 §7.4：外部镜像助理的只读只拦对端权威字段（标题 / 角色 / 技能等）。
+  // 运行环境（`executionTarget` / `boundDeviceId`）是对端平台没有的本地配置，
+  // 设备绑定对外部助理同样可编辑；只有 `heterogeneousProvider` 的 CLI 配置
+  // （命令 / env）仍保持禁用 —— 数据层对非运行环境键也继续拦截。
+  const canEditDeviceBinding = hasEditPermission;
+  const canEditProviderConfig = hasEditPermission && !isExternal;
   const config = useAgentStore(agentSelectors.getAgentConfigById(agentId), isEqual);
   const updateAgentConfigById = useAgentStore((s) => s.updateAgentConfigById);
   const isHeterogeneous = useAgentStore(agentSelectors.isCurrentAgentHeterogeneous);
@@ -55,7 +60,7 @@ const EnvironmentEditor = memo(() => {
       device.visibility === 'private');
 
   const updateHeterogeneousCommand = async (command: string) => {
-    if (!canEdit) return;
+    if (!canEditProviderConfig) return;
     if (!heterogeneousProvider) return;
     await updateAgentConfigById(agentId, {
       agencyConfig: {
@@ -65,7 +70,7 @@ const EnvironmentEditor = memo(() => {
   };
 
   const updateHeterogeneousEnv = async (env: Record<string, string>) => {
-    if (!canEdit) return;
+    if (!canEditProviderConfig) return;
     if (!heterogeneousProvider) return;
     await updateAgentConfigById(agentId, {
       agencyConfig: {
@@ -75,7 +80,7 @@ const EnvironmentEditor = memo(() => {
   };
 
   const switchToSubscription = async () => {
-    if (!canEdit || !heterogeneousProvider) return;
+    if (!canEditProviderConfig || !heterogeneousProvider) return;
     await updateAgentConfigById(agentId, {
       agencyConfig: {
         heterogeneousProvider: { ...heterogeneousProvider, authMode: 'subscription' },
@@ -83,9 +88,12 @@ const EnvironmentEditor = memo(() => {
     });
   };
 
+  // `updateConfig` 对 `agencyConfig` 做 deep-merge，只送运行环境键即可；
+  // 外部镜像助理的只读守卫只放行这一对键（CUST-029 §7.4）。
   const updateBoundDeviceId = async (boundDeviceId: string) => {
+    if (!canEditDeviceBinding) return;
     await updateAgentConfigById(agentId, {
-      agencyConfig: { ...config?.agencyConfig, boundDeviceId, executionTarget: 'device' },
+      agencyConfig: { boundDeviceId, executionTarget: 'device' },
     });
   };
 
@@ -145,7 +153,9 @@ const EnvironmentEditor = memo(() => {
             where the environment that cannot use it was picked. */}
         {executionTarget.isApiAuthBlocked && (
           <ApiAuthLocalOnlyNotice
-            onUseSubscription={canEdit ? () => void switchToSubscription() : undefined}
+            onUseSubscription={
+              canEditProviderConfig ? () => void switchToSubscription() : undefined
+            }
           />
         )}
         {renderHeterogeneousPanelBody()}
@@ -204,7 +214,7 @@ const EnvironmentEditor = memo(() => {
           <>
             <AgentEnvironment
               agentId={agentId}
-              canEdit={canEdit}
+              canEdit={canEditProviderConfig}
               executionTarget={executionTarget}
               provider={heterogeneousProvider}
               view={scopeView}
@@ -223,7 +233,7 @@ const EnvironmentEditor = memo(() => {
           // A LobeHub agent: the model runs here, its tools reach the environment picked here.
           <AgentEnvironment
             agentId={agentId}
-            canEdit={canEdit}
+            canEdit={canEditProviderConfig}
             executionTarget={executionTarget}
             view={scopeView}
           />

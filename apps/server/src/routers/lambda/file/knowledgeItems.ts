@@ -11,7 +11,7 @@ import { withScopedPermission } from '@/business/server/trpc-middlewares/rbacPer
 import { serverDBEnv } from '@/config/db';
 import { router } from '@/libs/trpc/lambda';
 import { createResourceContentPreview } from '@/server/utils/resourceContentPreview';
-import type { FileListItem, KnowledgeItemStatus } from '@/types/files';
+import type { FileListItem, FileSource, KnowledgeItemStatus } from '@/types/files';
 import { QueryFileListSchema } from '@/types/files';
 
 import {
@@ -162,6 +162,7 @@ export const knowledgeItemsRouter = router({
             refType: item.refType,
             size: item.size,
             slug: item.slug,
+            source: (item.fileSource as FileSource | null) ?? null,
             sourceType: item.sourceType,
             updatedAt: item.updatedAt,
             uploader: item.uploader,
@@ -190,6 +191,7 @@ export const knowledgeItemsRouter = router({
           path: item.path,
           size: item.size,
           slug: item.slug,
+          source: (item.fileSource as FileSource | null) ?? null,
           sourceType: item.sourceType,
           updatedAt: item.updatedAt,
           uploader: item.uploader,

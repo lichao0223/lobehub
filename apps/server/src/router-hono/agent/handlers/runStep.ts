@@ -18,6 +18,7 @@ import {
 } from '@/server/services/agentRuntime';
 import { AiAgentService } from '@/server/services/aiAgent';
 import { scheduleInboundWebhookSweep } from '@/server/services/inboundWebhook/sweep';
+import { scheduleNasSweep } from '@/server/services/nas/sweep';
 import {
   noteAgentDelivery,
   noteDeliveryBoundaryWait,
@@ -271,6 +272,7 @@ async function executeRunStep(c: Context): Promise<Response> {
     // And for runs parked on a question nobody answers, which nothing else ends.
     scheduleOpportunisticInterventionExpirySweep();
     scheduleInboundWebhookSweep();
+    scheduleNasSweep();
 
     // Get userId from operation metadata stored in Redis
     const coordinator = new AgentRuntimeCoordinator();

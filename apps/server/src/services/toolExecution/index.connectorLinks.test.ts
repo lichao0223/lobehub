@@ -206,7 +206,7 @@ describe('live connector account resolution at dispatch', () => {
       params: { auth: { accessToken: 'token-b' } },
     });
   });
-  it('refuses a personal device-only HTTP connector with a linked account in workspace device mode', async () => {
+  it('runs a personal device-only HTTP connector with a linked account on the active workspace device', async () => {
     const url = 'http://localhost:1234/mcp';
     mocks.find.mockResolvedValue({
       credentials: null,
@@ -225,12 +225,11 @@ describe('live connector account resolution at dispatch', () => {
       context(url, { activeDeviceId: 'workspace-device', workspaceId: 'ws' }),
     );
 
-    expect(result).toMatchObject({
-      content: expect.stringContaining('Switch to a personal device'),
-      error: { code: 'MCP_DEVICE_UNAVAILABLE' },
-      success: false,
-    });
-    expect(deviceGateway.executeMcpCall).not.toHaveBeenCalled();
+    expect(result).toMatchObject({ content: 'device ok', success: true });
+    expect(deviceGateway.executeMcpCall).toHaveBeenCalledWith(
+      expect.objectContaining({ deviceId: 'workspace-device', workspaceId: 'ws' }),
+      undefined,
+    );
     expect(mocks.call).not.toHaveBeenCalled();
   });
   it('does not silently pick another account and uses neutral names for visitor errors', async () => {

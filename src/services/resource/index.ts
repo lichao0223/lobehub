@@ -60,6 +60,7 @@ const mapToResourceItem = (item: FileListItem): ResourceItem => {
 
     slug: item.slug,
 
+    source: item.source ?? null,
     sourceType: item.sourceType as 'file' | 'document',
 
     updatedAt: item.updatedAt,
