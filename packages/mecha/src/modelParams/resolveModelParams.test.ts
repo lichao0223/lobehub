@@ -471,6 +471,63 @@ describe('resolveModelParams', () => {
       expect(disabled.shouldReplayAssistantReasoning).toBe(false);
     });
 
+    it('forces replay for a DeepSeek-family card served by another provider', async () => {
+      const tellhowCard: ModelCardFacts = {
+        abilities: {},
+        family: 'deepseek',
+        id: 'deepseek-flash-latest',
+        providerId: 'tellhow',
+      };
+      const byFamily = await resolveModelParams(
+        request({ model: 'deepseek-flash-latest', provider: 'tellhow' }),
+        providers({ listModelCards: () => [tellhowCard] }),
+      );
+      expect(byFamily.shouldReplayAssistantReasoning).toBe(true);
+      expect(byFamily.preserveThinkingForPayload).toBe(true);
+
+      // An aggregation card without a tag inherits the canonical card's family.
+      const byCanonicalCard = await resolveModelParams(
+        request({ model: 'deepseek-flash-latest', provider: 'lobehub' }),
+        providers({
+          listModelCards: () => [
+            { abilities: {}, id: 'deepseek-flash-latest', providerId: 'lobehub' },
+            { ...tellhowCard, providerId: 'deepseek' },
+          ],
+        }),
+      );
+      expect(byCanonicalCard.shouldReplayAssistantReasoning).toBe(true);
+
+      const untagged = await resolveModelParams(
+        request({ model: 'deepseek-flash-latest', provider: 'tellhow' }),
+        providers({ listModelCards: () => [{ ...tellhowCard, family: undefined }] }),
+      );
+      expect(untagged.shouldReplayAssistantReasoning).toBe(false);
+      expect(untagged.preserveThinkingForPayload).toBeUndefined();
+    });
+
+    it('lets disabled thinking opt a DeepSeek-family card out of replay', async () => {
+      const tellhowCard: ModelCardFacts = {
+        abilities: {},
+        family: 'deepseek',
+        id: 'deepseek-flash-latest',
+        providerId: 'tellhow',
+        reasoningEffort: {
+          controlsThinking: true,
+          default: 'high',
+          levels: ['none', 'high', 'max'],
+        },
+      };
+      const disabled = await resolveModelParams(
+        request({ model: 'deepseek-flash-latest', provider: 'tellhow' }),
+        providers({
+          getModelReasoningConfig: async () => ({ reasoningEffort: 'none' }),
+          listModelCards: () => [tellhowCard],
+        }),
+      );
+      expect(disabled.shouldReplayAssistantReasoning).toBe(false);
+      expect(disabled.preserveThinkingForPayload).toBeUndefined();
+    });
+
     it('forces replay for Meta', async () => {
       const meta = await resolveModelParams(
         request({ model: 'llama-x', provider: 'meta' }),
