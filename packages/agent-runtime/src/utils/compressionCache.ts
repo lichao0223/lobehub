@@ -51,19 +51,21 @@ const toEpochMs = (value: unknown): number | undefined => {
  * is created (or seeded) for this call, so its time is not a past request.
  */
 export const resolveCompressionCacheSignal = ({
+  family,
   messages,
   model,
   now = Date.now(),
   pendingAssistantId,
   provider,
 }: {
+  family?: string;
   messages: readonly CacheTimingMessage[];
   model?: string;
   now?: number;
   pendingAssistantId?: string;
   provider?: string;
 }): CompressionCacheSignal => {
-  const fallbackTtlMs = cacheEconomicsForProvider(provider).ttlMs;
+  const fallbackTtlMs = cacheEconomicsForProvider(provider, family).ttlMs;
   const lastAssistant = messages.findLast(
     (message) =>
       REQUEST_ROLES.has(message?.role ?? '') &&

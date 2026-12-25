@@ -64,6 +64,25 @@ describe('resolveStepMaxTokens', () => {
     expect(resolve('max', { cards, provider: 'lobehub' })).toBe(HIGH_EFFORT_STEP_MAX_OUTPUT_TOKENS);
   });
 
+  it('caps a tellhow DeepSeek-family card carrying maxOutput', () => {
+    const tellhowCard = card({
+      contextWindowTokens: 1_000_000,
+      id: 'deepseek-flash-latest',
+      maxOutput: 393_216,
+      providerId: 'tellhow',
+    });
+    const resolveTellhow = (reasoningEffort: string | undefined) =>
+      resolveStepMaxTokens({
+        cards: [tellhowCard],
+        model: 'deepseek-flash-latest',
+        provider: 'tellhow',
+        reasoningEffort,
+      });
+
+    expect(resolveTellhow(undefined)).toBe(STEP_MAX_OUTPUT_TOKENS);
+    expect(resolveTellhow('high')).toBe(HIGH_EFFORT_STEP_MAX_OUTPUT_TOKENS);
+  });
+
   it('never overrides the limit the user configured', () => {
     expect(resolve('max', { requested: 8000 })).toBeUndefined();
   });

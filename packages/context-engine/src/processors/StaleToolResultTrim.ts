@@ -275,6 +275,8 @@ export const ANTHROPIC_CACHE_ECONOMICS: CacheEconomics = {
   writePrice: 1.25, // cache write = 1.25× input
 };
 
+const DEEPSEEK_ECONOMICS: CacheEconomics = { readPrice: 0.25, ttlMs: 3_600_000, writePrice: 1 };
+
 // Cache economics differ per provider; pricing the warmth verdict and the
 // break-even gate with the wrong ones either rewrites still-warm prefixes or
 // skips worthwhile trims.
@@ -282,13 +284,8 @@ const PROVIDER_CACHE_ECONOMICS: Record<string, CacheEconomics> = {
   anthropic: ANTHROPIC_CACHE_ECONOMICS,
   // Anthropic models via Bedrock share the same cache semantics.
   bedrock: ANTHROPIC_CACHE_ECONOMICS,
-  deepseek: {
-    // Automatic disk context cache: long-lived, hit ≈ 0.25× miss, no write
-    // fee — an invalidated prefix just costs a plain input pass.
-    readPrice: 0.25,
-    ttlMs: 3_600_000,
-    writePrice: 1,
-  },
+  // Automatic disk context cache: long-lived, hit ≈ 0.25× miss, no write fee.
+  deepseek: DEEPSEEK_ECONOMICS,
   google: {
     // Gemini implicit caching: short TTL, hit ≈ 0.25×, no explicit write fee.
     readPrice: 0.25,
@@ -303,9 +300,13 @@ const PROVIDER_CACHE_ECONOMICS: Record<string, CacheEconomics> = {
   },
 };
 
-/** Cache economics for a provider id; falls back to Anthropic's (most conservative TTL). */
-export const cacheEconomicsForProvider = (provider?: string): CacheEconomics =>
-  PROVIDER_CACHE_ECONOMICS[provider ?? ''] ?? ANTHROPIC_CACHE_ECONOMICS;
+/**
+ * Cache economics for a provider id; an unlisted gateway (e.g. tellhow) takes
+ * DeepSeek's policy when the card declares `family: 'deepseek'`, else Anthropic's.
+ */
+export const cacheEconomicsForProvider = (provider?: string, family?: string): CacheEconomics =>
+  PROVIDER_CACHE_ECONOMICS[provider ?? ''] ??
+  (family?.trim().toLowerCase() === 'deepseek' ? DEEPSEEK_ECONOMICS : ANTHROPIC_CACHE_ECONOMICS);
 
 const READ_APIS = new Set(['readFile']);
 const WRITE_APIS = new Set(['writeFile', 'editFile']);

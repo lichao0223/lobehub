@@ -464,4 +464,29 @@ describe('adminConsole model service procedures', () => {
     expect(saved.config.models[0].family).toBe('deepseek');
     expect((await admin.getModelServiceConfig()).config.models[0].family).toBe('deepseek');
   });
+
+  it('accepts maxOutput at the schema and rejects a non-positive or fractional one', async () => {
+    const admin = callerFor(ids.admin);
+
+    await expect(
+      admin.updateModelServiceConfig({
+        enabled: false,
+        models: [{ ...chatModel, maxOutput: 0 }],
+      }),
+    ).rejects.toMatchObject({ code: 'BAD_REQUEST' });
+    await expect(
+      admin.updateModelServiceConfig({
+        enabled: false,
+        models: [{ ...chatModel, maxOutput: 1.5 }],
+      }),
+    ).rejects.toMatchObject({ code: 'BAD_REQUEST' });
+
+    const saved = await admin.updateModelServiceConfig({
+      enabled: false,
+      models: [{ ...chatModel, maxOutput: 393_216 }],
+    });
+
+    expect(saved.config.models[0].maxOutput).toBe(393_216);
+    expect((await admin.getModelServiceConfig()).config.models[0].maxOutput).toBe(393_216);
+  });
 });
