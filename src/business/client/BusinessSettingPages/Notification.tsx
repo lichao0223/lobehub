@@ -1,6 +1,5 @@
 'use client';
 
-import { BRANDING_NAME } from '@lobechat/business-const';
 import type { NotificationSettings } from '@lobechat/types';
 import { Button, Icon, List, Spin, Switch } from '@lobehub/ui';
 import { Form, type FormFieldProps, type FormGroupItem, useForm } from '@lobehub/ui/form';
@@ -27,10 +26,10 @@ const IM_PLATFORM = 'telegram';
 
 /**
  * The visible card title. The channel rides the Telegram pipeline but is the
- * company IM brand — the brand constant (御风Hub) is the product, not the
- * channel, so the card reads 御风IM (BRANDING_NAME + 'IM') per CUST-032.
+ * company IM brand — the required visible wording is 御风IM (CUST-032), so
+ * write it directly instead of deriving it from the product name 御风Hub.
  */
-const IM_DISPLAY_NAME = `${BRANDING_NAME}IM`;
+const IM_DISPLAY_NAME = '御风IM';
 
 /**
  * Per-type switches, grouped by the category ids the delivery pipeline reads
@@ -193,6 +192,10 @@ const Notification = memo(() => {
             label: (
               <SettingsSearchAnchor id={'notification-im'}>{IM_DISPLAY_NAME}</SettingsSearchAnchor>
             ),
+            // @lobehub/ui List hides row actions (display:none) unless the
+            // item opts in with showAction — without it the bind/unbind
+            // button renders with zero size.
+            showAction: true,
           },
         ]}
       />
