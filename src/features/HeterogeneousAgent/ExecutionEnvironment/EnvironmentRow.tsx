@@ -178,6 +178,7 @@ const EnvironmentRow = ({
         ) : device && providerType ? (
           <DeviceCliNotice
             device={device}
+            key={`${device.deviceId}:${providerType}`}
             providerType={providerType}
             scope={isWorkspaceAgent ? 'workspace' : 'personal'}
           />

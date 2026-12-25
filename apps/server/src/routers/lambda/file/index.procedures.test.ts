@@ -25,18 +25,23 @@ function expected(): Array<
   [name: string, type: 'mutation' | 'query' | 'subscription', middlewares: number]
 > {
   return [
+    ['attachmentCounts', 'query', 12],
     ['checkFileHash', 'mutation', 15],
     ['copyEntityToWorkspace', 'mutation', 14],
+    ['countFileUsages', 'query', 13],
     ['createFile', 'mutation', 14],
     ['deleteKnowledgeItemsByQuery', 'mutation', 14],
     ['findById', 'query', 13],
     ['getFileItemById', 'query', 13],
+    ['getFileUsages', 'query', 13],
     ['getFiles', 'query', 13],
     ['getKnowledgeItemStatusesByIds', 'query', 13],
     ['getKnowledgeItems', 'query', 13],
     ['getReadableUrl', 'query', 13],
     ['homeItems', 'query', 13],
+    ['listAttachments', 'query', 13],
     ['listOrphanedFiles', 'query', 12],
+    ['moveFilesToLibrary', 'mutation', 14],
     ['publishFileToWorkspace', 'mutation', 14],
     ['recentFiles', 'query', 13],
     ['recentPages', 'query', 13],

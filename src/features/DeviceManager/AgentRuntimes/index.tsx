@@ -6,6 +6,7 @@ import { Button, createStaticStyles, cssVar, Flexbox, Tag, Text } from '@lobehub
 import { useTranslation } from 'react-i18next';
 
 import { CONNECTABLE_PROVIDERS } from '@/features/ConnectAgent/providers';
+import { DeviceCliUpdate } from '@/features/HeterogeneousAgent/ExecutionEnvironment/DeviceCliUpdate';
 import { useClientDataSWR } from '@/libs/swr';
 import { deviceService } from '@/services/device';
 
@@ -23,6 +24,11 @@ const styles = createStaticStyles(({ css }) => ({
 
 export interface AgentRuntimesViewProps {
   agents?: HeterogeneousAgentScanMap;
+  /**
+   * The device the runtimes belong to, for the one-click CLI update action.
+   * Omitted by the admin console, which stays read-only (CUST-010).
+   */
+  device?: DeviceListItem;
   /** Scan failure reported by the server (a live tool call), not an HTTP error. */
   error?: string;
   isLoading: boolean;
@@ -44,6 +50,7 @@ export interface AgentRuntimesViewProps {
  */
 export const AgentRuntimesView = ({
   agents,
+  device,
   error,
   isLoading,
   isValidating,
@@ -98,13 +105,30 @@ export const AgentRuntimesView = ({
           {t('devices.agents.empty')}
         </Text>
       ) : (
-        installed.map(({ provider, version }) => (
-          <Flexbox horizontal align={'center'} className={styles.row} gap={10} key={provider.type}>
+        installed.map(({ provider, updatable, version }) => (
+          <Flexbox
+            horizontal
+            align={'center'}
+            className={styles.row}
+            gap={10}
+            key={provider.type}
+            wrap={'wrap'}
+          >
             <provider.brand.Avatar size={24} />
             <Text ellipsis style={{ flex: 1, minWidth: 0 }} weight={500}>
               {provider.title}
             </Text>
             {version && <Tag size={'small'}>{version}</Tag>}
+            {device && (
+              <DeviceCliUpdate
+                agentType={provider.type}
+                device={device}
+                displayName={provider.title}
+                updatable={updatable}
+                version={version}
+                onFinish={onRescan}
+              />
+            )}
           </Flexbox>
         ))
       )}
@@ -136,6 +160,7 @@ const AgentRuntimes = ({ device }: { device: DeviceListItem }) => {
   return (
     <AgentRuntimesView
       agents={data?.agents}
+      device={device}
       error={error?.message ?? data?.error}
       isLoading={isLoading}
       isValidating={isValidating}

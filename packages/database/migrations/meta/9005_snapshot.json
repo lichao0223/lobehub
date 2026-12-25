@@ -1,8 +1,28 @@
 {
-  "id": "7e3901cb-e28f-4de8-a9a5-6d017c221965",
-  "prevId": "6b0cade9-76ac-4a38-8bf4-f58bd72a9c3a",
-  "version": "7",
+  "_meta": {
+    "columns": {},
+    "schemas": {},
+    "tables": {}
+  },
   "dialect": "postgresql",
+  "enums": {},
+  "id": "80d94c59-d18d-4b3c-9631-66f0152b2e2f",
+  "policies": {},
+  "prevId": "39ec3ffa-066c-45a0-8c7f-abb7e143687e",
+  "roles": {},
+  "schemas": {},
+  "sequences": {
+    "public.fts_search_sync_revision_seq": {
+      "name": "fts_search_sync_revision_seq",
+      "schema": "public",
+      "increment": "1",
+      "startWith": "1",
+      "minValue": "1",
+      "maxValue": "9223372036854775807",
+      "cache": "1",
+      "cycle": false
+    }
+  },
   "tables": {
     "public.acceptance_comments": {
       "name": "acceptance_comments",
@@ -27696,6 +27716,18 @@
           "primaryKey": false,
           "notNull": false
         },
+        "ref_type": {
+          "name": "ref_type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "ref_id": {
+          "name": "ref_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "parent_id": {
           "name": "parent_id",
           "type": "varchar(255)",
@@ -27875,6 +27907,27 @@
           "columns": [
             {
               "expression": "workspace_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "files_ref_type_ref_id_idx": {
+          "name": "files_ref_type_ref_id_idx",
+          "columns": [
+            {
+              "expression": "ref_type",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "ref_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -61260,26 +61313,6 @@
       "isRLSEnabled": false
     }
   },
-  "enums": {},
-  "schemas": {},
-  "sequences": {
-    "public.fts_search_sync_revision_seq": {
-      "name": "fts_search_sync_revision_seq",
-      "schema": "public",
-      "increment": "1",
-      "startWith": "1",
-      "minValue": "1",
-      "maxValue": "9223372036854775807",
-      "cache": "1",
-      "cycle": false
-    }
-  },
-  "roles": {},
-  "policies": {},
-  "views": {},
-  "_meta": {
-    "columns": {},
-    "schemas": {},
-    "tables": {}
-  }
+  "version": "7",
+  "views": {}
 }

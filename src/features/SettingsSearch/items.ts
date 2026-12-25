@@ -269,6 +269,14 @@ export const SETTINGS_SEARCH_ITEMS: SettingsSearchItem[] = [
     tab: SettingsTabs.Profile,
   },
   {
+    anchor: 'profile-passkey',
+    keywords: ['passkey', 'webauthn', 'touch id', 'face id', 'fingerprint', 'security key'],
+    labelKey: 'profile.passkey.title',
+    ns: 'auth',
+    tab: SettingsTabs.Profile,
+    visible: (ctx) => ctx.isLogin && !ctx.isDesktop && !ctx.disableEmailPassword,
+  },
+  {
     anchor: 'profile-email',
     keywords: ['email', 'email address', 'update email', 'change email'],
     labelKey: 'profile.email',

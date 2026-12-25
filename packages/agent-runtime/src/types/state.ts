@@ -158,6 +158,8 @@ export interface AgentRunPrincipal {
      * routed to a workspace device).
      */
     deviceWorkspaceId?: string;
+    /** Server-only restrictions for a visitor turn without an Agent Share grant. */
+    isolatedVisitorUserId?: string;
     /** Shared-agent visitor marker. Present only for a share-visitor run. */
     shareVisitor?: AgentShareVisitorContext;
   };

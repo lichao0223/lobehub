@@ -172,6 +172,7 @@ export const buildPreInitState = (
     principal: {
       actor: {
         bot: botContext,
+        isolatedVisitorUserId: params.isolatedVisitorUserId,
         shareVisitor: agentShareVisitor,
       },
       audit: { clientIp: appContext?.clientIp, userAgent: appContext?.userAgent },

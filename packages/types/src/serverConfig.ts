@@ -81,8 +81,8 @@ export type IFeatureFlagsState = {
   /** Inbound webhooks wake Agents (`webhook`): MCP Events, generic webhooks, Automations. Off by default. */
   enableWebhook: boolean | undefined;
   /**
-   * Agent documents move into a dedicated knowledge base at runtime
-   * (`agent_knowledge_space`). Off by default.
+   * Every agent has a knowledge base of its own, and one tool for all of them
+   * (`agent_knowledge_space`). On by default.
    */
   enableAgentKnowledgeSpace: boolean | undefined;
   enableOnboardingV2: boolean | undefined;
@@ -194,6 +194,8 @@ export interface GlobalServerConfig {
    */
   agentIdentityProviders?: string[];
   aiProvider: ServerLanguageModel;
+  /** Origin the app runs on. The sign-in pages may be served on another one and return to it. */
+  appOrigin?: string;
   /**
    * CUST-011: the Service Model tiers whose default model the administrator set
    * in the console. The personal page names the fallback 「管理员默认」 only for
@@ -221,6 +223,8 @@ export interface GlobalServerConfig {
    * Whether Gateway mode is available for app-level agent execution.
    */
   enableGatewayMode?: boolean;
+  /** Passkeys bound to a former RP ID still work, so the sign-in page offers them separately. */
+  enableLegacyPasskey?: boolean;
   enableLobehubSkill?: boolean;
   enableMagicLink?: boolean;
   enableMarketTrustedClient?: boolean;

@@ -21,6 +21,7 @@ import BioRow from './features/BioRow';
 import ComposioAuthorizationList from './features/ComposioAuthorizationList';
 import EmailRow from './features/EmailRow';
 import FullNameRow from './features/FullNameRow';
+import PasskeyRow from './features/PasskeyRow';
 import ProfileRow from './features/ProfileRow';
 import SessionList from './features/SessionList';
 import SignOutAllDevicesButton from './features/SignOutAllDevicesButton';
@@ -39,6 +40,7 @@ const ProfileSetting = ({ showSettingHeader = true }: ProfileSettingProps) => {
   const isLoadedAuthProviders = useUserStore(authSelectors.isLoadedAuthProviders);
   const fetchAuthProviders = useUserStore((s) => s.fetchAuthProviders);
   const enableComposio = useServerConfigStore(serverConfigSelectors.enableComposio);
+  const disableEmailPassword = useServerConfigStore(serverConfigSelectors.disableEmailPassword);
   const [servers, isServersInit, useFetchUserComposioConnections] = useToolStore((s) => [
     s.composioServers,
     s.isComposioServersInit,
@@ -87,6 +89,13 @@ const ProfileSetting = ({ showSettingHeader = true }: ProfileSettingProps) => {
           <Divider style={{ margin: 0 }} />
 
           <BioRow />
+
+          {!isDesktop && isLogin && !disableEmailPassword && (
+            <>
+              <Divider style={{ margin: 0 }} />
+              <PasskeyRow />
+            </>
+          )}
 
           {isLogin && userProfile?.email && (
             <>

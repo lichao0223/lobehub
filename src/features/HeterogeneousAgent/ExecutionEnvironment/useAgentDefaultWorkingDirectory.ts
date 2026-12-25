@@ -51,7 +51,7 @@ export const useAgentDefaultWorkingDirectory = ({
   const { data: devices, isConfirmed } = useScopedDeviceList(
     isWorkspaceAgent ? 'workspace' : 'personal',
   );
-  const updateDeviceCwd = useDeviceStore((s) => s.updateDeviceCwd);
+  const recordPickedWorkingDir = useDeviceStore((s) => s.recordPickedWorkingDir);
   const currentDeviceId = useElectronStore((s) => s.gatewayDeviceInfo?.deviceId);
 
   const state = resolveAgentDefaultWorkingDirectoryState({
@@ -85,7 +85,7 @@ export const useAgentDefaultWorkingDirectory = ({
       const sessionCwd = isHetero ? getWorkingDirSourcePath(normalized) : effectivePath;
 
       if (writeDeviceId) {
-        await updateDeviceCwd(writeDeviceId, normalized, { setDefault: false });
+        await recordPickedWorkingDir(writeDeviceId, normalized);
       }
 
       const writePersonalSlot = isWorkspaceAgent ? state.usesPersonalSlot : !writeDeviceId;
@@ -119,12 +119,21 @@ export const useAgentDefaultWorkingDirectory = ({
       state.usesPersonalSlot,
       updateAgentConfigById,
       updateAgentRuntimeEnvConfigById,
-      updateDeviceCwd,
+      recordPickedWorkingDir,
     ],
   );
 
   const clear = useCallback(async () => {
     if (state.disabled) return;
+
+    // Local only, and first, so it never shows through while the write below is
+    // in flight.
+    if (
+      (state.usesPersonalSlot || (!isWorkspaceAgent && state.isLocalDevice)) &&
+      legacyAgentWorkingDirectory
+    ) {
+      await updateAgentRuntimeEnvConfigById(agentId, { workingDirectory: undefined });
+    }
 
     if (
       !state.usesPersonalSlot &&
@@ -136,13 +145,6 @@ export const useAgentDefaultWorkingDirectory = ({
         { agencyConfig: { workingDirByDevice: { [state.targetDeviceId]: undefined } } },
         { replaceWorkingDirDeviceIds: [state.targetDeviceId] },
       );
-    }
-
-    if (
-      (state.usesPersonalSlot || (!isWorkspaceAgent && state.isLocalDevice)) &&
-      legacyAgentWorkingDirectory
-    ) {
-      await updateAgentRuntimeEnvConfigById(agentId, { workingDirectory: undefined });
     }
   }, [
     agencyConfig?.workingDirByDevice,

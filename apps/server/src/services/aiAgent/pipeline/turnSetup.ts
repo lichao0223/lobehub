@@ -26,6 +26,7 @@ import type { MessageModel } from '@/database/models/message';
 import { ProjectWorkingDirectoryModel } from '@/database/models/projectWorkingDirectory';
 import type { TopicModel } from '@/database/models/topic';
 import { ProjectDirectoryRepository } from '@/database/repositories/projectDirectory';
+import { visitorFileOwner } from '@/database/utils/visitorFile';
 import { resolveToolMode } from '@/helpers/executionTarget';
 import { resolveModelExtendParamsForUser } from '@/server/modules/AgentRuntime/adapters/serverCallLlmContextHints';
 import type { AgentConfigWithId } from '@/server/services/agent';
@@ -170,6 +171,7 @@ export interface TurnSetupInput {
   files?: InternalExecAgentParams['files'];
   /** Whether the turn @-mentions agents in a non-group conversation. */
   hasMentionedAgents?: boolean;
+  isolatedVisitorUserId?: string;
   modelOverride?: string;
   /** See `ExecAgentParams.openedByTopicId`. */
   openedByTopicId?: string;
@@ -310,6 +312,7 @@ export const setupTurn = async (
     extensions,
     files,
     hasMentionedAgents,
+    isolatedVisitorUserId,
     modelOverride,
     operationTaskId,
     parentMessageId,
@@ -603,7 +606,12 @@ export const setupTurn = async (
       // in the turn that called them, so they record the target; it moves here,
       // at the start of the next turn a user message opens (not a resume of
       // the same turn), before anything below reads where the topic runs.
-      if (!resume && !shareGate && hasPendingTopicMove(existingTopic?.metadata)) {
+      if (
+        !resume &&
+        !shareGate &&
+        !isolatedVisitorUserId &&
+        hasPendingTopicMove(existingTopic?.metadata)
+      ) {
         const moved = await new ProjectDirectoryRepository(
           deps.db,
           deps.userId,
@@ -622,15 +630,17 @@ export const setupTurn = async (
           message: 'This conversation is preparing its worktree.',
         });
       }
-      topicEditingGroupId = existingTopic?.metadata?.editingGroupId ?? undefined;
-      turnProjectId = await resolveTurnProjectId(deps, {
-        shareGate,
-        taskId: operationTaskId,
-        topicProjectId: existingTopic?.projectId ?? null,
-      });
+      if (!isolatedVisitorUserId) {
+        topicEditingGroupId = existingTopic?.metadata?.editingGroupId ?? undefined;
+        turnProjectId = await resolveTurnProjectId(deps, {
+          shareGate,
+          taskId: operationTaskId,
+          topicProjectId: existingTopic?.projectId ?? null,
+        });
+      }
       // A project conversation without a directory follows the plain
       // topic-pinned device path below, like any other conversation.
-      if (existingTopic?.projectWorkingDirectoryId) {
+      if (!isolatedVisitorUserId && existingTopic?.projectWorkingDirectoryId) {
         assertProjectDirectoryAccess();
         const directory = await new ProjectWorkingDirectoryModel(
           deps.db,
@@ -696,9 +706,10 @@ export const setupTurn = async (
       // workspace target still win. `auto` picked a fresh online device every
       // run, so its own earlier pick never pins the conversation — but a device
       // the caller chose explicitly did (see `deviceBindingPinned` below).
-      const topicPinnedDeviceId = canUseTopicPin
-        ? existingTopic?.metadata?.boundDeviceId
-        : undefined;
+      const topicPinnedDeviceId =
+        !isolatedVisitorUserId && canUseTopicPin
+          ? existingTopic?.metadata?.boundDeviceId
+          : undefined;
       // A binding the caller chose for this conversation (`--device`, the
       // composer preset, a project directory) is a promise, not an auto pick:
       // later turns stay there even for an `auto` agent, which would otherwise
@@ -798,7 +809,7 @@ export const setupTurn = async (
   // chat) and stops the device list from leaking into the LLM context.
   const { canUseDevice, reason: deviceAccessReason } = resolveDeviceAccessPolicy({
     botContext,
-    shareVisitor: shareGate ? { canUseDevice: shareGate.canUseDevice } : undefined,
+    shareVisitor: isolatedVisitorUserId ? { canUseDevice: false } : shareGate,
   });
   log(
     'execAgent: device access policy → canUseDevice=%s, reason=%s, hasBotContext=%s',
@@ -812,13 +823,17 @@ export const setupTurn = async (
   // (shared with the inbox write guard via `isHeterogeneousAgentModelId`).
   const heteroProviderType = agentConfig.agencyConfig?.heterogeneousProvider?.type;
   const isHeteroAgent = !!heteroProviderType || isHeterogeneousAgentModelId(model);
+  if (isolatedVisitorUserId && isHeteroAgent)
+    throw new Error('Isolated visitor runs require a native model');
   const heteroType = (heteroProviderType ?? model) as HeterogeneousAgentType;
 
   // ── Shared turn setup (runs for BOTH hetero and normal agents) ──────────
   // Only a person's own send carries the device they typed on: a share visitor
   // acts on someone else's agent, and bot / agent turns have no such device.
   const [sourceDevice, sentAt] = await Promise.all([
-    shareGate || botSender || agentSender ? undefined : resolveSourceDevice(deps, sourceDeviceId),
+    isolatedVisitorUserId || shareGate || botSender || agentSender
+      ? undefined
+      : resolveSourceDevice(deps, sourceDeviceId),
     sentAtPromise,
   ]);
   const requestTriggerMetadata = buildUserTurnMetadata({
@@ -841,10 +856,15 @@ export const setupTurn = async (
   // `attachedFileIds` → signed URLs + classification.
   // Raw bot/IM uploads are parsed here, on the send path — a PDF can hold
   // this stage for seconds, which is why it gets its own span.
+  const attachmentOwner = visitorFileOwner(shareGate);
   const runAttachments = await traceTurnStage('attachments', async (span) => {
     const resolved = await resolveRunAttachments(deps, {
       attachedFileIds,
-      fileAccessScope: shareGate ? agentShareFileAccessScope(shareGate) : ordinaryFileAccessScope,
+      attachmentOwner,
+      fileAccessScope:
+        shareGate && !attachmentOwner
+          ? agentShareFileAccessScope(shareGate)
+          : ordinaryFileAccessScope,
       files,
       throwIfAborted: throwIfExecutionAborted,
     });
@@ -865,6 +885,7 @@ export const setupTurn = async (
       // `createUserTurnAnchor` for why it is never left undefined).
       const anchor = createUserTurnAnchor(deps.messageModel, {
         allowShareVisitor: !!shareGate || !!deps.topicModel.includesShareVisitors,
+        attachmentOwner,
         clientParentId: clientIds?.userMessageParentId,
         groupId: appContext?.groupId ?? undefined,
         sessionId: appContext?.sessionId,
@@ -919,6 +940,7 @@ export const setupTurn = async (
                 db: deps.db,
                 expectedShareId: shareGate.shareId,
                 ownerId: deps.userId,
+                visitorFunded: !!shareGate.visitorScope,
                 visitorUserId: shareGate.visitorUserId,
                 workspaceId: deps.workspaceId,
               },
@@ -1036,6 +1058,7 @@ export const setupTurn = async (
     userMessageRecord &&
     !isHeteroAgent &&
     !shareGate &&
+    !isolatedVisitorUserId &&
     isDirectUserTurn({ agentSender, appContext, botContext, trigger }) &&
     !shouldSuppressSignal({ appContext, slug: agentSlug ?? undefined })
   ) {

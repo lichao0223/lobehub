@@ -25,6 +25,7 @@ import type {
 } from '@lobechat/context-engine';
 import {
   applyConnectorActivation,
+  areLibraryToolsMerged,
   dropInvalidManifests,
   getImplicitBuiltinSkillIds,
   hasConnectorActivator,
@@ -48,6 +49,7 @@ import debug from 'debug';
 import { loadServerModelsWithCompanyCatalog } from '@/business/server/companyProvider';
 import { type ExecutionPlan, executionPlanToManifestExecutionEnv } from '@/helpers/executionTarget';
 import { buildConnectorManifests } from '@/libs/mcp/buildConnectorManifests';
+import { getServerFeatureFlagsStateFromRuntimeConfig } from '@/server/featureFlags';
 import type { ServerAgentToolsContext } from '@/server/modules/Mecha';
 import { createServerAgentToolsEngine } from '@/server/modules/Mecha';
 import {
@@ -76,7 +78,7 @@ import {
 } from './connectors';
 import { resolveDevicePlan } from './devicePlan';
 import { resolveModelContext, startModelMetadataRead } from './modelFacts';
-import { readCredentialFacts, startToolReads } from './reads';
+import { emptyToolReads, readCredentialFacts, startToolReads } from './reads';
 import {
   collectSelectedToolIds,
   resolveOperationGroup,
@@ -326,10 +328,12 @@ export const discoverTools = async (
   // this round trip overlaps them instead of gating them.
   const modelMetadataTask = startModelMetadataRead(deps, model, provider);
 
-  // Every other read this send needs, started together; see `startToolReads`.
+  // Isolated turns still need the model and builtin capability gates. Never
+  // start owner reads just to filter their results out of the exact toolset.
+  const readInventory = ctx.isolatedVisitorUserId ? emptyToolReads : startToolReads;
   const toolReads = disableTools
     ? undefined
-    : startToolReads(deps, {
+    : readInventory(deps, {
         agentConfig,
         attachedFileIds,
         // The builtins a share run always gets are never connectors; leaving
@@ -431,22 +435,24 @@ export const discoverTools = async (
       !!shareGate,
     );
 
-    connectorManifests = [
-      ...buildConnectorManifests(
+    if (!ctx.isolatedVisitorUserId) {
+      connectorManifests = [
+        ...buildConnectorManifests(
+          connectorsMcp,
+          connectorTools,
+          await isMcpAppsEnabled(deps.userId),
+        ),
+        ...boundConnectorManifests,
+      ];
+
+      scheduleConnectorRefresh(deps, {
+        connectorGateKeeper,
         connectorsMcp,
         connectorTools,
-        await isMcpAppsEnabled(deps.userId),
-      ),
-      ...boundConnectorManifests,
-    ];
-
-    scheduleConnectorRefresh(deps, {
-      connectorGateKeeper,
-      connectorsMcp,
-      connectorTools,
-      discoverableConnectorsMcp,
-      discoverableConnectorTools,
-    });
+        discoverableConnectorsMcp,
+        discoverableConnectorTools,
+      });
+    }
 
     // Only connectors that ACTUALLY produced a manifest (enabled + with synced
     // tools) replace a same-named plugin. Deriving the set from connectorsMcp
@@ -675,6 +681,20 @@ export const discoverTools = async (
     // the bot is not a chat member and has no regular channel tools.
     // The discovery pool below resolves with the same context, so a tool
     // activated mid-run carries the trimmed manifest too.
+    const toolRuleChatConfig = isGoalTurn
+      ? { ...agentConfig.chatConfig, toolMode: 'custom' as const }
+      : (agentConfig.chatConfig ?? undefined);
+    // Documents and knowledge bases as one tool, for users whose agents have a library of their
+    // own. An exclusive run names its tools itself, and a visitor has no library to reach.
+    const libraryToolsMerged = areLibraryToolsMerged({
+      chatConfig: toolRuleChatConfig,
+      disabledPluginIds,
+      enabled:
+        !shareGate &&
+        !exclusivePluginIds &&
+        (await getServerFeatureFlagsStateFromRuntimeConfig(deps.userId).catch(() => undefined))
+          ?.enableAgentKnowledgeSpace === true,
+    });
     // Read in the same wave as the other facts; absent when the read failed,
     // which keeps `lobe-tfs` (resolver: `context.tfs`) out of this run.
     const tfsAvailability = await toolReads.tfsAvailability;
@@ -693,6 +713,7 @@ export const discoverTools = async (
       executionEnvUnroutedReason:
         executionPlan.kind === 'device-unrouted' ? executionPlan.reason : undefined,
       isSubAgent: appContext?.isSubAgent,
+      libraryToolsMerged,
       scope: appContext?.scope ?? undefined,
     };
 
@@ -708,9 +729,7 @@ export const discoverTools = async (
         ...activeDiscoverableConnectorManifests,
       ],
       agentConfig: {
-        chatConfig: isGoalTurn
-          ? { ...agentConfig.chatConfig, toolMode: 'custom' }
-          : (agentConfig.chatConfig ?? undefined),
+        chatConfig: toolRuleChatConfig,
         plugins: agentPlugins,
       },
       allowedConnectorIds,

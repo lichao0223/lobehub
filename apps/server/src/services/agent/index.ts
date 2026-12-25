@@ -50,6 +50,7 @@ import {
   RedisKeys,
 } from '@/server/modules/Redis';
 import type { RunFacts } from '@/server/services/aiAgent/runFacts';
+import { bindReferencedFiles } from '@/server/services/file/bindReferencedFiles';
 import { assertCanPerformResourceAction } from '@/server/services/resourcePermission';
 import { ensureAgentPluginMarketSkills } from '@/server/services/skill/ensure';
 import { merge } from '@/utils/merge';
@@ -182,7 +183,29 @@ export class AgentService {
       });
     }
 
+    await this.bindArtworkFiles(agent.id, config);
     return { agentId: agent.id };
+  }
+
+  /**
+   * Binds the avatar and cover uploaded for an agent to it, once the agent
+   * exists. The cover lives in `backgroundColor`, which still holds legacy CSS
+   * colors; only URLs are files.
+   */
+  private async bindArtworkFiles(
+    agentId: string,
+    value: { avatar?: unknown; backgroundColor?: unknown } | undefined,
+  ) {
+    const urls = [value?.avatar, value?.backgroundColor].filter(
+      (url): url is string => typeof url === 'string' && /^(?:https?:\/\/|\/)/i.test(url),
+    );
+    if (urls.length === 0) return;
+    await bindReferencedFiles(this.db, {
+      ref: { id: agentId, kind: 'agent', type: 'avatar' },
+      urls,
+      userId: this.userId,
+      workspaceId: this.workspaceId,
+    });
   }
 
   /**
@@ -643,6 +666,7 @@ export class AgentService {
 
     // 1. Execute update
     await this.agentModel.updateConfig(agentId, value as any, replaceWorkingDirDeviceIds);
+    await this.bindArtworkFiles(agentId, value);
 
     // 2. Query and return updated data (with default config merged)
     const agent = await this.getAgentConfigById(agentId);

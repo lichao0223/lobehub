@@ -8,6 +8,8 @@ import { media } from '@lobehub/ui/stylex/media.stylex';
 import * as stylex from '@stylexjs/stylex';
 import { type ReactNode } from 'react';
 
+import { useServerConfigStore } from '@/store/serverConfig';
+import { serverConfigSelectors } from '@/store/serverConfig/selectors';
 import { useUserStore } from '@/store/user';
 import { authSelectors, userProfileSelectors } from '@/store/user/selectors';
 
@@ -90,16 +92,18 @@ export const SettingsProfileRowSkeleton = ({
 /**
  * The profile tab's account group: same title and row labels as the settled
  * group, with placeholders only for the user's values. Rows the settled page
- * shows conditionally (email) follow the same conditions.
+ * shows conditionally (passkey, email) follow the same conditions.
  */
 const SettingsProfileSkeleton = () => {
   const isLogin = useUserStore(authSelectors.isLogin);
   const email = useUserStore(userProfileSelectors.email);
+  const disableEmailPassword = useServerConfigStore(serverConfigSelectors.disableEmailPassword);
   const text = useSkeletonText('auth');
   const label = (key: string, width: number) => {
     const node = text(key, width, 22);
     return typeof node === 'string' ? node : undefined;
   };
+  const showPassword = !isDesktop && isLogin && !disableEmailPassword;
 
   return (
     <Form.Group
@@ -124,6 +128,16 @@ const SettingsProfileSkeleton = () => {
           label={label('profile.fullName', 72)}
           labelWidth={72}
         />
+        {showPassword && (
+          <>
+            <div {...stylex.props(styles.divider)} />
+            <SettingsProfileRowSkeleton
+              action={false}
+              label={label('profile.passkey.title', 64)}
+              labelWidth={64}
+            />
+          </>
+        )}
         {isLogin && email && (
           <>
             <div {...stylex.props(styles.divider)} />

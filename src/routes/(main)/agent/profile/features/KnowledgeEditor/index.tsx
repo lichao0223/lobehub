@@ -18,6 +18,9 @@ import { useClientDataSWR } from '@/libs/swr';
 import { resourceService } from '@/services/resource';
 import { useAgentStore } from '@/store/agent';
 import { agentByIdSelectors } from '@/store/agent/selectors';
+import { serverConfigSelectors, useServerConfigStore } from '@/store/serverConfig';
+
+import OwnLibraryRow from './OwnLibraryRow';
 
 /** The most files counted for one library; past it the row says "N+". */
 const COUNT_PAGE = 50;
@@ -59,6 +62,7 @@ const KnowledgeEditor = memo(() => {
   const isExternal = useIsExternalAgent(agentId);
   const { allowed: hasEditPermission } = usePermission('edit_own_content');
   const canEdit = hasEditPermission && !isExternal;
+  const agentLibraryEnabled = useServerConfigStore(serverConfigSelectors.enableAgentKnowledgeSpace);
   const libraries = useAgentStore(
     (s) => agentByIdSelectors.getAgentKnowledgeBasesById(agentId)(s),
     isEqual,
@@ -115,20 +119,25 @@ const KnowledgeEditor = memo(() => {
           desc={t('settingAgent.knowledgePage.libraries.desc')}
           emptyText={t('settingAgent.knowledgePage.libraries.empty')}
           title={t('settingAgent.knowledgePage.libraries.title')}
-          rows={libraries.map((item) => (
-            <ItemRow
-              description={item.description ?? undefined}
-              icon={<RepoIcon />}
-              key={item.id}
-              meta={<LibraryCount id={item.id} />}
-              title={item.name}
-              actions={actions(
-                item.enabled,
-                (next) => void toggleKnowledgeBase(item.id, next),
-                () => void removeKnowledgeBase(item.id),
-              )}
-            />
-          ))}
+          rows={[
+            ...(agentLibraryEnabled && agentId
+              ? [<OwnLibraryRow agentId={agentId} key={'own'} />]
+              : []),
+            ...libraries.map((item) => (
+              <ItemRow
+                description={item.description ?? undefined}
+                icon={<RepoIcon />}
+                key={item.id}
+                meta={<LibraryCount id={item.id} />}
+                title={item.name}
+                actions={actions(
+                  item.enabled,
+                  (next) => void toggleKnowledgeBase(item.id, next),
+                  () => void removeKnowledgeBase(item.id),
+                )}
+              />
+            )),
+          ]}
         />
         <ToolListGroup
           addControl={addControl(t('settingAgent.knowledgePage.addFile'), 'file')}
