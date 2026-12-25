@@ -214,6 +214,23 @@ describe('withServerOwnedMetadata', () => {
       other: 1,
     });
   });
+
+  // CUST-029: `externalUserId` decides whose id replaces `$[yf-userId]` in the
+  // headers sent to external MCP servers. A client-supplied value would let a
+  // member act as another member on those servers.
+  it('drops a client-supplied externalUserId on create', () => {
+    expect(withServerOwnedMetadata({ externalUserId: 'victim', other: 1 }, undefined)).toEqual({
+      other: 1,
+    });
+  });
+
+  it('keeps the stored externalUserId on update, ignoring the client value', () => {
+    expect(
+      withServerOwnedMetadata({ externalUserId: 'victim' }, { externalUserId: 'real' }),
+    ).toEqual({ externalUserId: 'real' });
+    // Clearing a stored one is not a client operation either.
+    expect(withServerOwnedMetadata({ externalUserId: 'victim' }, {})).toEqual({});
+  });
 });
 
 describe('resolveUserDisplayMap', () => {

@@ -41,8 +41,13 @@ export const resolveConnectorAuthorizerId = (connector: ConnectorAttributionRow)
  *   (`ConnectorModel.pickByPriority`). Only `mountToAgent` sets it, after
  *   checking that the caller created the agent and may hand it the row.
  *   `unmountFromAgent` and the agent lifecycle helpers clear it.
+ * - `externalUserId` (CUST-029) names the external platform user whose id
+ *   replaces `$[yf-userId]` in this row's request headers at run time. It is
+ *   server-written only (mirror sync, and the create/update fallback that
+ *   derives it from the caller's own SSO account); trusting a client value
+ *   would let a member send another member's id to external MCP servers.
  */
-const SERVER_OWNED_METADATA_KEYS = ['composio', 'mountedByAgentId'] as const;
+const SERVER_OWNED_METADATA_KEYS = ['composio', 'externalUserId', 'mountedByAgentId'] as const;
 
 /**
  * The generic connector create/update accepts free-form `metadata`, and every
