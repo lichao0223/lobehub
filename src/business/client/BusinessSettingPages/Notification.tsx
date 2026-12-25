@@ -26,7 +26,7 @@ const IM_PLATFORM = 'telegram';
 
 /**
  * The visible card title. The channel rides the Telegram pipeline but is the
- * company IM brand — the required visible wording is 御风IM (CUST-032), so
+ * company IM brand — the required visible wording is 御风IM (CUST-033), so
  * write it directly instead of deriving it from the product name 御风Hub.
  */
 const IM_DISPLAY_NAME = '御风IM';

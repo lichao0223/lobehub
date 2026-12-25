@@ -114,7 +114,7 @@ describe('settings search index', () => {
     }
   });
 
-  // CUST-032 (Yufeng IM): the web channel page renders only the branded IM
+  // CUST-033 (Yufeng IM): the web channel page renders only the branded IM
   // card; inbox/email/push anchors exist for desktop surfaces only.
   it('indexes the branded IM channel and keeps inbox/email/push desktop-only', () => {
     const imItem = SETTINGS_SEARCH_ITEMS.find((item) => item.anchor === 'notification-im');

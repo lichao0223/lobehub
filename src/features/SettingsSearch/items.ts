@@ -868,7 +868,7 @@ export const SETTINGS_SEARCH_ITEMS: SettingsSearchItem[] = [
     tab: SettingsTabs.Notification,
     visible: (ctx) => ctx.isDesktop,
   },
-  // CUST-032 (Yufeng IM): the web channel page only renders the branded IM
+  // CUST-033 (Yufeng IM): the web channel page only renders the branded IM
   // card — inbox/email/push sections live there only on desktop.
   {
     anchor: 'notification-im',
