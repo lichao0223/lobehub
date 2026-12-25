@@ -965,6 +965,31 @@ describe('StaleToolResultTrimProcessor', () => {
       );
     });
 
+    it('returns DeepSeek economics for a deepseek-family model on another provider', () => {
+      expect(cacheEconomicsForProvider('tellhow', 'deepseek')).toEqual({
+        readPrice: 0.25,
+        ttlMs: 3_600_000,
+        writePrice: 1,
+      });
+      expect(cacheEconomicsForProvider('tellhow', '  DeepSeek  ')).toEqual(
+        cacheEconomicsForProvider('deepseek'),
+      );
+    });
+
+    it('keeps the provider policy over the family and no family falls back to Anthropic', () => {
+      expect(cacheEconomicsForProvider('tellhow')).toEqual(cacheEconomicsForProvider('anthropic'));
+      expect(cacheEconomicsForProvider('tellhow', 'qwen')).toEqual(
+        cacheEconomicsForProvider('anthropic'),
+      );
+      // An explicit provider still wins: anthropic stays anthropic, deepseek stays deepseek.
+      expect(cacheEconomicsForProvider('anthropic', 'deepseek')).toEqual(
+        cacheEconomicsForProvider('anthropic'),
+      );
+      expect(cacheEconomicsForProvider('deepseek')).toEqual(
+        cacheEconomicsForProvider('tellhow', 'deepseek'),
+      );
+    });
+
     it('prices the warmth check with the active provider policy', async () => {
       // 10-minute gap: cold under Anthropic's 5-min TTL, still warm under
       // DeepSeek's hour-long disk cache.

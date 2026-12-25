@@ -51,6 +51,8 @@ export interface ServerCallLlmContextHints extends Pick<
   /** Concrete model id when the requested model resolves to another model at execution time. */
   executionModel?: string;
   messagesForContext: UIChatMessage[];
+  /** Model family from the resolved card (e.g. 'deepseek'), for family-specific cache economics. */
+  modelFamily?: string;
 }
 
 export type ResolvedModelExtendParams = ResolvedModelExtendParamList;
@@ -251,6 +253,7 @@ export const resolveServerCallLlmContextHints = async ({
       ? messages
       : stripAssistantReasoningForReplay(messages),
     modelDisplayName: isRemappedModel ? requestedDisplayName : resolved.modelDisplayName,
+    modelFamily: resolved.modelCard?.family ?? resolved.canonicalModelCard?.family ?? undefined,
     modelKnowledgeCutoff: isRemappedModel
       ? requestedKnowledgeCutoff
       : resolved.modelKnowledgeCutoff,

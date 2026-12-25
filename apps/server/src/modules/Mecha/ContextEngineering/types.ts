@@ -179,6 +179,8 @@ export interface ServerMessagesEngineParams {
   model: string;
   /** Human-friendly model name, e.g. `Fable 5`. Omit when unknown. */
   modelDisplayName?: string;
+  /** Model family from the model card, e.g. `deepseek`. */
+  modelFamily?: string;
   /** Model knowledge cutoff date, e.g. `2024-06`. Omit when unknown. */
   modelKnowledgeCutoff?: string;
 
