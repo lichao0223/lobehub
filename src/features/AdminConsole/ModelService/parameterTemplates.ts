@@ -88,7 +88,7 @@ export const matchTemplate = (
  * image schema on a chat row is just as dead.
  */
 export const stripTypeSpecificFields = (model: CompanyModel, type: AiModelType): CompanyModel => {
-  const { capabilities, contextWindowTokens, parameters, settings, ...rest } = model;
+  const { capabilities, contextWindowTokens, family, parameters, settings, ...rest } = model;
 
   if (isGenerationType(type)) {
     // A schema the row already carries stays: only a real type switch resets it.
@@ -102,6 +102,7 @@ export const stripTypeSpecificFields = (model: CompanyModel, type: AiModelType):
     ...rest,
     ...(capabilities?.length ? { capabilities } : {}),
     ...(contextWindowTokens ? { contextWindowTokens } : {}),
+    ...(family ? { family } : {}),
     ...(settings ? { settings } : {}),
     type,
   };

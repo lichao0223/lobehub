@@ -241,6 +241,13 @@ describe('stripTypeSpecificFields', () => {
     expect(same.parameters).toBeUndefined();
   });
 
+  it('drops the family tag on a generation row and keeps it on the chat row', () => {
+    const withFamily = { ...chatModel, family: 'deepseek' };
+
+    expect(stripTypeSpecificFields(withFamily, 'image').family).toBeUndefined();
+    expect(stripTypeSpecificFields(withFamily, 'chat').family).toBe('deepseek');
+  });
+
   it('swaps to the new type default when the stored template does not apply', () => {
     const image: CompanyModel = {
       id: 'nano',
