@@ -74,7 +74,7 @@ describe('isPinOnlyPatch', () => {
 });
 
 describe('isRuntimeEnvOnlyPatch', () => {
-  it('只含 executionTarget / boundDeviceId 的补丁放行', () => {
+  it('只含 executionTarget / boundDeviceId / workingDirByDevice 的补丁放行', () => {
     expect(isRuntimeEnvOnlyPatch({ agencyConfig: { executionTarget: 'device' } })).toBe(true);
     expect(
       isRuntimeEnvOnlyPatch({
@@ -83,6 +83,9 @@ describe('isRuntimeEnvOnlyPatch', () => {
     ).toBe(true);
     expect(isRuntimeEnvOnlyPatch({ agencyConfig: { boundDeviceId: 'dev-1' } })).toBe(true);
     expect(isRuntimeEnvOnlyPatch({ agencyConfig: { boundDeviceId: undefined } })).toBe(false);
+    expect(
+      isRuntimeEnvOnlyPatch({ agencyConfig: { workingDirByDevice: { 'dev-1': { path: '/w' } } } }),
+    ).toBe(true);
   });
 
   it('带其他 agencyConfig 键或外层字段的补丁不算运行环境', () => {
@@ -288,6 +291,21 @@ describe('§7.4 必须放行的例外', () => {
     const row = await readAgent(EXTERNAL_ID);
     expect(row?.agencyConfig?.executionTarget).toBe('device');
     expect(row?.agencyConfig?.boundDeviceId).toBe('dev-1');
+    // 镜像字段没有被这次写入带偏
+    expect(row?.title).toBe('外部助理');
+    expect(row?.metadata).toEqual(EXTERNAL_SOURCE);
+  });
+
+  it('updateConfig 只改工作目录（workingDirByDevice）允许', async () => {
+    const model = new AgentModel(serverDB, userId);
+    await model.updateConfig(
+      EXTERNAL_ID,
+      { agencyConfig: { workingDirByDevice: { 'dev-1': { path: '/home/user/proj' } } } },
+      ['dev-1'],
+    );
+
+    const row = await readAgent(EXTERNAL_ID);
+    expect(row?.agencyConfig?.workingDirByDevice?.['dev-1']).toEqual({ path: '/home/user/proj' });
     // 镜像字段没有被这次写入带偏
     expect(row?.title).toBe('外部助理');
     expect(row?.metadata).toEqual(EXTERNAL_SOURCE);

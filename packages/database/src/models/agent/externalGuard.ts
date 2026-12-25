@@ -17,10 +17,11 @@
  *
  * 1. **置顶 / 取消置顶**：`updateAgentPinned` 走的就是 `update(agentId, { pinned })`。
  *    置顶是用户自己的侧边栏偏好，不是对助理的编辑 —— 只含 `pinned` 的补丁放行。
- * 2. **设备绑定 / 执行目标**：`agencyConfig.executionTarget` 与 `agencyConfig.boundDeviceId`
+ * 2. **设备绑定 / 执行目标 / 工作目录**：`agencyConfig.executionTarget` /
+ *    `agencyConfig.boundDeviceId` / `agencyConfig.workingDirByDevice`
  *    是**本地运行环境**，对端平台没有这个概念 —— 镜像同步只写 title / description /
- *    systemRole / metadata，从不碰 `agencyConfig`，所以改运行设备不会被下一次同步覆盖。
- *    补丁只触及这两个键时放行（见 {@link isRuntimeEnvOnlyPatch}）。
+ *    systemRole / metadata，从不碰 `agencyConfig`，所以改运行设备或工作目录不会被下一次
+ *    同步覆盖。补丁只触及这些键时放行（见 {@link isRuntimeEnvOnlyPatch}）。
  * 3. **复制**：`duplicate` 走 insert 且不复制 `metadata`，副本是普通 agent，可以随意
  *    编辑；由 `__tests__/agent.externalReadonly.test.ts` 守住。
  *
@@ -122,8 +123,8 @@ export const isPinOnlyPatch = (patch: object | null | undefined): boolean => {
     .every((key) => key === 'pinned');
 };
 
-/** 运行环境键：本地执行目标与绑定的设备，对端平台没有对应概念。 */
-const RUNTIME_ENV_AGENCY_KEYS = new Set(['boundDeviceId', 'executionTarget']);
+/** 运行环境键：本地执行目标、绑定的设备与工作目录，对端平台没有对应概念。 */
+const RUNTIME_ENV_AGENCY_KEYS = new Set(['boundDeviceId', 'executionTarget', 'workingDirByDevice']);
 
 const isRuntimeEnvAgencyConfig = (value: unknown): boolean => {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
@@ -136,11 +137,12 @@ const isRuntimeEnvAgencyConfig = (value: unknown): boolean => {
 };
 
 /**
- * 只触及运行环境键的补丁（`agencyConfig.executionTarget` / `agencyConfig.boundDeviceId`）。
+ * 只触及运行环境键的补丁（`agencyConfig.executionTarget` / `boundDeviceId` /
+ * `workingDirByDevice`）。
  *
  * `updateConfig` 对 `agencyConfig` 做 partial deep-merge，所以只认「补丁里只有
- * `agencyConfig` 这一个外层键，且里面只出现两个运行环境键」：同时带
- * `heterogeneousProvider`、`workingDirByDevice` 等其它键，或外层还带 title /
+ * `agencyConfig` 这一个外层键，且里面只出现运行环境键」：同时带
+ * `heterogeneousProvider` 等其它键，或外层还带 title /
  * description / systemRole / metadata / avatar / slug 的补丁一律不算，继续拦。
  */
 export const isRuntimeEnvOnlyPatch = (patch: object | null | undefined): boolean => {
