@@ -24,6 +24,7 @@ const toModelCard = (item: EnabledAiModel | LobeDefaultAiModelListItem) => ({
   deploymentName: item.config?.deploymentName,
   displayName: item.displayName,
   extendParams: item.settings?.extendParams,
+  family: item.family,
   id: item.id,
   imageResolutions: getChatCardImageResolutions(item),
   knowledgeCutoff: item.knowledgeCutoff,

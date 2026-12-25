@@ -445,4 +445,23 @@ describe('adminConsole model service procedures', () => {
       reasoningEffort: effort,
     });
   });
+
+  it('accepts a declared model family at the schema and rejects an overlong one', async () => {
+    const admin = callerFor(ids.admin);
+
+    await expect(
+      admin.updateModelServiceConfig({
+        enabled: false,
+        models: [{ ...chatModel, family: 'x'.repeat(65) }] as never,
+      }),
+    ).rejects.toMatchObject({ code: 'BAD_REQUEST' });
+
+    const saved = await admin.updateModelServiceConfig({
+      enabled: false,
+      models: [{ ...chatModel, family: ' deepseek ' }],
+    });
+
+    expect(saved.config.models[0].family).toBe('deepseek');
+    expect((await admin.getModelServiceConfig()).config.models[0].family).toBe('deepseek');
+  });
 });
