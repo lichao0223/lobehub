@@ -52,6 +52,7 @@ const ResourceExplorer = memo<ResourceExplorerProps>(({ hero }) => {
     sortType,
     listVisibility,
     sourceFilter,
+    creatorFilter,
   ] = useResourceManagerStore((s) => [
     s.libraryId,
     s.category,
@@ -61,6 +62,7 @@ const ResourceExplorer = memo<ResourceExplorerProps>(({ hero }) => {
     s.sortType,
     s.listVisibility,
     getResourceSourceFilter(s),
+    s.creatorFilter,
   ]);
 
   // Get folder path for empty state check
@@ -69,6 +71,7 @@ const ResourceExplorer = memo<ResourceExplorerProps>(({ hero }) => {
   // Build query params for SWR
   const queryParams = useMemo(
     () => ({
+      ...creatorFilter,
       // Only use category filter when NOT in a specific library
       // When viewing a library, show all items regardless of category
       category: libraryId ? undefined : category,
@@ -95,6 +98,7 @@ const ResourceExplorer = memo<ResourceExplorerProps>(({ hero }) => {
       sorter,
       listVisibility,
       sourceFilter,
+      creatorFilter,
       viewMode,
     ],
   );

@@ -30,7 +30,7 @@ import type {
   FtsSearchResult,
   FtsSearchTopicResult,
 } from '@/database/repositories/ftsSearch';
-import type { FtsSearchResult } from '@/database/repositories/ftsSearch';
+import { useFeatureGateEnabled } from '@/features/AdminConsole/FeatureGates/useFeatureGates';
 import { goalItemPath } from '@/features/AgentGoals/goalItemPath';
 import { taskDetailPath } from '@/features/AgentTasks/shared/taskDetailPath';
 import { useCommandMenuContext } from '@/features/CommandMenu/CommandMenuContext';
@@ -111,7 +111,6 @@ const SearchResults = memo<SearchResultsProps>(
     // A closed `marketplace` gate removes every marketplace row and route out of
     // the menu: non-marketplace search keeps working untouched (CUST-030).
     const marketplaceEnabled = useFeatureGateEnabled('marketplace');
-    const { activeAgentId, menuContext } = useCommandMenuContext();
     const { activeAgentId, menuContext, sortMode, timeRangePreset } = useCommandMenuContext();
     const imageTopics = useImageStore(imageGenerationTopicSelectors.generationTopics);
     const activeImageTopicId = useImageStore((s) => s.activeGenerationTopicId);

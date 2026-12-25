@@ -39,6 +39,7 @@ function expected(): Array<
     ['deleteDocumentByPath', 'mutation', 14],
     ['deleteDocumentPermanentlyByPath', 'mutation', 14],
     ['deleteSkillByPath', 'mutation', 14],
+    ['explainMissingDocument', 'query', 13],
     ['generateSkillMeta', 'mutation', 14],
     ['getContext', 'query', 13],
     ['getContextDocuments', 'query', 13],

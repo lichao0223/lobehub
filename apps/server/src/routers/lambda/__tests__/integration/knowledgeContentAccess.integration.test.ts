@@ -15,6 +15,7 @@ import { knowledgeBaseRuntime } from '@/server/services/toolExecution/serverRunt
 import type * as workspacePermission from '@/server/services/workspacePermission';
 
 import { chunkRouter } from '../../chunk';
+import { fileRouter } from '../../file';
 
 // `X-Workspace-Id` is verified against `workspace_members` in production. This
 // suite builds its caller context by hand (and usually mocks the database), so a
@@ -768,6 +769,18 @@ describe('knowledge content read boundaries', () => {
     expect(
       (await contents(owner, ['docs_content_workspace'], 'content-workspace'))[0].content,
     ).toBe('restricted text');
+  });
+
+  it('leaves makers of no-browse content out of the creator filter options', async () => {
+    const members = async (userId: string) => {
+      const { users } = await fileRouter
+        .createCaller({ userId, workspaceId: 'content-workspace' })
+        .resourceCreators({ filesOnly: true });
+      return users.map(({ id }) => id);
+    };
+
+    expect(await members(owner)).toEqual([owner]);
+    expect(await members(viewer)).toEqual([]);
   });
 
   it('lets an agent read a No-access knowledge base a browser mounted, never a self-mount', async () => {
