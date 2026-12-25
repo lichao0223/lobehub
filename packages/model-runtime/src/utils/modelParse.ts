@@ -198,6 +198,8 @@ export const MODEL_OWNER_DETECTION_CONFIG = {
 } as const;
 
 export {
+  isDeepSeekFamily,
+  isDeepSeekFamilyModel,
   isDeepSeekThinkingEligibleModel,
   isDeepSeekV4FamilyModel,
 } from '../providers/deepseek/modelId';

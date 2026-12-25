@@ -2,7 +2,7 @@ import { deepseek as deepseekChatModels } from 'model-bank';
 import { describe, expect, it } from 'vitest';
 
 import { ContextExceededPreFlightError } from '../../utils/resolveSafeMaxTokens';
-import { buildDeepSeekAnthropicPayload } from './chatPayload';
+import { buildDeepSeekAnthropicPayload, buildDeepSeekOpenAIPayload } from './chatPayload';
 
 describe('buildDeepSeekAnthropicPayload — completion budget', () => {
   // The dynamic-reservation fix engages only when resolveSafeMaxTokens can look
@@ -179,6 +179,86 @@ describe('buildDeepSeekAnthropicPayload — thinking history normalization', () 
         expect(part.signature).toBeUndefined();
       }
     }
+  });
+});
+
+describe('buildDeepSeekOpenAIPayload — family=deepseek without a DeepSeek model id', () => {
+  const toolCallTurn = {
+    content: '',
+    role: 'assistant' as const,
+    tool_calls: [
+      {
+        function: { arguments: '{"city":"Beijing"}', name: 'get_weather' },
+        id: 'call_1',
+        type: 'function' as const,
+      },
+    ],
+  };
+
+  it('enables thinking by default and forces reasoning_content for deepseek-flash-latest', () => {
+    const payload = {
+      family: 'deepseek',
+      messages: [{ content: 'Search weather', role: 'user' as const }, toolCallTurn],
+      model: 'deepseek-flash-latest',
+    };
+
+    const result = buildDeepSeekOpenAIPayload(payload as any);
+
+    expect(result.messages[1]).toMatchObject({ reasoning_content: '' });
+    expect(result).not.toHaveProperty('family');
+  });
+
+  it('asks for a forced tool call in the prompt and never forwards family', () => {
+    const payload = {
+      family: 'DeepSeek',
+      messages: [{ content: 'What is 2+2?', role: 'user' as const }],
+      model: 'deepseek-flash-latest',
+      tool_choice: 'required' as const,
+      tools: [
+        {
+          function: {
+            description: 'Give the answer',
+            name: 'answer',
+            parameters: { type: 'object' },
+          },
+          type: 'function' as const,
+        },
+      ],
+    };
+
+    const result = buildDeepSeekOpenAIPayload(payload as any) as any;
+
+    expect(result.tool_choice).toBe('auto');
+    expect(result.messages[0]).toEqual({
+      content:
+        'You must respond by calling one of the provided tools. Do not reply with plain text.',
+      role: 'system',
+    });
+    expect(result).not.toHaveProperty('family');
+  });
+
+  it('honours thinking.type=disabled for a family-matched model', () => {
+    const result = buildDeepSeekOpenAIPayload({
+      family: 'deepseek',
+      messages: [{ content: 'Search weather', role: 'user' as const }, toolCallTurn],
+      model: 'deepseek-flash-latest',
+      reasoning_effort: 'high' as const,
+      thinking: { type: 'disabled' as const },
+    } as any);
+
+    expect(result.messages[1]).not.toHaveProperty('reasoning_content');
+    expect(result).not.toHaveProperty('reasoning_effort');
+    expect(result).toMatchObject({ thinking: { type: 'disabled' } });
+  });
+
+  it('leaves a non-deepseek family on the id-only rules (no regression)', () => {
+    const result = buildDeepSeekOpenAIPayload({
+      family: 'lobehub',
+      messages: [{ content: 'Search weather', role: 'user' as const }, toolCallTurn],
+      model: 'deepseek-flash-latest',
+    } as any);
+
+    expect(result.messages[1]).not.toHaveProperty('reasoning_content');
   });
 });
 
