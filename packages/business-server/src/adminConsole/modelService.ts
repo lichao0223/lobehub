@@ -157,13 +157,6 @@ const normalizeModel = (model: CompanyModel): CompanyModel => {
     throw invalidConfig(ADMIN_CONSOLE_ERROR.invalidModel);
   }
 
-  if (
-    model.maxOutput !== undefined &&
-    (!Number.isInteger(model.maxOutput) || model.maxOutput <= 0)
-  ) {
-    throw invalidConfig(ADMIN_CONSOLE_ERROR.invalidModel);
-  }
-
   if (model.removedAt !== undefined && Number.isNaN(Date.parse(model.removedAt))) {
     throw invalidConfig(ADMIN_CONSOLE_ERROR.invalidModel);
   }
@@ -195,6 +188,15 @@ const normalizeModel = (model: CompanyModel): CompanyModel => {
 
   const parameters = parseGenerationParameters(model.type, model.parameters);
 
+  // Like `family`, `maxOutput` is a chat-card fact: a generation row drops it.
+  let maxOutput: number | undefined;
+  if (readChatControls && model.maxOutput !== undefined) {
+    if (!Number.isSafeInteger(model.maxOutput) || model.maxOutput <= 0) {
+      throw invalidConfig(ADMIN_CONSOLE_ERROR.invalidModel);
+    }
+    maxOutput = model.maxOutput;
+  }
+
   // The model family is a chat-only metadata tag (like capabilities): a
   // generation row drops whatever it carries. A blank string means "not
   // declared"; a wrong type or an overlong value is a bad write, not a value
@@ -216,7 +218,7 @@ const normalizeModel = (model: CompanyModel): CompanyModel => {
     ...(readChatControls && model.contextWindowTokens !== undefined
       ? { contextWindowTokens: model.contextWindowTokens }
       : {}),
-    ...(readChatControls && model.maxOutput !== undefined ? { maxOutput: model.maxOutput } : {}),
+    ...(maxOutput ? { maxOutput } : {}),
     ...(family ? { family } : {}),
     id,
     name,

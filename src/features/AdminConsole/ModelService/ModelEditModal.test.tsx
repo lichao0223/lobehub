@@ -90,6 +90,25 @@ describe('ModelEditModal', () => {
     expect(onSave.mock.calls[0]![0]).not.toHaveProperty('family');
   });
 
+  it('keeps the stored maxOutput when another field is saved', async () => {
+    const onSave = vi.fn().mockResolvedValue(true);
+    render(
+      <ModalContext value={{ close: vi.fn(), setCanDismissByClickOutside: vi.fn() }}>
+        <ModelForm
+          existingIds={['tellhow-chat']}
+          model={{ ...chatModel, maxOutput: 393_216 }}
+          onSave={onSave}
+        />
+      </ModalContext>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'modelService.edit.save' }));
+
+    await waitFor(() =>
+      expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ maxOutput: 393_216 })),
+    );
+  });
+
   it('saves the capability toggled on its own checkbox', async () => {
     const onSave = vi.fn().mockResolvedValue(true);
     render(

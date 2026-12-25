@@ -146,6 +146,9 @@ export const ModelForm = ({ model, existingIds, onSave, onRemove }: ModelFormOpt
       open,
       // The admin has reviewed the row: the pending marker is cleared.
       ...(model?.removedAt ? { removedAt: model.removedAt } : {}),
+      // No dedicated input yet; carry the stored value so editing another
+      // field does not silently drop the model card's output window.
+      ...(model?.maxOutput ? { maxOutput: model.maxOutput } : {}),
       // Effort is a chat-card setting. Clearing every level is "not declared",
       // so it must not leave an empty `settings` object in the catalog.
       ...(type === 'chat' && reasoningEffort ? { settings: { reasoningEffort } } : {}),

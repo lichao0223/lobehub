@@ -27,7 +27,7 @@ const messages = [
 ];
 
 const captureRequest = async (
-  factory: Parameters<typeof createOpenAICompatibleRuntime>[0],
+  factory: Pick<Parameters<typeof createOpenAICompatibleRuntime>[0], 'chatCompletion'>,
   payload: Record<string, unknown>,
 ) => {
   const create = vi.fn().mockResolvedValue(

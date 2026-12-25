@@ -16,13 +16,11 @@ const openaiHandlePayload = openaiParams.chatCompletion.handlePayload;
  * in both directions, and a channel's own `toolResultAnchoring` option is
  * applied before this callback is consulted.
  */
-const anchorTellhowToolsInToolResults = ({
-  baseURL,
-  family,
-}: {
-  baseURL?: string;
-  family?: string;
-}) =>
+type AnchorToolsInToolResults = NonNullable<
+  NonNullable<OpenAICompatibleFactoryOptions['chatCompletion']>['anchorToolsInToolResults']
+>;
+
+const anchorTellhowToolsInToolResults: AnchorToolsInToolResults = ({ baseURL, family }) =>
   isDeepSeekFamily(family)
     ? // No baseURL: anchors by default on the company gateway; DEEPSEEK_TOOL_ANCHORING still wins.
       resolveToolResultAnchoring({

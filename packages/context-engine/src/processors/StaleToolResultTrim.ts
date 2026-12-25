@@ -304,7 +304,10 @@ const PROVIDER_CACHE_ECONOMICS: Record<string, CacheEconomics> = {
  * Cache economics for a provider id; an unlisted gateway (e.g. tellhow) takes
  * DeepSeek's policy when the card declares `family: 'deepseek'`, else Anthropic's.
  */
-export const cacheEconomicsForProvider = (provider?: string, family?: string): CacheEconomics =>
+export const cacheEconomicsForProvider = (
+  provider?: string,
+  family?: string | null,
+): CacheEconomics =>
   PROVIDER_CACHE_ECONOMICS[provider ?? ''] ??
   (family?.trim().toLowerCase() === 'deepseek' ? DEEPSEEK_ECONOMICS : ANTHROPIC_CACHE_ECONOMICS);
 

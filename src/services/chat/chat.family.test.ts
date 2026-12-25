@@ -55,7 +55,7 @@ const createMockResolvedConfig = (): ResolvedAgentConfig =>
     enabledToolIds: [],
     isBuiltinAgent: false,
     plugins: [],
-  }) as ResolvedAgentConfig;
+  }) as unknown as ResolvedAgentConfig;
 
 vi.mock('i18next', () => ({
   t: vi.fn((key) => `translated_${key}`),
