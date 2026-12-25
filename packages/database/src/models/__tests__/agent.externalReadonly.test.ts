@@ -14,6 +14,7 @@ import {
   assertExternalAgentsWritable,
   assertExternalAgentWritable,
   isExternalAgentMetadata,
+  isModelOnlyPatch,
   isPinOnlyPatch,
   isRuntimeEnvOnlyPatch,
   runAsExternalMirror,
@@ -106,6 +107,23 @@ describe('isRuntimeEnvOnlyPatch', () => {
     expect(isRuntimeEnvOnlyPatch({ agencyConfig: null })).toBe(false);
     expect(isRuntimeEnvOnlyPatch({ agencyConfig: {} })).toBe(false);
     expect(isRuntimeEnvOnlyPatch(undefined)).toBe(false);
+  });
+});
+
+describe('isModelOnlyPatch', () => {
+  it('只含 model / provider 的补丁放行', () => {
+    expect(isModelOnlyPatch({ model: 'gpt-4o', provider: 'openai' })).toBe(true);
+    expect(isModelOnlyPatch({ model: 'gpt-4o' })).toBe(true);
+    expect(isModelOnlyPatch({ model: 'gpt-4o', provider: 'openai', title: undefined })).toBe(true);
+  });
+
+  it('带其它字段或空补丁不算只改模型', () => {
+    expect(isModelOnlyPatch({ model: 'gpt-4o', title: 'x' })).toBe(false);
+    expect(isModelOnlyPatch({ model: 'gpt-4o', chatConfig: { enableAgentMode: true } })).toBe(
+      false,
+    );
+    expect(isModelOnlyPatch({})).toBe(false);
+    expect(isModelOnlyPatch(undefined)).toBe(false);
   });
 });
 
@@ -309,6 +327,29 @@ describe('§7.4 必须放行的例外', () => {
     // 镜像字段没有被这次写入带偏
     expect(row?.title).toBe('外部助理');
     expect(row?.metadata).toEqual(EXTERNAL_SOURCE);
+  });
+
+  it('updateConfig 只切模型（model + provider）允许', async () => {
+    const model = new AgentModel(serverDB, userId);
+    await model.updateConfig(EXTERNAL_ID, { model: 'gpt-4o', provider: 'openai' });
+
+    const row = await readAgent(EXTERNAL_ID);
+    expect(row?.model).toBe('gpt-4o');
+    expect(row?.provider).toBe('openai');
+    // 镜像字段没有被这次写入带偏
+    expect(row?.title).toBe('外部助理');
+    expect(row?.metadata).toEqual(EXTERNAL_SOURCE);
+  });
+
+  it('updateConfig 改模型又夹带标题仍然拦', async () => {
+    const model = new AgentModel(serverDB, userId);
+    await expect(
+      model.updateConfig(EXTERNAL_ID, { model: 'gpt-4o', title: '改个名' }),
+    ).rejects.toThrow(AgentExternalReadOnlyError);
+
+    const row = await readAgent(EXTERNAL_ID);
+    expect(row?.model).not.toBe('gpt-4o');
+    expect(row?.title).toBe('外部助理');
   });
 
   it('之后再改运行设备只带 agencyConfig 运行环境键照样允许', async () => {
