@@ -311,6 +311,7 @@ export class LobeGithubCopilotAI implements LobeRuntimeAI {
           top_p: _topP,
           temperature: _temperature,
           apiMode: _apiMode,
+          family: _family,
           ...responseRest
         } = rest as any;
 
@@ -397,7 +398,7 @@ export class LobeGithubCopilotAI implements LobeRuntimeAI {
         );
       }
 
-      const { apiMode: _, preserveThinking: _pt, ...cleanedRest } = rest as any;
+      const { apiMode: _, preserveThinking: _pt, family: _f, ...cleanedRest } = rest as any;
       const thoughtSignatureScope = await this.getSignatureScope(
         model,
         'thought_signature',

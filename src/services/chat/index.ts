@@ -52,7 +52,12 @@ import { createTraceHeader } from '@/utils/trace';
 
 import { createHeaderWithAuth } from '../_auth';
 import { API_ENDPOINTS } from '../_url';
-import { findDeploymentName, isEnableFetchOnClient, resolveRuntimeProvider } from './helper';
+import {
+  findDeploymentName,
+  getEnabledRuntimeModel,
+  isEnableFetchOnClient,
+  resolveRuntimeProvider,
+} from './helper';
 import { type ResolvedAgentConfig } from './mecha';
 import {
   contextEngineeringDetailed,
@@ -293,6 +298,8 @@ class ChatService {
       },
     });
 
+    const modelFamily = getEnabledRuntimeModel(payload.model, payload.provider!)?.family;
+
     return {
       contextReplaySnapshot: contextResult.metadata.contextReplaySnapshot,
       options: { ...options, agentId: targetAgentId, topicId },
@@ -301,6 +308,7 @@ class ChatService {
         ...modelParams.resolvedExtendParams,
         // Always present on the browser payload, even when unset.
         enabledSearch: modelParams.resolvedExtendParams?.enabledSearch,
+        ...(modelFamily && { family: modelFamily }),
         messages: contextResult.messages,
         stream: modelParams.stream,
         tools,

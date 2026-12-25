@@ -230,6 +230,21 @@ describe('LobeCloudflareAI', () => {
       expect(result).toBeInstanceOf(Response);
     });
 
+    it('should strip the internal family field from the upstream request body', async () => {
+      const mockResponse = new Response(createTextStream(textEncoder));
+      (globalThis.fetch as Mock).mockResolvedValue(mockResponse);
+
+      await instance.chat({
+        family: 'deepseek',
+        messages: [{ content: 'Hello', role: 'user' }],
+        model: '@hf/meta-llama/meta-llama-3-8b-instruct',
+      });
+
+      const fetchCallArgs = (globalThis.fetch as Mock).mock.calls[0];
+      const body = JSON.parse(fetchCallArgs[1].body);
+      expect(body).not.toHaveProperty('family');
+    });
+
     it('should call debugStream in DEBUG mode', async () => {
       // Arrange
       const mockProdStream = new ReadableStream({

@@ -87,7 +87,7 @@ export class LobeCloudflareAI implements LobeRuntimeAI {
 
   async chat(payload: ChatStreamPayload, options?: ChatMethodOptions): Promise<Response> {
     // Remove internal apiMode parameter to prevent sending to Cloudflare API
-    const { model, tools, apiMode: _, ...restPayload } = payload;
+    const { model, tools, apiMode: _, family: _f, ...restPayload } = payload;
     const functions = tools?.map((tool) => tool.function);
     const headers = options?.headers || {};
     if (this.apiKey) {
