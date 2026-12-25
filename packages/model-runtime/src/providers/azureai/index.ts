@@ -57,6 +57,7 @@ export class LobeAzureAI implements LobeRuntimeAI {
       top_p,
       apiMode: _,
       preserveThinking: _pt,
+      family: _f,
       ...params
     } = payload;
     // o1 series models on Azure OpenAI does not support streaming currently

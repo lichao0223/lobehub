@@ -308,7 +308,9 @@ export const toCompanyModelCard = (model: CompanyModel): LobeDefaultAiModelListI
     ...(model.contextWindowTokens ? { contextWindowTokens: model.contextWindowTokens } : {}),
     displayName: model.name,
     enabled: true,
+    ...(model.family ? { family: model.family } : {}),
     id: model.id,
+    ...(model.maxOutput ? { maxOutput: model.maxOutput } : {}),
     providerId: COMPANY_PROVIDER_ID,
     // The image / video / music pages build their controls from this schema;
     // without it every generation control is missing (T-242).

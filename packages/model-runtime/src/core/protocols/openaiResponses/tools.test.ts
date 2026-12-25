@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { ChatCompletionTool } from '../../../types';
-import { convertChatCompletionToolToResponseTool } from './tools';
+import { convertChatCompletionToolToResponseTool, stripChatCompletionParameters } from './tools';
 
 const tool = (parameters: Record<string, any>, extra: Record<string, unknown> = {}) =>
   ({
@@ -157,5 +157,20 @@ describe('convertChatCompletionToolToResponseTool', () => {
         type: 'function',
       }),
     ).toEqual({ name: 'ping', type: 'function' });
+  });
+});
+
+describe('stripChatCompletionParameters', () => {
+  it('keeps the internal family and preserveThinking fields off the Responses request', () => {
+    const stripped = stripChatCompletionParameters({
+      family: 'deepseek',
+      model: 'gpt-5',
+      preserveThinking: true,
+      stream: true,
+    } as any);
+
+    expect(stripped).not.toHaveProperty('family');
+    expect(stripped).not.toHaveProperty('preserveThinking');
+    expect(stripped).toMatchObject({ model: 'gpt-5', stream: true });
   });
 });

@@ -1,7 +1,7 @@
 import type OpenAI from 'openai';
 
 import type { MessageToolCall } from '../../../types';
-import { isDeepSeekThinkingEligibleModel } from '../../../utils/modelParse';
+import { isDeepSeekFamily, isDeepSeekThinkingEligibleModel } from '../../../utils/modelParse';
 import { resolveScopedSignature } from '../../../utils/signatureScope';
 import {
   type ConvertibleMessageContentPart,
@@ -24,9 +24,10 @@ import {
  */
 const REASONING_PASSBACK_MODEL_KEYWORDS = ['deepseek', 'glm', 'kimi'] as const;
 
-const requiresReasoningPassback = (model: string | undefined) =>
-  typeof model === 'string' &&
-  REASONING_PASSBACK_MODEL_KEYWORDS.some((keyword) => model.toLowerCase().includes(keyword));
+const requiresReasoningPassback = (model: string | undefined, family?: string) =>
+  isDeepSeekFamily(family) ||
+  (typeof model === 'string' &&
+    REASONING_PASSBACK_MODEL_KEYWORDS.some((keyword) => model.toLowerCase().includes(keyword)));
 
 /**
  * OpenAI tool messages only accept text content — the Chat Completions API
@@ -139,7 +140,7 @@ export const convertOpenAIMessages = async (
       // (including custom user providers that bypass a dedicated handlePayload),
       // derive reasoning_content from the structured reasoning field on assistant
       // messages.
-      if (msg.role === 'assistant' && requiresReasoningPassback(options?.model)) {
+      if (msg.role === 'assistant' && requiresReasoningPassback(options?.model, options?.family)) {
         if (result.reasoning_content === undefined && typeof msg.reasoning?.content === 'string') {
           result.reasoning_content = msg.reasoning.content;
         }
@@ -148,7 +149,7 @@ export const convertOpenAIMessages = async (
         // block for a family we have not validated is a different, riskier change.
         if (
           result.reasoning_content === undefined &&
-          isDeepSeekThinkingEligibleModel(options?.model)
+          isDeepSeekThinkingEligibleModel(options?.model, options?.family)
         ) {
           result.reasoning_content = '';
         }

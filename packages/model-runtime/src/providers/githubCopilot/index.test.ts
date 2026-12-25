@@ -498,6 +498,82 @@ describe('LobeGithubCopilotAI', () => {
     });
   });
 
+  describe('internal family stripping', () => {
+    it('should strip family from the Responses request payload', async () => {
+      vi.resetModules();
+
+      const responsesCreateMock = vi.fn().mockRejectedValue({ status: 500 });
+
+      vi.doMock('openai', () => {
+        return {
+          default: class MockOpenAI {
+            responses = {
+              create: responsesCreateMock,
+            };
+          },
+        };
+      });
+
+      const { LobeGithubCopilotAI: ReloadedLobeGithubCopilotAI } = await import('./index');
+
+      const futureTime = Date.now() + 600_000;
+      const instance = new ReloadedLobeGithubCopilotAI({
+        bearerToken: 'cached-bearer-token',
+        bearerTokenExpiresAt: futureTime,
+        oauthAccessToken: 'ghu_oauth',
+      });
+
+      await expect(
+        instance.chat({
+          family: 'deepseek',
+          messages: [{ content: 'hello', role: 'user' }],
+          model: 'gpt-5.1-codex-mini',
+        } as any),
+      ).rejects.toBeDefined();
+
+      expect(responsesCreateMock.mock.calls[0][0]).not.toHaveProperty('family');
+      vi.doUnmock('openai');
+    });
+
+    it('should strip family from the Chat Completions request payload', async () => {
+      vi.resetModules();
+
+      const chatCompletionCreateMock = vi.fn().mockRejectedValue({ status: 500 });
+
+      vi.doMock('openai', () => {
+        return {
+          default: class MockOpenAI {
+            chat = {
+              completions: {
+                create: chatCompletionCreateMock,
+              },
+            };
+          },
+        };
+      });
+
+      const { LobeGithubCopilotAI: ReloadedLobeGithubCopilotAI } = await import('./index');
+
+      const futureTime = Date.now() + 600_000;
+      const instance = new ReloadedLobeGithubCopilotAI({
+        bearerToken: 'cached-bearer-token',
+        bearerTokenExpiresAt: futureTime,
+        oauthAccessToken: 'ghu_oauth',
+      });
+
+      await expect(
+        instance.chat({
+          family: 'deepseek',
+          messages: [{ content: 'hello', role: 'user' }],
+          model: 'gpt-4o',
+        } as any),
+      ).rejects.toBeDefined();
+
+      expect(chatCompletionCreateMock.mock.calls[0][0]).not.toHaveProperty('family');
+      vi.doUnmock('openai');
+    });
+  });
+
   describe('anthropic mode for claude models', () => {
     it('should route claude models to anthropic messages API', async () => {
       vi.resetModules();

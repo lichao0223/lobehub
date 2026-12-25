@@ -194,6 +194,7 @@ export class MessagesEngine {
     const {
       model,
       modelDisplayName,
+      modelFamily,
       modelKnowledgeCutoff,
       provider,
       systemRole,
@@ -691,9 +692,10 @@ export class MessagesEngine {
       // prefix survives; savings land at the operation boundary where the
       // cache is cold anyway. Same pipeline position constraints as
       // ActivationResultTrimProcessor above. Cache economics (TTL, read/write
-      // prices) follow the active provider.
+      // prices) follow the active provider, or its declared model family when
+      // a gateway serves a family model under another provider id.
       new StaleToolResultTrimProcessor({
-        economics: cacheEconomicsForProvider(provider),
+        economics: cacheEconomicsForProvider(provider, modelFamily),
         enabled: enableStaleToolResultTrim !== false,
       }),
       // Placeholder variables processing — MUST run AFTER all flatten / role

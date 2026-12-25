@@ -469,6 +469,7 @@ export class ServerLLMTransport implements LLMTransport {
         ...runtimePayload,
         ...(deploymentName && { deploymentName }),
         ...(apiMode && { apiMode }),
+        ...(frozenCard?.family && { family: frozenCard.family }),
       },
       handlers,
     );
@@ -870,6 +871,9 @@ export class ServerLLMTransport implements LLMTransport {
         preserveThinking: input.context.preserveThinking,
       }),
       ...(deploymentName && { deploymentName }),
+      // The model card's family lets a model served by a relay (tellhow)
+      // reuse its family's payload rules; a card without one keeps the key out.
+      ...(frozenCard?.family && { family: frozenCard.family }),
     };
   }
 

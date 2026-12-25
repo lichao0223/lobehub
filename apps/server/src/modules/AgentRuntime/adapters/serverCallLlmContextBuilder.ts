@@ -171,6 +171,7 @@ export const buildServerCallLlmContext = async ({
     historyCount,
     messagesForContext,
     modelDisplayName,
+    modelFamily,
     modelKnowledgeCutoff,
     preserveThinkingForPayload,
     resolvedExtendParams,
@@ -194,7 +195,7 @@ export const buildServerCallLlmContext = async ({
         })
       : state.origin?.editingGroupId;
   const indexTurn = {
-    cacheTtlMs: cacheEconomicsForProvider(provider).ttlMs,
+    cacheTtlMs: cacheEconomicsForProvider(provider, modelFamily).ttlMs,
     messages: messagesForContext,
     // The engine drops older messages when history is limited; a change note
     // on a dropped message no longer reaches the model.
@@ -455,6 +456,7 @@ export const buildServerCallLlmContext = async ({
       : messagesForContext,
     model,
     modelDisplayName,
+    ...(modelFamily && { modelFamily }),
     modelKnowledgeCutoff,
     provider,
     ...(facts.step.planTodo && {
