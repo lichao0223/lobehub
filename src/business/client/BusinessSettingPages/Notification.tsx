@@ -1,16 +1,18 @@
+'use client';
+
 import { BRANDING_NAME } from '@lobechat/business-const';
 import type { NotificationSettings } from '@lobechat/types';
-import { Button, Icon, List, Switch } from '@lobehub/ui';
+import { Button, Icon, List, Spin, Switch } from '@lobehub/ui';
 import { Form, type FormFieldProps, type FormGroupItem, useForm } from '@lobehub/ui/form';
 import { LinkIcon, Trash2Icon } from 'lucide-react';
-import { memo, useMemo } from 'react';
+import { memo, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useNavigate } from 'react-router';
 import useSWR from 'swr';
 
 import AsyncError from '@/components/AsyncError';
 import { FORM_STYLE } from '@/const/layoutTokens';
 import { PlatformAvatar } from '@/features/Messenger/constants';
-import { createMessengerLinkModal } from '@/features/Messenger/LinkModal';
 import { SettingsSearchAnchor } from '@/features/SettingsSearch/anchor';
 import { lambdaClient } from '@/libs/trpc/client';
 import { messengerActions, messengerSelectors, useMessengerStore } from '@/store/messenger';
@@ -22,6 +24,13 @@ import { messengerActions, messengerSelectors, useMessengerStore } from '@/store
  * capable but are deliberately never surfaced here.
  */
 const IM_PLATFORM = 'telegram';
+
+/**
+ * The visible card title. The channel rides the Telegram pipeline but is the
+ * company IM brand — the brand constant (御风Hub) is the product, not the
+ * channel, so the card reads 御风IM (BRANDING_NAME + 'IM') per CUST-032.
+ */
+const IM_DISPLAY_NAME = `${BRANDING_NAME}IM`;
 
 /**
  * Per-type switches, grouped by the category ids the delivery pipeline reads
@@ -39,13 +48,12 @@ const IM_ITEM_GROUPS = [
 const Notification = memo(() => {
   const { t } = useTranslation('setting');
   const form = useForm();
+  const navigate = useNavigate();
 
   messengerActions.useFetchPlatforms();
   messengerActions.useFetchLinks();
-  const platforms = useMessengerStore(messengerSelectors.platforms);
   const links = useMessengerStore(messengerSelectors.linksByPlatform(IM_PLATFORM));
   const link = links?.[0];
-  const botUsername = platforms?.find((p) => p.id === IM_PLATFORM)?.botUsername;
 
   const settingsSWR = useSWR<NotificationSettings>('user:notification-settings', () =>
     lambdaClient.user.getNotificationSettings.query(),
@@ -79,8 +87,28 @@ const Notification = memo(() => {
     void messengerActions.refreshConnections();
   };
 
-  const handleLink = () =>
-    createMessengerLinkModal({ botUsername, name: BRANDING_NAME, platform: 'telegram' });
+  // Web-side bind: mint a pending link token, then jump to /verify-im with the
+  // same query shape the IM bot's /start deep link produces — one confirm page
+  // for both entry paths. Coming back (or the success page's return link)
+  // refetches the link list, which flips the card to the linked state.
+  const [linking, setLinking] = useState(false);
+
+  const handleLink = async () => {
+    setLinking(true);
+    try {
+      const { randomId } = await lambdaClient.messenger.createLinkToken.mutate({
+        platform: IM_PLATFORM,
+      });
+      const params = new URLSearchParams({
+        im_type: IM_PLATFORM,
+        random_id: randomId,
+        utm_source: 'messenger_tg',
+      });
+      navigate(`/verify-im?${params.toString()}`);
+    } finally {
+      setLinking(false);
+    }
+  };
 
   if (settingsSWR.error) {
     return <AsyncError error={settingsSWR.error} variant={'block'} onRetry={settingsSWR.mutate} />;
@@ -149,7 +177,7 @@ const Notification = memo(() => {
               </Button>
             ) : (
               <Button
-                icon={<Icon icon={LinkIcon} />}
+                icon={linking ? <Spin size={'small'} /> : <Icon icon={LinkIcon} />}
                 size="small"
                 type="primary"
                 onClick={handleLink}
@@ -163,7 +191,7 @@ const Notification = memo(() => {
               : t('notification.im.unlinked'),
             key: 'im-channel',
             label: (
-              <SettingsSearchAnchor id={'notification-im'}>{BRANDING_NAME}</SettingsSearchAnchor>
+              <SettingsSearchAnchor id={'notification-im'}>{IM_DISPLAY_NAME}</SettingsSearchAnchor>
             ),
           },
         ]}

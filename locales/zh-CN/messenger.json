@@ -226,5 +226,7 @@
   "verify.success.backToLobeHub": "回到 LobeHub",
   "verify.success.description": "你的账号已连接到 {{platform}}。打开 {{platform}} 并发送你的第一条消息。",
   "verify.success.openBot": "在 {{platform}} 中打开",
-  "verify.success.title": "绑定成功！"
+  "verify.success.title": "绑定成功！",
+  "verify.webPending.guide": "用 IM 应用扫描下方二维码（或打开机器人），发送 /start 后本页会自动继续。",
+  "verify.webPending.openBot": "打开机器人"
 }
