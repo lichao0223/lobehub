@@ -22,7 +22,10 @@
  *    是**本地运行环境**，对端平台没有这个概念 —— 镜像同步只写 title / description /
  *    systemRole / metadata，从不碰 `agencyConfig`，所以改运行设备或工作目录不会被下一次
  *    同步覆盖。补丁只触及这些键时放行（见 {@link isRuntimeEnvOnlyPatch}）。
- * 3. **复制**：`duplicate` 走 insert 且不复制 `metadata`，副本是普通 agent，可以随意
+ * 3. **模型**：`model` / `provider` 决定用哪个模型跑这个助理，镜像同步不写它们
+ *    （留空由部署默认接管，CUST-011），改完不会被同步覆盖。只含这两个键的补丁放行
+ *    （见 {@link isModelOnlyPatch}）。
+ * 4. **复制**：`duplicate` 走 insert 且不复制 `metadata`，副本是普通 agent，可以随意
  *    编辑；由 `__tests__/agent.externalReadonly.test.ts` 守住。
  *
  * ## 唯一的合法外部写入方
@@ -156,6 +159,26 @@ export const isRuntimeEnvOnlyPatch = (patch: object | null | undefined): boolean
   );
 };
 
+/** 模型选择键：用户在这个部署里用哪个模型跑这个助理。 */
+const MODEL_KEYS = new Set(['model', 'provider']);
+
+/**
+ * 只改模型的补丁（`model` + `provider`）。
+ *
+ * 模型同样不是对端权威字段：镜像同步的 `toAgentPatch` 只写 title / description /
+ * systemRole / metadata，模型留空由部署默认接管（CUST-011），所以用户在这里选模型
+ * 不会被下一次同步覆盖。只认这两个键，混入其它任何键（title / systemRole / chatConfig …）
+ * 的补丁继续拦。
+ */
+export const isModelOnlyPatch = (patch: object | null | undefined): boolean => {
+  if (!patch) return false;
+
+  const record = patch as Record<string, unknown>;
+  const keys = Object.keys(record).filter((key) => record[key] !== undefined);
+
+  return keys.length > 0 && keys.every((key) => MODEL_KEYS.has(key));
+};
+
 /** 只在调用方自己的作用域内读 metadata；看不到的行返回 `undefined`。 */
 const readScopedMetadata = async (
   ctx: Pick<AgentModelContext, 'db' | 'trashScope'>,
@@ -190,6 +213,7 @@ export const assertExternalAgentWritable = async (
   if (isExternalMirrorWrite()) return;
   if (isPinOnlyPatch(patch)) return;
   if (isRuntimeEnvOnlyPatch(patch)) return;
+  if (isModelOnlyPatch(patch)) return;
 
   const metadata = await readScopedMetadata(ctx, agentId);
   if (!isExternalAgentMetadata(metadata)) return;
