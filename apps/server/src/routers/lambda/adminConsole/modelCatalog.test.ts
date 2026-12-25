@@ -291,6 +291,30 @@ describe('diffModelCatalog', () => {
     });
   });
 
+  it('fills a missing family from the built-in card and never overwrites the admin value', () => {
+    const bare: CompanyModel = {
+      id: 'qwen-max',
+      name: 'Qwen Max',
+      open: true,
+      source: 'sync',
+      type: 'chat',
+    };
+    const familyLookup: CatalogModelLookup = () => ({ family: 'qwen', type: 'chat' });
+
+    const filled = diffModelCatalog([bare], ['qwen-max'], { lookup: familyLookup, now });
+    expect(filled.diff.updated[0].family).toBe('qwen');
+
+    const edited = diffModelCatalog([{ ...bare, family: 'admin-family' }], ['qwen-max'], {
+      lookup: familyLookup,
+      now,
+    });
+    expect(edited.models[0].family).toBe('admin-family');
+    expect(edited.diff.updated).toEqual([]);
+
+    const added = diffModelCatalog([], ['qwen-max'], { lookup: familyLookup, now });
+    expect(added.diff.added[0].family).toBe('qwen');
+  });
+
   it('marks a vanished sync row with removedAt instead of deleting it', () => {
     const gone: CompanyModel = {
       id: 'tellhow-gone',
