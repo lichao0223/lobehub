@@ -51,6 +51,23 @@ describe('resolveCompressionCacheSignal', () => {
     ).toBe(false);
   });
 
+  it('uses the model family cache economics when another provider serves the model', () => {
+    const stale = [{ createdAt: NOW - 600_000, role: 'assistant' }];
+
+    // tellhow has no provider entry: a deepseek-family card gets DeepSeek's hour-long TTL.
+    expect(
+      resolveCompressionCacheSignal({
+        family: 'deepseek',
+        messages: stale,
+        now: NOW,
+        provider: 'tellhow',
+      }),
+    ).toEqual({ gapMs: 600_000, ttlMs: 3_600_000, warm: true });
+    expect(
+      resolveCompressionCacheSignal({ messages: stale, now: NOW, provider: 'tellhow' }).warm,
+    ).toBe(false);
+  });
+
   it('is cold when no assistant turn has cached anything yet', () => {
     expect(
       resolveCompressionCacheSignal({ messages: [{ role: 'user' }], now: NOW, provider: 'openai' }),

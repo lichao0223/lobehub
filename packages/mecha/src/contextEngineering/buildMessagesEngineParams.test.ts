@@ -30,6 +30,16 @@ describe('buildMessagesEngineParams', () => {
     expect(forProvider('anthropic')).toBe(false);
   });
 
+  it('carries the model family into the messages engine params', () => {
+    const params = buildMessagesEngineParams({
+      ...baseSnapshot(),
+      model: { family: 'deepseek', model: 'deepseek-flash-latest', provider: 'tellhow' },
+    });
+
+    expect(params.modelFamily).toBe('deepseek');
+    expect(buildMessagesEngineParams(baseSnapshot())).not.toHaveProperty('modelFamily');
+  });
+
   it('hides the page agent system role unless the run enabled the tool', () => {
     expect(buildMessagesEngineParams(baseSnapshot()).toolsConfig?.disabledToolIdentifiers).toEqual([
       PageAgentIdentifier,

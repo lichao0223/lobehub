@@ -12,7 +12,8 @@ import { forcedToolChoiceInstruction, isForcedToolChoice } from '../../utils/too
 import { deepseekRuntimeModels } from './runtimeModels';
 import { sanitizeDeepSeekJsonPayload } from './sanitizePayload';
 
-export const isDeepSeekV4Model = (model: string | undefined) => isDeepSeekV4FamilyModel(model);
+export const isDeepSeekV4Model = (model: string | undefined, family?: string | null) =>
+  isDeepSeekV4FamilyModel(model, family);
 const isEmptyContent = (content: unknown) =>
   content === '' || content === null || content === undefined;
 // Require non-empty text: an empty-string `thinking` has never been validated
@@ -32,7 +33,7 @@ const toContentArray = (content: any) =>
 
 const shouldEnableDeepSeekThinking = (payload: ChatStreamPayload) => {
   if (payload.model === 'deepseek-reasoner') return true;
-  return isDeepSeekV4Model(payload.model) && payload.thinking?.type !== 'disabled';
+  return isDeepSeekV4Model(payload.model, payload.family) && payload.thinking?.type !== 'disabled';
 };
 
 const resolveDeepSeekThinking = (payload: ChatStreamPayload): ChatStreamPayload['thinking'] => {
@@ -43,7 +44,7 @@ const resolveDeepSeekThinking = (payload: ChatStreamPayload): ChatStreamPayload[
     };
   }
 
-  if (isDeepSeekV4Model(payload.model)) {
+  if (isDeepSeekV4Model(payload.model, payload.family)) {
     if (payload.thinking?.type === 'disabled') {
       return {
         budget_tokens: 0,
@@ -181,7 +182,7 @@ export const buildDeepSeekOpenAIPayload = (
   // (HTTP 400) follow-up turns that omit reasoning_content on assistant
   // messages with tool calls — see
   // https://api-docs.deepseek.com/guides/thinking_mode#tool-calls
-  const isV4Model = typeof payload.model === 'string' && isDeepSeekV4Model(payload.model);
+  const isV4Model = isDeepSeekV4Model(payload.model, payload.family);
   const thinkingExplicitlyDisabled = payload.thinking?.type === 'disabled';
   const shouldForceAssistantReasoningContent =
     payload.model === 'deepseek-reasoner' || (isV4Model && !thinkingExplicitlyDisabled);
@@ -217,7 +218,7 @@ export const buildDeepSeekOpenAIPayload = (
   });
 
   // DeepSeek rejects `reasoning_effort` when thinking is explicitly disabled.
-  const { reasoning_effort, thinking, tool_choice, ...restPayload } = payload;
+  const { reasoning_effort, thinking, tool_choice, family: _family, ...restPayload } = payload;
   // Thinking mode refuses a forced tool choice, so the call is asked for in the prompt instead.
   const forcedChoiceRefused =
     isForcedToolChoice(tool_choice) && shouldForceAssistantReasoningContent;

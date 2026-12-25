@@ -70,6 +70,8 @@ export interface ContextAgentSnapshot {
 export interface ContextModelSnapshot {
   capabilities?: ModelCapabilityChecker;
   displayName?: string;
+  /** Model family from the model card (e.g. 'deepseek'). */
+  family?: string;
   knowledgeCutoff?: string;
   model: string;
   provider: string;

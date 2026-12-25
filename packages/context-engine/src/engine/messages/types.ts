@@ -234,6 +234,12 @@ export interface MessagesEngineParams {
   modelDisplayName?: string;
   /** Model knowledge cutoff date, e.g. `2024-06`. Omit when unknown. */
   modelKnowledgeCutoff?: string;
+  /**
+   * Model family from the model card, e.g. `deepseek`. Lets a model served
+   * through another provider (tellhow, an aggregator) use its family's cache
+   * economics.
+   */
+  modelFamily?: string;
   /** Provider ID */
   provider: string;
 

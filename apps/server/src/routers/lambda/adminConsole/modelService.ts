@@ -18,6 +18,7 @@ const companyModelSchema = z.object({
   contextWindowTokens: z.number().int().positive().optional(),
   family: z.string().trim().min(1).max(64).optional(),
   id: z.string().trim().min(1).max(200),
+  maxOutput: z.number().int().positive().optional(),
   name: z.string().trim().min(1).max(200),
   open: z.boolean(),
   removedAt: z.string().datetime({ offset: true }).optional(),

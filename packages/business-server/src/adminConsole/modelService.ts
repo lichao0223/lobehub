@@ -157,6 +157,13 @@ const normalizeModel = (model: CompanyModel): CompanyModel => {
     throw invalidConfig(ADMIN_CONSOLE_ERROR.invalidModel);
   }
 
+  if (
+    model.maxOutput !== undefined &&
+    (!Number.isInteger(model.maxOutput) || model.maxOutput <= 0)
+  ) {
+    throw invalidConfig(ADMIN_CONSOLE_ERROR.invalidModel);
+  }
+
   if (model.removedAt !== undefined && Number.isNaN(Date.parse(model.removedAt))) {
     throw invalidConfig(ADMIN_CONSOLE_ERROR.invalidModel);
   }
@@ -209,6 +216,7 @@ const normalizeModel = (model: CompanyModel): CompanyModel => {
     ...(readChatControls && model.contextWindowTokens !== undefined
       ? { contextWindowTokens: model.contextWindowTokens }
       : {}),
+    ...(readChatControls && model.maxOutput !== undefined ? { maxOutput: model.maxOutput } : {}),
     ...(family ? { family } : {}),
     id,
     name,

@@ -125,6 +125,7 @@ export const convertChatCompletionToolToResponseTool = (
 export const stripChatCompletionParameters = (payload: Partial<ChatStreamPayload>) => {
   const {
     apiMode: _apiMode,
+    family: _family,
     frequency_penalty: _frequency,
     presence_penalty: _presence,
     preserveThinking: _thinking,

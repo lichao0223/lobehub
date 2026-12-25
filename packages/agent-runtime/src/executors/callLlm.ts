@@ -446,7 +446,16 @@ export const callLlm =
         previewFileIds: llmPayload.attachmentPreviewFileIds,
       };
       const compressionCheck = shouldCompressAfterContextBuild(checkInput);
+      const frozenCards = state.modelRuntimeConfig?.modelFacts?.cards;
+      const modelFamily =
+        frozenCards?.find(
+          (card) =>
+            card.providerId === provider && (card.id === model || card.deploymentName === model),
+        )?.family ??
+        frozenCards?.find((card) => card.id === model || card.deploymentName === model)?.family ??
+        undefined;
       const cache = resolveCompressionCacheSignal({
+        family: modelFamily,
         messages: llmPayload.messages,
         model,
         pendingAssistantId: assistantMessage.id,
