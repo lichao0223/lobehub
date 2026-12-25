@@ -68,6 +68,7 @@ import {
   assertConnectorDeviceBindingAllowed,
 } from '../_helpers/connectorDeviceBinding';
 import { toConnectorEditDetail } from '../_helpers/connectorEditDetail';
+import { withExternalUserIdFallback } from '../_helpers/connectorExternalUserId';
 import {
   assertConnectorCredentialsManageable,
   assertConnectorMaintainable,
@@ -414,7 +415,12 @@ const connectorCoreRouter = router({
       // teammate's private agent, past `mountToAgent`'s checks, and have it
       // outrank the owner's private connector.
       metadata:
-        withoutEvalConnectorMarker(withServerOwnedMetadata(input.metadata, undefined)) ?? null,
+        withoutEvalConnectorMarker(
+          withServerOwnedMetadata(
+            await withExternalUserIdFallback(ctx.serverDB, ctx.userId, input.metadata),
+            undefined,
+          ),
+        ) ?? null,
       name: input.name,
       oidcConfig: input.oidcConfig ?? null,
     };
@@ -644,7 +650,10 @@ const connectorCoreRouter = router({
       // another Composio account, spoof (or silently clear) the connector's
       // authorizer, or mount the row on an agent past `mountToAgent`'s checks.
       // Untouched when the patch omits metadata.
-      const metadata = withServerOwnedMetadata(patch.metadata, target.metadata);
+      const metadata = withServerOwnedMetadata(
+        await withExternalUserIdFallback(ctx.serverDB, ctx.userId, patch.metadata),
+        target.metadata,
+      );
       // The destination slot is claimed under the identifier lock every
       // base-row writer takes: two members sharing private connectors of one
       // identifier at once never both land in the shared slot
