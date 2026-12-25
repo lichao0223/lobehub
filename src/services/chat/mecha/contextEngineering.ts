@@ -50,6 +50,7 @@ import { userGeneralSettingsSelectors } from '@/store/user/selectors';
 
 import {
   getRuntimeModelDisplayName,
+  getRuntimeModelFamily,
   getRuntimeModelKnowledgeCutoff,
   isCanUseAudio,
   isCanUseVideo,
@@ -401,6 +402,7 @@ export const contextEngineeringDetailed = async ({
     model: {
       capabilities: { isCanUseAudio, isCanUseFC, isCanUseVideo, isCanUseVision },
       displayName: getRuntimeModelDisplayName(model, provider),
+      family: getRuntimeModelFamily(model, provider),
       knowledgeCutoff: getRuntimeModelKnowledgeCutoff(model, provider),
       model,
       provider,
