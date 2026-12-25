@@ -355,13 +355,20 @@ export const resolveModelParams = async (
   // model answer inside its thinking. The only opt-out is a V4 model whose
   // thinking the user explicitly disabled; those flags are V4-specific and
   // must not suppress replay for the thinking-only `deepseek-reasoner`.
+  //
+  // A card's family tags a model served by a non-DeepSeek provider (e.g.
+  // tellhow) as DeepSeek-family; an aggregation card without a tag inherits
+  // the canonical card's.
+  const modelFamily = [modelCard?.family, canonicalModelCard?.family].find(
+    (family): family is string => typeof family === 'string' && family.trim().length > 0,
+  );
   const deepseekV4ThinkingDisabled =
-    isDeepSeekV4FamilyModel(model) &&
+    isDeepSeekV4FamilyModel(model, modelFamily) &&
     !!modelReasoningEffort?.controlsThinking &&
     resolveReasoningEffortLevel(modelReasoningEffort, effectiveChatConfig?.reasoningEffort) ===
       'none';
   const deepseekForcesPreserveThinking =
-    isDeepSeekThinkingEligibleModel(model) && !deepseekV4ThinkingDisabled;
+    isDeepSeekThinkingEligibleModel(model, modelFamily) && !deepseekV4ThinkingDisabled;
   // Meta always uses Responses with stateless encrypted reasoning replay; the
   // opaque continuation state must survive history building and tool loops
   // independently of the user's visible-thinking preference.
