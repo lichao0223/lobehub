@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { TELEGRAM_API_BASE, TelegramApi, TelegramEditUnavailableError } from './api';
+import { TelegramApi, TelegramEditUnavailableError } from './api';
 
 const BOT_TOKEN = 'test-bot-token';
 
@@ -181,8 +181,31 @@ describe('TelegramApi HTML parse fallback', () => {
     expect(retryForm.get('caption')).toBe('bad');
   });
 
-  it('TELEGRAM_API_BASE is exported', () => {
-    expect(TELEGRAM_API_BASE).toBe('https://api.telegram.org');
+  describe('TELEGRAM_API_BASE resolution', () => {
+    const loadBase = async () => (await import('./api')).TELEGRAM_API_BASE;
+
+    beforeEach(() => {
+      vi.resetModules();
+    });
+
+    afterEach(() => {
+      vi.unstubAllEnvs();
+    });
+
+    it('defaults to the official endpoint without the env var', async () => {
+      vi.stubEnv('TELEGRAM_API_BASE_URL', '');
+      await expect(loadBase()).resolves.toBe('https://api.telegram.org');
+    });
+
+    it('reads TELEGRAM_API_BASE_URL when set', async () => {
+      vi.stubEnv('TELEGRAM_API_BASE_URL', 'http://127.0.0.1:8080');
+      await expect(loadBase()).resolves.toBe('http://127.0.0.1:8080');
+    });
+
+    it('strips a trailing slash from the env value', async () => {
+      vi.stubEnv('TELEGRAM_API_BASE_URL', 'https://gateway.example.com/');
+      await expect(loadBase()).resolves.toBe('https://gateway.example.com');
+    });
   });
 
   it('sendMessage refuses to call Telegram with empty text', async () => {

@@ -868,22 +868,33 @@ export const SETTINGS_SEARCH_ITEMS: SettingsSearchItem[] = [
     tab: SettingsTabs.Notification,
     visible: (ctx) => ctx.isDesktop,
   },
+  // CUST-033 (Yufeng IM): the web channel page only renders the branded IM
+  // card — inbox/email/push sections live there only on desktop.
+  {
+    anchor: 'notification-im',
+    keywords: ['im', 'messenger', 'telegram', 'bind'],
+    labelKey: 'notification.im.title',
+    tab: SettingsTabs.Notification,
+  },
   {
     anchor: 'notification-inbox',
     keywords: ['inbox', 'in-app notification'],
     labelKey: 'notification.inbox.title',
     tab: SettingsTabs.Notification,
+    visible: (ctx) => ctx.isDesktop,
   },
   {
     anchor: 'notification-email',
     keywords: ['email'],
     labelKey: 'notification.email.title',
     tab: SettingsTabs.Notification,
+    visible: (ctx) => ctx.isDesktop,
   },
   {
     anchor: 'notification-push',
     keywords: ['push'],
     labelKey: 'notification.push.title',
     tab: SettingsTabs.Notification,
+    visible: (ctx) => ctx.isDesktop,
   },
 ];

@@ -226,5 +226,7 @@
   "verify.success.backToLobeHub": "Back to LobeHub",
   "verify.success.description": "Your account is now connected to {{platform}}. Open {{platform}} and send your first message.",
   "verify.success.openBot": "Open in {{platform}}",
-  "verify.success.title": "Linked successfully!"
+  "verify.success.title": "Linked successfully!",
+  "verify.webPending.guide": "Scan the QR code below with your IM app (or open the bot), then send /start — this page will continue automatically.",
+  "verify.webPending.openBot": "Open the bot"
 }
