@@ -95,6 +95,13 @@ describe('toCompanyModelCard', () => {
     });
   });
 
+  it('carries a declared model family onto the card, and omits it when absent', () => {
+    const card = toCompanyModelCard({ ...visionModel, family: 'deepseek' });
+
+    expect(card.family).toBe('deepseek');
+    expect(toCompanyModelCard(visionModel)).not.toHaveProperty('family');
+  });
+
   it('omits capabilities the catalog does not declare', () => {
     expect(
       toCompanyModelCard({ ...visionModel, capabilities: ['functionCall'] }).abilities,
