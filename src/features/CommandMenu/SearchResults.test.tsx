@@ -65,11 +65,16 @@ const renderSearchResults = ({
       <CommandMenuProvider pathname="/" onClose={vi.fn()}>
         <SearchResults
           isLoading={false}
+          isRefreshing={false}
           results={results}
+          searchError={undefined}
           searchQuery="test"
           typeFilter={typeFilter}
+          onClearFilters={vi.fn()}
           onClose={vi.fn()}
           onResultClick={vi.fn()}
+          onRetry={vi.fn()}
+          onSearchAllScope={vi.fn()}
           onSetTypeFilter={vi.fn()}
           onTypeFilterChange={vi.fn()}
           onVisibleResultCountChange={vi.fn()}

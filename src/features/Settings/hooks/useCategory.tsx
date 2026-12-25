@@ -144,7 +144,9 @@ export const useCategory = () => {
         key: SettingsTabs.Hotkey,
         label: t('tab.hotkey'),
       },
-      (enableBusinessFeatures || isDesktop) && {
+      // CUST-032 (Yufeng IM): the notification channel page is the fork's IM
+      // binding + per-type switches, so every web deployment shows the tab.
+      {
         icon: BellIcon,
         key: SettingsTabs.Notification,
         label: t('tab.notification'),

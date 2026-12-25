@@ -202,6 +202,13 @@ describe('settings useCategory', () => {
     expect(keys).not.toContain(SettingsTabs.OAuthApps);
   });
 
+  // CUST-032 (Yufeng IM): the notification menu is unconditional — the fork is
+  // a pure web deploy, where neither the business gate nor desktop could ever
+  // have opened it before.
+  it('shows Notification in the plain web scenario without business features or desktop', () => {
+    expect(getItemKeys()).toContain(SettingsTabs.Notification);
+  });
+
   it('hides Provider when provider settings are disabled', () => {
     const { result } = renderHook(() => useCategory(), {
       wrapper: createWrapper(false),

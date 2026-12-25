@@ -114,8 +114,21 @@ describe('settings search index', () => {
     }
   });
 
-  it('indexes the inbox notification channel', () => {
-    expect(SETTINGS_SEARCH_ITEMS.some((item) => item.anchor === 'notification-inbox')).toBe(true);
+  // CUST-032 (Yufeng IM): the web channel page renders only the branded IM
+  // card; inbox/email/push anchors exist for desktop surfaces only.
+  it('indexes the branded IM channel and keeps inbox/email/push desktop-only', () => {
+    const imItem = SETTINGS_SEARCH_ITEMS.find((item) => item.anchor === 'notification-im');
+    const inboxItem = SETTINGS_SEARCH_ITEMS.find((item) => item.anchor === 'notification-inbox');
+    const emailItem = SETTINGS_SEARCH_ITEMS.find((item) => item.anchor === 'notification-email');
+    const pushItem = SETTINGS_SEARCH_ITEMS.find((item) => item.anchor === 'notification-push');
+
+    expect(imItem?.visible?.(webContext) ?? true).toBe(true);
+    expect(inboxItem?.visible?.(webContext) ?? true).toBe(false);
+    expect(emailItem?.visible?.(webContext) ?? true).toBe(false);
+    expect(pushItem?.visible?.(webContext) ?? true).toBe(false);
+    expect(inboxItem?.visible?.({ ...webContext, isDesktop: true }) ?? true).toBe(true);
+    expect(emailItem?.visible?.({ ...webContext, isDesktop: true }) ?? true).toBe(true);
+    expect(pushItem?.visible?.({ ...webContext, isDesktop: true }) ?? true).toBe(true);
   });
 
   it('does not offer the retired TTS setting in search', () => {

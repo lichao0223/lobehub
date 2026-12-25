@@ -1552,6 +1552,12 @@ export default {
   'notification.item.workspace_payment_method_removed': 'Payment method removed',
   'notification.item.workspace_primary_ownership_transferred': 'Primary ownership transferred',
   'notification.item.workspace_subscription_expired': 'Subscription ended',
+  // CUST-032 (Yufeng IM): the fork's notification channel page binds the
+  // branded IM (Telegram-compatible gateway) instead of listing platforms.
+  'notification.im.link': 'Bind',
+  'notification.im.linkedAs': 'Linked as {{account}}',
+  'notification.im.unlink': 'Unbind',
+  'notification.im.unlinked': 'Not linked',
   'notification.title': 'Notification channels',
   'myAgents.actions.cancel': 'Cancel',
   'myAgents.actions.confirmDeprecate': 'Confirm deprecate',
