@@ -45,6 +45,18 @@ describe('createBrowserModelParamsProviders', () => {
     expect(cards.find((c) => c.id === 'bank-only')).toMatchObject({ abilities: { vision: true } });
   });
 
+  it('carries the model family on the cards so the rules can match by family', () => {
+    useAiInfraStore.setState({
+      builtinAiModelList: [],
+      enabledAiModels: [
+        { abilities: {}, family: 'deepseek', id: 'deepseek-flash-latest', providerId: 'tellhow' },
+      ],
+      modelReasoningConfigMap: {},
+    } as any);
+
+    expect(createBrowserModelParamsProviders().listModelCards()[0].family).toBe('deepseek');
+  });
+
   it('keeps an explicitly emptied extend-param list as the user’s opt-out', async () => {
     useAiInfraStore.setState({
       builtinAiModelList: [

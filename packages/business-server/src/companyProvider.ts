@@ -308,6 +308,7 @@ export const toCompanyModelCard = (model: CompanyModel): LobeDefaultAiModelListI
     ...(model.contextWindowTokens ? { contextWindowTokens: model.contextWindowTokens } : {}),
     displayName: model.name,
     enabled: true,
+    ...(model.family ? { family: model.family } : {}),
     id: model.id,
     providerId: COMPANY_PROVIDER_ID,
     // The image / video / music pages build their controls from this schema;

@@ -48,6 +48,13 @@ export type CompanyModelCapability = (typeof COMPANY_MODEL_CAPABILITIES)[number]
 export interface CompanyModel {
   capabilities?: CompanyModelCapability[];
   contextWindowTokens?: number;
+  /**
+   * Model family the administrator tags when the upstream id does not carry it
+   * (e.g. a DeepSeek-family model served by a non-DeepSeek provider): `deepseek`
+   * makes the runtime and the model-parameter rules apply DeepSeek-specific
+   * optimizations. Mirrors `family` on the model-bank card.
+   */
+  family?: string;
   /** Request body model id. */
   id: string;
   /** Display name shown to users. */
