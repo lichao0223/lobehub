@@ -9,6 +9,8 @@ export interface ModelCardFacts {
   deploymentName?: string | null;
   displayName?: string | null;
   extendParams?: string[] | null;
+  /** Model family, e.g. 'deepseek'. The mecha rules and the runtime recognize DeepSeek-family models by this instead of the model id. */
+  family?: string | null;
   id: string;
   /** Chat image resolutions the card lists (`parameters.resolution.enum`); absent means 1K / 2K / 4K. */
   imageResolutions?: string[] | null;

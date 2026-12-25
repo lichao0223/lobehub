@@ -16,6 +16,7 @@ import { adminProcedure } from '@/business/server/adminConsole/permissions';
 const companyModelSchema = z.object({
   capabilities: z.array(z.enum(COMPANY_MODEL_CAPABILITIES)).max(3).optional(),
   contextWindowTokens: z.number().int().positive().optional(),
+  family: z.string().trim().min(1).max(64).optional(),
   id: z.string().trim().min(1).max(200),
   name: z.string().trim().min(1).max(200),
   open: z.boolean(),
