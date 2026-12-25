@@ -1872,6 +1872,8 @@ T-100 修复（2026-11-26，分支 `feat/cust011-f-session-default-model`，提�
 
 - **§7.4 再补齐：工作目录 `workingDirByDevice` 放行（2026-12-25）**：现象是外部镜像助理选设备成功、选文件夹右下角报「助手设置保存失败」——`useCommitWorkingDirectory` 写 `agencyConfig.workingDirByDevice` 不在放行白名单，被 `AGENT_EXTERNAL_READONLY` 误拦。工作目录同为本地运行环境（对端没有该概念、镜像同步从不写 `agencyConfig`），`externalGuard.ts` 的 `RUNTIME_ENV_AGENCY_KEYS` 加入 `workingDirByDevice`（提交 `177662342b`）；回归新增 `isRuntimeEnvOnlyPatch` 判据与 `updateConfig(只改 workingDirByDevice)` 端到端放行用例。合并检查点同样适用：放行判据只认「补丁仅含运行环境键」，混合补丁（如同时带 `heterogeneousProvider`）仍拦。
 
+- **§7.4 三补齐：模型选择 `model` / `provider` 放行（2026-12-25）**：同一现象的另一条路径 —— 切模型送的是顶层 `model` + `provider`（`useAgentModelSelection.selectModel` → `updateAgentConfigById`），不经过 `agencyConfig`，同样被误拦。模型也不是对端权威字段（`toAgentPatch` 只写 title /description/systemRole /metadata，模型留空由部署默认接管 CUST-011），新增 `isModelOnlyPatch` 判据（提交 `ee2cd8338e`）；回归新增判据用例、`updateConfig(只切模型)` 放行、以及「改模型夹带标题仍拦」。
+
 ## CUST-030：管理控制台功能开关（feature gates）
 
 - 入口：管理控制台 → 功能开关（`/admin/feature-gates`，`src/features/AdminConsole/FeatureGates/`），四个开关 + 例外用户抽屉 + 生效规则说明。四个 gate id 见 `packages/types/src/adminConsole.ts` 的 `ADMIN_FEATURE_GATE_IDS`（顺序同时决定页面行序）：
