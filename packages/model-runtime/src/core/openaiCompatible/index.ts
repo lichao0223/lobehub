@@ -364,6 +364,7 @@ export const createOpenAICompatibleRuntime = <T extends Record<string, any> = an
           (readChannelToolResultAnchoring(this._options) ??
             chatCompletion?.anchorToolsInToolResults?.({
               baseURL: this.baseURL,
+              family: payload.family,
               model: payload.model,
               options: this._options,
             }))
