@@ -192,6 +192,74 @@ describe('convertOpenAIMessages', () => {
       expect((deepseek[0] as any).reasoning_content).toBe('');
       expect((glm[0] as any).reasoning_content).toBeUndefined();
     });
+
+    it('treats family=deepseek as a DeepSeek model for deepseek-flash-latest', async () => {
+      const withoutReasoning = { ...assistantTurn, reasoning: undefined };
+
+      const echoed = await convertOpenAIMessages([assistantTurn], {
+        family: 'deepseek',
+        model: 'deepseek-flash-latest',
+      });
+      const placeholder = await convertOpenAIMessages([withoutReasoning], {
+        family: 'deepseek',
+        model: 'deepseek-flash-latest',
+      });
+
+      expect((echoed[0] as any).reasoning_content).toBe('step-by-step thinking');
+      expect((placeholder[0] as any).reasoning_content).toBe('');
+    });
+
+    it('lets family=deepseek match a model id that carries no DeepSeek keyword', async () => {
+      const withoutReasoning = { ...assistantTurn, reasoning: undefined };
+
+      const echoed = await convertOpenAIMessages([assistantTurn], {
+        family: 'DeepSeek',
+        model: 'tellhow-flash-1',
+      });
+      const placeholder = await convertOpenAIMessages([withoutReasoning], {
+        family: 'deepseek',
+        model: 'tellhow-flash-1',
+      });
+      const noFamily = await convertOpenAIMessages([withoutReasoning], {
+        model: 'tellhow-flash-1',
+      });
+
+      expect((echoed[0] as any).reasoning_content).toBe('step-by-step thinking');
+      expect((placeholder[0] as any).reasoning_content).toBe('');
+      expect((noFamily[0] as any).reasoning_content).toBeUndefined();
+    });
+
+    it('keeps the id-only rule for deepseek-flash-latest without a family', async () => {
+      const withoutReasoning = { ...assistantTurn, reasoning: undefined };
+
+      // The id contains `deepseek`, so structured reasoning is still echoed, but
+      // the empty placeholder stays scoped to DeepSeek thinking-eligible models.
+      const echoed = await convertOpenAIMessages([assistantTurn], {
+        model: 'deepseek-flash-latest',
+      });
+      const placeholder = await convertOpenAIMessages([withoutReasoning], {
+        model: 'deepseek-flash-latest',
+      });
+
+      expect((echoed[0] as any).reasoning_content).toBe('step-by-step thinking');
+      expect((placeholder[0] as any).reasoning_content).toBeUndefined();
+    });
+
+    it('does not let a non-deepseek family add passback for an unrelated model id', async () => {
+      const withoutReasoning = { ...assistantTurn, reasoning: undefined };
+
+      const replaced = await convertOpenAIMessages([assistantTurn], {
+        family: 'lobehub',
+        model: 'tellhow-flash-1',
+      });
+      const placeholder = await convertOpenAIMessages([withoutReasoning], {
+        family: 'lobehub',
+        model: 'tellhow-flash-1',
+      });
+
+      expect((replaced[0] as any).reasoning_content).toBeUndefined();
+      expect((placeholder[0] as any).reasoning_content).toBeUndefined();
+    });
   });
 
   it('should preserve reasoning_content field from messages (for DeepSeek compatibility)', async () => {

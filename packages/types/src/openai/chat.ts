@@ -118,6 +118,10 @@ export interface ChatStreamPayload {
    */
   enabledSearch?: boolean;
   /**
+   * Model family from the model card (e.g. 'deepseek').
+   */
+  family?: string;
+  /**
    * @title Penalty coefficient in generated text to reduce repetitiveness
    * @default 0
    */

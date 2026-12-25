@@ -67,6 +67,7 @@ export const chatViaChatCompletions = async (
     'chat_completions',
   );
   const messages = await convertOpenAIMessages(postPayload.messages, {
+    family: payload.family,
     forceImageBase64: factory.chatCompletion?.forceImageBase64,
     forceVideoBase64: factory.chatCompletion?.forceVideoBase64,
     model: postPayload.model,
@@ -104,6 +105,7 @@ export const chatViaChatCompletions = async (
     // Strip LobeHub-internal fields that should never reach downstream APIs.
     const {
       apiMode: _apiMode,
+      family: _family,
       preserveThinking: _preserveThinking,
       ...cleanProcessedPayload
     } = processedPayload as any;
@@ -132,8 +134,9 @@ export const chatViaChatCompletions = async (
   } else {
     // Remove LobeHub-internal fields before sending to downstream API.
     // `preserveThinking` is only consumed by Qwen/Zhipu handlePayload (which runs above)
-    // and must not leak to other providers' APIs as an unknown parameter.
-    const { apiMode: _, preserveThinking: _pt, ...cleanedPayload } = postPayload as any;
+    // and must not leak to other providers' APIs as an unknown parameter. `family` is the
+    // model card's family metadata; it is consumed here and must not reach the wire either.
+    const { apiMode: _, family: _f, preserveThinking: _pt, ...cleanedPayload } = postPayload as any;
     const finalPayload = {
       ...cleanedPayload,
       messages,

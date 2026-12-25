@@ -120,6 +120,13 @@ export interface ChatStreamPayload {
    */
   enabledSearch?: boolean;
   /**
+   * Model family from the model card (e.g. 'deepseek'). Lets a model served
+   * through a non-DeepSeek provider (tellhow, aggregators) join its family's
+   * DeepSeek rules even when the model id carries no DeepSeek marker.
+   * Internal: never forwarded to the upstream request.
+   */
+  family?: string;
+  /**
    * @title Penalty coefficient for reducing repetitiveness in generated text
    * @default 0
    */
