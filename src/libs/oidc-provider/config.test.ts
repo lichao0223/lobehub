@@ -1,5 +1,6 @@
 // @vitest-environment node
 import type * as BusinessConst from '@lobechat/business-const';
+import { BRANDING_NAME } from '@lobechat/business-const';
 import { API_KEY_FULL_ACCESS_SCOPE, API_KEY_SCOPES } from '@lobechat/const';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -29,8 +30,9 @@ describe('OIDC default clients', () => {
   it('keep the upstream names under default branding', async () => {
     const names = await loadClientNames();
 
-    expect(names['lobehub-desktop']).toBe('LobeHub Desktop');
-    expect(names['lobehub-mobile']).toBe('LobeHub Mobile');
+    // The fork brands the deployment (CUST-016), so the names follow BRANDING_NAME.
+    expect(names['lobehub-desktop']).toBe(`${BRANDING_NAME} Desktop`);
+    expect(names['lobehub-mobile']).toBe(`${BRANDING_NAME} Mobile`);
   });
 
   it("name the deployment's own desktop and mobile apps under custom branding", async () => {

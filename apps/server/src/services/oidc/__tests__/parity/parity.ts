@@ -1,3 +1,4 @@
+import { BRANDING_NAME } from '@lobechat/business-const';
 import type { Pool } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
@@ -34,8 +35,12 @@ export interface ParityOptions {
  * to be the same.
  */
 const deliberate = (exchange: Exchange): Exchange => {
-  if (!exchange.setCookie.length && !Object.keys(exchange.headers).length) return exchange;
-  const text = JSON.stringify(exchange)
+  const source =
+    BRANDING_NAME === 'LobeHub'
+      ? exchange
+      : (JSON.parse(JSON.stringify(exchange).replaceAll(BRANDING_NAME, 'LobeHub')) as Exchange);
+  if (!source.setCookie.length && !Object.keys(source.headers).length) return source;
+  const text = JSON.stringify(source)
     // Go accepts this kind of key under its usual name, `EdDSA`.
     .replaceAll('"Ed25519",', '')
     .replaceAll('algs=\\"ES256 Ed25519 EdDSA\\"', 'algs=\\"ES256 EdDSA\\"')
