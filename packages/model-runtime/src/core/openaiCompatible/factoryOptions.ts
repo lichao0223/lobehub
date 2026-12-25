@@ -98,6 +98,8 @@ export interface OpenAICompatibleFactoryOptions<T extends Record<string, any> = 
      */
     anchorToolsInToolResults?: (context: {
       baseURL?: string;
+      /** Model family from the model card (e.g. 'deepseek'), when the caller supplied one. */
+      family?: string;
       model: string;
       options: ConstructorOptions<T>;
     }) => boolean;
