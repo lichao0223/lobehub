@@ -1995,7 +1995,7 @@ T-100 修复（2026-11-26，分支 `feat/cust011-f-session-default-model`，提�
   - `packages/mecha`：`modelParams/resolveModelParams.test.ts`、`contextEngineering/buildMessagesEngineParams.test.ts`；`packages/context-engine`：`processors/__tests__/StaleToolResultTrim.test.ts`；`packages/agent-runtime`：`utils/compressionCache.test.ts`。
   - `packages/business-server`：`adminConsole/modelService.{family,maxOutput}.test.ts`、`companyProvider.models.test.ts`；`apps/server`：`routers/lambda/adminConsole/modelService.test.ts`、`ModelRuntime/tellhow.test.ts`、`AgentRuntime/adapters/ServerLLMTransport.family.test.ts` 等。
   - 前端：`src/features/AdminConsole/ModelService/ModelEditModal.test.tsx`、`src/services/chat/mecha/contextEngineering.modelFamily.test.ts`、`src/services/chat/{helper,chat.family}.test.ts`、`src/services/chat/mecha/modelParamsResolver.test.ts`。
-  - S7 合并后门禁：`bun run check <77 个改动文件>` → `✓ lint clean · tests 1025 passed`；相关套件 `35 files · 638 passed`；`tsrs` 改动文件 0 条错误（余下 331 条为 `../yufeng-im` 软链污染、10 条为上游既有）。
+  - S7 合并后门禁：`bun run check <76 个代码改动文件>` → `✓ 76 files · lint clean · tests 1026 passed`；相关套件 `35 files · 639 passed`；`tsrs` 改动文件 0 条错误（余下 331 条为 `../yufeng-im` 软链污染、10 条为上游既有）。
 
 - 已知限制 / 合并检查点：
   1. `family` 是元数据：管理台手工维护，模型卡目录同步也会从仓库目录补齐同名模型的 `family`。模型库中约 135 个非 V4 DeepSeek 卡片（`deepseek-v3` / `deepseek-r1` 等，覆盖 ppio /novita/ollama/siliconcloud/azureai 等）同样带 `family: 'deepseek'`，合并后它们也会命中 DeepSeek 家族规则（reasoning 回放、空占位、缓存经济学）；不会命中非 DeepSeek 家族。是否把家族规则收窄到「管理台标注 / 公司目录」交由人工决定（S7 已记录，见 T-460）。
