@@ -44,7 +44,7 @@ import AsyncBoundary from '@/components/AsyncBoundary';
 import VisibilityFilter from '@/components/VisibilityFilter';
 import { ICON_DISPLAY_SIZE, ICON_SIZE } from '@/const/iconSize';
 import SettingsPageActions from '@/features/Settings/features/SettingsPageActions';
-import { useDeviceList } from '@/store/device';
+import { useAllWorkspacesDeviceList, useDeviceList } from '@/store/device';
 import { useElectronStore } from '@/store/electron';
 import { serverConfigSelectors, useServerConfigStore } from '@/store/serverConfig';
 import { densityVars } from '@/styles/densityVars';
