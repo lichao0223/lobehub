@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 import type { AsyncTaskStatus, FileParsingTask } from '../asyncTask';
-import type { FileRefType } from './index';
+import type { FileRefType, FileSource } from './index';
 
 export interface KnowledgeItemStatus extends FileParsingTask {
   id: string;
@@ -81,6 +81,11 @@ export interface FileListItem {
   refType?: FileRefType | null;
   size: number;
   slug?: string | null;
+  /**
+   * Origin of the files row (`'nas'` for a file mirrored from a NAS share);
+   * absent on pages and legacy rows that predate the column.
+   */
+  source?: FileSource | null;
   sourceType: string;
   updatedAt: Date;
   /**

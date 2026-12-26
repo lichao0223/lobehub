@@ -36,11 +36,11 @@ interface Session {
   id: string;
   localNetworkBlocked?: boolean;
   localNetworkTimer?: NodeJS.Timeout;
-  pendingOpen?: boolean;
   /** The other device's id, as stamped by the gateway. */
   peer: string;
   /** Signals that arrived before the host was started. */
   pending: SignalMessage[];
+  pendingOpen?: boolean;
   /** Viewer role: connect through TURN only. */
   relayOnly?: boolean;
   /** The gateway gave this session no relay, so a network that needs one cannot connect. */

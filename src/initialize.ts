@@ -7,8 +7,13 @@ import relativeTime from 'dayjs/plugin/relativeTime';
 import utc from 'dayjs/plugin/utc';
 import { enableMapSet, enablePatches } from 'immer';
 
+import { installRandomUUID } from '@/libs/randomUUID';
 import { installRenderProfile } from '@/libs/renderProfile';
 import { isChunkLoadError, notifyChunkError } from '@/utils/chunkError';
+
+// Before any business module loads: plain-http self-hosted deployments get no
+// native `crypto.randomUUID` (secure-context-only API), see the lib for detail.
+installRandomUUID();
 
 enablePatches();
 enableMapSet();

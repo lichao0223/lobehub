@@ -20,6 +20,7 @@ import { ModelIcon } from '@/components/LobeIcons';
 import { ICON_SIZE } from '@/const/iconSize';
 import { FORM_STYLE } from '@/const/layoutTokens';
 import AgentDriverSelect from '@/features/AgentDriver';
+import { useIsExternalAgent } from '@/features/ExternalAgent/useIsExternalAgent';
 import { useHeteroAuthRows } from '@/features/HeterogeneousAgent/AuthMode';
 import HeteroDefaultSelection, {
   useHasHeteroDefaultSelection,
@@ -42,8 +43,11 @@ import { WorkspaceAgentModelPolicy } from '../ProfileEditor/WorkspaceAgentModelP
 const EngineEditor = memo(() => {
   const { t } = useTranslation(['setting', 'agent']);
   const form = useForm();
-  const { allowed: canEdit, reason: editDeniedReason } = usePermission('edit_own_content');
   const agentId = useAgentStore((s) => s.activeAgentId || '');
+  const isExternal = useIsExternalAgent(agentId);
+  const { allowed: hasEditPermission, reason: editDeniedReason } =
+    usePermission('edit_own_content');
+  const canEdit = hasEditPermission && !isExternal;
   const config = useAgentStore(agentSelectors.getAgentConfigById(agentId), isEqual);
   const { isShared } = useAgentShareSupported(agentId);
   const shareModelExempt = useAgentStore(

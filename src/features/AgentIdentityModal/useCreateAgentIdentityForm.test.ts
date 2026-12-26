@@ -550,6 +550,172 @@ describe('useCreateAgentIdentityForm cloud host', () => {
     });
     expect(onCreated).toHaveBeenCalledExactlyOnceWith('agent-new', { device: 'device' });
   });
+
+  it('binds a personal agent to a shared workspace device picked from the device list', async () => {
+    const { result, onCreated } = setup();
+
+    act(() =>
+      result.current.setSelectedDevice({
+        deviceId: 'dev-shared',
+        scope: 'workspace',
+        visibility: 'public',
+      }),
+    );
+    await act(async () => {
+      await result.current.submit();
+    });
+
+    const created = mocks.createAgent.mock.calls[0][0] as { config: Record<string, unknown> };
+    expect(created.config.agencyConfig).toEqual({
+      boundDeviceId: 'dev-shared',
+      executionTarget: 'device',
+    });
+    expect(mocks.updateAgentConfigById).not.toHaveBeenCalled();
+    expect(mocks.updateWorkspaceUserPreference).not.toHaveBeenCalled();
+    expect(onCreated).toHaveBeenCalledExactlyOnceWith('agent-new', { device: 'device' });
+  });
+
+  it('never binds a personal device to a workspace agent', async () => {
+    mocks.workspaceId = 'ws-1';
+    const { result, onCreated } = setup({ visibility: 'private' });
+
+    act(() => result.current.setSelectedDevice({ deviceId: 'dev-personal', scope: 'personal' }));
+    await act(async () => {
+      await result.current.submit();
+    });
+
+    const created = mocks.createAgent.mock.calls[0][0] as { config: Record<string, unknown> };
+    expect(created.config.agencyConfig).toEqual({ executionTarget: 'auto' });
+    expect(created.config.agencyConfig).not.toHaveProperty('boundDeviceId');
+    expect(onCreated).toHaveBeenCalledExactlyOnceWith('agent-new', { device: 'auto' });
+  });
+
+  it('keeps auto without a bound device when no device was picked from an empty list', async () => {
+    const { result, onCreated } = setup();
+
+    act(() => result.current.setDevice('auto'));
+    await act(async () => {
+      await result.current.submit();
+    });
+
+    const created = mocks.createAgent.mock.calls[0][0] as { config: Record<string, unknown> };
+    expect(created.config.agencyConfig).toEqual({ executionTarget: 'auto' });
+    expect(created.config.agencyConfig).not.toHaveProperty('boundDeviceId');
+    expect(onCreated).toHaveBeenCalledExactlyOnceWith('agent-new', { device: 'auto' });
+  });
+
+  it('keeps a picked private workspace device out of a public workspace agent shared config', async () => {
+    mocks.workspaceId = 'ws-1';
+    const { result, onCreated } = setup({ visibility: 'public' });
+
+    act(() =>
+      result.current.setSelectedDevice({
+        deviceId: 'dev-private',
+        scope: 'workspace',
+        visibility: 'private',
+      }),
+    );
+    await act(async () => {
+      await result.current.submit();
+    });
+
+    const created = mocks.createAgent.mock.calls[0][0] as { config: Record<string, unknown> };
+    expect(created.config).not.toHaveProperty('agencyConfig');
+    expect(mocks.updateWorkspaceUserPreference).toHaveBeenCalledExactlyOnceWith({
+      agentDeviceOverrides: {
+        'agent-new': { boundDeviceId: 'dev-private', executionTarget: 'device' },
+        'agent-other': { executionTarget: 'sandbox' },
+      },
+    });
+    expect(onCreated).toHaveBeenCalledExactlyOnceWith('agent-new', { device: 'device' });
+  });
+
+  it('clears the picked device when a built-in target row is chosen again', async () => {
+    const { result, onCreated } = setup();
+
+    act(() => result.current.setSelectedDevice({ deviceId: 'dev-shared', scope: 'workspace' }));
+    expect(result.current.selectedDeviceId).toBe('dev-shared');
+
+    act(() => result.current.setDevice('sandbox'));
+    expect(result.current.selectedDeviceId).toBeUndefined();
+
+    await act(async () => {
+      await result.current.submit();
+    });
+
+    const created = mocks.createAgent.mock.calls[0][0] as { config: Record<string, unknown> };
+    expect(created.config.agencyConfig).toEqual({ executionTarget: 'sandbox' });
+    expect(onCreated).toHaveBeenCalledExactlyOnceWith('agent-new', { device: 'sandbox' });
+  });
+
+  it('writes a changed device pick when retrying after a rejected slug', async () => {
+    mocks.updateAgentSlug
+      .mockResolvedValueOnce({ reason: 'taken', success: false })
+      .mockResolvedValueOnce({ success: true });
+    const { result, onCreated } = setup();
+
+    act(() => {
+      result.current.setSlug('taken');
+      result.current.setSelectedDevice({
+        deviceId: 'dev-a',
+        scope: 'workspace',
+        visibility: 'public',
+      });
+    });
+    await act(async () => {
+      await result.current.submit();
+    });
+    expect(onCreated).not.toHaveBeenCalled();
+    expect(mocks.updateAgentConfigById).not.toHaveBeenCalled();
+
+    act(() => {
+      result.current.setSlug('free');
+      result.current.setSelectedDevice({
+        deviceId: 'dev-b',
+        scope: 'workspace',
+        visibility: 'public',
+      });
+    });
+    await act(async () => {
+      await result.current.submit();
+    });
+
+    expect(mocks.createAgent).toHaveBeenCalledOnce();
+    expect(mocks.updateAgentConfigById).toHaveBeenCalledExactlyOnceWith(
+      'agent-new',
+      { agencyConfig: { boundDeviceId: 'dev-b', executionTarget: 'device' } },
+      { rethrow: true },
+    );
+    expect(onCreated).toHaveBeenCalledExactlyOnceWith('agent-new', { device: 'device' });
+  });
+
+  it('does not rewrite an unchanged picked device on retry', async () => {
+    mocks.updateAgentSlug
+      .mockResolvedValueOnce({ reason: 'taken', success: false })
+      .mockResolvedValueOnce({ success: true });
+    const { result, onCreated } = setup();
+
+    act(() => {
+      result.current.setSlug('taken');
+      result.current.setSelectedDevice({
+        deviceId: 'dev-a',
+        scope: 'workspace',
+        visibility: 'public',
+      });
+    });
+    await act(async () => {
+      await result.current.submit();
+    });
+
+    act(() => result.current.setSlug('free'));
+    await act(async () => {
+      await result.current.submit();
+    });
+
+    expect(mocks.createAgent).toHaveBeenCalledOnce();
+    expect(mocks.updateAgentConfigById).not.toHaveBeenCalled();
+    expect(onCreated).toHaveBeenCalledExactlyOnceWith('agent-new', { device: 'device' });
+  });
 });
 
 describe('useCreateRuntimeMode', () => {

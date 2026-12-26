@@ -1,0 +1,111 @@
+import { cssVar } from '@lobehub/ui/stylex/cssVar.stylex';
+import * as stylex from '@stylexjs/stylex';
+
+import { densityTokens } from '@/styles/density.stylex';
+
+export const styles = stylex.create({
+  card: {
+    backgroundColor: cssVar.colorBgContainer,
+    borderColor: cssVar.colorBorderSecondary,
+    borderRadius: densityTokens['--lobe-density-radius'],
+    borderStyle: 'solid',
+    borderWidth: 1,
+    display: 'flex',
+    flexDirection: 'column',
+    gap: densityTokens['--lobe-density-content-gap'],
+    padding: densityTokens['--lobe-density-card-padding'],
+  },
+  cardDesc: {
+    color: cssVar.colorTextSecondary,
+    fontSize: 12,
+    lineHeight: 1.6,
+  },
+  cardHeader: {
+    alignItems: 'flex-start',
+    display: 'flex',
+    flexWrap: 'wrap',
+    gap: 16,
+    justifyContent: 'space-between',
+  },
+  cardHeaderText: {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: 4,
+    minWidth: 0,
+  },
+  cardTitle: {
+    color: cssVar.colorText,
+    fontSize: densityTokens['--lobe-density-page-title-font-size'],
+    fontWeight: 600,
+    lineHeight: 1.5,
+  },
+  cell: {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: 2,
+    minWidth: 0,
+  },
+  chips: {
+    alignItems: 'center',
+    display: 'flex',
+    flexWrap: 'wrap',
+    gap: 4,
+    minWidth: 0,
+  },
+  empty: {
+    alignItems: 'center',
+    display: 'flex',
+    flexDirection: 'column',
+    gap: 8,
+    paddingBlock: 40,
+    textAlign: 'center',
+  },
+  headerRow: {
+    alignItems: 'center',
+    borderBottomColor: cssVar.colorBorderSecondary,
+    borderBottomStyle: 'solid',
+    borderBottomWidth: 1,
+    color: cssVar.colorTextTertiary,
+    columnGap: 12,
+    display: 'grid',
+    fontSize: 12,
+    fontWeight: 500,
+    gridTemplateColumns: 'minmax(220px, 2.4fr) 128px minmax(140px, 1.4fr) 152px 96px 104px',
+    paddingBlockEnd: 8,
+    paddingInline: 12,
+  },
+  meta: {
+    color: cssVar.colorTextTertiary,
+    fontSize: 12,
+  },
+  mono: {
+    fontFamily: cssVar.fontFamilyCode,
+    fontSize: 12,
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
+    whiteSpace: 'nowrap',
+  },
+  note: {
+    color: cssVar.colorTextTertiary,
+    fontSize: 12,
+    lineHeight: 1.6,
+  },
+  row: {
+    alignItems: 'center',
+    borderBottomColor: cssVar.colorBorderSecondary,
+    borderBottomStyle: 'solid',
+    borderBottomWidth: 1,
+    columnGap: 12,
+    display: 'grid',
+    gridTemplateColumns: 'minmax(220px, 2.4fr) 128px minmax(140px, 1.4fr) 152px 96px 104px',
+    minHeight: densityTokens['--lobe-density-list-row-height'],
+    paddingBlock: 6,
+    paddingInline: 12,
+  },
+  rowText: {
+    fontSize: 13,
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
+    whiteSpace: 'nowrap',
+  },
+});

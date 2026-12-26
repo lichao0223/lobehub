@@ -181,7 +181,12 @@ export const insertExistingAttachmentsIntoEditor = (
     Object.defineProperty(file, 'size', { value: attachment.size });
     existingAttachmentByFile.set(file, attachment);
     registerAttachment(attachment.url, attachment.fileId);
-    lexicalEditor.dispatchCommand(INSERT_FILE_COMMAND, { file });
+    // An image goes through the image command so it renders as a picture; the
+    // file command would show a download card for it.
+    lexicalEditor.dispatchCommand(
+      attachment.fileType.startsWith('image/') ? INSERT_IMAGE_COMMAND : INSERT_FILE_COMMAND,
+      { file },
+    );
   }
 
   editor.focus?.();

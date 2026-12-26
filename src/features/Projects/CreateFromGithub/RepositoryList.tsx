@@ -1,5 +1,5 @@
 import type { ScmRepositoryListItem } from '@lobechat/types';
-import { Avatar, Button, Flexbox, Icon, SearchBar, Skeleton, Text } from '@lobehub/ui';
+import { Avatar, Button, Flexbox, Icon, SearchBar, Skeleton, Tag, Text } from '@lobehub/ui';
 import { cssVar } from '@lobehub/ui/stylex/cssVar.stylex';
 import * as stylex from '@stylexjs/stylex';
 import { ArrowRightIcon, LockIcon } from 'lucide-react';
@@ -80,7 +80,7 @@ interface RepositoryListProps {
   hideGuide?: boolean;
   /** Overrides the list's own label, for a second list in the same dialog. */
   label?: string;
-  /** Leave the dialog for the GitHub integration settings. */
+  /** Leave the dialog for where the connection is made or replaced. */
   onConnect: () => void;
   onSelect: (repository: ScmRepositoryListItem) => void;
   /** More `owner/name`s shown as picked, beside `selected`. */
@@ -90,9 +90,10 @@ interface RepositoryListProps {
 }
 
 /**
- * The repositories the connected GitHub App can read, most recently pushed
- * first and searchable. Not being connected is one click from being solved,
- * so that state offers the click instead of only reporting it.
+ * The repositories this scope can read, most recently pushed first and
+ * searchable, with the account and credential the list came from beside the
+ * label. Not being connected is one click from being solved, so that state
+ * offers the click instead of only reporting it.
  */
 const RepositoryList = ({
   hideGuide,
@@ -103,7 +104,8 @@ const RepositoryList = ({
   selected,
 }: RepositoryListProps) => {
   const { t } = useTranslation(['project', 'common']);
-  const { isValidating, repositories, retry, state, truncated } = useScmRepositories();
+  const { isValidating, login, repositories, retry, source, state, truncated } =
+    useScmRepositories();
   const [keyword, setKeyword] = useState('');
 
   const filtered = useMemo(() => {
@@ -119,10 +121,40 @@ const RepositoryList = ({
   const selectedKey = selected?.toLowerCase();
   const pickedKeys = new Set((picked ?? []).map((item) => item.toLowerCase()));
 
+  // A token names its own account; an App has none, so the first repository's
+  // owner is the closest the list can honestly show.
+  const firstRepository = repositories?.[0];
+  const account = login ?? firstRepository?.fullName.split('/')[0];
+  const avatar = login || !firstRepository ? undefined : firstRepository.ownerAvatarUrl;
+  const showSource = (state === 'ready' || state === 'empty') && Boolean(source);
+
   const label = (
-    <Text fontSize={13} weight={500}>
-      {labelText ?? t('createFromGithub.repositoriesLabel')}
-    </Text>
+    <Flexbox horizontal align={'center'} gap={8} justify={'space-between'} wrap={'wrap'}>
+      <Text fontSize={13} weight={500}>
+        {labelText ?? t('createFromGithub.repositoriesLabel')}
+      </Text>
+      {showSource && (
+        <Flexbox horizontal align={'center'} gap={6} style={{ minWidth: 0 }}>
+          {account && (
+            <Avatar
+              avatar={avatar ?? account}
+              fallbackVariant={'initials'}
+              shape={'circle'}
+              size={20}
+              title={account}
+            />
+          )}
+          {account && (
+            <Text ellipsis fontSize={12} style={{ maxWidth: 160 }} type={'secondary'}>
+              {t('createFromGithub.loginMeta', { login: account })}
+            </Text>
+          )}
+          <Tag size={'small'}>
+            {source === 'pat' ? t('createFromGithub.source.pat') : t('createFromGithub.source.app')}
+          </Tag>
+        </Flexbox>
+      )}
+    </Flexbox>
   );
 
   if (hideGuide && state !== 'ready') return null;
@@ -138,38 +170,53 @@ const RepositoryList = ({
     );
 
   if (state !== 'ready') {
-    const guide = {
-      disconnected: { action: 'connect', text: t('createFromGithub.disconnected') },
-      empty: { action: 'manage', text: t('createFromGithub.empty') },
-      error: { action: 'retry', text: t('createFromGithub.loadFailed') },
-      // Connecting is impossible until the deployment has a GitHub App, but
-      // the settings page says what is missing — a lead, not a dead end.
-      unconfigured: { action: 'settings', text: t('createFromGithub.unconfigured') },
-    }[state];
+    const guide =
+      state === 'unconfigured'
+        ? {
+            action: 'connect' as const,
+            description: t('createFromGithub.unconfiguredHint'),
+            title: t('createFromGithub.unconfigured'),
+          }
+        : state === 'empty'
+          ? {
+              action: 'changeToken' as const,
+              description: t('createFromGithub.emptyHint'),
+              title: t('createFromGithub.empty'),
+            }
+          : state === 'disconnected'
+            ? { action: 'connect' as const, text: t('createFromGithub.disconnected') }
+            : { action: 'retry' as const, text: t('createFromGithub.loadFailed') };
 
     return (
       <Flexbox gap={6}>
         {label}
         <div {...stylex.props(styles.guide)} role={state === 'error' ? 'alert' : undefined}>
-          <span {...stylex.props(styles.guideText)}>{guide.text}</span>
-          {guide.action && (
-            <Button
-              loading={guide.action === 'retry' && isValidating}
-              variant={guide.action === 'connect' ? 'primary' : 'outline'}
-              onClick={guide.action === 'retry' ? () => void retry() : onConnect}
-            >
-              {guide.action === 'retry'
-                ? t('retry', { ns: 'common' })
-                : t(
-                    guide.action === 'connect'
-                      ? 'createFromGithub.connect'
-                      : guide.action === 'settings'
-                        ? 'createFromGithub.openIntegrations'
-                        : 'createFromGithub.manageAccess',
-                  )}
-              {guide.action !== 'retry' && <Icon icon={ArrowRightIcon} />}
-            </Button>
-          )}
+          <Flexbox flex={1} gap={2} style={{ minWidth: 0 }}>
+            {'title' in guide ? (
+              <>
+                <Text fontSize={13} weight={600}>
+                  {guide.title}
+                </Text>
+                <span {...stylex.props(styles.guideText)}>{guide.description}</span>
+              </>
+            ) : (
+              <span {...stylex.props(styles.guideText)}>{guide.text}</span>
+            )}
+          </Flexbox>
+          <Button
+            loading={guide.action === 'retry' && isValidating}
+            variant={guide.action === 'connect' ? 'primary' : 'outline'}
+            onClick={guide.action === 'retry' ? () => void retry() : onConnect}
+          >
+            {guide.action === 'retry'
+              ? t('retry', { ns: 'common' })
+              : t(
+                  guide.action === 'connect'
+                    ? 'createFromGithub.connect'
+                    : 'createFromGithub.changeToken',
+                )}
+            {guide.action !== 'retry' && <Icon icon={ArrowRightIcon} />}
+          </Button>
         </div>
       </Flexbox>
     );

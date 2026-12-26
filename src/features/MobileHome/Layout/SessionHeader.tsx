@@ -9,6 +9,7 @@ import { useNavigate } from 'react-router';
 
 import { ProductLogo } from '@/components/Branding';
 import { MOBILE_HEADER_ICON_SIZE } from '@/const/layoutTokens';
+import { useFeatureGateEnabled } from '@/features/AdminConsole/FeatureGates/useFeatureGates';
 import UserAvatar from '@/features/User/UserAvatar';
 import { mobileHeaderSticky } from '@/styles/mobileHeader';
 
@@ -18,6 +19,7 @@ import { styles } from './SessionHeader/style';
 const Header = memo(() => {
   const { t } = useTranslation('chat');
   const { allowed, create, loading, reason } = useCreateAgent();
+  const createAgentEnabled = useFeatureGateEnabled('createAgent');
   const navigate = useNavigate();
 
   return (
@@ -30,16 +32,19 @@ const Header = memo(() => {
         </Flexbox>
       }
       right={
-        <ActionIcon
-          aria-description={reason}
-          aria-label={t('newAgent')}
-          disabled={!allowed || loading}
-          icon={MessageSquarePlus}
-          loading={loading}
-          size={MOBILE_HEADER_ICON_SIZE}
-          title={reason ?? t('newAgent')}
-          onClick={() => create()}
-        />
+        // Closed `createAgent` gate hides the "+" instead of disabling it (CUST-030).
+        createAgentEnabled ? (
+          <ActionIcon
+            aria-description={reason}
+            aria-label={t('newAgent')}
+            disabled={!allowed || loading}
+            icon={MessageSquarePlus}
+            loading={loading}
+            size={MOBILE_HEADER_ICON_SIZE}
+            title={reason ?? t('newAgent')}
+            onClick={() => create()}
+          />
+        ) : null
       }
     />
   );

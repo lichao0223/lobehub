@@ -17,6 +17,7 @@ import {
   buildDeviceLhEnv,
   isDirectLhInvocation,
   isLhCommand,
+  LH_CLI_PACKAGE,
   preprocessLhCommand,
   signDeviceRunToken,
 } from '../preprocessLhCommand';
@@ -39,8 +40,8 @@ vi.mock('@/utils/env', () => ({
 
 const CREDS = "LOBEHUB_JWT='mock-jwt-token' LOBEHUB_SERVER='https://app.lobehub.com'";
 /**
- * Resolves an installable `@lobehub/cli` without running it, falling back to
- * the release below `latest` while npm cannot serve the newest one yet.
+ * Resolves an installable CLI (`LH_CLI_PACKAGE`) without running it, falling
+ * back to the release below `latest` while npm cannot serve the newest yet.
  */
 const RESOLVE_CLI = [
   'lh_log=$(mktemp) || exit 1',
@@ -49,10 +50,10 @@ const RESOLVE_CLI = [
   `  lh_bin=$(npx --yes --package="$lh_spec" "$@" --call 'command -v lh' 2>>"$lh_log" </dev/null) &&`,
   '    case $lh_bin in /*/node_modules/.bin/lh) [ -x "$lh_bin" ] ;; *) false ;; esac',
   '}',
-  'if ! lh_resolve @lobehub/cli; then',
-  '  if lh_latest=$(npm view @lobehub/cli version --fetch-retries=0 --fetch-timeout=10000 2>>"$lh_log" </dev/null) &&',
-  '    lh_resolve "@lobehub/cli@<$lh_latest" --fetch-retries=0 --fetch-timeout=20000; then',
-  '    echo "lh: @lobehub/cli@$lh_latest cannot be downloaded from npm yet; using the release before it" >&2',
+  `if ! lh_resolve ${LH_CLI_PACKAGE}; then`,
+  `  if lh_latest=$(npm view ${LH_CLI_PACKAGE} version --fetch-retries=0 --fetch-timeout=10000 2>>"$lh_log" </dev/null) &&`,
+  '    lh_resolve "' + LH_CLI_PACKAGE + '@<$lh_latest" --fetch-retries=0 --fetch-timeout=20000; then',
+  '    echo "lh: ' + LH_CLI_PACKAGE + '@$lh_latest cannot be downloaded from npm yet; using the release before it" >&2',
   '  else',
   '    cat "$lh_log" >&2; rm -f "$lh_log"; exit 1',
   '  fi',
@@ -252,13 +253,13 @@ describe('preprocessLhCommand in a real shell', () => {
         `echo "$*" >> '${fakeBin}/npx-args.log'`,
         'if [ "$1" = -y ]; then spec=$2; shift 2; else spec=${2#--package=}; fi',
         'case $spec in',
-        '  @lobehub/cli)',
+        `  ${LH_CLI_PACKAGE})`,
         '    if [ -n "$LH_TEST_UNPUBLISHED" ]; then',
-        '      echo "npm error 404 Not Found - GET https://registry.npmjs.org/@lobehub/cli/-/cli-$LH_TEST_UNPUBLISHED.tgz - Not found" >&2',
+        `      echo "npm error 404 Not Found - GET https://registry.npmjs.org/${LH_CLI_PACKAGE}/-/cli-$LH_TEST_UNPUBLISHED.tgz - Not found" >&2`,
         '      exit 1',
         '    fi',
         `    bin='${cli('latest')}' ;;`,
-        `  "@lobehub/cli@<$LH_TEST_UNPUBLISHED") bin='${cli('previous')}' ;;`,
+        `  "${LH_CLI_PACKAGE}@<$LH_TEST_UNPUBLISHED") bin='${cli('previous')}' ;;`,
         '  *) echo "npm error notarget No matching version found for $spec" >&2; exit 1 ;;',
         'esac',
         // Any input npm read here would be lost to the CLI.
@@ -268,7 +269,7 @@ describe('preprocessLhCommand in a real shell', () => {
     writeBin(
       path.join(fakeBin, 'npm'),
       [
-        'if [ "$*" = "view @lobehub/cli version --fetch-retries=0 --fetch-timeout=10000" ] &&',
+        `if [ "$*" = "view ${LH_CLI_PACKAGE} version --fetch-retries=0 --fetch-timeout=10000" ] &&`,
         '  [ -z "$LH_TEST_REGISTRY_DOWN" ]; then',
         '  echo "$LH_TEST_UNPUBLISHED"',
         'else',
@@ -316,7 +317,7 @@ describe('preprocessLhCommand in a real shell', () => {
     expect(result.stdout).toBe('previous cli jwt=mock-jwt-token\n');
     expect(result.status).toBe(0);
     expect(result.stderr).toBe(
-      'lh: @lobehub/cli@0.0.98 cannot be downloaded from npm yet; using the release before it\n',
+      `lh: ${LH_CLI_PACKAGE}@0.0.98 cannot be downloaded from npm yet; using the release before it\n`,
     );
   });
 
@@ -614,14 +615,42 @@ describe('signDeviceRunToken', () => {
         workspaceId: 'ws-1',
       }),
     ).resolves.toBe('run-token');
-    expect(mockSignHeteroOperationJWT).toHaveBeenLastCalledWith({
-      capabilities: ['caller:act', 'work:write'],
+    const call = mockSignHeteroOperationJWT.mock.calls.at(-1)![0];
+    expect(call).toMatchObject({
       deviceId: 'device-1',
       expiresIn: '1h',
       operationId: 'op-1',
       userId: 'user-1',
       workspaceId: 'ws-1',
     });
+    // `caller:act` is what lets the run's `lh` reach ordinary user endpoints at
+    // all; without it the CLI is refused on every route.
+    expect(call.capabilities).toContain('caller:act');
+  });
+
+  // Fork: a device run answers a person's message, so its token is a user
+  // turn's — `lh goal plan|report` (goal:manage) and `lh work` (work:write)
+  // have to work there too, not only the bare caller:act.
+  it("grants a user turn's capabilities, not just caller:act", async () => {
+    await signDeviceRunToken({ operationId: 'op-1', userId: 'user-1', workspaceId: 'ws-1' });
+    const call = mockSignHeteroOperationJWT.mock.calls.at(-1)![0];
+    expect(call.capabilities).toEqual(
+      expect.arrayContaining(['caller:act', 'goal:manage', 'tools:exec', 'work:write']),
+    );
+  });
+
+  // Fork: a Task run on a device files into its own verification round, which
+  // only `acceptance:evidence` can reach (the round belongs to the creator).
+  it('grants a Task run its own acceptance round', async () => {
+    await signDeviceRunToken({
+      operationId: 'op-1',
+      taskId: 'task-1',
+      userId: 'user-1',
+      workspaceId: 'ws-1',
+    });
+    const call = mockSignHeteroOperationJWT.mock.calls.at(-1)![0];
+    expect(call.capabilities).toContain('acceptance:evidence');
+    expect(call.capabilities).not.toContain('goal:manage');
   });
 
   it.each([

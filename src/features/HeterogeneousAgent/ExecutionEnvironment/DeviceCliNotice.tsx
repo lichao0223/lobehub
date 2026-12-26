@@ -1,7 +1,7 @@
 'use client';
 
 import { isDesktop } from '@lobechat/const';
-import type { DeviceListItem } from '@lobechat/types';
+import type { DeviceListItem, DeviceScope } from '@lobechat/types';
 import { ActionIcon, Button, Flexbox, Icon, Popover, Snippet, Spin, Text } from '@lobehub/ui';
 import { cssVar } from '@lobehub/ui/stylex/cssVar.stylex';
 import * as stylex from '@stylexjs/stylex';
@@ -78,9 +78,11 @@ const Details = ({ children }: { children: string }) => {
 const DeviceCliNotice = ({
   device,
   providerType,
+  scope,
 }: {
   device: DeviceListItem;
   providerType: string;
+  scope: DeviceScope;
 }) => {
   const { t } = useTranslation('setting');
   const canOperateDevice = useCanOperateDevice();
@@ -88,6 +90,7 @@ const DeviceCliNotice = ({
   const { isRedetecting, redetect, state } = useDeviceCliStatus({
     agentType: providerType,
     deviceId: device.deviceId,
+    scope,
   });
 
   const missing = state.status === 'unavailable';

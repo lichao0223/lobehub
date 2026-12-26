@@ -31,6 +31,7 @@ import useSWR from 'swr';
 import { useActiveWorkspaceId } from '@/business/client/hooks/useActiveWorkspaceId';
 import InlineErrorText from '@/components/InlineErrorText';
 import { parseGithubRepository } from '@/features/Projects/CreateFromGithub/githubRepository';
+import { TfsRepositoryPicker } from '@/features/Tfs/TfsRepositoryPicker';
 import { environmentService, type SandboxEnvironmentSpecification } from '@/services/environment';
 import { densityVars } from '@/styles/densityVars';
 
@@ -39,6 +40,7 @@ import { describeError } from './errorMessage';
 import GithubRepositoryPicker, { type GithubRepositorySelection } from './GithubRepositoryPicker';
 import InlineField from './InlineField';
 import PanelSection from './PanelSection';
+import { repositorySourceKind } from './repository';
 import type { SandboxEnvironment } from './useEnvironmentData';
 
 const styles = createStaticStyles(({ css }) => ({
@@ -114,6 +116,7 @@ const RepositoryRow = memo<{
   const { t } = useTranslation('setting');
   const [editing, setEditing] = useState(false);
   const github = repositoryPathOf(source.url);
+  const sourceKind = repositorySourceKind(source.url);
   const label = github ? `${github.owner}/${github.repository}` : source.url;
   // One line: the name, then each setting as an icon and its value. The
   // default branch says nothing worth a word, so it shows only when one is set.
@@ -138,7 +141,7 @@ const RepositoryRow = memo<{
   return (
     <div className={styles.item}>
       <Flexbox horizontal align={'center'} gap={12}>
-        <Github size="1em" />
+        {sourceKind === 'github' ? <Github size={'1em'} /> : <GitBranchIcon size={'1em'} />}
         <Flexbox horizontal align={'center'} flex={1} gap={16} style={{ minWidth: 0 }}>
           <Text ellipsis style={{ flex: 'none', maxWidth: '50%' }} weight={500}>
             {label}
@@ -300,6 +303,7 @@ const EnvironmentForm = memo<EnvironmentFormProps>(
     const [setupOpen, setSetupOpen] = useState(false);
     const configuration = (environment.configuration ?? {}) as SandboxEnvironmentSpecification;
     const [pickingRepository, setPickingRepository] = useState(false);
+    const [pickingTfsRepository, setPickingTfsRepository] = useState(false);
     const [busy, setBusy] = useState(false);
     /**
      * Failure of a repository add / remove, shown in the Sources section: the page stays open and
@@ -492,6 +496,23 @@ const EnvironmentForm = memo<EnvironmentFormProps>(
       </>
     );
 
+    const addTfsRepository = (picked: { defaultBranch?: string; remoteUrl: string }) => {
+      setPickingTfsRepository(false);
+      if (repositories.some((source) => source.url === picked.remoteUrl)) return;
+      void run(() =>
+        saveRepositories((current) =>
+          layoutRepositorySources([
+            ...current,
+            {
+              kind: 'git' as const,
+              url: picked.remoteUrl,
+              ...(picked.defaultBranch && { ref: picked.defaultBranch }),
+            },
+          ]) as GitSource[],
+        ),
+      );
+    };
+
     const basics = (
       <PanelSection title={t('environments.form.basics')}>
         <InlineField
@@ -586,8 +607,26 @@ const EnvironmentForm = memo<EnvironmentFormProps>(
                 </Button>
               </Flexbox>
             </Flexbox>
+          ) : pickingTfsRepository ? (
+            <Flexbox gap={8}>
+              {/* `onClear` means the picker's previous choice no longer applies,
+                  not "leave this section": changing the project, or typing a
+                  repository URL, must not unmount the picker mid-flow. Nothing
+                  is saved until a repository is chosen, so there is no pending
+                  selection for it to clear here. */}
+              <TfsRepositoryPicker
+                onClear={() => undefined}
+                onLeave={() => setPickingTfsRepository(false)}
+                onSelect={addTfsRepository}
+              />
+              <Flexbox horizontal>
+                <Button size={'small'} onClick={() => setPickingTfsRepository(false)}>
+                  {t('cancel', { ns: 'common' })}
+                </Button>
+              </Flexbox>
+            </Flexbox>
           ) : (
-            <Flexbox horizontal>
+            <Flexbox horizontal gap={8}>
               <Button
                 icon={<Icon icon={PlusIcon} />}
                 loading={busy}
@@ -595,6 +634,13 @@ const EnvironmentForm = memo<EnvironmentFormProps>(
                 onClick={() => setPickingRepository(true)}
               >
                 {t('environments.form.addRepository')}
+              </Button>
+              <Button
+                icon={<Icon icon={GitBranchIcon} />}
+                size={'small'}
+                onClick={() => setPickingTfsRepository(true)}
+              >
+                {t('environments.form.addTfsRepository')}
               </Button>
             </Flexbox>
           )}

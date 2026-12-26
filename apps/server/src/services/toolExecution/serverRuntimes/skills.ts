@@ -120,6 +120,8 @@ interface SkillDeviceExecution {
   provider?: string;
   /** Lazily resolved workspace principal — see `resolveRunWorkspaceId`. */
   resolveWorkspaceId: () => Promise<string | undefined>;
+  /** `context.taskId`, so a Task run's device `lh` can file its own evidence. */
+  taskId?: string;
   /** cwd fallback when no activated skill resolves to a directory. */
   workingDirectory?: string;
 }
@@ -714,6 +716,7 @@ class SkillServerRuntimeService implements SkillRuntimeService {
           deviceId: device.deviceId,
           operationId: device.operationId,
           shareVisitor: this.shareVisitorBlocked,
+          taskId: device.taskId,
           userId: this.userId,
           workspaceId: contentWorkspaceId,
         }),
@@ -1109,6 +1112,7 @@ export const skillsRuntime: ServerRuntimeRegistration = {
           // Same lazy workspace-principal recovery as the local-system runtime,
           // so workspace devices are addressed under the right gateway pool.
           resolveWorkspaceId: resolveDeviceWorkspaceId,
+          taskId: context.taskId,
           workingDirectory: context.workingDirectory,
         }
       : undefined;

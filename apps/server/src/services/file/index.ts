@@ -548,13 +548,18 @@ export class FileService {
      * is removed again when it rejects.
      */
     beforeRecord: ((trx: Transaction) => Promise<void>) | undefined,
-    recordOptions: Partial<Pick<FileItem, 'source' | 'visibility'>> & { ref: FileRef },
+    recordOptions: Partial<Pick<FileItem, 'source' | 'visibility'>> & {
+      ref: FileRef;
+      metadata?: Record<string, unknown>;
+      /** Display name for the file row when it differs from the stored key's basename. */
+      name?: string;
+    },
   ): Promise<{ fileId: string; key: string; url: string }> {
     // Use uploadBuffer with explicit contentType so S3 Content-Type matches
     // the actual bytes (e.g. PNG buffer won't get image/jpeg from .jpg pathname)
     const { key } = await this.uploadBuffer(pathname, buffer, mimeType);
 
-    const name = pathname.split('/').pop() || 'unknown';
+    const name = recordOptions?.name || pathname.split('/').pop() || 'unknown';
     const size = buffer.length;
     const hash = sha256(buffer);
 
@@ -562,23 +567,24 @@ export class FileService {
     // UI stores { date, dirname, filename, path } in globalFiles.metadata;
     // checkFileHash returns this metadata for dedup — bot records must match.
     const parts = pathname.split('/');
-    const filename = parts.pop() || name;
+    const filename = recordOptions?.name || parts.pop() || name;
     const dirname = parts.join('/');
 
     const createdId = await this.writeFileRecord(
       {
         fileHash: hash,
         fileType: mimeType,
+        name,
+        size,
+        url: key,
+        ...recordOptions,
         metadata: {
           date: new Date().toISOString().slice(0, 10),
           dirname,
           filename,
           path: pathname,
+          ...recordOptions?.metadata,
         },
-        name,
-        size,
-        url: key,
-        ...recordOptions,
       },
       beforeRecord,
     ).catch(async (error) => {

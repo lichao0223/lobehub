@@ -8,6 +8,7 @@ import { workspaceRouter } from './workspace';
 const mocks = vi.hoisted(() => ({
   delete: vi.fn(),
   deleteWorkspaceDevice: vi.fn(),
+  findEnrollmentsWithCallerRole: vi.fn(),
   findWorkspaceDeviceById: vi.fn(),
   hasFixedAgentBinding: vi.fn(),
   onManagedDeviceRemoved: vi.fn(),
@@ -21,6 +22,8 @@ vi.mock('@/business/server/managedDevice', () => ({
 vi.mock('@/business/server/trpc-middlewares/workspaceAuth', async () => {
   const mod = await vi.importActual<{ trpc: any }>('@/libs/trpc/lambda/init');
   return {
+    // Membership is not what this file tests; the device chain still names it.
+    lobeWorkspaceAuth: mod.trpc.middleware(async (opts: any) => opts.next()),
     requireWorkspaceRole: () => mod.trpc.middleware(async (opts: any) => opts.next()),
     wsCompatProcedure: mod.trpc.procedure,
     wsProcedure: mod.trpc.procedure,
@@ -33,6 +36,7 @@ vi.mock('@/database/models/device', () => ({
   DeviceModel: class {
     delete = mocks.delete;
     deleteWorkspaceDevice = mocks.deleteWorkspaceDevice;
+    findEnrollmentsWithCallerRole = mocks.findEnrollmentsWithCallerRole;
     findWorkspaceDeviceById = mocks.findWorkspaceDeviceById;
     hasFixedAgentBinding = mocks.hasFixedAgentBinding;
   },
@@ -70,6 +74,7 @@ describe('removing a managed cloud device', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.onManagedDeviceRemoved.mockResolvedValue(undefined);
+    mocks.findEnrollmentsWithCallerRole.mockResolvedValue([]);
     mocks.findWorkspaceDeviceById.mockResolvedValue(row('machine-id', 'workspace-1'));
     mocks.hasFixedAgentBinding.mockResolvedValue(false);
     mocks.queryDeviceList.mockResolvedValue([]);

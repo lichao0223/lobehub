@@ -54,6 +54,10 @@ vi.mock('@/store/agent/selectors', () => ({
 }));
 
 vi.mock('@/store/device', () => ({
+  useAllWorkspacesDeviceList: () => ({
+    data: testState.devices,
+    isConfirmed: testState.isConfirmed,
+  }),
   useDeviceList: () => ({
     data: testState.devices,
     isConfirmed: testState.isConfirmed,

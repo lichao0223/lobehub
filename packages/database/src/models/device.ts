@@ -1,11 +1,25 @@
 import type { DeviceFixedAgentBindingItem, WorkingDirEntry } from '@lobechat/types';
 import { MANAGED_CLOUD_DEVICE_IDENTITY_SOURCE } from '@lobechat/types';
 import type { SQL } from 'drizzle-orm';
-import { and, desc, eq, inArray, isNotNull, isNull, lt, ne, or, sql } from 'drizzle-orm';
+import {
+  and,
+  desc,
+  eq,
+  getTableColumns,
+  inArray,
+  isNotNull,
+  isNull,
+  lt,
+  ne,
+  or,
+  sql,
+} from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
 
 import type { DeviceItem } from '../schemas';
-import { agents, devices, users, workspaces } from '../schemas';
+import { agents, devices, users, workspaceMembers, workspaces } from '../schemas';
 import type { LobeChatDatabase } from '../type';
+import { pickPersonalScopeEnrollment } from '../utils/deviceScope';
 import { buildWorkspaceWhere } from '../utils/workspace';
 
 export type DeviceVisibility = 'private' | 'public';
@@ -59,8 +73,39 @@ export interface RegisterDeviceParams {
   identitySource: string;
   /** Extensible client-reported info bag (app version, runtime versions, OS release). */
   metadata?: Record<string, string> | null;
+  /**
+   * The owner's PERSONAL deviceId for this machine (`sha256(machineId|userId|salt)`),
+   * reported by workspace enrollments so the admin console can group that
+   * owner's personal row with its workspace twins. Never part of the row
+   * identity and never returned to clients — see the schema comment on
+   * `devices.ownerPersonalDeviceId`. Optional: older clients omit it (NULL).
+   */
+  ownerPersonalDeviceId?: string | null;
   platform?: string | null;
 }
+
+/**
+ * Owner machine key as stored, or NULL when the row cannot carry one.
+ *
+ * A `fallback` identity has no stable machine id, and a managed cloud device's
+ * id is assigned by the provider rather than derived from the owner's machine,
+ * so both must stay NULL (S1 §2.4) — otherwise unrelated rows could collapse
+ * into one admin group.
+ */
+const ownerKeyOf = (params: RegisterDeviceParams): string | null =>
+  params.identitySource === 'fallback' ||
+  params.identitySource === MANAGED_CLOUD_DEVICE_IDENTITY_SOURCE
+    ? null
+    : (params.ownerPersonalDeviceId ?? null);
+
+/**
+ * Re-enrollment fills the owner key in without ever erasing a stored one:
+ * clients that do not report it (or report NULL) leave the column alone.
+ */
+const mergeOwnerKey = (params: RegisterDeviceParams) =>
+  params.ownerPersonalDeviceId
+    ? sql`coalesce(excluded.owner_personal_device_id, ${devices.ownerPersonalDeviceId})`
+    : undefined;
 
 /**
  * Re-registration merges the reported bag instead of replacing it: the desktop
@@ -210,6 +255,10 @@ export class DeviceModel {
         identitySource: params.identitySource,
         metadata: params.metadata,
         lastSeenAt: now,
+        // Personal rows keep it NULL: `device_id` already IS this owner's
+        // machine id, so the group key falls back to it (see
+        // `ADMIN_CONSOLE_DESIGN.md` §17.11).
+        ownerPersonalDeviceId: ownerKeyOf(params),
         platform: params.platform,
         userId: this.userId,
       })
@@ -269,6 +318,8 @@ export class DeviceModel {
 
   registerWorkspaceDevice = async (
     params: RegisterDeviceParams & {
+      shareOrigin?: 'admin' | 'user';
+      sharedByUserId?: string;
       sharedFromDeviceId?: string;
       visibility?: DeviceVisibility;
       workspaceId: string;
@@ -291,6 +342,15 @@ export class DeviceModel {
         // links this workspace row back to its personal twin (see the schema
         // comment on `devices.sharedFromDeviceId`).
         sharedFromDeviceId: params.sharedFromDeviceId,
+        // The owner's PERSONAL deviceId for this machine. Unlike
+        // `sharedFromDeviceId` it is also written by direct enrollments
+        // (`lh connect --workspace` / desktop), because it is the machine
+        // identity the admin console groups on, not a "was shared" marker.
+        ownerPersonalDeviceId: ownerKeyOf(params),
+        // 'admin' marks a console-created share: public-only and revocable only
+        // from the console (see the schema comment on `devices.shareOrigin`).
+        shareOrigin: params.shareOrigin,
+        sharedByUserId: params.sharedByUserId,
         userId: this.userId,
         // 'public' shares the device with the whole workspace; defaults to
         // 'private' (enroller-only) — see the schema comment on
@@ -323,6 +383,9 @@ export class DeviceModel {
           identitySource: params.identitySource,
           lastSeenAt: now,
           metadata: mergeReportedMetadata(params.metadata),
+          // Fill in, never erase: a reconnect that cannot report the owner key
+          // must not drop a value an earlier enrollment wrote back.
+          ownerPersonalDeviceId: mergeOwnerKey(params),
           platform: params.platform,
           visibility: params.visibility === 'public' ? 'public' : sql`${devices.visibility}`,
         },
@@ -392,6 +455,92 @@ export class DeviceModel {
       orderBy: [desc(devices.lastSeenAt)],
       where: buildWorkspaceWhere({ userId: this.userId, workspaceId: this.workspaceId }, devices),
     });
+  };
+
+  /**
+   * Every device row the caller may see across scopes, in ONE query: their
+   * personal rows plus the rows of each workspace they hold an active
+   * membership in, restricted there to public devices and their own private
+   * enrollment (the same rule as {@link queryWorkspaceDevices}). Workspace rows
+   * carry their workspace name so the personal aggregate list labels its
+   * sources without a second lookup per workspace.
+   *
+   * A row shared from a personal device (`sharedFromDeviceId`) also carries
+   * that source row's user-owned directories as `sharedDefaultCwd` /
+   * `sharedWorkingDirs`: a console-created share only registers the machine's
+   * identity, so the twin row has no directories of its own while the actual
+   * ones live on the owner's personal row.
+   */
+  queryVisibleDevicesAcrossWorkspaces = async () => {
+    const sharedSource = alias(devices, 'shared_source');
+    return this.db
+      .select({
+        ...getTableColumns(devices),
+        sharedDefaultCwd: sharedSource.defaultCwd,
+        sharedWorkingDirs: sharedSource.workingDirs,
+        workspaceName: workspaces.name,
+      })
+      .from(devices)
+      .leftJoin(
+        sharedSource,
+        and(
+          eq(sharedSource.userId, devices.userId),
+          eq(sharedSource.deviceId, devices.sharedFromDeviceId),
+          isNull(sharedSource.workspaceId),
+        ),
+      )
+      .leftJoin(
+        workspaceMembers,
+        and(
+          eq(workspaceMembers.workspaceId, devices.workspaceId),
+          eq(workspaceMembers.userId, this.userId),
+          isNull(workspaceMembers.deletedAt),
+        ),
+      )
+      .leftJoin(workspaces, eq(workspaces.id, devices.workspaceId))
+      .where(
+        or(
+          and(eq(devices.userId, this.userId), isNull(devices.workspaceId)),
+          and(
+            isNotNull(devices.workspaceId),
+            isNotNull(workspaceMembers.userId),
+            or(eq(devices.visibility, 'public'), eq(devices.userId, this.userId)),
+          ),
+        ),
+      );
+  };
+
+  /**
+   * One `deviceId`'s rows as a personal-context caller sees them, in ONE query:
+   * their own personal row plus every workspace enrollment of that id, each
+   * carrying the caller's active role (`null` outside their memberships). This
+   * lets a personal call pick the enrollment it may act on while still refusing
+   * the ones it may not — without a lookup per workspace, and without a second
+   * "does it exist" probe whose answer would have to differ from the refusal.
+   */
+  findEnrollmentsWithCallerRole = async (deviceId: string) => {
+    return this.db
+      .select({
+        ...getTableColumns(devices),
+        workspacePrimaryOwnerId: workspaces.primaryOwnerId,
+        workspaceRole: workspaceMembers.role,
+      })
+      .from(devices)
+      .leftJoin(
+        workspaceMembers,
+        and(
+          eq(workspaceMembers.workspaceId, devices.workspaceId),
+          eq(workspaceMembers.userId, this.userId),
+          isNull(workspaceMembers.deletedAt),
+        ),
+      )
+      .leftJoin(workspaces, eq(workspaces.id, devices.workspaceId))
+      .where(
+        and(
+          eq(devices.deviceId, deviceId),
+          or(eq(devices.userId, this.userId), isNotNull(devices.workspaceId)),
+        ),
+      );
   };
 
   /**
@@ -467,6 +616,27 @@ export class DeviceModel {
     return this.db.query.devices.findFirst({
       where: and(eq(devices.userId, this.userId), eq(devices.deviceId, deviceId)),
     });
+  };
+
+  /**
+   * The device row a caller may address, whatever the current scope: the
+   * caller's own personal row, their own workspace enrollment, or — in a
+   * PERSONAL context — a machine one of their workspaces shared, which a run is
+   * routed to through that workspace's principal.
+   *
+   * Unlike {@link findWorkspaceDeviceById} this answers outside a workspace
+   * context too, which is where a personal project's runs live. Selection is
+   * `pickPersonalScopeEnrollment`, the rule `deviceScopeWhere` admits rows with.
+   */
+  findResolvableByDeviceId = async (deviceId: string): Promise<DeviceItem | undefined> => {
+    const personal = await this.findByDeviceId(deviceId);
+    if (personal) return personal;
+
+    if (this.workspaceId) return this.findWorkspaceDeviceById(deviceId);
+
+    const rows = await this.findEnrollmentsWithCallerRole(deviceId);
+    const enrollment = pickPersonalScopeEnrollment(rows, this.userId);
+    return enrollment as DeviceItem | undefined;
   };
 
   /**
@@ -681,7 +851,11 @@ export class DeviceModel {
    */
   overwriteSharedWorkspaceDevice = async (
     deviceId: string,
-    params: { sharedFromDeviceId: string; visibility: DeviceVisibility },
+    params: {
+      ownerPersonalDeviceId?: string;
+      sharedFromDeviceId: string;
+      visibility: DeviceVisibility;
+    },
   ) => {
     if (!this.workspaceId) return undefined;
     const now = new Date();
@@ -689,6 +863,12 @@ export class DeviceModel {
       .update(devices)
       .set({
         lastSeenAt: now,
+        // The confirmed share also re-links the machine identity: a row that
+        // predates the column (or was enrolled directly) converges into the
+        // sharer's admin group without waiting for a reconnect (S1 §2.4).
+        ...(params.ownerPersonalDeviceId
+          ? { ownerPersonalDeviceId: params.ownerPersonalDeviceId }
+          : {}),
         sharedFromDeviceId: params.sharedFromDeviceId,
         updatedAt: now,
         userId: this.userId,
@@ -716,6 +896,7 @@ export class DeviceModel {
     return this.db
       .select({
         deviceId: devices.deviceId,
+        shareOrigin: devices.shareOrigin,
         sharedFromDeviceId: devices.sharedFromDeviceId,
         visibility: devices.visibility,
         workspaceId: devices.workspaceId,

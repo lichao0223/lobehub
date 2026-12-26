@@ -45,7 +45,10 @@ export function getVideoModelAndDefaults(model: string, provider: string) {
     );
   }
 
-  const parametersSchema = activeModel.parameters as VideoModelParamsSchema;
+  // A custom video model without a declared schema still takes a prompt
+  const parametersSchema = (activeModel.parameters ?? {
+    prompt: { default: '' },
+  }) as VideoModelParamsSchema;
   const defaultValues = extractVideoDefaultValues(parametersSchema);
 
   return { activeModel, defaultValues, parametersSchema };

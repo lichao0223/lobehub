@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { bootstrapServer } from './bootstrap';
 
 const mocks = vi.hoisted(() => ({
+  deployResume: vi.fn(async () => {}),
   ensureRunning: vi.fn(async () => {}),
   fileLogger: vi.fn(),
   installFetchDataCache: vi.fn(),
@@ -23,12 +24,16 @@ vi.mock('@lobechat/database', () => ({ getServerDB: async () => 'db' }));
 vi.mock('@/business/server/agent-transfer/jobRunner', () => ({
   resumePendingAgentTransferJobs: mocks.resume,
 }));
+vi.mock('@/server/services/deployResume', () => ({
+  resumePendingDeployResumes: mocks.deployResume,
+}));
 vi.mock('@lobechat/observability-otel/node', () => ({ register: mocks.register }));
 vi.mock('../utils/fetchDataCache', () => ({ installFetchDataCache: mocks.installFetchDataCache }));
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 beforeEach(() => {
+  mocks.deployResume.mockClear();
   mocks.ensureRunning.mockClear();
   mocks.register.mockClear();
   mocks.resume.mockClear();
@@ -46,7 +51,20 @@ describe('bootstrapServer', () => {
     expect(mocks.installFetchDataCache).toHaveBeenCalled();
     expect(mocks.ensureRunning).toHaveBeenCalledOnce();
     expect(mocks.resume).toHaveBeenCalledWith('db');
+    expect(mocks.deployResume).toHaveBeenCalledWith('db');
     expect(mocks.register).toHaveBeenCalledWith({ version: expect.any(String) });
+  });
+
+  it('skips the deploy-resume replay when RESUME_AFTER_DEPLOY=0', async () => {
+    await bootstrapServer({
+      DATABASE_URL: 'postgres://db',
+      NODE_ENV: 'production',
+      RESUME_AFTER_DEPLOY: '0',
+    });
+    await settle();
+
+    expect(mocks.resume).toHaveBeenCalledWith('db');
+    expect(mocks.deployResume).not.toHaveBeenCalled();
   });
 
   it('lets the hosted build register telemetry in place of the default', async () => {
@@ -78,6 +96,7 @@ describe('bootstrapServer', () => {
     expect(mocks.fileLogger).toHaveBeenCalled();
     expect(mocks.ensureRunning).not.toHaveBeenCalled();
     expect(mocks.resume).not.toHaveBeenCalled();
+    expect(mocks.deployResume).not.toHaveBeenCalled();
     expect(mocks.register).not.toHaveBeenCalled();
   });
 

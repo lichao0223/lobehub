@@ -30,6 +30,9 @@ vi.mock('@/business/server/workspaceAgentDefaults', () => ({
   getWorkspaceAgentDefaults: vi.fn().mockResolvedValue(undefined),
 }));
 vi.mock('@/server/globalConfig', () => ({
+  // CUST-011: the fork resolves the administrator default layer through
+  // `getDeploymentDefaultAgentConfig`; the mock must expose it too.
+  getDeploymentDefaultAgentConfig: vi.fn(async () => ({})),
   getServerDefaultAgentConfig: vi.fn(() => ({})),
 }));
 vi.mock('@/database/models/agent', () => ({ AgentModel: vi.fn() }));

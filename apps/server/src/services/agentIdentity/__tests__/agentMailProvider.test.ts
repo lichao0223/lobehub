@@ -219,7 +219,7 @@ describe('agent-mail provider — provisioning', () => {
     });
   });
 
-  it('answers a refused prefix as a conflict with the provider\'s reason', async () => {
+  it("answers a refused prefix as a conflict with the provider's reason", async () => {
     // A released address, or one another agent holds, is a state refusal — never a failed
     // provision, which is what a generic 500 would say.
     const fetchImpl: typeof fetch = async () =>

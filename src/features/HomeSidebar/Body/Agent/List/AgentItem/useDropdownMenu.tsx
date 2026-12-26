@@ -44,6 +44,8 @@ import { useSidebarItemVisibility } from '../../useSidebarItemVisibility';
 import { useSidebarPinMenuItems } from '../../useSidebarPinMenuItems';
 
 export interface UseAgentDropdownMenuParams {
+  /** Source platform when the agent is an external read-only mirror (sidebar item field). */
+  externalSource?: string | null;
   group: string | undefined;
   id: string;
   /** Labels currently applied to the agent (from the sidebar list payload). */
@@ -65,6 +67,7 @@ export interface UseAgentDropdownMenuParams {
 }
 
 export const useAgentDropdownMenu = ({
+  externalSource,
   group,
   id,
   labels,
@@ -144,6 +147,11 @@ export const useAgentDropdownMenu = ({
   // Lobe AI (the inbox) is listed like any Agent, but it is the scope's
   // built-in default: it cannot be deleted, handed over or moved elsewhere.
   const isInbox = slug === INBOX_SESSION_ID;
+  // External agents are mirrors of another platform's records: renaming or
+  // deleting them locally would be overwritten/recreated on the next sync, so
+  // those actions are hidden (list organization such as pin/copy/group/labels
+  // stays available).
+  const isExternal = Boolean(externalSource);
   const canDelete = !isInbox && (canManage || canManageResource);
 
   const canManagePermission = !isInbox && canManageResource;
@@ -208,7 +216,7 @@ export const useAgentDropdownMenu = ({
         },
         ...(copyAgentIdItem ? [copyAgentIdItem] : []),
         ...(canConfigure || canCreate || canEdit ? [{ type: 'divider' as const }] : []),
-        ...(canConfigure
+        ...(canConfigure && !isExternal
           ? [
               {
                 // Renaming is config co-editing, which stays collaborative for
@@ -428,7 +436,7 @@ export const useAgentDropdownMenu = ({
                     },
                   ]
                 : []),
-              ...(canDelete
+              ...(canDelete && !isExternal
                 ? [
                     { type: 'divider' as const },
                     {
@@ -465,6 +473,7 @@ export const useAgentDropdownMenu = ({
       canEdit,
       canManagePermission,
       canDelete,
+      isExternal,
       isInbox,
       navigate,
       pinned,

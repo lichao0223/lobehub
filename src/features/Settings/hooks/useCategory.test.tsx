@@ -13,10 +13,25 @@ import { useUserStore } from '@/store/user';
 
 import { SettingsGroupKey, useCategory } from './useCategory';
 
-const mocks = vi.hoisted(() => ({ codingPlans: false }));
+const mocks = vi.hoisted(() => ({
+  codingPlans: false,
+  marketplaceEnabled: true,
+  subscriptionAccountsEnabled: true,
+}));
 
 vi.mock('@/business/client/hooks/useCodingPlansTab', () => ({
   useCodingPlansTab: () => (mocks.codingPlans ? { label: 'Business tab' } : null),
+}));
+
+// The marketplace gate is the server snapshot; mock the hook so a test can
+// close it without building a full user bootstrap.
+vi.mock('@/features/AdminConsole/FeatureGates/useFeatureGates', () => ({
+  useFeatureGateEnabled: (gate: 'createAgent' | 'marketplace' | 'subscriptionAccounts') =>
+    gate === 'marketplace'
+      ? mocks.marketplaceEnabled
+      : gate === 'subscriptionAccounts'
+        ? mocks.subscriptionAccountsEnabled
+        : true,
 }));
 
 vi.hoisted(() => {
@@ -65,6 +80,8 @@ const initialUserStoreState = useUserStore.getState();
 afterEach(() => {
   cleanup();
   mocks.codingPlans = false;
+  mocks.marketplaceEnabled = true;
+  mocks.subscriptionAccountsEnabled = true;
   useUserStore.setState(initialUserStoreState, true);
 });
 
@@ -82,6 +99,7 @@ describe('settings useCategory', () => {
       [SettingsGroupKey.Subscription, 'space'],
       [SettingsGroupKey.Agent, 'space'],
       [SettingsGroupKey.Resource, 'space'],
+      // Fork-only: the TFS tab is unconditional, so the group always exists.
       [SettingsGroupKey.Connection, 'space'],
       [SettingsGroupKey.Data, 'space'],
       // Low-frequency, so it closes the personal sidebar's one list.
@@ -108,8 +126,9 @@ describe('settings useCategory', () => {
       SettingsTabs.Usage,
       SettingsTabs.Billing,
     ]);
-    // Connection keeps the MCP shortcut even when webhook-gated entries are hidden.
-    expect(groupKeys(SettingsGroupKey.Connection)).toEqual([SettingsTabs.Mcp]);
+    // Connection keeps the MCP shortcut even when webhook-gated entries are hidden;
+    // the fork's TFS tab is unconditional, so it closes the group.
+    expect(groupKeys(SettingsGroupKey.Connection)).toEqual([SettingsTabs.Mcp, SettingsTabs.Tfs]);
     expect(groupKeys(SettingsGroupKey.Data)).toEqual([
       SettingsTabs.Stats,
       SettingsTabs.Storage,
@@ -311,11 +330,42 @@ describe('settings useCategory automations', () => {
     expect(connectionKeys(false) ?? []).not.toContain(SettingsTabs.Automations);
   });
 
+  it('keeps the fork TFS tab even while MCP Events is off', () => {
+    // Upstream's MCP shortcut is not webhook-gated, so it stays next to TFS.
+    expect(connectionKeys(false)).toEqual([SettingsTabs.Mcp, SettingsTabs.Tfs]);
+  });
+
+  it('hides the Marketplace shortcuts (Skills / MCP) when the marketplace gate is closed', () => {
+    mocks.marketplaceEnabled = false;
+
+    const keys = getItemKeys();
+
+    expect(keys).not.toContain(SettingsTabs.Skill);
+    expect(keys).not.toContain(SettingsTabs.Mcp);
+    // TFS closes the Connection group, so the group itself stays.
+    const connection = renderHook(() => useCategory(), {
+      wrapper: createWrapper(true),
+    }).result.current.find((group) => group.key === SettingsGroupKey.Connection);
+    expect(connection?.items.map((item) => item.key)).toEqual([SettingsTabs.Tfs]);
+  });
+
+  it('hides the Subscription accounts tab when its gate is closed', () => {
+    mocks.subscriptionAccountsEnabled = false;
+
+    const keys = getItemKeys();
+
+    expect(keys).not.toContain(SettingsTabs.SubscriptionAccounts);
+    // The other Resource tabs keep rendering in the same group.
+    expect(keys).toContain(SettingsTabs.Devices);
+    expect(keys).toContain(SettingsTabs.Environments);
+  });
+
   it('keeps Automations and Webhooks now that connectors live in the Marketplace', () => {
     const keys = connectionKeys(true) ?? [];
 
     expect(keys).not.toContain(SettingsTabs.Connector);
     expect(keys).not.toContain('integrations');
     expect(keys.indexOf(SettingsTabs.Webhooks)).toBe(keys.indexOf(SettingsTabs.Automations) + 1);
+    expect(keys.at(-1)).toBe(SettingsTabs.Tfs);
   });
 });

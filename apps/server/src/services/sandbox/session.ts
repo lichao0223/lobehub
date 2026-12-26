@@ -10,15 +10,26 @@ import {
   type SandboxStorageClaim,
 } from '@lobechat/builtin-tool-cloud-sandbox';
 import type { LobeChatDatabase } from '@lobechat/database';
+import { hasTfsGitSource } from '@lobechat/utils/tfs';
 import debug from 'debug';
 
+import { resolveGitProxy } from '@/business/server/adminConsole/networkProxy';
 import { getSandboxStorageAccess } from '@/business/server/sandboxStorageAccess';
 import { AgentModel } from '@/database/models/agent';
 import { EnvironmentModel } from '@/database/models/environment';
 import { EnvironmentInstanceModel } from '@/database/models/environmentInstance';
 import { TopicModel } from '@/database/models/topic';
+import { ProjectEnvironmentRepository } from '@/database/repositories/projectEnvironment';
 import type { TopicItem } from '@/database/schemas';
-import { resolveScmCloneCredentials } from '@/server/services/scm/cloneCredential';
+import {
+  githubRepositoryOf,
+  resolveScmCloneCredential,
+  resolveScmCloneCredentials,
+  resolveTfsCloneCredential,
+} from '@/server/services/scm/cloneCredential';
+import { isGitHubRepositoryUrl } from '@/server/services/scm/github/deviceCheckoutCommand';
+import { resolveGitHubPatEnv } from '@/server/services/scm/github/pat';
+import { isPersonalTfsProjectCheckout } from '@/server/services/tfs/projectCheckout';
 
 import { sandboxStorageBinding } from './binding';
 import { driveFolderExists, ensureDriveFolder } from './driveFolder';
@@ -226,6 +237,18 @@ const resolvePlacement = async (
     const instanceId = requestedInstanceId ?? topic?.metadata?.sandboxInstanceId;
     const folder = topic?.metadata?.sandboxWorkingDirectory;
     if (workspaceId && topic?.metadata?.sandboxDrive === 'personal') drive = 'personal';
+    if (
+      workspaceId &&
+      drive === 'public' &&
+      topic?.projectId &&
+      topic.metadata?.sandboxEnvironmentId &&
+      !instanceId
+    ) {
+      const environment = await new EnvironmentModel(serverDB, userId, workspaceId).findById(
+        topic.metadata.sandboxEnvironmentId,
+      );
+      if (isPersonalTfsProjectCheckout(topic, environment?.configuration)) drive = 'personal';
+    }
 
     const restrictedPlacement = (): SandboxSessionConfig | undefined => {
       const access = accessFor(drive);
@@ -404,6 +427,31 @@ const resolvePlacement = async (
 };
 
 /**
+ * The deployment's git proxy, attached to an initialization whose sources can
+ * reach github.com — and left off otherwise, so a TFS-only environment is
+ * exactly the object it was before this feature existed.
+ *
+ * Attached here rather than resolved inside `environmentInit.ts` because that
+ * module builds strings and reads no database, and rather than in each of the
+ * two resolvers because a second one would drift: the clone, the setup that
+ * follows it and every command the conversation runs afterwards all read the
+ * one field.
+ */
+const withInitializationProxy = async (
+  serverDB: LobeChatDatabase,
+  initialization: SandboxInitialization | undefined,
+): Promise<SandboxInitialization | undefined> => {
+  if (!initialization) return initialization;
+  if (!initialization.sources.some((source) => isGitHubRepositoryUrl(source.url))) {
+    return initialization;
+  }
+
+  const proxy = await resolveGitProxy(serverDB).catch(() => null);
+
+  return proxy ? { ...initialization, proxy } : initialization;
+};
+
+/**
  * The topic's environment as an initialization, or `undefined` when it picked
  * none, picked one the caller cannot read (deleted, or another member's
  * private one), or one that asks for nothing.
@@ -427,6 +475,10 @@ const resolveInitialization = async ({
     readTopic: () => Promise<TopicItem | undefined>;
   }): Promise<SandboxInitialization | undefined> => {
   try {
+    // Every member can browse the workspace's public drive; a TFS checkout
+    // carries the caller's own credential and must not land there.
+    const sharedDrive = placement.mode === 'drive' && placement.drive === 'public';
+
     const topic = await readTopic();
     const environmentId = topic?.metadata?.sandboxEnvironmentId;
     if (!environmentId) return undefined;
@@ -494,27 +546,120 @@ const resolveInitialization = async ({
     }
 
     const initialization = toSandboxInitialization(environment);
-    if (!initialization || initialization.sources.length === 0) return initialization;
+    if (!initialization) return initialization;
+
+    // A Personal access token gives the sandbox's shell what the clone
+    // credential only gives the clone: `GITHUB_TOKEN`, exported in front of
+    // every command, so an agent can push a branch and open a pull request
+    // after the checkout it was initialized from. A variable the environment
+    // declares itself wins — that is an explicit, per-environment decision.
+    const patEnv = await resolveGitHubPatEnv({ db: serverDB, userId });
+    const scoped = patEnv
+      ? { ...initialization, env: { ...patEnv, ...initialization.env } }
+      : initialization;
+    if (scoped.sources.length === 0) return scoped;
 
     // The same credential a build used to get, so a private repository the
     // picker offered still clones. Never throws: without one, a public
     // repository clones and a private one fails in the report, by name.
-    const cloneCredentials = await resolveScmCloneCredentials({
+    const params = {
       configuration: environment.configuration ?? undefined,
       db: serverDB,
       userId,
       workspaceId,
-    });
+    };
+    const cloneCredentials = await resolveScmCloneCredentials(params);
+    if (hasTfsGitSource(params.configuration)) {
+      if (sharedDrive) return { ...scoped, authorizationError: 'sharedDrive' };
+      const tfs = await resolveTfsCloneCredential(params).catch(() => undefined);
+      if (!tfs) return { ...scoped, authorizationError: 'unavailable' };
+      return {
+        ...scoped,
+        cloneCredential: tfs,
+        ...(cloneCredentials.length > 0 && { cloneCredentials }),
+      };
+    }
 
-    if (cloneCredentials.length === 0) return initialization;
-    // One repository keeps the single host-wide credential it always had.
-    return cloneCredentials.length === 1
-      ? { ...initialization, cloneCredential: cloneCredentials[0] }
-      : { ...initialization, cloneCredentials };
+    if (cloneCredentials.length === 0) return scoped;
+    // One repository keeps the single host-wide credential it always had. The
+    // proxy is attached here, past every TFS return, so an internal collection
+    // checkout is never handed one.
+    return withInitializationProxy(
+      serverDB,
+      cloneCredentials.length === 1
+        ? { ...scoped, cloneCredential: cloneCredentials[0] }
+        : { ...scoped, cloneCredentials },
+    );
   } catch (error) {
     log('Failed to read the environment for topic %s: %O', topicId, error);
     return undefined;
   }
+};
+
+/**
+ * Compatibility entry point used by the personal-device checkouts (TFS and
+ * GitHub). `useProjectDefault` lets a device run, which has its own working
+ * folder instead of a sandbox environment on the topic, adopt the project's
+ * environment as the source list to check out.
+ */
+export const resolveSandboxInitialization = async ({
+  serverDB,
+  topicId,
+  userId,
+  workspaceId,
+  sharedDrive,
+  useProjectDefault = false,
+}: { sharedDrive: boolean; useProjectDefault?: boolean } & Required<
+  Pick<SandboxSessionConfigInput, 'serverDB' | 'topicId'>
+> &
+  Pick<SandboxSessionConfigInput, 'userId' | 'workspaceId'>): Promise<
+  SandboxInitialization | undefined
+> => {
+  const topic = await new TopicModel(serverDB, userId, workspaceId ?? undefined).findById(topicId);
+  if (!topic || topic.senderId) return undefined;
+  let environmentId = topic.metadata?.sandboxEnvironmentId;
+  if (!environmentId && useProjectDefault && topic.projectId) {
+    const projectEnvironment = await new ProjectEnvironmentRepository(
+      serverDB,
+      userId,
+      workspaceId ?? undefined,
+    ).get(topic.projectId);
+    // Any source a device checkout can act on: the TFS checkout below, and the
+    // GitHub checkout, which needs the same project-level fallback because a
+    // device run's folder keeps the topic from adopting the environment.
+    const projectConfiguration = projectEnvironment.configuration ?? undefined;
+    if (hasTfsGitSource(projectConfiguration) || githubRepositoryOf(projectConfiguration))
+      environmentId = projectEnvironment.id;
+  }
+  if (!environmentId) return undefined;
+  const environment = await new EnvironmentModel(
+    serverDB,
+    userId,
+    workspaceId ?? undefined,
+  ).findById(environmentId);
+  if (!environment) return undefined;
+  const initialization = toSandboxInitialization(environment);
+  if (!initialization || initialization.sources.length === 0) return initialization;
+  const params = {
+    configuration: environment.configuration ?? undefined,
+    db: serverDB,
+    userId,
+    workspaceId,
+  };
+  if (hasTfsGitSource(params.configuration)) {
+    const tfs = await resolveTfsCloneCredential(params).catch(() => undefined);
+    if (!tfs) return { ...initialization, authorizationError: 'unavailable' };
+    if (sharedDrive) return { ...initialization, authorizationError: 'sharedDrive' };
+    return { ...initialization, cloneCredential: tfs };
+  }
+  const credential = await resolveScmCloneCredential(params);
+  // The device's first command of the run clones through the proxy; the push
+  // it does hours later gets the same proxy from the router. Both read the one
+  // settings row, so the two halves cannot disagree.
+  return withInitializationProxy(
+    serverDB,
+    credential ? { ...initialization, cloneCredential: credential } : initialization,
+  );
 };
 
 /**

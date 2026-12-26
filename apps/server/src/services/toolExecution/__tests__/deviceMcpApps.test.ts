@@ -6,6 +6,7 @@ import {
   resolveMcpClientKinds,
   resolveMcpDeviceFeatures,
 } from '@/server/services/deviceGateway/deviceChannels';
+import { findPersonalMcpDevice } from '@/server/services/mcp/deviceTunnel';
 import { getMcpParamsFingerprint } from '@/server/services/mcp/deviceView';
 import { isMcpAppsEnabled } from '@/server/services/mcp/featureGate';
 
@@ -36,7 +37,15 @@ vi.mock('@/server/services/mcp/featureGate', () => ({ isMcpAppsEnabled: vi.fn() 
 vi.mock('@/server/services/deviceGateway', () => ({
   deviceGateway: { executeMcpCall: vi.fn(), isConfigured: true },
 }));
-vi.mock('@/server/services/deviceGateway/deviceChannels', () => ({
+vi.mock('@/server/services/deviceGateway/deviceChannels', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  // These cases hand the run an active device; the pool it is ADDRESSED
+  // through is the run's own scope unless resolved otherwise, which is what
+  // the module does when no principal lookup is available.
+  resolveDevicePool: vi.fn(async (params: any) => ({
+    resolved: true,
+    workspaceId: params.workspaceId,
+  })),
   resolveMcpClientKinds: vi.fn(async () => ['cli']),
   resolveMcpDeviceFeatures: vi.fn(),
 }));
@@ -45,6 +54,7 @@ vi.mock('@/server/services/deviceGateway/dispatchAuthorization', () => ({
 }));
 vi.mock('@/server/services/mcp/deviceTunnel', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
+  findPersonalMcpDevice: vi.fn(),
   resolveBoundMcpDevice: async ({ binding }: any) => ({
     clientKinds: ['cli'],
     deviceId: binding.deviceId,
@@ -91,6 +101,7 @@ describe('ToolExecutionService — MCP Apps views of a tunneled call', () => {
     vi.clearAllMocks();
     row.boundDeviceId = '';
     row.workspaceId = null;
+    vi.mocked(findPersonalMcpDevice).mockResolvedValue(undefined);
     vi.mocked(isMcpAppsEnabled).mockResolvedValue(true);
     vi.mocked(resolveMcpDeviceFeatures).mockResolvedValue(['apps']);
     vi.mocked(deviceGateway.executeMcpCall).mockResolvedValue({
@@ -110,6 +121,10 @@ describe('ToolExecutionService — MCP Apps views of a tunneled call', () => {
     expect(resolveMcpDeviceFeatures).toHaveBeenCalledWith('me', {
       clientKinds: ['cli'],
       deviceId: 'nas',
+      // `workspaceId` stays the RUN's scope; `pool` is the principal the device
+      // is addressed through. They agree here because the run's active device
+      // was not re-homed, and differ for a shared machine on a personal run.
+      pool: { resolved: true, workspaceId: undefined },
       workspaceId: undefined,
     });
     expect(result.content).toBe('shown');
@@ -184,17 +199,42 @@ describe('ToolExecutionService — MCP Apps views of a tunneled call', () => {
     expect(deviceGateway.executeMcpCall).not.toHaveBeenCalled();
   });
 
-  it('does not send an unbound personal connector to a workspace device', async () => {
+  // A personal connector carries the caller's own credentials, so a workspace
+  // conversation may run it on the workspace device the caller selected.
+  it('runs an unbound personal connector on the active workspace device, in its pool', async () => {
     const result = await run(connectorManifest, 'ws1');
 
-    expect(result).toMatchObject({
-      content: expect.stringContaining('Switch to a personal device'),
-      error: { code: 'MCP_DEVICE_UNAVAILABLE' },
-      success: false,
+    expect(result.success).toBe(true);
+    expect(resolveMcpClientKinds).toHaveBeenCalled();
+    expect(deviceGateway.executeMcpCall).toHaveBeenCalledWith(
+      expect.objectContaining({ deviceId: 'nas', workspaceId: 'ws1' }),
+      undefined,
+    );
+  });
+
+  it('falls back to the caller’s scoped device for a personal connector in a workspace run, addressed through its own pool', async () => {
+    vi.mocked(findPersonalMcpDevice).mockResolvedValue({
+      clientKinds: ['cli'],
+      deviceId: 'shared-nas',
+      pool: { resolved: true, workspaceId: 'ws2' },
     });
-    expect(result.content).toContain('bind the connector');
-    expect(resolveMcpClientKinds).not.toHaveBeenCalled();
-    expect(deviceGateway.executeMcpCall).not.toHaveBeenCalled();
+
+    const result = await new ToolExecutionService({
+      builtinToolsExecutor: {} as never,
+      mcpService: { callTool: vi.fn() } as never,
+    }).executeTool(payload, {
+      serverDB: {},
+      toolManifestMap: { apps: connectorManifest },
+      userId: 'me',
+      workspaceId: 'ws1',
+    } as any);
+
+    expect(result.success).toBe(true);
+    expect(findPersonalMcpDevice).toHaveBeenCalledWith({}, 'me');
+    expect(deviceGateway.executeMcpCall).toHaveBeenCalledWith(
+      expect.objectContaining({ deviceId: 'shared-nas', workspaceId: 'ws2' }),
+      undefined,
+    );
   });
 
   it('runs a bound personal connector on its device even in workspace device mode', async () => {

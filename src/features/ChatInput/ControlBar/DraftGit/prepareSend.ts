@@ -281,7 +281,13 @@ export const snapshotDraftGit = (
   return {
     picked: getDraftBranch(draftBranchKey(target)),
     target,
-    worktreeMode: isWorktreeModeOn(worktreeModeKeyOf(target.keyDeviceId, target.path)),
+    // A machine shared with the workspace is used by the whole team, so this
+    // member's "New worktree" switch does not apply: every send there gets its
+    // own checkout. Without this, the preference's default (off) would put
+    // every member in the same shared directory.
+    worktreeMode:
+      isWorktreeModeOn(worktreeModeKeyOf(target.keyDeviceId, target.path)) ||
+      target.sharedWithWorkspace === true,
   };
 };
 
@@ -290,6 +296,10 @@ export const snapshotDraftGit = (
  * fork a worktree). A deferred send ("Send later") cannot: the scheduled run
  * creates its topic server-side, long after the composer, from the agent's
  * defaults — so the composer refuses to schedule instead of dropping the choice.
+ *
+ * A device shared with the workspace always answers true, because
+ * {@link snapshotDraftGit} forces its worktree even when the member's switch is
+ * off; the worktree has to be created at send time there.
  */
 export const needsSendTimeGit = (snapshot: DraftGitSnapshot | undefined): boolean =>
   !!snapshot && (!!snapshot.picked || snapshot.worktreeMode);

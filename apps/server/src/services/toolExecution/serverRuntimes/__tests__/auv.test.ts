@@ -23,8 +23,14 @@ vi.mock('@/server/services/deviceGateway/authorizedToolCall', () => ({
   executeAuthorizedDeviceToolCall: (_serverDB: unknown, ...args: unknown[]) =>
     executeToolCallMock(...args),
 }));
+const resolveDevicePoolMock = vi.fn();
 vi.mock('@/server/services/deviceGateway/deviceChannels', () => ({
+  // The runtime asks the pool once per call and must carry it into every
+  // system-info read; unset here, it falls back to the run's own workspaceId.
+  readDeviceClientSystemInfo: (userId: string, deviceId: string, pool: any, options: unknown) =>
+    readDeviceSystemInfoMock(userId, deviceId, pool?.workspaceId, options),
   resolveDeviceClientKind: (...args: unknown[]) => resolveDeviceClientKindMock(...args),
+  resolveDevicePool: (...args: unknown[]) => resolveDevicePoolMock(...args),
 }));
 
 const { auvRuntime } = await import('../auv');
@@ -42,6 +48,11 @@ const baseContext: ToolExecutionContext = {
 describe('auvRuntime', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    resolveDevicePoolMock.mockReset();
+    resolveDevicePoolMock.mockImplementation(async (params: any) => ({
+      resolved: true,
+      workspaceId: params.workspaceId,
+    }));
     readDeviceSystemInfoMock.mockResolvedValue({
       ok: true,
       systemInfo: { supportedTools: [AuvIdentifier] },
@@ -123,7 +134,11 @@ describe('auvRuntime', () => {
       const runtime = auvRuntime.factory(baseContext);
       const result = await runtime.runCommand({ argv: ['invoke', 'display.list'] });
 
-      expect(resolveDeviceClientKindMock).toHaveBeenCalledWith('user-1', 'device-1', undefined);
+      // The fourth argument is the pool the runtime resolved for this device,
+      // so the classification and the system-info reads above ask one principal.
+      expect(resolveDeviceClientKindMock).toHaveBeenCalledWith('user-1', 'device-1', undefined, {
+        pool: { resolved: true, workspaceId: undefined },
+      });
       expect(executeToolCallMock).toHaveBeenCalledTimes(1);
       expect(result).toEqual({ content: 'ok', success: true });
     });

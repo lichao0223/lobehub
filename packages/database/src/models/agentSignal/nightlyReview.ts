@@ -88,6 +88,8 @@ export interface ListAgentSignalNightlyReviewUsersOptions {
    * can neither fail the page nor be decided here.
    */
   localHourWindow?: ListAgentSignalNightlyReviewUsersLocalHourWindow;
+  /** CUST-009: undefined keeps the per-user SQL filter; true selects all, false selects none. */
+  nightlyReviewEnabled?: boolean;
   /** Optional user allowlist for backfills, tests, and targeted runs. */
   whitelist?: string[];
 }
@@ -230,6 +232,15 @@ export class AgentSignalNightlyReviewModel {
       ? buildLocalHourCondition(options.localHourWindow)
       : undefined;
 
+    // CUST-009: admin mode owns the switch globally; only user mode keeps the
+    // per-row SQL predicate (and its index-friendly plan).
+    const nightlyReviewCondition =
+      options.nightlyReviewEnabled === undefined
+        ? sql`COALESCE(${users.preference}->'lab'->>'enableNightlyReview', 'true') <> 'false'`
+        : options.nightlyReviewEnabled
+          ? undefined
+          : sql`false`;
+
     let query = this.db
       .select({
         createdAt: users.createdAt,
@@ -247,9 +258,10 @@ export class AgentSignalNightlyReviewModel {
       .leftJoin(userSettings, eq(users.id, userSettings.id))
       .where(
         and(
-          // Nightly review has its own switch, on unless the user set it to `false`. The
+          // Nightly review has its own switch, on unless the user set it to `false`; in
+          // admin-managed Labs mode CUST-009 resolves it deployment-wide instead. The
           // activity join above already narrows the fan-out to users active in the window.
-          sql`COALESCE(${users.preference}->'lab'->>'enableNightlyReview', 'true') <> 'false'`,
+          nightlyReviewCondition,
           cursorCondition,
           whitelistCondition,
           localHourCondition,

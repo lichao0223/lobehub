@@ -46,7 +46,8 @@ export interface RecentDbItem {
 // legacy `task_manager` trigger from the previous Task Manager panel, and
 // `webhook`, which the agent sidebar lists but Recent leaves to Inbox.
 // System-trigger topics live in their own surfaces and would clutter Recent.
-const SYSTEM_TOPIC_TRIGGERS = [
+// `verify` is the isolated topic each acceptance check item's verifier runs in.
+export const SYSTEM_TOPIC_TRIGGERS = [
   CHANNEL_TOPIC_TRIGGER,
   'cron',
   'eval',
@@ -54,6 +55,7 @@ const SYSTEM_TOPIC_TRIGGERS = [
   'task',
   'document',
   'goal_supervision',
+  'verify',
   'webhook',
 ];
 

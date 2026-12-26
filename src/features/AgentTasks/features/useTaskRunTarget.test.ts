@@ -12,8 +12,26 @@ const WORKSPACE_DEVICE = {
   scope: 'workspace',
   visibility: 'public',
 } as const;
+/** A machine shared to one of the caller's workspaces, seen from a personal project. */
+const SHARED_DEVICE = {
+  deviceId: 'device-shared',
+  friendlyName: 'tellhowsoft',
+  platform: 'linux',
+  scope: 'workspace',
+  visibility: 'public',
+} as const;
 
 const mocks = vi.hoisted(() => ({
+  activeWorkspaceId: null as null | string,
+  /** The personal-scope aggregate (cross-workspace) rows, `device.listAllDevices`. */
+  aggregateDevices: [] as {
+    deviceId: string;
+    friendlyName?: string;
+    platform?: string;
+    scope?: string;
+    visibility?: string;
+  }[],
+  aggregateEnabled: undefined as boolean | undefined,
   agency: {
     agencyConfig: {} as Record<string, unknown>,
     canSelectExecutionTarget: true,
@@ -27,11 +45,18 @@ const mocks = vi.hoisted(() => ({
    */
   activeTopicAgency: undefined as undefined | { agencyConfig: Record<string, unknown> },
   agentState: { agentMap: {} as Record<string, { workspaceId?: string }> },
-  devices: [] as { deviceId: string; scope?: string; visibility?: string }[],
+  devices: [] as {
+    deviceId: string;
+    platform?: string;
+    scope?: string;
+    visibility?: string;
+  }[],
   devicesConfirmed: true,
   devicesError: undefined as unknown,
   mutateDevices: vi.fn(),
   electron: { currentDeviceId: undefined as string | undefined, isDesktop: false },
+  fetchDirectories: vi.fn(),
+  projectDirectories: [] as any[],
 }));
 
 vi.mock('@lobechat/const', async (importOriginal) => {
@@ -53,7 +78,24 @@ vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string) => key }),
 }));
 
+// `useScopedDeviceList` (the scope-aware source the project page already reads)
+// imports the same two hooks from the barrel, so both entry points answer with
+// the same data — only the SELECTION is under test. The real personal-scope
+// aggregate also carries the caller's own machines (`queryVisibleDevicesAcross
+// Workspaces` ORs the personal rows in), so the fixture defaults to `devices`
+// and a case that needs a workspace row adds it explicitly.
 vi.mock('@/store/device/useDeviceList', () => ({
+  useAllWorkspacesDeviceList: (config?: { enabled?: boolean }) => {
+    mocks.aggregateEnabled = config?.enabled;
+    return {
+      data: mocks.aggregateDevices.length > 0 ? mocks.aggregateDevices : mocks.devices,
+      error: mocks.devicesError,
+      isConfirmed: mocks.devicesConfirmed,
+      isLoading: false,
+      isValidating: false,
+      mutate: mocks.mutateDevices,
+    };
+  },
   useDeviceList: () => ({
     data: mocks.devices,
     error: mocks.devicesError,
@@ -62,6 +104,12 @@ vi.mock('@/store/device/useDeviceList', () => ({
     isValidating: false,
     mutate: mocks.mutateDevices,
   }),
+}));
+
+// The ambient scope the task page sits in. A personal project is viewed outside
+// any workspace URL, which is the case the shared-device bug was reported in.
+vi.mock('@/business/client/hooks/useActiveWorkspaceId', () => ({
+  useActiveWorkspaceId: () => mocks.activeWorkspaceId,
 }));
 
 vi.mock('@/hooks/useEffectiveAgencyConfig', () => ({
@@ -84,6 +132,12 @@ vi.mock('@/store/agent/selectors', () => ({
   agentByIdSelectors: { isAgentHeterogeneousById: () => () => true },
 }));
 
+vi.mock('@/store/projectWorkingDirectory', () => ({
+  useProjectDirectories: () => mocks.projectDirectories,
+  useProjectDirectoryStore: (selector: (state: unknown) => unknown) =>
+    selector({ useFetchDirectories: mocks.fetchDirectories }),
+}));
+
 const deviceBoundAgent = {
   boundDeviceId: DEVICE_AGENT_BOUND,
   executionTarget: 'device',
@@ -92,9 +146,14 @@ const deviceBoundAgent = {
 
 beforeEach(() => {
   mocks.activeTopicAgency = undefined;
+  mocks.activeWorkspaceId = null;
+  mocks.aggregateDevices = [];
+  mocks.aggregateEnabled = undefined;
   mocks.devicesConfirmed = true;
   mocks.devicesError = undefined;
   mocks.mutateDevices.mockReset();
+  mocks.fetchDirectories.mockReset();
+  mocks.projectDirectories = [];
   mocks.agency.agencyConfig = {};
   mocks.agency.canSelectExecutionTarget = true;
   mocks.agency.isPreferenceLoading = false;
@@ -309,14 +368,166 @@ describe('useTaskRunTarget', () => {
     ]);
   });
 
-  it('offers an agent outside a workspace only its own machines', () => {
-    mocks.devices = [PERSONAL_DEVICE, WORKSPACE_DEVICE];
+  // A personal agent's runs may reach a machine its workspace shared with it —
+  // the server resolves the device's own workspace — so the pool is its own
+  // machines first, then the workspace rows (`devicePoolForAgent`). Those rows
+  // only exist in the personal-scope aggregate.
+  it('offers an agent outside a workspace its own machines, then the workspace pool', () => {
+    mocks.aggregateDevices = [PERSONAL_DEVICE, WORKSPACE_DEVICE];
 
     const { result } = renderHook(() => useTaskRunTarget('agent-1', undefined, AS_CREATOR));
 
     expect(result.current.devices?.map((device) => device.deviceId)).toEqual([
       PERSONAL_DEVICE.deviceId,
+      WORKSPACE_DEVICE.deviceId,
     ]);
+  });
+
+  // T-238: in a PERSONAL project the task chip showed "未知设备 / Agent 默认" and
+  // never listed the machine a workspace had shared with the caller — the hook
+  // read `useDeviceList()`, whose personal scope returns only the caller's own
+  // personal rows. The run itself works (the server resolves the device's own
+  // workspace), so the picker must read the same aggregate the project page does.
+  it('lists and labels a machine shared to a workspace from a personal project', () => {
+    mocks.agency.agencyConfig = {
+      boundDeviceId: SHARED_DEVICE.deviceId,
+      executionTarget: 'device',
+      heterogeneousProvider: { type: 'claude-code' },
+    };
+    // The personal scope's own list has none of it...
+    mocks.devices = [];
+    // ...the cross-workspace aggregate does.
+    mocks.aggregateDevices = [SHARED_DEVICE];
+
+    const { result } = renderHook(() => useTaskRunTarget('agent-1', undefined, AS_CREATOR));
+
+    expect(result.current.devices?.map((device) => device.deviceId)).toEqual([
+      SHARED_DEVICE.deviceId,
+    ]);
+    // The chip's fallback text, not the device's name, on the pre-fix code.
+    expect(result.current.inheritedLabel).toBe(SHARED_DEVICE.friendlyName);
+    expect(mocks.aggregateEnabled).toBe(true);
+  });
+
+  // A task pin on that shared machine is the other half of the report: the chip
+  // must render the pinned machine, not "未知设备".
+  it('labels a task pinned to a workspace-shared machine from a personal project', () => {
+    mocks.agency.agencyConfig = {
+      executionTarget: 'sandbox',
+      heterogeneousProvider: { type: 'claude-code' },
+    };
+    mocks.devices = [];
+    mocks.aggregateDevices = [SHARED_DEVICE];
+
+    const { result } = renderHook(() =>
+      useTaskRunTarget('agent-1', SHARED_DEVICE.deviceId, AS_CREATOR),
+    );
+
+    expect(result.current.pinnedDeviceId).toBe(SHARED_DEVICE.deviceId);
+    expect(
+      result.current.devices?.find((device) => device.deviceId === SHARED_DEVICE.deviceId)
+        ?.friendlyName,
+    ).toBe(SHARED_DEVICE.friendlyName);
+  });
+
+  // A workspace task page stays on the workspace list: another workspace's rows
+  // are unreachable for that agent's runs.
+  it('keeps a workspace task on the active workspace device list', () => {
+    mocks.activeWorkspaceId = 'ws-active';
+    mocks.agentState.agentMap = { 'agent-1': { workspaceId: 'ws-active' } };
+    mocks.devices = [WORKSPACE_DEVICE];
+    mocks.aggregateDevices = [SHARED_DEVICE];
+
+    const { result } = renderHook(() => useTaskRunTarget('agent-1', undefined, AS_CREATOR));
+
+    expect(result.current.devices?.map((device) => device.deviceId)).toEqual([
+      WORKSPACE_DEVICE.deviceId,
+    ]);
+    expect(mocks.aggregateEnabled).toBe(false);
+  });
+});
+
+describe('the project folder is the last-resort working directory', () => {
+  const projectFolder = (overrides: Record<string, unknown> = {}) => ({
+    deviceId: DEVICE_AGENT_BOUND,
+    isPrimary: false,
+    path: '/root/th-vscode',
+    permission: 'readWrite',
+    platform: 'linux',
+    sortOrder: 0,
+    ...overrides,
+  });
+
+  it('shows the project folder on the followed machine instead of an empty directory', () => {
+    // The reported bug: the agent named no folder, the project had
+    // `/root/th-vscode` on that very device, and the task showed only the
+    // machine — so "follow the agent" looked configured while the run had no cwd.
+    mocks.agency.agencyConfig = deviceBoundAgent;
+    mocks.projectDirectories = [projectFolder()];
+
+    const { result } = renderHook(() =>
+      useTaskRunTarget('agent-1', undefined, { ...AS_CREATOR, projectId: 'prj-1' }),
+    );
+
+    expect(result.current.inheritedDirectory).toEqual({ path: '/root/th-vscode' });
+    expect(result.current.inheritedDirectorySource).toBe('project');
+  });
+
+  it('reports no directory when neither the agent nor the project names one', () => {
+    mocks.agency.agencyConfig = deviceBoundAgent;
+    mocks.projectDirectories = [projectFolder({ deviceId: 'another-machine' })];
+
+    const { result } = renderHook(() =>
+      useTaskRunTarget('agent-1', undefined, { ...AS_CREATOR, projectId: 'prj-1' }),
+    );
+
+    expect(result.current.inheritedDirectory).toBeUndefined();
+    expect(result.current.inheritedDirectorySource).toBeUndefined();
+  });
+
+  it("prefers the agent's own folder over the project's", () => {
+    mocks.agency.agencyConfig = {
+      ...deviceBoundAgent,
+      workingDirByDevice: { [DEVICE_AGENT_BOUND]: '/root/agent-pick' },
+    };
+    mocks.projectDirectories = [projectFolder()];
+
+    const { result } = renderHook(() =>
+      useTaskRunTarget('agent-1', undefined, { ...AS_CREATOR, projectId: 'prj-1' }),
+    );
+
+    expect(result.current.inheritedDirectory).toEqual({ path: '/root/agent-pick' });
+    expect(result.current.inheritedDirectorySource).toBe('agent');
+  });
+
+  it('prefers the primary folder, then the stored place', () => {
+    mocks.agency.agencyConfig = deviceBoundAgent;
+    mocks.projectDirectories = [
+      projectFolder({ path: '/root/second', sortOrder: 2 }),
+      projectFolder({ path: '/root/primary', isPrimary: true, sortOrder: 9 }),
+      projectFolder({ path: '/root/first', sortOrder: 1 }),
+    ];
+
+    const { result } = renderHook(() =>
+      useTaskRunTarget('agent-1', undefined, { ...AS_CREATOR, projectId: 'prj-1' }),
+    );
+
+    expect(result.current.inheritedDirectory).toEqual({ path: '/root/primary' });
+  });
+
+  it('ignores a read-only folder and a Windows path on a POSIX machine', () => {
+    mocks.agency.agencyConfig = deviceBoundAgent;
+    mocks.devices = [{ deviceId: DEVICE_AGENT_BOUND, platform: 'linux' }];
+    mocks.projectDirectories = [
+      projectFolder({ path: '/root/read-only', permission: 'readOnly' }),
+      projectFolder({ path: 'D:\\Sourcecode\\JuLink' }),
+    ];
+
+    const { result } = renderHook(() =>
+      useTaskRunTarget('agent-1', undefined, { ...AS_CREATOR, projectId: 'prj-1' }),
+    );
+
+    expect(result.current.inheritedDirectory).toBeUndefined();
   });
 });
 

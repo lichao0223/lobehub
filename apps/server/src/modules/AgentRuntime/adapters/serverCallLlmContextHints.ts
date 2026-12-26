@@ -15,7 +15,7 @@ import {
 import type { UIChatMessage } from '@lobechat/types';
 import { type LobeDefaultAiModelListItem, ModelProvider } from 'model-bank';
 
-import { loadModels } from '@/business/client/model-bank/loadModels';
+import { loadServerModelsWithCompanyCatalog } from '@/business/server/companyProvider';
 import { resolveExecutionModelId } from '@/business/server/resolveExecutionModel';
 import type { AiModelModel } from '@/database/models/aiModel';
 import {
@@ -73,7 +73,7 @@ export const resolveModelExtendParamsForUser = async ({
   model: string;
   provider: string;
 }): Promise<ResolvedModelExtendParams> => {
-  const builtinModels = preloadedModels ?? (await loadModels());
+  const builtinModels = preloadedModels ?? (await loadServerModelsWithCompanyCatalog());
   const cards = createServerModelParamsProviders({ builtinModels });
   return resolveModelExtendParamList(
     { model, provider },
@@ -145,7 +145,7 @@ export const resolveServerCallLlmContextHints = async ({
       ? snapshot.modelFacts
       : undefined;
 
-  const builtinModels = frozenFacts ? undefined : await loadModels();
+  const builtinModels = frozenFacts ? undefined : await loadServerModelsWithCompanyCatalog();
   const resolved = await resolveModelParams(
     {
       agent: {
@@ -191,7 +191,7 @@ export const resolveServerCallLlmContextHints = async ({
         snapshot?.modelFacts?.model === model && snapshot.modelFacts.provider === provider
           ? createFrozenModelParamsProviders(snapshot.modelFacts)
           : createServerModelParamsProviders({
-              builtinModels: builtinModels ?? (await loadModels()),
+              builtinModels: builtinModels ?? (await loadServerModelsWithCompanyCatalog()),
               serverDB: ctx.serverDB,
               userId: ctx.userId,
               workspaceId: ctx.workspaceId,

@@ -1,3 +1,4 @@
+import { BRANDING_NAME } from '@lobechat/business-const';
 import { describe, expect, it } from 'vitest';
 
 import seoRoutes, { renderRobotsTxt } from './seoRoutes';
@@ -32,7 +33,14 @@ describe('seoRoutes', () => {
 
     expect(response.headers.get('content-type')).toBe('application/manifest+json');
     const manifest = await response.json();
-    expect(manifest).toMatchObject({ display: 'standalone', start_url: '/' });
+    // CUST-016: the white-label display name must come from BRANDING_NAME, never a
+    // literal — this replaces the old src/app/manifest.test.ts guard.
+    expect(manifest).toMatchObject({
+      display: 'standalone',
+      name: BRANDING_NAME,
+      short_name: BRANDING_NAME,
+      start_url: '/',
+    });
     expect(manifest.icons).toHaveLength(4);
   });
 });

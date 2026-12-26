@@ -9,6 +9,8 @@ import AsyncBoundary from '@/components/AsyncBoundary';
 import { delayed } from '@/components/Skeleton/Delayed';
 import ProfileSkeleton from '@/components/Skeleton/Profile';
 import AgentBuilder from '@/features/AgentBuilder';
+import ExternalAgentReadonlyNotice from '@/features/ExternalAgent/ExternalAgentReadonlyNotice';
+import { useIsExternalAgent } from '@/features/ExternalAgent/useIsExternalAgent';
 import ItemDetailDock from '@/features/ProfileEditor/ItemDetailPanel';
 import ResourceConfigAccessGate from '@/features/ResourcePermission/ResourceConfigAccessGate';
 import WideScreenContainer from '@/features/WideScreenContainer';
@@ -91,8 +93,10 @@ const ProfileArea = memo<AgentProfileViewProps>(({ children, view }) => {
   // reload state (via `retryAgentConfigFetch`) instead of a permanent skeleton.
   const configError = useAgentStore(agentSelectors.currentAgentConfigError);
   const retryAgentConfigFetch = useAgentStore((s) => s.retryAgentConfigFetch);
+  const activeAgentId = useAgentStore((s) => s.activeAgentId || '');
+  const isExternal = useIsExternalAgent(activeAgentId);
   const { allowed: canEdit } = usePermission('edit_own_content');
-  const handleContentClick = useClickToFocusEditor(editor, canEdit);
+  const handleContentClick = useClickToFocusEditor(editor, canEdit && !isExternal);
 
   return (
     <>
@@ -116,11 +120,15 @@ const ProfileArea = memo<AgentProfileViewProps>(({ children, view }) => {
           <Flexbox
             horizontal
             height={'100%'}
-            style={{ ...styles.contentWrapper, cursor: canEdit ? 'text' : 'default' }}
+            style={{
+              ...styles.contentWrapper,
+              cursor: canEdit && !isExternal ? 'text' : 'default',
+            }}
             width={'100%'}
             onClick={handleContentClick}
           >
             <WideScreenContainer>
+              {activeAgentId && <ExternalAgentReadonlyNotice agentId={activeAgentId} />}
               <Suspense fallback={<ProfileSkeleton />}>{View ? <View /> : children}</Suspense>
             </WideScreenContainer>
           </Flexbox>

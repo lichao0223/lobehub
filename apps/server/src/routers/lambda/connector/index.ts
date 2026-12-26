@@ -16,6 +16,7 @@ import {
   wsCompatProcedure,
 } from '@/business/server/trpc-middlewares/workspaceAuth';
 import { AgentModel } from '@/database/models/agent';
+import { assertExternalAgentWritableByUser } from '@/database/models/agent/externalGuard';
 import {
   EvalConnectorUpdateError,
   withoutEvalConnectorMarker,
@@ -67,6 +68,7 @@ import {
   assertConnectorDeviceBindingAllowed,
 } from '../_helpers/connectorDeviceBinding';
 import { toConnectorEditDetail } from '../_helpers/connectorEditDetail';
+import { withExternalUserIdFallback } from '../_helpers/connectorExternalUserId';
 import {
   assertConnectorCredentialsManageable,
   assertConnectorMaintainable,
@@ -79,6 +81,7 @@ import { resolveVisibilityChange, resolveWriteVisibility } from '../_helpers/con
 import { upsertConnectorEntry } from '../_helpers/upsertConnectorEntry';
 import { connectorAccountProcedures } from './accounts';
 import { connectorAgentScopeRouter } from './agentScope';
+import { assertConnectorExternalWritable } from './externalGuard';
 import { connectorFeishuCliRouter } from './feishuCli';
 import { legacyMigrationRouter } from './legacyMigrationRouter';
 import { connectorProcedure, connectorWriteProcedure } from './procedures';
@@ -273,6 +276,9 @@ const connectorCoreRouter = router({
           ...rest,
           ...presentation.get(c.id),
           agentAvatar: meta?.avatar ?? null,
+          // `agents.metadata.externalSource`: the owning agent is mirrored from an
+          // external platform, so every connector it owns is read-only in the UI.
+          agentExternalSource: meta?.externalSource ?? null,
           agentName: meta?.name ?? null,
           agentTitle: meta?.title ?? null,
           oidcConfig: safeOidcConfig,
@@ -410,6 +416,7 @@ const connectorCoreRouter = router({
       if (!canEdit) {
         throw new TRPCError({ code: 'FORBIDDEN', message: 'Agent not found or not editable' });
       }
+      await assertExternalAgentWritableByUser(ctx, agentId);
     }
 
     const fields = {
@@ -426,7 +433,12 @@ const connectorCoreRouter = router({
       // teammate's private agent, past `mountToAgent`'s checks, and have it
       // outrank the owner's private connector.
       metadata:
-        withoutEvalConnectorMarker(withServerOwnedMetadata(input.metadata, undefined)) ?? null,
+        withoutEvalConnectorMarker(
+          withServerOwnedMetadata(
+            await withExternalUserIdFallback(ctx.serverDB, ctx.userId, input.metadata),
+            undefined,
+          ),
+        ) ?? null,
       name: input.name,
       oidcConfig: input.oidcConfig ?? null,
     };
@@ -591,6 +603,7 @@ const connectorCoreRouter = router({
       // A patch may keep the stored credentials while repointing the server
       // URL, which would send them elsewhere — creator/owner only.
       await assertConnectorCredentialsManageable(ctx, target);
+      await assertConnectorExternalWritable(ctx, target);
 
       const { credentials, visibility: requestedVisibility, ...patch } = input.patch;
       const visibility = await resolveVisibilityChange(ctx, target, requestedVisibility);
@@ -655,7 +668,10 @@ const connectorCoreRouter = router({
       // another Composio account, spoof (or silently clear) the connector's
       // authorizer, or mount the row on an agent past `mountToAgent`'s checks.
       // Untouched when the patch omits metadata.
-      const metadata = withServerOwnedMetadata(patch.metadata, target.metadata);
+      const metadata = withServerOwnedMetadata(
+        await withExternalUserIdFallback(ctx.serverDB, ctx.userId, patch.metadata),
+        target.metadata,
+      );
       // The destination slot is claimed under the identifier lock every
       // base-row writer takes: two members sharing private connectors of one
       // identifier at once never both land in the shared slot
@@ -717,6 +733,7 @@ const connectorCoreRouter = router({
       // Missing row → keep the delete idempotent, nothing to authorize.
       if (!target) return;
       await assertConnectorMaintainable(ctx, target);
+      await assertConnectorExternalWritable(ctx, target);
 
       const connectedAccountId = target.metadata?.composio?.connectedAccountId;
       // The account this row names may also be held by other rows: a
@@ -791,6 +808,7 @@ const connectorCoreRouter = router({
       // Syncing rewrites the connector's tool rows and refreshes OAuth tokens —
       // a maintenance operation, gated like delete/reset.
       await assertConnectorMaintainable(ctx, target);
+      await assertConnectorExternalWritable(ctx, target);
       try {
         return await syncConnectorToolsById(input.id, ctx, {
           pruneMissingAutoTools: input.pruneMissingAutoTools,
@@ -834,6 +852,7 @@ const connectorCoreRouter = router({
       if (!target) throw new TRPCError({ code: 'NOT_FOUND', message: 'Connector not found' });
       // Permission gates decide what auto-runs for the whole workspace.
       await assertConnectorMaintainable(ctx, target);
+      await assertConnectorExternalWritable(ctx, target);
 
       const tools = await ctx.connectorToolModel.queryByConnector(input.id);
       await pMap(
@@ -862,6 +881,7 @@ const connectorCoreRouter = router({
       // A tool whose connector is outside the caller's scope is not theirs to gate.
       if (!owner) throw new TRPCError({ code: 'NOT_FOUND', message: 'Connector not found' });
       await assertConnectorMaintainable(ctx, owner);
+      await assertConnectorExternalWritable(ctx, owner);
 
       await ctx.connectorToolModel.updatePermission(input.toolId, input.permission);
     }),
@@ -954,6 +974,7 @@ const connectorCoreRouter = router({
       if (!target) throw new TRPCError({ code: 'NOT_FOUND', message: 'Connector not found' });
       // Same gate as `syncTools` — rewrites the connector's tool rows.
       await assertConnectorMaintainable(ctx, target);
+      await assertConnectorExternalWritable(ctx, target);
 
       return writeConnectorToolSyncInputs(
         input.id,

@@ -57,6 +57,12 @@ export interface SidebarAgentItem {
   backgroundColor?: string | null;
   description?: string | null;
   /**
+   * Source platform (e.g. `tellhow`) when the agent was synced from an external
+   * platform. Present means the agent is an externally managed, read-only
+   * mirror; absent / null for local agents.
+   */
+  externalSource?: string | null;
+  /**
    * Market identifier of the community agent this agent was installed from
    * (`params.forkedFromIdentifier`). Lets pickers tell which market agents
    * the caller already has. Absent for chat groups and agents created locally.

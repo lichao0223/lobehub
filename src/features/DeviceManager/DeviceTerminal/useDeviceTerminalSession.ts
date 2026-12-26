@@ -1,7 +1,10 @@
 import type { DeviceScope } from '@lobechat/types';
 import { useCallback, useEffect, useState } from 'react';
 
-import { DeviceTerminalSession } from '@/features/ChatTerminal/deviceTerminal';
+import {
+  DeviceTerminalSession,
+  type DeviceTerminalTransport,
+} from '@/features/ChatTerminal/deviceTerminal';
 import { xtermManager } from '@/features/ChatTerminal/xtermManager';
 import { isPageVisible } from '@/utils/client/pageVisibility';
 
@@ -27,7 +30,8 @@ interface UseDeviceTerminalSessionParams {
   deviceId: string;
   /** Open the shell only once the device can host it. */
   enabled: boolean;
-  scope: DeviceScope;
+  scope?: DeviceScope;
+  transport?: DeviceTerminalTransport;
 }
 
 /**
@@ -42,6 +46,7 @@ export const useDeviceTerminalSession = ({
   deviceId,
   enabled,
   scope,
+  transport,
 }: UseDeviceTerminalSessionParams) => {
   const [state, setState] = useState<DeviceTerminalSessionState>({ status: 'idle' });
   const [attempt, setAttempt] = useState(0);
@@ -89,7 +94,11 @@ export const useDeviceTerminalSession = ({
     window.addEventListener('pageshow', onPageShow);
     document.addEventListener('visibilitychange', onVisibilityChange);
 
-    DeviceTerminalSession.open(deviceId, { cols: 80, rows: 24 }, { scope })
+    DeviceTerminalSession.open(
+      deviceId,
+      { cols: 80, rows: 24 },
+      { scope, ...(transport && { transport }) },
+    )
       .then((opened) => {
         session = opened;
         if (unmounted) {
@@ -137,7 +146,7 @@ export const useDeviceTerminalSession = ({
       if (exited) void session.dispose();
       else xtermManager.close(session.sessionId);
     };
-  }, [attempt, deviceId, enabled, scope]);
+  }, [attempt, deviceId, enabled, scope, transport]);
 
   /** End the current shell, if any, and open a fresh one. */
   const reopen = useCallback(() => setAttempt((value) => value + 1), []);

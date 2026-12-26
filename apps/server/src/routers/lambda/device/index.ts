@@ -3,6 +3,7 @@ import { mergeRouters, router } from '@/libs/trpc/lambda';
 
 import { workspaceDeviceWorkingDirProcedures } from '../deviceWorkspaceWorkingDirs';
 import { agentsRouter } from './agents';
+import { aggregateRouter } from './aggregate';
 import { execGrantsRouter } from './execGrants';
 import { gitRouter } from './git';
 import { operateRouter } from './operate';
@@ -14,6 +15,7 @@ import { workspaceRouter } from './workspace';
 export const deviceRouter = mergeRouters(
   agentsRouter,
   registryRouter,
+  aggregateRouter,
   gitRouter,
   projectFilesRouter,
   operateRouter,

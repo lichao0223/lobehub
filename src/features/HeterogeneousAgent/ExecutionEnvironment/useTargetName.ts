@@ -1,12 +1,14 @@
 import type { DeviceExecutionTarget } from '@lobechat/types';
 import { useTranslation } from 'react-i18next';
 
-import { useDeviceList } from '@/store/device';
+import { useScopedDeviceList } from '@/features/DeviceManager/useScopedDeviceList';
+import { useAgentStore } from '@/store/agent';
 
 /** The name a run location goes by in the environment settings. */
-export const useTargetName = () => {
+export const useTargetName = (agentId: string) => {
   const { t } = useTranslation(['setting', 'chat']);
-  const { data: devices } = useDeviceList();
+  const isWorkspaceAgent = useAgentStore((s) => Boolean(s.agentMap[agentId]?.workspaceId));
+  const { data: devices } = useScopedDeviceList(isWorkspaceAgent ? 'workspace' : 'personal');
 
   return ({ deviceId, target }: { deviceId?: string; target?: DeviceExecutionTarget }): string => {
     switch (target) {

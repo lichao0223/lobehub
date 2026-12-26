@@ -61,9 +61,6 @@ vi.mock('../localSandboxEntry', () => ({
   },
 }));
 
-vi.mock('@/business/client/features/ManagedDeviceCreateEntry', () => ({
-  default: () => <div data-testid="managed-device-create-entry" />,
-}));
 vi.mock('@/features/ChatInput/hooks/useChatInputResourceAccess', () => ({
   useChatInputResourceAccess: () => ({ canUseResource: true }),
 }));
@@ -109,16 +106,22 @@ vi.mock('@/store/agent', () => ({
       },
     }),
 }));
-vi.mock('@/store/device', () => ({
-  isDevicePresenceUnknown: () => false,
-  useDeviceList: () => ({
+vi.mock('@/store/device', () => {
+  const list = () => ({
     data: state.devices,
     error: undefined,
     isConfirmed: true,
     isValidating: false,
     mutate: vi.fn(),
-  }),
-}));
+  });
+  // Personal mode reads the cross-workspace aggregate; the fixtures here are
+  // one pool either way.
+  return {
+    isDevicePresenceUnknown: () => false,
+    useDeviceList: list,
+    useAllWorkspacesDeviceList: list,
+  };
+});
 vi.mock('@/store/electron', () => ({
   useElectronStore: (selector: (s: object) => unknown) =>
     selector({ gatewayDeviceInfo: undefined, useFetchGatewayDeviceInfo: () => () => undefined }),
@@ -174,14 +177,6 @@ describe('HeteroDeviceSwitcher — cloud sandbox', () => {
     expect(screen.queryByText('heteroAgent.executionTarget.persistentSandbox')).toBeNull();
     expect(screen.queryByText('heteroAgent.executionTarget.temporarySandbox')).toBeNull();
     expect(screen.queryByTestId('sandbox-group')).toBeNull();
-  });
-
-  it('marks the cloud sandbox row as free for a limited time', () => {
-    render(<HeteroDeviceSwitcher agentId="agent-1" />);
-
-    expect(screen.getByTestId('cloud-sandbox-row').textContent).toContain(
-      'heteroAgent.executionTarget.sandboxFreeTag',
-    );
   });
 
   it('selects the cloud sandbox on click without a second level', async () => {
@@ -268,6 +263,24 @@ describe('HeteroDeviceSwitcher — first level', () => {
     expect(screen.queryByText('heteroAgent.executionTarget.noneDesc')).toBeNull();
     expect(screen.queryByText('heteroAgent.executionTarget.autoDesc')).toBeNull();
     expect(screen.queryByText('heteroAgent.executionTarget.sandboxDesc')).toBeNull();
+  });
+
+  it('groups a personal agent’s own and workspace devices separately', () => {
+    state.devices = [
+      { channels: [], deviceId: 'mine', hostname: 'mine', online: true, scope: 'personal' },
+      {
+        channels: [],
+        deviceId: 'shared',
+        hostname: 'shared',
+        online: true,
+        scope: 'workspace',
+        visibility: 'public',
+      },
+    ];
+    render(<HeteroDeviceSwitcher agentId="agent-1" />);
+
+    expect(screen.getByText('heteroAgent.executionTarget.myDevicesGroup')).toBeTruthy();
+    expect(screen.getByText('heteroAgent.executionTarget.workspaceGroup')).toBeTruthy();
   });
 
   it('opens when the composer asks for it', () => {
@@ -442,10 +455,11 @@ describe('HeteroDeviceSwitcher — local sandbox entry on desktop', () => {
     expect(state.useLocalSandboxCapability).toHaveBeenCalledWith(true);
   });
 
-  it('ends with the cloud machine card without rendering the no-other-devices hint', () => {
+  it('does not fall through to the no-other-devices hint', () => {
     render(<HeteroDeviceSwitcher agentId="agent-1" />);
 
-    expect(screen.getByTestId('managed-device-create-entry')).toBeInTheDocument();
+    // CUST-020: the fork picker carries no cloud-machine entry, and it still
+    // must not end on the "no other devices" hint either.
     expect(screen.queryByText('heteroAgent.executionTarget.noDevices')).toBeNull();
   });
 });

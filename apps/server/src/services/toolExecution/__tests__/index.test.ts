@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { executeToolWithRetry } from '@lobechat/agent-runtime';
 import { CloudSandboxExecutionRuntime } from '@lobechat/builtin-tool-cloud-sandbox/executionRuntime';
+import { BRANDING_NAME } from '@lobechat/business-const';
 import { SdkErrorCode, SdkHttpError } from '@modelcontextprotocol/client';
 import { TRPCError } from '@trpc/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -20,6 +21,7 @@ vi.mock('@/server/services/deviceGateway', () => ({
     isConfigured: false,
     queryDeviceList: vi.fn().mockResolvedValue([]),
     // An `lh connect` that predates MCP support reports no `mcp` call type.
+    readDeviceList: vi.fn().mockResolvedValue({ devices: [], ok: true }),
     readDeviceSystemInfo: vi.fn().mockResolvedValue({ ok: true, systemInfo: {} }),
   },
 }));
@@ -515,6 +517,12 @@ describe('ToolExecutionService', () => {
         success: true,
       } as any);
       vi.mocked(getScopedOnlineDevices).mockResolvedValue([]);
+      // Channel probes read through `readDeviceList` (ok/devices); keep it
+      // mirroring each test's `queryDeviceList` fixture.
+      vi.mocked(deviceGateway.readDeviceList).mockImplementation(async (userId, workspaceId) => ({
+        devices: await vi.mocked(deviceGateway.queryDeviceList)(userId, workspaceId),
+        ok: true,
+      }));
     });
 
     it('tunnels a stdio MCP call to the plan-routed device', async () => {
@@ -733,7 +741,7 @@ describe('ToolExecutionService', () => {
         ),
       );
 
-      expect(deviceGateway.queryDeviceList).toHaveBeenCalledWith('user-1', 'ws-1');
+      expect(deviceGateway.readDeviceList).toHaveBeenCalledWith('user-1', 'ws-1');
       expect(deviceGateway.executeMcpCall).not.toHaveBeenCalled();
       expect((result.error as any)?.code).toBe('MCP_DEVICE_UNAVAILABLE');
     });
@@ -985,7 +993,9 @@ describe('ToolExecutionService', () => {
       expect(callTool).not.toHaveBeenCalled();
       expect(result.success).toBe(false);
       expect((result.error as any)?.code).toBe('MCP_DEVICE_UNAVAILABLE');
-      expect(result.content).toContain('Open the LobeHub desktop app or run `lh connect`');
+      expect(result.content).toContain(
+        `Open the ${BRANDING_NAME} desktop app or run \`lh connect\``,
+      );
     });
 
     it('fails closed when no serverDB is available to apply device visibility', async () => {

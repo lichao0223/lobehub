@@ -7,8 +7,14 @@ interface GlobalStateMock {
 
 const mocks = vi.hoisted(() => ({
   activeWorkspaceSlug: null as string | null,
+  createAgent: true,
   enableDashboard: false,
+  marketplace: true,
   showMarket: true,
+}));
+
+vi.mock('@/features/AdminConsole/FeatureGates/useFeatureGates', () => ({
+  useFeatureGateEnabled: (gate: 'createAgent' | 'marketplace') => mocks[gate],
 }));
 
 vi.mock('@/config/routes', () => ({
@@ -47,6 +53,8 @@ vi.mock('@/business/client/hooks/useActiveWorkspaceSlug', () => ({
 describe('useNavLayout', () => {
   beforeEach(() => {
     mocks.activeWorkspaceSlug = null;
+    mocks.createAgent = true;
+    mocks.marketplace = true;
     mocks.showMarket = true;
     mocks.enableDashboard = false;
   });
@@ -117,5 +125,31 @@ describe('useNavLayout', () => {
     // Keyed apart from the retired `memory` layout id; active on `/memory/*`.
     expect(byKey('memories')).toMatchObject({ activeTab: 'memory', url: '/memory' });
     expect(byKey('memories')?.hidden).toBeFalsy();
+  });
+
+  it('drops the Marketplace entry from the nav list when the marketplace gate is closed', async () => {
+    mocks.marketplace = false;
+
+    const { useNavLayout } = await import('./useNavLayout');
+    const { result } = renderHook(() => useNavLayout());
+
+    // Image + Skills + Memory only: the entry is not added at all (not hidden/folded).
+    expect(result.current.bottomMenuItems).toHaveLength(3);
+    expect(result.current.bottomMenuItems.map((item) => item.key)).not.toContain('community');
+
+    const urls = [...result.current.topNavItems, ...result.current.bottomMenuItems].map(
+      (item) => item.url ?? '',
+    );
+    expect(urls.some((url) => url.includes('/marketplace'))).toBe(false);
+  });
+
+  it('keeps the Marketplace entry while the marketplace gate is open', async () => {
+    const { useNavLayout } = await import('./useNavLayout');
+    const { result } = renderHook(() => useNavLayout());
+
+    expect(result.current.bottomMenuItems).toHaveLength(4);
+    expect(result.current.bottomMenuItems.find((item) => item.key === 'community')?.url).toBe(
+      '/marketplace/app',
+    );
   });
 });

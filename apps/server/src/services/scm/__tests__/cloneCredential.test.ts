@@ -3,8 +3,9 @@ import { getTestDB } from '@lobechat/database/test-utils';
 import { eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { ScmInstallationModel } from '@/database/models/scm';
-import { scmInstallations, users } from '@/database/schemas';
+import { ScmIdentityModel, ScmInstallationModel } from '@/database/models/scm';
+import { scmIdentities, scmInstallations, users } from '@/database/schemas';
+import { KeyVaultsGateKeeper } from '@/server/modules/KeyVaultsEncrypt';
 
 import {
   githubRepositoryOf,
@@ -49,6 +50,8 @@ const resolve = (url: string) =>
   });
 
 beforeEach(async () => {
+  vi.stubEnv('KEY_VAULTS_SECRET', Buffer.alloc(32, 42).toString('base64'));
+  vi.stubEnv('KEY_VAULTS_FALLBACK_SECRET', '');
   mintGitHubRepositoryToken.mockReset();
   mintGitHubRepositoryToken.mockResolvedValue({
     expiresAt: '2026-01-01T00:00:00Z',
@@ -58,9 +61,28 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  vi.unstubAllEnvs();
   await serverDB.delete(scmInstallations).where(eq(scmInstallations.userId, userId));
+  await serverDB.delete(scmIdentities).where(eq(scmIdentities.userId, userId));
   await serverDB.delete(users).where(eq(users.id, userId));
 });
+
+/** A Personal access token stored the way the connector page stores one. */
+const storePat = async (accessToken: string) => {
+  const gateKeeper = await KeyVaultsGateKeeper.initWithEnvKey();
+  await ScmIdentityModel.upsert(
+    serverDB,
+    {
+      credentials: { accessToken },
+      externalLogin: 'pat-owner',
+      externalUserId: 'pat-1',
+      metadata: { tokenSource: 'pat' },
+      provider: 'github',
+      userId,
+    },
+    gateKeeper,
+  );
+};
 
 describe('githubRepositoryOf', () => {
   it('reads owner/name off a github https source', () => {
@@ -167,6 +189,43 @@ describe('resolveScmCloneCredential', () => {
         userId,
       }),
     ).resolves.toBeNull();
+  });
+});
+
+describe('resolveScmCloneCredential over a Personal access token', () => {
+  it('uses the stored token when no installation grants the repository', async () => {
+    // The deployment has no GitHub App at all, which is the whole point of this
+    // path: nothing lists an installation, and the person's own token is the
+    // only credential there is.
+    await storePat('fake-pat-storedtoken0123456789abcdefghij');
+
+    expect(await resolve('https://github.com/acme/app')).toEqual({
+      header: `Authorization: Basic ${Buffer.from('x-access-token:fake-pat-storedtoken0123456789abcdefghij').toString('base64')}`,
+      urlPrefix: 'https://github.com/',
+    });
+  });
+
+  it('answers with nothing when there is neither an installation nor a token', async () => {
+    expect(await resolve('https://github.com/acme/app')).toBeNull();
+  });
+
+  it('keeps the host restriction: a non-github source gets no credential', async () => {
+    await storePat('fake-pat-storedtoken0123456789abcdefghij');
+
+    // `githubRepositoryOf` never recognized it, so the PAT is never offered:
+    // a credential attached to a host nobody checked is the one outcome worth
+    // preventing here.
+    expect(await resolve('https://gitlab.com/acme/app')).toBeNull();
+  });
+
+  it('never leaks the token through a failure to read it', async () => {
+    await storePat('fake-pat-storedtoken0123456789abcdefghij');
+    // A rotated KEY_VAULTS_SECRET is the realistic cause; a build must then
+    // behave like "no credential" rather than fail with a decryption error.
+    vi.stubEnv('KEY_VAULTS_SECRET', Buffer.alloc(32, 9).toString('base64'));
+    vi.stubEnv('KEY_VAULTS_FALLBACK_SECRET', '');
+
+    await expect(resolve('https://github.com/acme/app')).resolves.toBeNull();
   });
 });
 

@@ -91,6 +91,7 @@ export class RemoteDeviceExecutionRuntime {
           metadata: {
             activeDeviceId: args.deviceId,
             ...(target.scope && { activeDeviceScope: target.scope }),
+            ...(target.workspaceId && { activeDeviceWorkspaceId: target.workspaceId }),
           },
         },
         success: true,

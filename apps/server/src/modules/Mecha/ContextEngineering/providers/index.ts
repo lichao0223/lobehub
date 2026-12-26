@@ -22,7 +22,7 @@ import {
   type ProviderConfig,
 } from '@lobechat/types';
 
-import { loadModels } from '@/business/client/model-bank/loadModels';
+import { loadServerModelsWithCompanyCatalog } from '@/business/server/companyProvider';
 import { composioEnv } from '@/config/composio';
 import { AgentModel } from '@/database/models/agent';
 import { AgentAccountModel } from '@/database/models/agentAccount';
@@ -428,9 +428,13 @@ export const createServerContextFactProviders = ({
     // Reading saved `ai_models` rows alone listed models of disabled providers and
     // years-old rows, and left out the default models nobody had toggled.
     listEnabledProviders: async () => {
+      // CUST-008 §5.3: `aiProvider` already carries the console catalog
+      // (`getServerGlobalConfig` merges it), but the model *cards* come from
+      // `loadModels`, which knows nothing about tellhow models. Keep the company
+      // catalog merge so a tellhow model resolves its declared abilities.
       const [{ aiProvider }, builtinModels] = await Promise.all([
         getServerGlobalConfig(),
-        loadModels(),
+        loadServerModelsWithCompanyCatalog(),
       ]);
       const repos = new AiInfraRepos(
         db,

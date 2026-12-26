@@ -2,10 +2,12 @@ import { TRPCError } from '@trpc/server';
 import { z } from 'zod';
 
 import { AgentModel } from '@/database/models/agent';
+import { assertExternalAgentWritableByUser } from '@/database/models/agent/externalGuard';
 import { router } from '@/libs/trpc/lambda';
 
 import { assertConnectorCredentialsManageable } from '../_helpers/connectorManagePolicy';
 import { assertPrivateConnectorTarget } from '../_helpers/connectorVisibility';
+import { assertConnectorExternalWritable } from './externalGuard';
 import { connectorWriteProcedure } from './procedures';
 
 /**
@@ -30,11 +32,13 @@ export const connectorAgentScopeRouter = router({
       if (!(await agentModel.existsOwnedById(input.agentId))) {
         throw new TRPCError({ code: 'FORBIDDEN', message: 'Agent not found or not editable' });
       }
+      await assertExternalAgentWritableByUser(ctx, input.agentId);
 
       const connector = await ctx.connectorModel.findById(input.connectorId);
       if (!connector) throw new TRPCError({ code: 'NOT_FOUND', message: 'Connector not found' });
       // Rebinding routes the connector's credentials to the agent — creator/owner only.
       await assertConnectorCredentialsManageable(ctx, connector);
+      await assertConnectorExternalWritable(ctx, connector);
       await assertPrivateConnectorTarget(ctx, connector, input.agentId);
 
       const existingAgentRow = await ctx.connectorModel.findScopedByIdentifier(
@@ -64,6 +68,7 @@ export const connectorAgentScopeRouter = router({
       const connector = await ctx.connectorModel.findById(input.connectorId);
       if (!connector) throw new TRPCError({ code: 'NOT_FOUND', message: 'Connector not found' });
       await assertConnectorCredentialsManageable(ctx, connector);
+      await assertConnectorExternalWritable(ctx, connector);
       if (!connector.agentId) return { id: input.connectorId }; // already base — no-op
 
       // The base slot it returns to is its own visibility's: a private row and a
@@ -94,6 +99,7 @@ export const connectorAgentScopeRouter = router({
       if (!(await agentModel.existsOwnedById(input.agentId))) {
         throw new TRPCError({ code: 'FORBIDDEN', message: 'Agent not found or not editable' });
       }
+      await assertExternalAgentWritableByUser(ctx, input.agentId);
 
       const source = await ctx.connectorModel.findById(input.connectorId);
       if (!source) throw new TRPCError({ code: 'NOT_FOUND', message: 'Connector not found' });
@@ -131,6 +137,7 @@ export const connectorAgentScopeRouter = router({
       if (!(await agentModel.existsOwnedById(input.agentId))) {
         throw new TRPCError({ code: 'FORBIDDEN', message: 'Agent not found or not editable' });
       }
+      await assertExternalAgentWritableByUser(ctx, input.agentId);
 
       const connector = await ctx.connectorModel.findById(input.connectorId);
       if (!connector) throw new TRPCError({ code: 'NOT_FOUND', message: 'Connector not found' });
@@ -178,6 +185,12 @@ export const connectorAgentScopeRouter = router({
       if (!connector) throw new TRPCError({ code: 'NOT_FOUND', message: 'Connector not found' });
       // Clearing the mount lock mutates the source row — creator/owner only.
       await assertConnectorCredentialsManageable(ctx, connector);
+      // The row itself may belong to an external (mirror) agent, and a base row
+      // mounted onto one is that agent's link: either way it is read-only.
+      await assertConnectorExternalWritable(ctx, connector);
+      await assertConnectorExternalWritable(ctx, {
+        agentId: connector.metadata?.mountedByAgentId,
+      });
 
       const { mountedByAgentId: _drop, ...restMeta } = connector.metadata ?? {};
       await ctx.connectorModel.update(input.connectorId, { metadata: restMeta });

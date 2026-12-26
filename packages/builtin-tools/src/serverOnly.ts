@@ -1,4 +1,5 @@
 import { McpEventsIdentifier } from '@lobechat/builtin-tool-mcp-events';
+import { TfsIdentifier } from '@lobechat/builtin-tool-tfs';
 import { WebhookIdentifier } from '@lobechat/builtin-tool-webhook';
 import { WorkIdentifier } from '@lobechat/builtin-tool-work';
 
@@ -9,6 +10,9 @@ import { WorkIdentifier } from '@lobechat/builtin-tool-work';
  */
 export const serverOnlyToolIds: readonly string[] = [
   McpEventsIdentifier,
+  // TFS credentials are decrypted in the server process only and the workspace
+  // device may belong to someone else, so `lobe-tfs` has no browser executor.
+  TfsIdentifier,
   WebhookIdentifier,
   WorkIdentifier,
 ];

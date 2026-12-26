@@ -75,6 +75,7 @@ import StraicoProvider from './straico';
 import StreamLakeProvider from './streamlake';
 import SuperGrokProvider from './superGrok';
 import TaichuProvider from './taichu';
+import TellhowProvider from './tellhow';
 import TencentcloudProvider from './tencentcloud';
 import TogetherAIProvider from './togetherai';
 import { TypeSafeProvider } from './typesafe';
@@ -150,6 +151,7 @@ export const LOBE_DEFAULT_MODEL_LIST: ChatModelCard[] = [
   VercelAIGatewayProvider.chatModels,
 ].flat();
 
+// Fork: Tellhow is this deployment's built-in provider and is available in every mode.
 const SHARED_MODEL_PROVIDER_LIST: ModelProviderCard[] = [
   AnthropicProvider,
   GoogleProvider,
@@ -244,8 +246,19 @@ const SHARED_MODEL_PROVIDER_LIST: ModelProviderCard[] = [
 ];
 
 // Business builds serve hosted models through LobeHub; LobeBase is for self-hosted deployments.
-const BUSINESS_MODEL_PROVIDER_LIST = [LobeHubProvider, ...SHARED_MODEL_PROVIDER_LIST];
-const SELF_HOSTED_MODEL_PROVIDER_LIST = [LobeBaseProvider, ...SHARED_MODEL_PROVIDER_LIST];
+// Business builds serve hosted models through LobeHub; LobeBase is for self-hosted deployments.
+// Fork: Tellhow is enabled in every mode, so it follows each mode's default gateway,
+// which upstream asserts stays first (`lobebase.test.ts`).
+const BUSINESS_MODEL_PROVIDER_LIST = [
+  LobeHubProvider,
+  TellhowProvider,
+  ...SHARED_MODEL_PROVIDER_LIST,
+];
+const SELF_HOSTED_MODEL_PROVIDER_LIST = [
+  LobeBaseProvider,
+  TellhowProvider,
+  ...SHARED_MODEL_PROVIDER_LIST,
+];
 
 /**
  * Built-in providers in display order.
@@ -401,6 +414,7 @@ export { default as StraicoProviderCard } from './straico';
 export { default as StreamLakeProviderCard } from './streamlake';
 export { default as SuperGrokProviderCard } from './superGrok';
 export { default as TaichuProviderCard } from './taichu';
+export { default as TellhowProviderCard } from './tellhow';
 export { default as TencentCloudProviderCard } from './tencentcloud';
 export { default as TogetherAIProviderCard } from './togetherai';
 export { default as UnslothProviderCard } from './unsloth';

@@ -38,6 +38,15 @@ class DeviceService {
     return lambdaClient.device.listDevices.query();
   }
 
+  /**
+   * The personal-scope aggregate: the caller's devices plus every workspace
+   * device they can see, deduped by `deviceId` with the source workspaces
+   * attached. Independent of the active workspace, so it never needs a header.
+   */
+  listAllDevices() {
+    return lambdaClient.device.listAllDevices.query();
+  }
+
   /** Update user-editable device fields (defaultCwd / friendlyName / workingDirs). */
   updateDevice(input: Parameters<DeviceClient['updateDevice']['mutate']>[0]) {
     // Personal devices remain editable while the UI has an active workspace.

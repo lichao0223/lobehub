@@ -1,3 +1,4 @@
+import { BRANDING_NAME } from '@lobechat/business-const';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => {
@@ -230,7 +231,7 @@ describe('defineConfig', () => {
       legacyRpID: undefined,
       origin: ['https://example.com'],
       rpID: 'example.com',
-      rpName: 'LobeHub',
+      rpName: BRANDING_NAME,
     });
   });
 
@@ -250,7 +251,7 @@ describe('defineConfig', () => {
       legacyRpID: 'app.example.com',
       origin: ['https://example.com', 'https://site.example.com'],
       rpID: 'example.com',
-      rpName: 'LobeHub',
+      rpName: BRANDING_NAME,
     });
   });
 

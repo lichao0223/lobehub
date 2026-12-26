@@ -25,7 +25,7 @@ export const useEnvironmentPick = (
   current: Partial<ScopedTarget> | 'follow',
 ) => {
   const { t } = useTranslation(['setting', 'common']);
-  const targetName = useTargetName();
+  const targetName = useTargetName(agentId);
   const select = useSelectExecutionTarget(agentId, { scope });
   const clear = useClearExecutionTargetOverride(agentId);
 

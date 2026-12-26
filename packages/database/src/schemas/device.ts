@@ -58,6 +58,52 @@ export const devices = pgTable(
     sharedFromDeviceId: varchar('shared_from_device_id', { length: 64 }),
 
     /**
+     * Who created this workspace row:
+     *   - NULL / 'user' → enrolled by the member themselves (personal share or
+     *     `lh connect --workspace`).
+     *   - 'admin'       → shared from the admin console. Admin shares are
+     *     public-only and cannot be removed, hidden or re-enrolled into a
+     *     member row by anyone on the member side (including the workspace
+     *     owner); only the console may revoke them.
+     */
+    shareOrigin: text('share_origin', { enum: ['user', 'admin'] }),
+
+    /** Admin who created an `admin` share; NULL for member-enrolled rows. */
+    sharedByUserId: text('shared_by_user_id').references(() => users.id, { onDelete: 'set null' }),
+
+    /**
+     * The PERSONAL deviceId of the owner this machine belongs to — i.e. the
+     * `devices.device_id` of that owner's personal row, `sha256(machineId |
+     * userId | salt)`.
+     *
+     * One column, one purpose: let the ADMIN console group a personal row and
+     * every workspace row of the SAME owner + SAME machine into one row
+     * ("one owner sees one machine", see ADMIN_CONSOLE_DESIGN.md §17.11).
+     * The grouping key is `'u:' || user_id || ':' ||
+     * COALESCE(owner_personal_device_id, device_id)`.
+     *
+     * Boundaries, all load-bearing:
+     *   - ADMIN GROUPING ONLY. It is never projected by the admin list/detail
+     *     reads, never written into `metadata` (§17.5 whitelist unchanged),
+     *     never returned to a client and never used for authorization.
+     *   - It cannot correlate two accounts. Only the owner's own personal
+     *     deviceId is stored, so two users on the same machine still produce
+     *     two unrelated values — "same machine, different account" stays two
+     *     devices.
+     *   - Distinct from `sharedFromDeviceId`: that one means "the user
+     *     actively shared this from their personal list" and is consumed by the
+     *     member-facing share list / visibility rules; this one is filled on
+     *     every enrollment path (member share, admin share, and
+     *     `lh connect --workspace` / desktop direct enrollment).
+     *   - NULL is legal: personal rows (the column would only repeat
+     *     `device_id`), clients that did not report it, `identitySource =
+     *     'fallback'` and managed cloud devices. Such a row forms a
+     *     single-member group until the device reconnects and writes it back;
+     *     historical rows are not backfilled by guessing.
+     */
+    ownerPersonalDeviceId: varchar('owner_personal_device_id', { length: 32 }),
+
+    /**
      * Machine-derived id (sha256 truncated to 32 chars; 64 leaves room for
      * fallback randomUUID). For a managed cloud device it is the id the
      * managed device provider assigned.

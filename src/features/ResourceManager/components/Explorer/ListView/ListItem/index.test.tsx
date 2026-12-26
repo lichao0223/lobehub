@@ -1,3 +1,4 @@
+import { FileSource } from '@lobechat/types';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -67,7 +68,9 @@ vi.mock('./FileListItemActions', () => ({
 }));
 
 vi.mock('./FileListItemName', () => ({
-  default: ({ name }: { name: string }) => <span>{name}</span>,
+  default: ({ name, source }: { name: string; source?: string | null }) => (
+    <span data-source={source ?? ''}>{name}</span>
+  ),
 }));
 
 vi.mock('./useFileListItemDrag', () => ({
@@ -133,6 +136,16 @@ const baseProps = {
 
 describe('FileListItem', () => {
   const creatorAgent = { avatar: '🛰', id: 'agent-1', name: 'Scanner' };
+
+  it('hands the row origin to the name so a NAS import can be tagged', () => {
+    const { container, rerender } = render(<FileListItem {...baseProps} source={FileSource.Nas} />);
+
+    expect(container.querySelector('[data-source="nas"]')).toBeInTheDocument();
+
+    // Every other origin stays untagged.
+    rerender(<FileListItem {...baseProps} source={FileSource.PageEditor} />);
+    expect(container.querySelector('[data-source="nas"]')).not.toBeInTheDocument();
+  });
 
   it('names the agent instead of the user on a personal account', () => {
     render(<FileListItem {...baseProps} creatorAgent={creatorAgent} />);

@@ -411,6 +411,46 @@ describe('server-side steer queue in the step loop', () => {
         stepEntryMessages: undefined as any,
       });
 
+    it.each([
+      ['shared-a', 'workspace', 'workspace-a'],
+      ['personal-b', 'personal', undefined],
+      ['shared-old', 'workspace', undefined],
+    ] as const)('updates the gateway pool when activating %s', async (id, scope, workspaceId) => {
+      const deps = createDeps();
+      deps.computeDeviceContext.mockResolvedValue({
+        activeDeviceId: id,
+        activeDeviceScope: scope,
+        activeDeviceWorkspaceId: workspaceId,
+      });
+      const { currentState } = await prepareStepInput(deps, {
+        agentState: stateOf({
+          binding: { device: { id: 'previous-device' } },
+          messages: [],
+          plan: {
+            execution: {
+              kind: 'device-unrouted',
+              reason: 'ambiguous-online-devices',
+              target: 'auto',
+            },
+          },
+          principal: { actor: { deviceScope: 'workspace', deviceWorkspaceId: 'stale-workspace' } },
+          status: 'running',
+        } as any),
+        params: {
+          context: { phase: 'user_input' },
+          operationId: 'op-1',
+          stepIndex: 2,
+        } as any,
+        stepEntryMessages: [],
+      });
+
+      expect(currentState.binding?.device?.id).toBe(id);
+      expect(currentState.principal?.actor).toMatchObject({
+        deviceScope: scope,
+        deviceWorkspaceId: workspaceId,
+      });
+    });
+
     it.each(['tool_result', 'tools_batch_result', 'sub_agent_result', 'sub_agents_batch_result'])(
       're-enters the LLM on the joined steer message after %s',
       async (phase) => {

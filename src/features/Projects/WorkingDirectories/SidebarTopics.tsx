@@ -31,9 +31,9 @@ import {
   useTopicListFilter,
 } from '@/features/AgentSidebar/Topic/TopicListScope';
 import { useOnlyMineTopics, useScopedTopics } from '@/features/AgentSidebar/Topic/useScopedTopics';
+import { useProjectDeviceList } from '@/features/DeviceManager/useScopedDeviceList';
 import { useSectionTriggerStyle } from '@/features/NavPanel/components/SectionTitle';
 import SkeletonList from '@/features/NavPanel/components/SkeletonList';
-import { useDeviceList } from '@/store/device';
 import {
   useProjectDirectories,
   useProjectDirectoryStore,
@@ -110,7 +110,7 @@ function ProjectTopicList({ projectId, coordinatorAgentId, itemKey }: ProjectDir
   // The "+" waits until the main agent's own device is known.
   const { loading: ownDeviceLoading, ownDevice } = useAgentOwnDevice(coordinatorAgentId);
   const { ordered } = useProjectExecutionEnvironments(projectId);
-  const { data: devices } = useDeviceList();
+  const { data: devices } = useProjectDeviceList();
   return (
     <AccordionItem value={itemKey}>
       <AccordionHeader>

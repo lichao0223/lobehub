@@ -1,3 +1,4 @@
+import type { WorkspaceRole } from '@/business/server/trpc-middlewares/workspaceAuth';
 import type { LobeChatDatabase } from '@/database/type';
 import { connectorRouter } from '@/server/routers/lambda/connector';
 
@@ -25,13 +26,13 @@ const toText = (value: unknown) =>
  * `approval_required` instead of run.
  */
 export class ToolCallRestService extends BaseService {
-  private readonly ctx: { userId: string; workspaceId?: string; workspaceRole?: string };
+  private readonly ctx: { userId: string; workspaceId?: string; workspaceRole?: WorkspaceRole };
 
   constructor(
     db: LobeChatDatabase,
     userId: string | null,
     workspaceId?: string,
-    workspaceRole?: string,
+    workspaceRole?: WorkspaceRole,
   ) {
     super(db, userId, workspaceId);
     this.ctx = { userId: this.userId, workspaceId, workspaceRole };

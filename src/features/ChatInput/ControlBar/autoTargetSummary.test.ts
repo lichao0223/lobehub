@@ -83,9 +83,9 @@ describe('autoDispatchPool', () => {
     ]);
   });
 
-  it('uses the personal pool for a personal agent', () => {
+  it('adds workspace-shared devices to a personal agent pool', () => {
     expect(autoDispatchPool({ boundDeviceId: 'laptop', devices, isWorkspaceAgent: false })).toEqual(
-      [laptop],
+      [laptop, shared],
     );
   });
 });

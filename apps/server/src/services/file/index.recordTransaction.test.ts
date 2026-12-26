@@ -1,4 +1,5 @@
 import type { LobeChatDatabase, Transaction } from '@lobechat/database';
+import { FileSource } from '@lobechat/types';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { FileService } from './index';
@@ -214,6 +215,32 @@ describe('FileService record transaction', () => {
       expect(mocks.deleteFile).toHaveBeenCalledWith(upload.url);
     },
   );
+
+  it('writes the display name the caller passes instead of the key basename', async () => {
+    await service.uploadFromBuffer(
+      Buffer.from('image'),
+      'text/markdown',
+      'nas/nass_x/abc-____.md',
+      undefined,
+      {
+        name: '报销流程说明.md',
+        ref: { type: 'library' },
+        source: FileSource.Nas,
+        visibility: 'private',
+      },
+    );
+
+    expect(mocks.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        metadata: expect.objectContaining({ filename: '报销流程说明.md' }),
+        name: '报销流程说明.md',
+        ref: { type: 'library' },
+        source: FileSource.Nas,
+      }),
+      false,
+      mocks.transaction,
+    );
+  });
 
   it('preserves the committed object when access URL generation fails', async () => {
     const error = new Error('URL generation failed');

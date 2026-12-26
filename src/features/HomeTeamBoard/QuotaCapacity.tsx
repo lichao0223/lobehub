@@ -1,6 +1,7 @@
 import { Button } from '@lobehub/ui';
 import { useTranslation } from 'react-i18next';
 
+import { useFeatureGateEnabled } from '@/features/AdminConsole/FeatureGates/useFeatureGates';
 import {
   isSubscriptionProvider,
   sortAccounts,
@@ -21,12 +22,17 @@ type ProviderAccount = QuotaAccount & { provider: SubscriptionProvider };
  */
 const QuotaCapacity = () => {
   const { t } = useTranslation('setting');
+  // CUST-030: a closed subscription accounts gate hides the capacity calendar
+  // and skips reading the account list.
+  const subscriptionAccountsEnabled = useFeatureGateEnabled('subscriptionAccounts');
   const useFetchQuotaAccounts = useAgentQuotaStore((s) => s.useFetchQuotaAccounts);
-  useFetchQuotaAccounts();
+  useFetchQuotaAccounts(subscriptionAccountsEnabled);
   const loaded = useAgentQuotaStore(agentQuotaSelectors.accounts);
   // Taking accounts in or out of rotation is an admin decision, as on the settings page.
   const { allowed: canManage } = usePermission('manage_settings');
   const navigate = useWorkspaceAwareNavigate();
+
+  if (!subscriptionAccountsEnabled) return null;
 
   const accounts = sortAccounts(
     (loaded ?? []).filter((a): a is ProviderAccount => isSubscriptionProvider(a.provider)),

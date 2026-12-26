@@ -4,7 +4,7 @@ import { Avatar } from '@lobehub/ui';
 import { ProductLogo } from '@/components/Branding';
 import { ProviderIcon } from '@/components/LobeIcons';
 import { isCustomBranding } from '@/const/version';
-import { AiProviderSourceEnum, type AiProviderSourceType } from '@/types/aiProvider';
+import { type AiProviderSourceType } from '@/types/aiProvider';
 
 const AVATAR_SIZE = 22;
 /** The flat product logo has no tile around it, so it is drawn slightly larger to match the avatars. */
@@ -24,8 +24,11 @@ interface ProviderLogoProps {
  * rail: a custom provider's uploaded logo, the product logo for the branding provider, otherwise
  * the provider's icon.
  */
-export const ProviderLogo = ({ id, logo, name, source }: ProviderLogoProps) => {
-  if (source === AiProviderSourceEnum.Custom && logo)
+export const ProviderLogo = ({ id, logo, name }: ProviderLogoProps) => {
+  // `logo` wins over the vendor mark: a provider may ship its own brand icon
+  // (custom providers always do, builtin ones when the vendor has no mark in
+  // `@lobehub/icons`).
+  if (logo)
     return (
       <Avatar
         alt={name || id}

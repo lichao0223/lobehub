@@ -112,3 +112,7 @@ export const hasCatalogPageHeader = (pathname: string): boolean => {
  */
 export const getManageLibraryPath = (kind?: string): string =>
   kind === 'skills' ? MARKETPLACE_INSTALLED_SKILLS_PATH : MARKETPLACE_INSTALLED_CONNECTORS_PATH;
+
+/** The agent picker manages either skills or tools; the mixed picker manages tools. */
+export const getAgentPickerManageLibraryPath = (kind?: 'all' | 'skills' | 'tools'): string =>
+  getManageLibraryPath(kind === 'skills' ? 'skills' : 'tools');

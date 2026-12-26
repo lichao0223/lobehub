@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo } from 'react';
 import useSWR from 'swr';
 
 import type { FtsSearchResult } from '@/database/repositories/ftsSearch';
+import { useFeatureGateEnabled } from '@/features/AdminConsole/FeatureGates/useFeatureGates';
 import { useOpenCreateAgentModal } from '@/features/AgentIdentityModal/useOpenCreateAgentModal';
 import { createTaskModal } from '@/features/AgentTasks/CreateTaskModal';
 import { taskDetailPath } from '@/features/AgentTasks/shared/taskDetailPath';
@@ -53,6 +54,9 @@ export const useCommandMenu = () => {
 
   const navigate = useWorkspaceAwareNavigate();
   const { allowed: canCreate } = usePermission('create_content');
+  // Closed `createAgent` gate hides the "new agent" / "new agent team"
+  // commands and blocks their handlers (CUST-030).
+  const createAgentEnabled = useFeatureGateEnabled('createAgent');
   const { setTheme } = useNextThemesTheme();
   const openCreateAgentModal = useOpenCreateAgentModal();
   const { openGroupWizard } = useGroupWizard();
@@ -183,11 +187,11 @@ export const useCommandMenu = () => {
 
   // Hands off to the create-agent form; the menu closes so the form isn't stacked under it.
   const handleCreateSession = useCallback(() => {
-    if (!canCreate) return;
+    if (!canCreate || !createAgentEnabled) return;
 
     onClose();
     openCreateAgentModal();
-  }, [canCreate, onClose, openCreateAgentModal]);
+  }, [canCreate, createAgentEnabled, onClose, openCreateAgentModal]);
 
   const openNewTopicOrSaveTopic = useChatStore((s) => s.openNewTopicOrSaveTopic);
 
@@ -234,7 +238,7 @@ export const useCommandMenu = () => {
   }, [canCreate, onClose, navigate]);
 
   const handleCreateAgentTeam = useCallback(() => {
-    if (!canCreate) return;
+    if (!canCreate || !createAgentEnabled) return;
 
     onClose();
     openGroupWizard({
@@ -245,10 +249,18 @@ export const useCommandMenu = () => {
         await createGroupFromTemplate(templateId, selectedMemberTitles);
       },
     });
-  }, [canCreate, onClose, openGroupWizard, createGroupWithMembers, createGroupFromTemplate]);
+  }, [
+    canCreate,
+    createAgentEnabled,
+    onClose,
+    openGroupWizard,
+    createGroupWithMembers,
+    createGroupFromTemplate,
+  ]);
 
   return {
     closeCommandMenu,
+    createAgentEnabled,
     handleBack,
     handleCreateAgentTeam,
     handleCreateLibrary,

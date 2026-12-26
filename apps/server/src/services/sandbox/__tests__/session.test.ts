@@ -14,12 +14,14 @@ const mocks = vi.hoisted(() => ({
   findInstanceById: vi.fn(),
   resolveSandboxStorageClaim: vi.fn(),
   resolveScmCloneCredential: vi.fn(),
+  resolveTfsCloneCredential: vi.fn(),
 }));
 
 const { findById, findInstanceById, getAgentVisibility, resolveSandboxStorageClaim } = mocks;
 
 vi.mock('@/server/services/scm/cloneCredential', () => ({
   resolveScmCloneCredential: mocks.resolveScmCloneCredential,
+  resolveTfsCloneCredential: mocks.resolveTfsCloneCredential,
   // One repository: the single host-wide credential, as a list.
   resolveScmCloneCredentials: async (params: unknown) => {
     const credential = await mocks.resolveScmCloneCredential(params);
@@ -676,6 +678,7 @@ describe('resolveSandboxSessionConfig', () => {
 
     beforeEach(() => {
       mocks.resolveScmCloneCredential.mockReset().mockResolvedValue(null);
+      mocks.resolveTfsCloneCredential.mockReset().mockResolvedValue(null);
       mocks.findEnvironmentById.mockReset().mockResolvedValue(environment);
     });
 
@@ -791,6 +794,104 @@ describe('resolveSandboxSessionConfig', () => {
       await expect(resolve()).resolves.toMatchObject({
         initialization: { environmentId: 'env-1' },
         mode: 'ephemeral',
+      });
+    });
+
+    it('refuses a TFS checkout on a workspace public drive', async () => {
+      const tfsEnvironment = {
+        configuration: {
+          sources: [
+            {
+              kind: 'git',
+              url: 'https://tfs.example.com/Collection/RSMP/_git/service',
+            },
+          ],
+        },
+        id: 'env-1',
+        name: 'RSMP',
+        // Upstream now skips a private environment on a public drive before the
+        // credential step; a published one reaches the TFS rule this test covers.
+        visibility: 'public',
+      };
+      resolveSandboxStorageClaim.mockResolvedValue(CLAIM);
+      mocks.findEnvironmentById.mockResolvedValue(tfsEnvironment);
+      findById.mockResolvedValue({
+        metadata: { sandboxEnvironmentId: 'env-1', sandboxWorkingDirectory: 'shared-work' },
+        projectId: 'project-1',
+      });
+
+      await expect(resolve({ workspaceId: 'ws-1' })).resolves.toMatchObject({
+        drive: 'public',
+        initialization: { authorizationError: 'sharedDrive' },
+        mode: 'drive',
+      });
+      expect(mocks.resolveTfsCloneCredential).not.toHaveBeenCalled();
+    });
+
+    it('allows a TFS checkout in the workspace temporary sandbox', async () => {
+      const tfsEnvironment = {
+        configuration: {
+          sources: [
+            {
+              kind: 'git',
+              url: 'https://tfs.example.com/Collection/RSMP/_git/service',
+            },
+          ],
+        },
+        id: 'env-1',
+        name: 'RSMP',
+      };
+      const credential = {
+        tfs: { authType: 'pat' as const, secret: 'test-only', username: '' },
+        urlPrefix: 'https://tfs.example.com/Collection/',
+      };
+      resolveSandboxStorageClaim.mockResolvedValue(null);
+      mocks.findEnvironmentById.mockResolvedValue(tfsEnvironment);
+      mocks.resolveTfsCloneCredential.mockResolvedValue(credential);
+      findById.mockResolvedValue({
+        metadata: { sandboxEnvironmentId: 'env-1' },
+        projectId: 'project-1',
+      });
+
+      await expect(resolve({ workspaceId: 'ws-1' })).resolves.toMatchObject({
+        drive: 'public',
+        initialization: { cloneCredential: credential },
+        mode: 'ephemeral',
+      });
+    });
+
+    it('keeps GitHub and TFS credentials for a mixed multi-repository environment', async () => {
+      const tfsCredential = {
+        tfs: { authType: 'pat' as const, secret: 'tfs-only', username: '' },
+        urlPrefix: 'https://tfs.example.com/Collection/',
+      };
+      const githubCredential = {
+        header: 'Authorization: Basic github-only',
+        urlPrefix: 'https://github.com/acme/service',
+      };
+      resolveSandboxStorageClaim.mockResolvedValue(null);
+      mocks.findEnvironmentById.mockResolvedValue({
+        configuration: {
+          sources: [
+            { kind: 'git', url: 'https://github.com/acme/service' },
+            { kind: 'git', url: 'https://tfs.example.com/Collection/RSMP/_git/service' },
+          ],
+        },
+        id: 'env-1',
+        name: 'Mixed',
+      });
+      mocks.resolveScmCloneCredential.mockResolvedValue(githubCredential);
+      mocks.resolveTfsCloneCredential.mockResolvedValue(tfsCredential);
+      findById.mockResolvedValue({
+        metadata: { sandboxEnvironmentId: 'env-1' },
+        projectId: 'project-1',
+      });
+
+      await expect(resolve()).resolves.toMatchObject({
+        initialization: {
+          cloneCredential: tfsCredential,
+          cloneCredentials: [githubCredential],
+        },
       });
     });
 

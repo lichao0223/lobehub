@@ -30,6 +30,7 @@ import type {
   FtsSearchResult,
   FtsSearchTopicResult,
 } from '@/database/repositories/ftsSearch';
+import { useFeatureGateEnabled } from '@/features/AdminConsole/FeatureGates/useFeatureGates';
 import { goalItemPath } from '@/features/AgentGoals/goalItemPath';
 import { taskDetailPath } from '@/features/AgentTasks/shared/taskDetailPath';
 import { useCommandMenuContext } from '@/features/CommandMenu/CommandMenuContext';
@@ -107,6 +108,9 @@ const SearchResults = memo<SearchResultsProps>(
     const { t: tImage } = useTranslation('image');
     const { t: tVideo } = useTranslation('video');
     const navigate = useWorkspaceAwareNavigate();
+    // A closed `marketplace` gate removes every marketplace row and route out of
+    // the menu: non-marketplace search keeps working untouched (CUST-030).
+    const marketplaceEnabled = useFeatureGateEnabled('marketplace');
     const { activeAgentId, menuContext, sortMode, timeRangePreset } = useCommandMenuContext();
     const imageTopics = useImageStore(imageGenerationTopicSelectors.generationTopics);
     const activeImageTopicId = useImageStore((s) => s.activeGenerationTopicId);
@@ -519,6 +523,14 @@ const SearchResults = memo<SearchResultsProps>(
       task: results.filter((r) => r.type === 'task'),
       topic: results.filter((r) => r.type === 'topic'),
     };
+    // Typed searches (`type:mcp`) still return marketplace rows from the server;
+    // a closed `marketplace` gate drops them here so nothing market-shaped is left
+    // on screen (CUST-030).
+    if (!marketplaceEnabled) {
+      resultsByType.communityAgent = [];
+      resultsByType.mcp = [];
+      resultsByType.plugin = [];
+    }
     const mergedTopicResults =
       typeFilter === 'topic'
         ? mergeTopicSearchResults({
@@ -826,6 +838,7 @@ const SearchResults = memo<SearchResultsProps>(
           hasLocalTopicResults,
           hasResults,
           isLoading,
+          marketplaceEnabled,
           typeFilter,
         }) && (
           <Command.Group forceMount>

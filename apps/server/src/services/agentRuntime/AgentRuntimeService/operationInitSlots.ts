@@ -12,6 +12,7 @@ export type OperationInitSlots = Pick<
   OperationCreationParams,
   | 'activeDeviceId'
   | 'activeDeviceScope'
+  | 'activeDeviceWorkspaceId'
   | 'agentGroup'
   | 'connectorOwnershipNote'
   | 'deviceSystemInfo'
@@ -213,6 +214,7 @@ export const buildPreInitState = (
 export const pickOperationInitSlots = (params: OperationCreationParams): OperationInitSlots => ({
   activeDeviceId: params.activeDeviceId,
   activeDeviceScope: params.activeDeviceScope,
+  activeDeviceWorkspaceId: params.activeDeviceWorkspaceId,
   agentGroup: params.agentGroup,
   connectorOwnershipNote: params.connectorOwnershipNote,
   deviceSystemInfo: params.deviceSystemInfo,
@@ -295,7 +297,11 @@ export const applyOperationInitSlots = (
     },
     principal: {
       ...state.principal,
-      actor: { ...state.principal?.actor, deviceScope: slots.activeDeviceScope },
+      actor: {
+        ...state.principal?.actor,
+        deviceScope: slots.activeDeviceScope,
+        deviceWorkspaceId: slots.activeDeviceWorkspaceId,
+      },
     },
     // Compat mirror for a rolling deploy, see `createOperation`.
     expertise: slots.expertise,

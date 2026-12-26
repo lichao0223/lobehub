@@ -188,13 +188,14 @@ const getMenuItem = (
 type PublicAgentMenuOptions = Partial<
   Pick<
     Parameters<typeof useAgentDropdownMenu>[0],
-    'id' | 'labels' | 'labelsEnabled' | 'pinned' | 'visibility'
+    'externalSource' | 'id' | 'labels' | 'labelsEnabled' | 'pinned' | 'visibility'
   >
 >;
 
 const renderPublicAgentMenu = (
   userId: string,
   {
+    externalSource,
     id = 'agent-1',
     labels,
     labelsEnabled,
@@ -204,6 +205,7 @@ const renderPublicAgentMenu = (
 ) =>
   renderHook(() =>
     useAgentDropdownMenu({
+      externalSource,
       group: undefined,
       id,
       ...(labels === undefined ? {} : { labels }),
@@ -521,6 +523,35 @@ describe('useAgentDropdownMenu', () => {
     const { result } = renderPublicAgentMenu('member-1');
 
     expect(findDeleteItem(result.current() ?? [])).toBeUndefined();
+  });
+
+  it('hides rename and delete for an external agent but keeps list organization actions', () => {
+    mocks.canEditResource = true;
+    mocks.canManage = true;
+    mocks.canManageResource = true;
+
+    const { result } = renderPublicAgentMenu('member-1', {
+      externalSource: 'tellhow',
+      labelsEnabled: true,
+    });
+
+    const keys = getMenuKeys(result.current());
+    expect(keys).not.toContain('rename');
+    expect(keys).not.toContain('delete');
+    expect(keys).toEqual(
+      expect.arrayContaining(['pin', 'duplicate', 'moveGroup', 'labels', 'permission']),
+    );
+  });
+
+  it('keeps rename and delete for a local agent', () => {
+    mocks.canEditResource = true;
+    mocks.canManage = true;
+    mocks.canManageResource = true;
+
+    const { result } = renderPublicAgentMenu('member-1', { externalSource: null });
+
+    const keys = getMenuKeys(result.current());
+    expect(keys).toEqual(expect.arrayContaining(['rename', 'delete']));
   });
 
   it('stays native-eligible (string labels only, including the Move to Category submenu)', () => {

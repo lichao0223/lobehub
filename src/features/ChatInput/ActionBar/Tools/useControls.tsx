@@ -1,6 +1,7 @@
 import { MemoryManifest } from '@lobechat/builtin-tool-memory';
 import { WebBrowsingManifest } from '@lobechat/builtin-tool-web-browsing';
 import { isOnDemandBuiltinTool } from '@lobechat/builtin-tools';
+import { BRANDING_NAME } from '@lobechat/business-const';
 import { getConnectorCatalog } from '@lobechat/const';
 import {
   parsePluginEntry,
@@ -76,8 +77,9 @@ import { useCliConnectorItems } from './useCliConnectorItems';
 import { styles } from './useControls.styles';
 import { usePluginRowUninstall } from './usePluginRowUninstall';
 
+// Display-only: the official marker itself is still `author === 'LobeHub'` below.
 const officialTag = (
-  <Tooltip placement={'top'} title={'LobeHub'}>
+  <Tooltip placement={'top'} title={BRANDING_NAME}>
     <Tag color={'success'} icon={<Icon icon={BadgeCheck} />} size={'small'} />
   </Tooltip>
 );

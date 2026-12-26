@@ -10,6 +10,7 @@ import useBusinessMenuItems from '@/business/client/features/User/useBusinessMen
 import { type MenuProps } from '@/components/Menu';
 import { DEFAULT_DESKTOP_HOTKEY_CONFIG } from '@/const/desktop';
 import { OFFICIAL_URL } from '@/const/url';
+import { useAdminMenuEntry } from '@/features/AdminConsole/useAdminMenuEntry';
 import DataImporter from '@/features/DataImporter';
 import { useWorkspaceAwareNavigate } from '@/features/Workspace/useWorkspaceAwareNavigate';
 import { useNavLayout } from '@/hooks/useNavLayout';
@@ -54,6 +55,7 @@ export const useMenu = () => {
   const { userPanel } = useNavLayout();
   const businessMenuItems = useBusinessMenuItems(isLogin);
   const navigate = useWorkspaceAwareNavigate();
+  const adminConsole = useAdminMenuEntry(isLogin);
 
   // Navigation items navigate from the row's `onClick` instead of wrapping the
   // label in a link: a link only covers the label text, so clicks on the icon
@@ -114,6 +116,7 @@ export const useMenu = () => {
       type: 'divider' as const,
     },
 
+    ...adminConsole,
     ...(isLogin ? settings : []),
     ...businessMenuItems,
     ...(userPanel.showDataImporter && isLogin

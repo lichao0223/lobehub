@@ -7,9 +7,10 @@ import {
 
 const findWorkspaceDeviceById = vi.hoisted(() => vi.fn());
 const findPersonalByDeviceId = vi.hoisted(() => vi.fn());
+const findResolvableByDeviceId = vi.hoisted(() => vi.fn());
 const DeviceModel = vi.hoisted(() =>
   vi.fn(function DeviceModel() {
-    return { findPersonalByDeviceId, findWorkspaceDeviceById };
+    return { findPersonalByDeviceId, findResolvableByDeviceId, findWorkspaceDeviceById };
   }),
 );
 vi.mock('@/database/models/device', () => ({ DeviceModel }));
@@ -24,6 +25,8 @@ const mine = { userId: 'u1', visibility: 'private' } as const;
 describe('assertConnectorDeviceBindingAllowed', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    findPersonalByDeviceId.mockResolvedValue(undefined);
+    findResolvableByDeviceId.mockResolvedValue(undefined);
   });
 
   it('allows a personal connector to bind one of the caller’s personal devices', async () => {
@@ -35,19 +38,69 @@ describe('assertConnectorDeviceBindingAllowed', () => {
         metadata: { boundDeviceId: 'laptop' },
       }),
     ).resolves.toBeUndefined();
-    expect(DeviceModel).toHaveBeenCalledWith(serverDB, 'u1');
+    expect(DeviceModel).toHaveBeenCalledWith(serverDB, 'u1', undefined);
     expect(findPersonalByDeviceId).toHaveBeenCalledWith('laptop');
+    expect(findResolvableByDeviceId).not.toHaveBeenCalled();
+  });
+
+  // A personal connector carries the caller's own credentials, so it may run
+  // on a machine shared into a workspace the caller is an active member of.
+  it('allows a personal connector to bind a shared workspace device the caller can see', async () => {
+    findResolvableByDeviceId.mockResolvedValue({
+      deviceId: 'office-nas',
+      scope: 'workspace',
+      visibility: 'public',
+      workspaceId: 'ws1',
+    });
+
+    await expect(
+      assertConnectorDeviceBindingAllowed(personal, {
+        connector: shared,
+        metadata: { boundDeviceId: 'office-nas' },
+      }),
+    ).resolves.toBeUndefined();
+    expect(DeviceModel).toHaveBeenCalledWith(serverDB, 'u1', undefined);
+    expect(findResolvableByDeviceId).toHaveBeenCalledWith('office-nas');
+  });
+
+  it('allows a personal connector to bind the caller’s own private workspace device', async () => {
+    findResolvableByDeviceId.mockResolvedValue({
+      deviceId: 'my-private',
+      scope: 'workspace',
+      userId: 'u1',
+      visibility: 'private',
+      workspaceId: 'ws1',
+    });
+
+    await expect(
+      assertConnectorDeviceBindingAllowed(personal, {
+        connector: shared,
+        metadata: { boundDeviceId: 'my-private' },
+      }),
+    ).resolves.toBeUndefined();
   });
 
   it('refuses a personal connector a device that is not the caller’s', async () => {
-    findPersonalByDeviceId.mockResolvedValue(undefined);
-
     await expect(
       assertConnectorDeviceBindingAllowed(personal, {
         connector: shared,
         metadata: { boundDeviceId: 'someone-else' },
       }),
     ).rejects.toMatchObject({ code: 'BAD_REQUEST' });
+  });
+
+  // Another member's private enrollment in their workspace does not resolve
+  // for the caller at all: the lookup is the permission check.
+  it('refuses a personal connector a private device of another workspace member', async () => {
+    await expect(
+      assertConnectorDeviceBindingAllowed(personal, {
+        connector: shared,
+        metadata: { boundDeviceId: 'teammate-private' },
+      }),
+    ).rejects.toMatchObject({
+      code: 'BAD_REQUEST',
+      message: expect.stringContaining('one of your own devices'),
+    });
   });
 
   it('allows a workspace connector to bind a public device of its workspace', async () => {

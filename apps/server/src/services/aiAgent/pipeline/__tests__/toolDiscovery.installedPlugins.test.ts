@@ -1,4 +1,5 @@
 import { AuvManifest } from '@lobechat/builtin-tool-auv';
+import { TfsIdentifier } from '@lobechat/builtin-tool-tfs';
 import { onDemandBuiltinToolIds } from '@lobechat/builtin-tools';
 import { isToolEnabledByFeatureFlags } from '@lobechat/builtin-tools/featureGates';
 import { type LobeToolManifest, ToolResolver } from '@lobechat/context-engine';
@@ -10,8 +11,8 @@ import { buildToolDiscoveryConfig } from '@/server/modules/AgentRuntime/executor
 import { toolSetsFrom } from '../../__tests__/helpers/connectorToolSets';
 import { discoverTools } from '../toolDiscovery';
 
-vi.mock('@/business/client/model-bank/loadModels', () => ({
-  loadModels: vi.fn().mockResolvedValue([]),
+vi.mock('@/business/server/companyProvider', () => ({
+  loadServerModelsWithCompanyCatalog: vi.fn().mockResolvedValue([]),
 }));
 vi.mock('@/database/models/aiModel', () => ({
   AiModelModel: class {
@@ -287,9 +288,13 @@ describe.each([
 });
 
 describe('discoverTools — installed plugin discovery', () => {
-  // This server fixture has no device and no optional feature flags.
+  // This server fixture has no device and no optional feature flags. `lobe-tfs`
+  // is on-demand but its resolver also needs runtime state this fixture cannot
+  // provide (a TFS collection URL plus a bound account), so it never reaches
+  // the pool here; its own gate is covered by `resolveManifest.test.ts`.
   const availableBuiltins = onDemandBuiltinToolIds.filter(
-    (id) => id !== AuvManifest.identifier && isToolEnabledByFeatureFlags(id, {}),
+    (id) =>
+      id !== AuvManifest.identifier && id !== TfsIdentifier && isToolEnabledByFeatureFlags(id, {}),
   );
   it.each(availableBuiltins)('defers %s until activation and respects opt-out', async (id) => {
     const result = await run();

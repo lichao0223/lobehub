@@ -45,6 +45,7 @@ import { useActiveWorkspaceId } from '@/business/client/hooks/useActiveWorkspace
 import { useActiveWorkspaceSlug } from '@/business/client/hooks/useActiveWorkspaceSlug';
 import { getRouteById } from '@/config/routes';
 import { ICON_SIZE } from '@/const/iconSize';
+import { useFeatureGateEnabled } from '@/features/AdminConsole/FeatureGates/useFeatureGates';
 import { useChannelsEnabled } from '@/hooks/useChannelsEnabled';
 import { useGlobalStore } from '@/store/global';
 import { DEFAULT_HOME_SIDEBAR_EXPANDED_KEYS } from '@/store/global/initialState';
@@ -92,14 +93,18 @@ const ALL_SIDEBAR_ITEMS: SidebarItemConfig[] = [
 
 interface SidebarItemAvailability {
   channelsEnabled?: boolean;
+  marketplaceEnabled?: boolean;
 }
 
 export const getAvailableSidebarItems = (
   isWorkspaceMode: boolean,
-  { channelsEnabled = false }: SidebarItemAvailability = {},
+  { channelsEnabled = false, marketplaceEnabled = true }: SidebarItemAvailability = {},
 ): SidebarItemConfig[] =>
   ALL_SIDEBAR_ITEMS.filter((item) => {
     if (item.id === 'channels' && !channelsEnabled) return false;
+    // Closed `marketplace` gate: the section never renders, so offering it
+    // here would be a dead toggle (CUST-030).
+    if (item.id === 'community' && !marketplaceEnabled) return false;
     return true;
   });
 
@@ -325,9 +330,10 @@ const CustomizeSidebarContent = memo(() => {
   const updateSystemStatus = useGlobalStore((s) => s.updateSystemStatus);
   const isWorkspaceMode = !!useActiveWorkspaceSlug();
   const channelsEnabled = useChannelsEnabled();
+  const marketplaceEnabled = useFeatureGateEnabled('marketplace');
   const sortableItemIds = useMemo(
-    () => getSortableSidebarItemIds(isWorkspaceMode, { channelsEnabled }),
-    [isWorkspaceMode, channelsEnabled],
+    () => getSortableSidebarItemIds(isWorkspaceMode, { channelsEnabled, marketplaceEnabled }),
+    [isWorkspaceMode, channelsEnabled, marketplaceEnabled],
   );
   const filteredStoreItems = useMemo(
     () => storeItems.filter((id) => sortableItemIds.has(id)),

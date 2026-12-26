@@ -7,6 +7,7 @@ import {
   createStaticStyles,
   cssVar,
   cx,
+  type DropdownItem,
   DropdownMenu,
   Flexbox,
   Icon,
@@ -17,6 +18,7 @@ import { ChevronDownIcon, PlusIcon } from 'lucide-react';
 import { memo, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { useFeatureGateEnabled } from '@/features/AdminConsole/FeatureGates/useFeatureGates';
 import { useNavItemMetrics } from '@/features/NavPanel/density';
 import { usePermission } from '@/hooks/usePermission';
 import { SessionDefaultGroup } from '@/types/session';
@@ -58,6 +60,7 @@ const CreateAgentButton = memo<CreateAgentButtonProps>(({ groupId, className, vi
   const metrics = useNavItemMetrics();
   const { t } = useTranslation('chat');
   const { allowed: canCreate, reason } = usePermission('create_content');
+  const createAgentEnabled = useFeatureGateEnabled('createAgent');
   const {
     createAgentListMenuItem,
     createAgentMenuItem,
@@ -79,12 +82,12 @@ const CreateAgentButton = memo<CreateAgentButtonProps>(({ groupId, className, vi
     [groupId, isCustomGroup, visibility],
   );
 
-  const dropdownItems = useMemo(() => {
+  const dropdownItems = useMemo<DropdownItem[]>(() => {
     // Discovery entries stay available for the private bucket too — they only
     // navigate (list / market), so the bucket merely decides which tab the
     // agent-list page opens on.
     const showDiscoveryItems = !isCustomGroup;
-    return [
+    const items = [
       createAgentMenuItem(menuOptions),
       createGroupChatMenuItem(menuOptions),
       ...(showDiscoveryItems
@@ -94,7 +97,14 @@ const CreateAgentButton = memo<CreateAgentButtonProps>(({ groupId, className, vi
             createMarketAgentMenuItem(),
           ]
         : []),
-    ];
+    ].filter(Boolean);
+
+    // A closed gate drops an item; don't leave its divider dangling at the end.
+    return items.filter((item, index) => {
+      const isDivider =
+        item && typeof item === 'object' && 'type' in item && item.type === 'divider';
+      return !(isDivider && index === items.length - 1);
+    }) as DropdownItem[];
   }, [
     createAgentListMenuItem,
     createAgentMenuItem,
@@ -104,6 +114,10 @@ const CreateAgentButton = memo<CreateAgentButtonProps>(({ groupId, className, vi
     menuOptions,
     visibility,
   ]);
+
+  // Closed `createAgent` gate: render nothing (not a disabled/empty button) —
+  // CUST-030.
+  if (!createAgentEnabled) return null;
 
   const handleClick = () => {
     openCreateAgentModal(menuOptions);

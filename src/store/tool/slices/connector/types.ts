@@ -21,6 +21,12 @@ export interface ConnectorTool {
 }
 
 export interface ConnectorWithTools {
+  /**
+   * `agents.metadata.externalSource` of the owning agent, resolved server-side
+   * by `connector.listAgentBound`. A non-empty value marks this connector
+   * read-only (mirrored from an external platform).
+   */
+  agentExternalSource?: string | null;
   /** Set when this connector is fully owned by an agent (Copy / Connect-new). */
   agentId?: string | null;
   authKind?: ConnectorAuthKind;

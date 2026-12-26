@@ -18,6 +18,7 @@ import { useGithubIntegration } from '../useGithubIntegration';
 import Automation from './Automation';
 import Connections from './Connections';
 import { buildGithubInstallHref } from './installHref';
+import PatConnections from './PatConnections';
 import { useGithubInstallResult } from './useGithubInstallResult';
 
 const styles = stylex.create({
@@ -53,6 +54,14 @@ const RepositoryAccess = memo(() => {
     return <AsyncError error={data.error} variant={'block'} onRetry={data.mutate} />;
 
   const { config, identity, installations } = data;
+
+  // No GitHub App on this deployment: there is no install flow to offer and no
+  // webhook to receive, so the App's blocks cannot describe anything real. The
+  // Personal access token path takes the whole section instead — see
+  // `PatConnections`, which also states which capabilities are therefore absent
+  // rather than drawing switches that look off.
+  if (!data.isInitialLoading && !config?.enabled) return <PatConnections />;
+
   const installHref =
     canWrite && config?.enabled && config.installPath
       ? buildGithubInstallHref(config.installPath, { appOrigin, workspaceId, workspaceSlug })

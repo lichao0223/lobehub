@@ -108,7 +108,11 @@ vi.mock('@/business/server/aiProvider', () => ({
 vi.mock('@/server/globalConfig', () => ({
   getServerGlobalConfig: async () => ({ aiProvider: { lobehub: { enabled: true } } }),
 }));
-vi.mock('@/business/client/model-bank/loadModels', () => ({ loadModels }));
+// CUST-008: the server model bank carries the console catalog, so this is the
+// module the provider list resolves model cards from.
+vi.mock('@/business/server/companyProvider', () => ({
+  loadServerModelsWithCompanyCatalog: loadModels,
+}));
 
 const { canViewTopic, topicFindById } = vi.hoisted(() => ({
   canViewTopic: vi.fn(),

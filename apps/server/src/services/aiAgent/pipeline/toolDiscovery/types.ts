@@ -16,7 +16,7 @@ import type {
 } from '@lobechat/types';
 import type { ModelAbilities } from 'model-bank';
 
-import type { loadModels } from '@/business/client/model-bank/loadModels';
+import type { loadServerModelsWithCompanyCatalog } from '@/business/server/companyProvider';
 import type { ConnectorModel } from '@/database/models/connector';
 import type { ConnectorToolModel } from '@/database/models/connectorTool';
 import type { MessageModel } from '@/database/models/message';
@@ -81,8 +81,10 @@ export interface ToolDiscoveryInput {
 export interface ToolDiscoveryResult {
   activeDeviceId?: string;
   activeDeviceScope?: 'personal' | 'workspace';
+  /** The `workspace:<id>` principal holding a workspace device's connection. */
+  activeDeviceWorkspaceId?: string;
   agentPlugins: string[];
-  builtinModels: Awaited<ReturnType<typeof loadModels>>;
+  builtinModels: Awaited<ReturnType<typeof loadServerModelsWithCompanyCatalog>>;
   composioManifests: LobeToolManifest[];
   /** The agent's own plugin choice for this run's tool mode, before any run-level additions. */
   configuredPluginIds: string[];

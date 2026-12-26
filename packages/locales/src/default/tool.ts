@@ -172,6 +172,10 @@ export default {
     'The network connection was interrupted. Check your connection and try again.',
   'connector.error.stdioDesktopOnly':
     'Stdio connectors can only sync in the desktop app. Open LobeHub Desktop to sync this connector.',
+  'connector.external.readonlyHint': 'Synced from Tellhow digital assistants; read-only',
+  'connector.external.sourceLine':
+    'Change it on the Tellhow platform. This connector is read-only here and syncs on each sign-in.',
+  'connector.external.tooltip': 'External · From Tellhow digital assistants',
   'connector.add.advanced': 'Advanced settings',
   'connector.add.authError': 'Authorization failed: {{reason}}',
   'connector.add.authFailed':

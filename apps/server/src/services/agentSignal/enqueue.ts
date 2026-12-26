@@ -124,16 +124,19 @@ export const enqueueAgentSignalSourceEvent = async <TSourceType extends AgentSig
   const knownPreference = options.userPreference
     ? await options.userPreference.catch(() => undefined)
     : undefined;
-  if (options.userPreference) primeAgentSignalUserGateCache(context.userId, knownPreference);
-  // Nightly review has its own switch, on by default; every other source follows Labs.
+  if (options.userPreference) {
+    primeAgentSignalUserGateCache(db, context.userId, knownPreference);
+  }
+  // Nightly review has its own switch: on by default for a user's own labs,
+  // while admin-managed Labs (CUST-009) follow the deployment flag instead.
   const isNightlyReview =
     input.sourceType === AGENT_SIGNAL_SOURCE_TYPES.agentNightlyReviewRequested;
   const selfIterationEnabled = isNightlyReview
     ? options.userPreference
-      ? isNightlyReviewEnabledInPreference(knownPreference)
+      ? await isNightlyReviewEnabledInPreference(db, knownPreference)
       : await isNightlyReviewEnabledForUser(db, context.userId)
     : options.userPreference
-      ? isSelfLearningEnabledInPreference(knownPreference)
+      ? await isSelfLearningEnabledInPreference(db, knownPreference)
       : await isAgentSignalScenarioEnabled('self-iteration', { db, userId: context.userId });
   if (!selfIterationEnabled) {
     return {

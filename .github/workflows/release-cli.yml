@@ -1,4 +1,4 @@
-name: Release CLI
+name: Release Fork CLI
 
 permissions:
   contents: write
@@ -75,7 +75,7 @@ concurrency:
 jobs:
   publish:
     name: Publish CLI
-    if: github.repository == 'lobehub/lobehub' && github.ref == 'refs/heads/canary'
+    if: github.repository == 'lichao0223/lobehub' && github.ref == 'refs/heads/canary'
     runs-on: ubuntu-latest
     env:
       # npm dist-tag of this release; buildCliOta.mjs maps it to the desktop channels that take it.
@@ -144,10 +144,14 @@ jobs:
 
       - name: Publish to npm
         if: steps.pack.outputs.publish == 'true'
+        working-directory: apps/cli
+        # CLI_TARBALL comes from the pack step; the fork keeps the long-lived
+        # token: @lichao0223/lobehub-cli has no npm Trusted Publisher
+        # (CUST-006). Without it the PUT is rejected as 404.
         env:
           CLI_TARBALL: ${{ steps.pack.outputs.filename }}
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: npm publish "./$CLI_TARBALL" --provenance --access public --tag "$CLI_DIST_TAG"
-        working-directory: apps/cli
 
       - name: Verify npm publication
         if: steps.pack.outputs.publish == 'true'

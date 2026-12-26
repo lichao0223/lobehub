@@ -38,6 +38,8 @@ export const SETTINGS_TAB_TITLE_KEYS: Partial<Record<SettingsTabs, TitleKey>> = 
   [SettingsTabs.Stats]: ['auth', 'tab.stats'],
   [SettingsTabs.Storage]: ['setting', 'tab.storage'],
   [SettingsTabs.SystemTools]: ['setting', 'tab.systemTools'],
+  // Fork-only tab.
+  [SettingsTabs.Tfs]: ['setting', 'tab.tfs'],
   [SettingsTabs.Tools]: ['setting', 'tab.tools'],
   [SettingsTabs.Trash]: ['setting', 'tab.trash'],
   [SettingsTabs.Usage]: ['subscription', 'tab.usage'],

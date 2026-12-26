@@ -14,7 +14,7 @@ import {
   Text,
   useModalContext,
 } from '@lobehub/ui';
-import { Minimize2, Paperclip, TagIcon, X } from 'lucide-react';
+import { Minimize2, Paperclip, SquareKanban, TagIcon, X } from 'lucide-react';
 import { type KeyboardEvent, memo, useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -31,6 +31,17 @@ import { releaseEditorSelection } from '@/features/EditorCanvas/releaseEditorSel
 import { pickedLabelIds, resolveTaskLabelRefs } from '@/features/TaskLabels/labelPickerModel';
 import TaskLabelChips from '@/features/TaskLabels/TaskLabelChips';
 import TaskLabelPicker from '@/features/TaskLabels/TaskLabelPicker';
+import {
+  createTfsScenarioModal,
+  type TfsScenarioPick,
+  type TfsScenarioPickedHandler,
+} from '@/features/Tfs/TfsScenarioModal';
+import {
+  appendTfsSectionToEditor,
+  removeTfsBlocksFromEditor,
+  tfsDraftChipLabel,
+  tfsDraftTitle,
+} from '@/features/Tfs/tfsTaskDraft';
 import { usePermission } from '@/hooks/usePermission';
 import { useGlobalStore } from '@/store/global';
 import { getTaskStoreState, useTaskStore } from '@/store/task';
@@ -64,6 +75,24 @@ import {
   toScheduledCreateParams,
 } from './scheduleDraft';
 import { useTitleEnterToInstruction } from './useTitleEnterToInstruction';
+
+const tfsPickSummary = (entries: TfsPickEntry[]) =>
+  entries
+    .map(({ pick }) => {
+      const title = pick.resource.title?.trim();
+      const attachments = pick.attachments.map((attachment) => attachment.name).filter(Boolean);
+      return [
+        `${pick.project} #${pick.resource.id}${title ? ` ${title}` : ''}`,
+        `附件：${attachments.length > 0 ? attachments.join('、') : '无'}`,
+      ].join(' · ');
+    })
+    .join('；');
+
+/** One picked resource and the editor nodes its block created. */
+interface TfsPickEntry {
+  ids: string[];
+  pick: TfsScenarioPick;
+}
 
 export interface CreateTaskContentProps {
   agentId?: string;
@@ -161,10 +190,19 @@ const CreateTaskContent = memo<CreateTaskContentProps>(
     const [scheduleDraft, setScheduleDraft] = useState<ScheduleDraft>(() =>
       createDefaultScheduleDraft(schedulePattern),
     );
+    // The picked resources and the editor nodes each one added, so removing one
+    // leaves the rest of the body alone.
+    const [tfsPicks, setTfsPicks] = useState<TfsPickEntry[]>([]);
+    /** Whether a pick already named the task; the first one may, later ones never. */
+    const tfsPickedRef = useRef(false);
+    // What the user had typed before a pick took the title over, so removing the
+    // picks hands their own title back instead of leaving the TFS one behind.
+    const titleBeforeTfsRef = useRef('');
 
     const assigneeVisibility = useAgentVisibility(assigneeAgentId);
     const isPrivateAgent = assigneeVisibility === 'private';
     const selfUserId = useUserStore(userProfileSelectors.userId);
+    const tfsScenario = useUserStore((s) => s.preference.tfsScenario);
     const isOtherMemberAssignee = Boolean(assigneeUserId) && assigneeUserId !== selfUserId;
 
     // Resolve the two visibility constraints in one place so an old draft or an
@@ -220,6 +258,57 @@ const CreateTaskContent = memo<CreateTaskContentProps>(
     const handleAttach = useCallback(() => {
       pickAndInsertAttachments(editor);
     }, [editor]);
+
+    const handleTfsPicked = useCallback<TfsScenarioPickedHandler>(
+      (_selection, _files, pick) => {
+        // The first pick names the task: a TFS title beats a hand-typed one,
+        // because the task is now that work item. Later picks never rename it.
+        // A ref, not `tfsPicks.length`: the picker holds the handler it was
+        // opened with, and reopening it is not what marks the first pick.
+        if (!tfsPickedRef.current) {
+          // Keep what the user typed so removing the picks can restore it.
+          titleBeforeTfsRef.current = title;
+          setTitle(tfsDraftTitle(pick));
+        }
+        tfsPickedRef.current = true;
+        // The block is appended to the body right away and the ids it created
+        // are kept with it, so the chip can take back exactly that block.
+        void appendTfsSectionToEditor(editor, pick, {
+          acceptance: t('tfsScenario.draft.acceptance'),
+        }).then((ids) => {
+          setTfsPicks((current) => [...current, { ids, pick }]);
+          handleContentChange();
+        });
+      },
+      [editor, handleContentChange, t, title],
+    );
+
+    /** Drops every block the picks added; hand-written content stays. */
+    const handleRemoveTfsPicks = useCallback(() => {
+      removeTfsBlocksFromEditor(
+        editor,
+        tfsPicks.flatMap((entry) => entry.ids),
+      );
+      setTfsPicks([]);
+      // The task is unlinked again: give the user their own title back, and let
+      // the next pick name it.
+      setTitle(titleBeforeTfsRef.current);
+      tfsPickedRef.current = false;
+      handleContentChange();
+    }, [editor, handleContentChange, tfsPicks]);
+
+    const handleOpenTfsPicker = useCallback(() => {
+      if (!canCreateTask) return;
+      createTfsScenarioModal({
+        initial: tfsScenario,
+        onPicked: handleTfsPicked,
+      });
+    }, [canCreateTask, handleTfsPicked, tfsScenario]);
+
+    const tfsChipLabel = tfsDraftChipLabel(tfsPicks.map((entry) => entry.pick));
+    // Several picks have no single target, so the chip opens the first one; each
+    // block still carries its own link.
+    const tfsChipUrl = tfsPicks[0]?.pick.openUrl;
 
     const handleSubmit = useCallback(async () => {
       if (!canCreateTask || isMemberPending) return;
@@ -531,9 +620,65 @@ const CreateTaskContent = memo<CreateTaskContentProps>(
               canPinPrivateDevices
               assigneeAgentId={assigneeAgentId}
               disabled={!canCreateTask}
+              projectId={createProjectId ?? undefined}
               value={execution}
               onChange={setExecution}
             />
+
+            <Block
+              horizontal
+              align={'center'}
+              aria-disabled={!canCreateTask || undefined}
+              clickable={canCreateTask}
+              role={'button'}
+              tabIndex={canCreateTask ? 0 : -1}
+              {...taskChip.chip}
+              variant={'borderless'}
+              onClick={handleOpenTfsPicker}
+              onKeyDown={(event) => {
+                if (event.key !== 'Enter' && event.key !== ' ') return;
+                event.preventDefault();
+                handleOpenTfsPicker();
+              }}
+            >
+              <Icon color={cssVar.colorTextDescription} icon={SquareKanban} size={ICON_SIZE.xs} />
+              <Text fontSize={12}>{t('tfsScenario.menu')}</Text>
+            </Block>
+
+            {tfsPicks.length > 0 && (
+              <Block
+                horizontal
+                align={'center'}
+                aria-label={tfsPickSummary(tfsPicks)}
+                role={'status'}
+                {...taskChip.chip}
+                variant={'borderless'}
+              >
+                <Icon color={cssVar.colorTextDescription} icon={SquareKanban} size={ICON_SIZE.xs} />
+                {tfsChipUrl ? (
+                  <a
+                    href={tfsChipUrl}
+                    rel={'noopener noreferrer'}
+                    style={{ color: 'inherit', textDecoration: 'none' }}
+                    target={'_blank'}
+                    title={tfsPickSummary(tfsPicks)}
+                  >
+                    <Text fontSize={12}>{tfsChipLabel}</Text>
+                  </a>
+                ) : (
+                  <Text fontSize={12} title={tfsPickSummary(tfsPicks)}>
+                    {tfsChipLabel}
+                  </Text>
+                )}
+                <ActionIcon
+                  aria-label={t('tfsScenario.draft.remove')}
+                  icon={X}
+                  size={'small'}
+                  title={t('tfsScenario.draft.remove')}
+                  onClick={handleRemoveTfsPicks}
+                />
+              </Block>
+            )}
 
             <ActionIcon
               icon={Paperclip}

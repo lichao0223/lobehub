@@ -42,7 +42,7 @@ import {
   MemoryExtractionAggregateError,
   serializeError,
 } from './errors';
-import { withoutRetiredLobeHubMemoryModels } from './runtime';
+import { withMemoryDeploymentDefaults, withoutRetiredLobeHubMemoryModels } from './runtime';
 import type { TopicExtractionJob } from './types';
 
 const isTopicExtracted = (metadata?: ChatTopicMetadata | null): boolean => {
@@ -181,9 +181,12 @@ export async function extractTopic(ctx: MemoryExtractionExecutorContext, job: To
           ctx.getAiProviderRuntimeState(job.userId, job.workspaceId),
         ]);
         const memoryServiceConfig = ctx.resolveUserMemoryServiceConfig(
-          await withoutRetiredLobeHubMemoryModels(
-            userState.settings?.systemAgent as Partial<UserServiceModelConfig> | undefined,
-            userState.email,
+          withMemoryDeploymentDefaults(
+            await withoutRetiredLobeHubMemoryModels(
+              userState.settings?.systemAgent as Partial<UserServiceModelConfig> | undefined,
+              userState.email,
+            ),
+            ctx.deploymentSystemAgent,
           ),
         );
         const keyVaults = await ctx.resolveRuntimeKeyVaults(
@@ -265,14 +268,20 @@ export async function extractTopic(ctx: MemoryExtractionExecutorContext, job: To
         };
 
         try {
-          searchResult = await ctx.listRelevantUserMemories(
-            extractionJob,
-            runtimes.embeddings,
-            memoryServiceConfig.modelConfig.embeddingsModel,
-            job.userId,
-            embeddingConversations,
-            embeddingContextLimit,
-          );
+          // No embedding provider (deployment has none configured): skip vector
+          // retrieval rather than record a failure the deployment cannot fix.
+          // Memories are still extracted and persisted, just without the
+          // retrieved-context block.
+          if (runtimes.embeddingsAvailable) {
+            searchResult = await ctx.listRelevantUserMemories(
+              extractionJob,
+              runtimes.embeddings,
+              memoryServiceConfig.modelConfig.embeddingsModel,
+              job.userId,
+              embeddingConversations,
+              embeddingContextLimit,
+            );
+          }
         } catch (error) {
           retrievalErrors.push(
             makeTaskErrorItem('retrieval', error, {

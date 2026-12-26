@@ -15,6 +15,9 @@ import type {
 } from '../types/trash.type';
 import { TRASH_NO_PROJECT } from '../types/trash.type';
 
+/** Mirrors `AuthContext.workspaceRole`, which this fork narrows to the four stored roles. */
+type TrashWorkspaceRole = 'admin' | 'member' | 'owner' | 'viewer';
+
 const toIso = (value: Date | string) => (value instanceof Date ? value.toISOString() : value);
 
 /** The query-string project filter onto the service's `undefined | null | id`. */
@@ -63,13 +66,17 @@ const toTrashItem = (item: TrashItem): TrashItemResponse => {
  * role from the context, which the REST workspace middleware resolved.
  */
 export class TrashRestService extends BaseService {
-  private readonly ctx: { userId: string; workspaceId?: string; workspaceRole?: string };
+  private readonly ctx: {
+    userId: string;
+    workspaceId?: string;
+    workspaceRole?: TrashWorkspaceRole;
+  };
 
   constructor(
     db: LobeChatDatabase,
     userId: string | null,
     workspaceId?: string,
-    workspaceRole?: string,
+    workspaceRole?: TrashWorkspaceRole,
   ) {
     super(db, userId, workspaceId);
     this.ctx = { userId: this.userId, workspaceId, workspaceRole };

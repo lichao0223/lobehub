@@ -33,8 +33,8 @@ import {
   presenceDotColor,
 } from '@/features/DeviceManager/managedDeviceStatus';
 import { OfflineDevicesToggle } from '@/features/DeviceManager/OfflineDevicesToggle';
+import { useScopedDeviceList } from '@/features/DeviceManager/useScopedDeviceList';
 import {
-  devicePoolForAgent,
   ExecutionTargetIcon,
   executionTargetSelectClassNames,
   executionTargetValue,
@@ -44,8 +44,7 @@ import { useAgentManagementAccess } from '@/features/ResourcePermission/useAgent
 import { useWorkspaceAwareNavigate } from '@/features/Workspace/useWorkspaceAwareNavigate';
 import { isHeterogeneousSandboxExecutionAvailable } from '@/helpers/executionTarget';
 import { useAgentStore } from '@/store/agent';
-import { useDeviceList } from '@/store/device';
-import { serverConfigSelectors, useServerConfigStore } from '@/store/serverConfig';
+import { useServerConfigStore } from '@/store/serverConfig';
 import { sx } from '@/styles/sx';
 
 import { groupEnvironmentTargets } from './environmentTargets';
@@ -118,15 +117,19 @@ const EnvironmentTargetSelect = ({
   const agent = useAgentStore((s) => s.agentMap[agentId]);
   const { canManageAgent } = useAgentManagementAccess(agentId);
   const isWorkspaceAgent = !!agent?.workspaceId;
+  // CUST-020: self-hosted has no managed cloud devices; the flag is a build-time
+  // constant today, so read it off the feature flags rather than the retired
+  // `enableManagedCloudDevice` selector.
   const managedDevicesEnabled = useServerConfigStore(
-    serverConfigSelectors.enableBusinessFeatures,
+    (s) => s.featureFlags.enableManagedCloudDevice === true,
   );
-  const { data: devices, isConfirmed, isLoading } = useDeviceList();
+  const { isConfirmed, isLoading, pool } = useScopedDeviceList(
+    isWorkspaceAgent ? 'workspace' : 'personal',
+  );
 
   const builtin = !providerType;
   const supportsSandbox = isHeterogeneousSandboxExecutionAvailable(providerType);
   const follows = followName !== undefined;
-  const pool = devicePoolForAgent(devices, isWorkspaceAgent);
   const groups = groupEnvironmentTargets({
     currentMachine,
     pickedDeviceId: value?.target === 'device' ? value.deviceId : undefined,
@@ -202,11 +205,7 @@ const EnvironmentTargetSelect = ({
     },
     local: { name: t('chat:heteroAgent.executionTarget.local') },
     sandbox: {
-      extra: supportsSandbox ? (
-        <Tag color={'green'} size={'small'}>
-          {t('settingAgent.envPage.modes.sandbox.badge')}
-        </Tag>
-      ) : (
+      extra: supportsSandbox ? undefined : (
         <Text ellipsis fontSize={12} type={'secondary'}>
           {t('chat:heteroAgent.executionTarget.sandboxUnsupported', {
             name: HETEROGENEOUS_TYPE_LABELS[providerType as keyof typeof HETEROGENEOUS_TYPE_LABELS],
@@ -280,7 +279,7 @@ const EnvironmentTargetSelect = ({
         ]
       : []),
     ...(builtin ? [fixedOption('auto')] : []),
-    ...(groups.cloud.length > 0 || managedDevicesEnabled
+    ...(managedDevicesEnabled
       ? [
           {
             label: groupLabel(

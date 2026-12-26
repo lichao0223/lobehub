@@ -88,9 +88,11 @@ const authorizedOperation = async (input: ManagedCredentialCommandInput) => {
     return;
   const { deviceId, userId, workspaceId } = input;
   const connected = await deviceGateway.readDeviceList(userId, workspaceId);
-  // An unreadable list says nothing about the computer, so it must not be reported as offline.
-  if (!connected) return;
-  if (!connected.some((device) => device.deviceId === deviceId && device.online))
+  // Fork's readDeviceList reports a failed read as `{ ok: false }` instead of
+  // null; an unreadable list says nothing about the computer, so it must not
+  // be reported as offline.
+  if (!connected.ok) return;
+  if (!connected.devices.some((device) => device.deviceId === deviceId && device.online))
     throw new ManagedComputerOfflineError('Managed credential command unavailable');
   return operation;
 };

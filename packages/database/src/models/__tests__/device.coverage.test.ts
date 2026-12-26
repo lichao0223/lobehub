@@ -127,6 +127,48 @@ describe('DeviceModel coverage edges', () => {
       expect((await findRow('devcov-null-dirs'))?.workingDirs).toEqual([{ path: '/srv/app' }]);
     });
 
+    it('stores the reported owner personal id so the console can group the machine', async () => {
+      const ownerPersonalDeviceId = 'a'.repeat(32);
+      await workspaceModel.registerWorkspaceDevice({
+        deviceId: 'devcov-direct-ws',
+        identitySource: 'machine-id',
+        ownerPersonalDeviceId,
+        workspaceId,
+      });
+
+      expect(await findRow('devcov-direct-ws')).toMatchObject({ ownerPersonalDeviceId });
+    });
+
+    it('keeps the stored owner key when an older client re-registers without it', async () => {
+      const ownerPersonalDeviceId = 'a'.repeat(32);
+      await workspaceModel.registerWorkspaceDevice({
+        deviceId: 'devcov-reshare-ws',
+        identitySource: 'machine-id',
+        ownerPersonalDeviceId,
+        workspaceId,
+      });
+      await workspaceModel.registerWorkspaceDevice({
+        deviceId: 'devcov-reshare-ws',
+        identitySource: 'machine-id',
+        workspaceId,
+      });
+
+      expect((await findRow('devcov-reshare-ws'))?.ownerPersonalDeviceId).toBe(
+        ownerPersonalDeviceId,
+      );
+    });
+
+    it('never stores an owner key for a fallback identity', async () => {
+      await workspaceModel.registerWorkspaceDevice({
+        deviceId: 'devcov-fallback-ws',
+        identitySource: 'fallback',
+        ownerPersonalDeviceId: 'b'.repeat(32),
+        workspaceId,
+      });
+
+      expect((await findRow('devcov-fallback-ws'))?.ownerPersonalDeviceId).toBeNull();
+    });
+
     it('deletes only the device in the current workspace', async () => {
       await workspaceModel.registerWorkspaceDevice({
         deviceId: 'devcov-shared-id',

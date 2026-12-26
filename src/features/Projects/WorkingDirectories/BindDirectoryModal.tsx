@@ -16,12 +16,13 @@ import { useTranslation } from 'react-i18next';
 
 import AsyncError from '@/components/AsyncError';
 import { getDeviceIcon } from '@/features/DeviceManager/getDeviceIcon';
-import { deviceSelectors, useDeviceStore } from '@/store/device';
+import { useProjectDeviceList } from '@/features/DeviceManager/useScopedDeviceList';
 import { useCurrentProjectList, useProjectStore } from '@/store/project';
 import { useProjectDirectoryStore, useProjectEnvironments } from '@/store/projectWorkingDirectory';
 
 import { openCreateProjectModal } from '../CreateProjectModal';
 import ProjectAvatar from '../ProjectAvatar';
+import { describeDirectoryError } from './directoryErrors';
 import { openEnvironmentModal } from './EnvironmentModal';
 import { useBindDirectory } from './useBindDirectory';
 
@@ -44,8 +45,7 @@ function BindDirectoryContent(options: BindDirectoryOptions) {
   const { pending, error, save: bindDirectory } = useBindDirectory(options, close);
   const projectSync = useProjectStore((s) => s.useFetchProjectList)();
   const projects = useCurrentProjectList();
-  useDeviceStore((s) => s.useFetchDevices)(true);
-  const devices = useDeviceStore(deviceSelectors.deviceList);
+  const { data: devices = [] } = useProjectDeviceList();
   const device = devices.find((d) => d.deviceId === options.deviceId);
   const deviceName = device?.friendlyName ?? options.deviceId;
   const environmentsRequest = useProjectDirectoryStore((s) => s.useFetchEnvironments)();
@@ -167,7 +167,7 @@ function BindDirectoryContent(options: BindDirectoryOptions) {
         {error ? (
           <Alert
             showIcon
-            description={error instanceof Error ? error.message : undefined}
+            description={describeDirectoryError(error)}
             title={t('directories.bindFailed')}
             type="error"
           />

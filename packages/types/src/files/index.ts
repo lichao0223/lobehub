@@ -32,6 +32,8 @@ export enum FileSource {
   /** Audio recording owned by a meeting (`meetings.audio_file_id`), not the resource library. */
   Meeting = 'meeting',
   MusicGeneration = 'music_generation',
+  /** Original file mirrored from a NAS (SMB) share by the NAS sync engine (CUST-031). */
+  Nas = 'nas',
   PageEditor = 'page-editor',
   /**
    * A file a skill package holds: a binary file beside its `SKILL.md`, or a

@@ -20,7 +20,6 @@ import AsyncError from '@/components/AsyncError';
 import { ICON_SIZE } from '@/const/iconSize';
 import { getDeviceIcon } from '@/features/DeviceManager/getDeviceIcon';
 import { useSingleton } from '@/hooks/useSingleton';
-import { deviceSelectors, useDeviceStore } from '@/store/device';
 import type { ProjectDirectory } from '@/store/projectWorkingDirectory';
 import { useProjectDirectoryStore } from '@/store/projectWorkingDirectory';
 
@@ -34,6 +33,7 @@ import {
 } from './directoryAvailability';
 import { openEditDirectoryModal } from './EditDirectoryModal';
 import type { ProjectExecutionEnvironment } from './executionEnvironmentOrder';
+import { useProjectExecutionDevices } from './useProjectExecutionDevices';
 import { useProjectExecutionEnvironments } from './useProjectExecutionEnvironments';
 
 interface ExecutionEnvironmentsProps {
@@ -60,9 +60,8 @@ export function ExecutionEnvironments({
   const { t } = useTranslation('project');
   const { error, loaded, ordered, reorder, revalidate } =
     useProjectExecutionEnvironments(projectId);
-  const deviceRequest = useDeviceStore((s) => s.useFetchDevices)(true);
-  const devices = useDeviceStore(deviceSelectors.deviceList);
-  const isDeviceListLoaded = useDeviceStore(deviceSelectors.isDeviceListLoaded);
+  const deviceRequest = useProjectExecutionDevices();
+  const { data: devices, deviceFor } = deviceRequest;
   const removeDirectory = useProjectDirectoryStore((s) => s.removeDirectory);
   const bind = useProjectDirectoryStore((s) => s.bind);
   // The order being dragged, shown at once; the saved one replaces it.
@@ -83,7 +82,7 @@ export function ExecutionEnvironments({
     if (!canManage || !environmentId) return;
     for (const directory of directories) {
       if (directory.instanceId || tried.has(directory.id)) continue;
-      const device = devices.find((item) => item.deviceId === directory.deviceId);
+      const device = deviceFor(directory.deviceId);
       if (!device?.online || device.onlineUnknown) continue;
       tried.add(directory.id);
       bind({
@@ -100,7 +99,7 @@ export function ExecutionEnvironments({
         }));
       });
     }
-  }, [bind, canManage, devices, directories, environmentId, projectId, tried]);
+  }, [bind, canManage, deviceFor, directories, environmentId, projectId, tried]);
 
   const remove = (directory: ProjectDirectory) =>
     confirmModal({
@@ -228,7 +227,7 @@ export function ExecutionEnvironments({
     });
 
   const renderDirectory = (directory: ProjectDirectory) => {
-    const device = devices.find((item) => item.deviceId === directory.deviceId);
+    const device = deviceFor(directory.deviceId);
     const presence = device?.onlineUnknown
       ? undefined
       : t(device?.online ? 'settings.deviceOnline' : 'settings.deviceOffline');
@@ -276,11 +275,10 @@ export function ExecutionEnvironments({
     return (
       <AsyncError
         error={error || deviceRequest.error}
-        onRetry={() => Promise.all([revalidate(), deviceRequest.revalidate()])}
+        onRetry={() => Promise.all([revalidate(), deviceRequest.mutate()])}
       />
     );
-  if (!loaded || !isDeviceListLoaded)
-    return <Text type="secondary">{t('loading', { ns: 'common' })}</Text>;
+  if (!loaded || !devices) return <Text type="secondary">{t('loading', { ns: 'common' })}</Text>;
 
   const byId = new Map(ordered.map((item) => [item.id, item]));
   const items = (pendingOrder ?? ordered.map((item) => item.id)).flatMap((id) => {
@@ -338,6 +336,7 @@ export function ExecutionEnvironments({
       </Flexbox>
       <AgentDeviceGroups
         canManage={canManage}
+        devices={devices}
         directories={directories}
         environmentId={environmentId}
         projectId={projectId}

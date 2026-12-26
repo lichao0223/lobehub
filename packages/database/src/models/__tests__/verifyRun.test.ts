@@ -175,7 +175,7 @@ describe('VerifyRunModel.findStuckVerifying', () => {
 
   it('ignores runs in any other status', async () => {
     const runId = await buildRun('op-stuck-4');
-    await new VerifyRunModel(serverDB, userId).updateStatus(runId, 'repairing');
+    await new VerifyRunModel(serverDB, userId).updateStatus(runId, 'failed');
     await backdate(runId, 10 * 60 * 1000);
 
     const stuck = await VerifyRunModel.findStuckVerifying(
@@ -184,6 +184,31 @@ describe('VerifyRunModel.findStuckVerifying', () => {
     );
 
     expect(stuck.map((r) => r.id)).not.toContain(runId);
+  });
+
+  it('finds a repairing / collecting_evidence marker whose plan was confirmed', async () => {
+    const repairingRun = await buildRun('op-stuck-repairing');
+    const collectingRun = await buildRun('op-stuck-collecting');
+    const unconfirmedRun = await buildRun('op-stuck-unconfirmed');
+    await new VerifyRunModel(serverDB, userId).confirmPlan(repairingRun);
+    await new VerifyRunModel(serverDB, userId).confirmPlan(collectingRun);
+    await new VerifyRunModel(serverDB, userId).updateStatus(repairingRun, 'repairing');
+    await new VerifyRunModel(serverDB, userId).updateStatus(collectingRun, 'collecting_evidence');
+    await new VerifyRunModel(serverDB, userId).updateStatus(unconfirmedRun, 'repairing');
+    await backdate(repairingRun, 10 * 60 * 1000);
+    await backdate(collectingRun, 10 * 60 * 1000);
+    await backdate(unconfirmedRun, 10 * 60 * 1000);
+
+    const stuck = await VerifyRunModel.findStuckVerifying(
+      serverDB,
+      new Date(Date.now() - 5 * 60 * 1000),
+      { limit: 500 },
+    );
+
+    const found = stuck.map((run) => run.id);
+    expect(found).toEqual(expect.arrayContaining([repairingRun, collectingRun]));
+    // A marker without a confirmed plan has nothing to recompute from.
+    expect(found).not.toContain(unconfirmedRun);
   });
 
   it('resumes after the cursor so unrecoverable rows cannot starve newer ones', async () => {

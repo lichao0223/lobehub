@@ -1,3 +1,4 @@
+import { BRANDING_NAME } from '@lobechat/business-const';
 import type {
   CliConnectorType,
   ConnectorCatalogItem,
@@ -98,7 +99,7 @@ export const getAppFacts = (
     app.tool?.type === 'composio'
       ? 'Composio'
       : app.tool?.type === 'lobehub' || app.cliConnector
-        ? 'LobeHub'
+        ? BRANDING_NAME
         : undefined;
   const vendor = VENDOR_BY_ID[app.id];
   if (!vendor) return { vendor: integrator ?? app.name };
@@ -108,6 +109,11 @@ export const getAppFacts = (
     vendorUrl: vendor.url,
   };
 };
+
+// Fork-only: TFS keeps its binding page in Settings. The Marketplace card is an
+// entry point to it, not an install flow of its own.
+export const TFS_APP_ID = 'tfs';
+export const TFS_SETTINGS_PATH = '/settings/tfs';
 
 export const hasAppConnection = (app: MarketplaceApp) =>
   app.channelLinked || app.toolConnected || app.integrationConnected;
@@ -120,6 +126,7 @@ export const getInlineConnectTool = (app: MarketplaceApp, lobehubEnabled: boolea
 };
 
 export const getAppHome = (app: MarketplaceApp) => {
+  if (app.id === TFS_APP_ID) return TFS_SETTINGS_PATH;
   const path = marketplaceAppPath(app.id);
   return app.channel && app.toolConnected && !app.channelLinked ? `${path}?capability=tools` : path;
 };
@@ -132,6 +139,7 @@ export const buildMarketplaceApps = ({
   integrationConnected,
   installedChannels,
   linkedChannels,
+  tfsConnected = false,
   officialMcpServers = [],
   isOfficialMcpConnected = () => false,
   tools,
@@ -144,6 +152,8 @@ export const buildMarketplaceApps = ({
   installedChannels: ReadonlySet<string>;
   isOfficialMcpConnected?: (identifier: string) => boolean;
   linkedChannels: ReadonlySet<string>;
+  /** Fork-only: whether this member already bound a personal TFS account. */
+  tfsConnected?: boolean;
   officialMcpServers?: readonly OfficialMcpServerType[];
   tools: readonly ConnectorCatalogItem[];
 }): MarketplaceApp[] => {
@@ -208,6 +218,19 @@ export const buildMarketplaceApps = ({
       toolConnected: app?.toolConnected ?? false,
     });
   }
+
+  // Fork-only: the deployment-local TFS / Azure DevOps binding. It has no
+  // connector catalog entry, so the card is added here instead of coming from
+  // `tools`; opening it lands on the settings tab that manages the binding.
+  apps.set(TFS_APP_ID, {
+    category: 'coding',
+    channelLinked: false,
+    channelPending: false,
+    id: TFS_APP_ID,
+    integrationConnected: tfsConnected,
+    name: 'TFS / Azure DevOps',
+    toolConnected: false,
+  });
 
   return [...apps.values()];
 };

@@ -30,6 +30,8 @@ const mocks = vi.hoisted(() => ({
   canCreateContent: true,
   canManageWorkspace: true,
   canViewBilling: true,
+  marketplaceEnabled: true,
+  subscriptionAccountsEnabled: true,
 }));
 
 const permissionFlags: Record<string, () => boolean> = {
@@ -43,6 +45,15 @@ vi.mock('@/business/client/hooks/useActiveWorkspaceSlug', () => ({
 
 vi.mock('@/business/client/hooks/useCodingPlansTab', () => ({
   useCodingPlansTab: () => (mocks.codingPlans ? { label: 'Business tab' } : null),
+}));
+
+vi.mock('@/features/AdminConsole/FeatureGates/useFeatureGates', () => ({
+  useFeatureGateEnabled: (gate: 'createAgent' | 'marketplace' | 'subscriptionAccounts') =>
+    gate === 'marketplace'
+      ? mocks.marketplaceEnabled
+      : gate === 'subscriptionAccounts'
+        ? mocks.subscriptionAccountsEnabled
+        : true,
 }));
 
 vi.mock('@/hooks/usePermission', () => ({
@@ -80,6 +91,8 @@ beforeEach(() => {
   mocks.canCreateContent = true;
   mocks.canManageWorkspace = true;
   mocks.canViewBilling = true;
+  mocks.marketplaceEnabled = true;
+  mocks.subscriptionAccountsEnabled = true;
 });
 
 afterEach(() => {
@@ -215,6 +228,17 @@ describe('workspace settings useCategory', () => {
     expect(getItemKeys()).toContain(WorkspaceSettingsTabs.Devices);
   });
 
+  it('hides Subscription Accounts when its feature gate is closed', () => {
+    mocks.subscriptionAccountsEnabled = false;
+
+    const keys = getItemKeys();
+
+    expect(keys).not.toContain(WorkspaceSettingsTabs.SubscriptionAccounts);
+    // The rest of the Runtime group stays.
+    expect(keys).toContain(WorkspaceSettingsTabs.Devices);
+    expect(keys).toContain(WorkspaceSettingsTabs.Environments);
+  });
+
   it('shows OAuth Apps when the Labs preference is enabled', () => {
     useUserStore.setState({
       preference: {
@@ -302,6 +326,26 @@ describe('workspace settings useCategory', () => {
       .find((item) => item.key === WorkspaceSettingsTabs.Usage);
     // Members see plain usage: the balance is not theirs to read.
     expect(usage?.mergedTabs).toBeUndefined();
+  });
+
+  // CUST-009: in admin-managed Labs mode the server owns `preference.lab`, so
+  // the mirrored per-user page would toggle values nothing reads.
+  it('hides the Labs tab from non-admins when the console owns the lab flags', () => {
+    useUserStore.setState({ userState: { isAdmin: false, labsMode: 'admin' } as never });
+
+    expect(getItemKeys()).not.toContain(WorkspaceSettingsTabs.Labs);
+  });
+
+  it('keeps the Labs tab for administrators in admin-managed mode', () => {
+    useUserStore.setState({ userState: { isAdmin: true, labsMode: 'admin' } as never });
+
+    expect(getItemKeys()).toContain(WorkspaceSettingsTabs.Labs);
+  });
+
+  it('keeps the Labs tab for everyone in the upstream user mode', () => {
+    useUserStore.setState({ userState: { isAdmin: false, labsMode: 'user' } as never });
+
+    expect(getItemKeys()).toContain(WorkspaceSettingsTabs.Labs);
   });
 
   it('lists Coding Plans right after Plans only where the business slot supplies it, for every role', () => {
@@ -426,5 +470,21 @@ describe('workspace settings useCategory automations', () => {
       external: true,
       href: `/acme${MARKETPLACE_INSTALLED_MCP_PATH}`,
     });
+  });
+
+  it('hides the Marketplace shortcuts (Skills / MCP) when the marketplace gate is closed', () => {
+    mocks.marketplaceEnabled = false;
+    mocks.activeSlug = 'acme';
+    const { result } = renderHook(() => useWorkspaceSettingCategory(), { wrapper });
+    const allItems = result.current.flatMap((group) => group.items);
+    const keys = allItems.map((item) => item.key);
+
+    expect(keys).not.toContain(WorkspaceSettingsTabs.Skill);
+    expect(keys).not.toContain(WorkspaceSettingsTabs.Mcp);
+
+    // A workspace without MCP Events loses the whole Connection group.
+    expect(result.current.map((group) => group.key)).not.toContain(
+      WorkspaceSettingsGroupKey.Connection,
+    );
   });
 });

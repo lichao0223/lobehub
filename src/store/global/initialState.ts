@@ -123,6 +123,8 @@ export enum SettingsTabs {
   Storage = 'storage',
   SubscriptionAccounts = 'subscription-accounts',
   SystemTools = 'system-tools',
+  /** Fork-only: the member's TFS / Azure DevOps account. */
+  Tfs = 'tfs',
   Tools = 'tools',
   Trash = 'trash',
   /** @deprecated Use ServiceModel instead */

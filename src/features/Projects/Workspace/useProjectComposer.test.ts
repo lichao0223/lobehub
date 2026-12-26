@@ -16,7 +16,9 @@ import {
 
 const mocks = vi.hoisted(() => ({
   agentMap: {} as Record<string, unknown>,
+  clearChatContextSelections: vi.fn(),
   clearChatUploadFileList: vi.fn(),
+  contextList: [] as { content: string; id: string; preview?: string; title?: string }[],
   createProjectTopic: vi.fn(),
   startTopic: vi.fn(),
   fileList: [] as unknown[],
@@ -26,6 +28,7 @@ const mocks = vi.hoisted(() => ({
   activeTopicId: undefined as string | undefined,
   mainInputEditor: null as unknown,
   navigate: vi.fn(),
+  restoreChatContextSelections: vi.fn(),
   restoreChatUploadFileList: vi.fn(),
   sendMessage: vi.fn(),
   toastError: vi.fn(),
@@ -80,8 +83,11 @@ const mountConversationEditor = (topicId = 'tpc_1', agentId = 'coordinator') => 
 
 vi.mock('@/store/file', () => {
   const state = () => ({
+    chatContextSelections: mocks.contextList,
     chatUploadFileList: mocks.fileList,
+    clearChatContextSelections: mocks.clearChatContextSelections,
     clearChatUploadFileList: mocks.clearChatUploadFileList,
+    restoreChatContextSelections: mocks.restoreChatContextSelections,
     restoreChatUploadFileList: mocks.restoreChatUploadFileList,
   });
   const useFileStore = Object.assign((selector: (s: unknown) => unknown) => selector(state()), {
@@ -89,6 +95,8 @@ vi.mock('@/store/file', () => {
   });
   return {
     fileChatSelectors: {
+      chatContextSelections: (contextKey: string) => (s: { chatContextSelections: unknown[] }) =>
+        contextKey.startsWith('project-home:') ? s.chatContextSelections : [],
       chatUploadFileList: (contextKey: string) => (s: { chatUploadFileList: unknown[] }) =>
         contextKey.startsWith('project-home:') ? s.chatUploadFileList : [],
     },
@@ -130,10 +138,21 @@ const image = {
   status: 'success',
 };
 
+/** A picked TFS User Story as the composer holds it, before the send reads it. */
+const tfsStory = {
+  content: '项目：RSMP\n工作项 ID：1632756\n标题：登录优化',
+  id: 'tfs-story-1632756',
+  preview: '[活动] #1632756 登录优化',
+  source: 'text',
+  title: 'TFS 用户情景 #1632756',
+  type: 'text',
+};
+
 describe('useProjectComposer', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.agentMap = { coordinator: {} };
+    mocks.contextList = [];
     mocks.fileList = [];
     mocks.workspaceSlug = null;
     mocks.activeAgentId = undefined;
@@ -179,6 +198,72 @@ describe('useProjectComposer', () => {
     expect(mocks.navigate).toHaveBeenCalledWith('/project/apollo/topic/tpc_1');
     expect(input.clearContent).toHaveBeenCalled();
     expect(mocks.clearChatUploadFileList).toHaveBeenCalled();
+  });
+
+  /**
+   * @example Project home: picking a TFS User Story in the composer, then
+   * sending, opened a conversation with no story in it — only the typed text.
+   */
+  it('carries a picked context selection into the conversation it creates', async () => {
+    mocks.createProjectTopic.mockResolvedValue({ id: 'tpc_1' });
+    mocks.contextList = [tfsStory];
+    const { result } = renderHook(() => useProjectComposer(project, 'coordinator'));
+
+    await act(async () => {
+      await result.current.send(composer('看看这条'));
+    });
+
+    expect(mocks.sendMessage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        contextSelections: [
+          {
+            content: tfsStory.content,
+            id: 'tfs-story-1632756',
+            preview: '[活动] #1632756 登录优化',
+            source: 'text',
+            title: 'TFS 用户情景 #1632756',
+          },
+        ],
+      }),
+    );
+    expect(mocks.clearChatContextSelections).toHaveBeenCalledWith('project-home:prj_1');
+  });
+
+  it('sends a context selection with no typed text at all', async () => {
+    mocks.createProjectTopic.mockResolvedValue({ id: 'tpc_1' });
+    mocks.contextList = [tfsStory];
+    const { result } = renderHook(() => useProjectComposer(project, 'coordinator'));
+
+    await act(async () => {
+      await result.current.send(composer('   '));
+    });
+
+    expect(mocks.createProjectTopic).toHaveBeenCalledWith(
+      expect.objectContaining({ title: '[活动] #1632756 登录优化' }),
+    );
+    expect(mocks.sendMessage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        contextSelections: [expect.objectContaining({ id: tfsStory.id })],
+      }),
+    );
+  });
+
+  it('puts a refused context selection back where it was picked', async () => {
+    mocks.createProjectTopic.mockResolvedValue({ id: 'tpc_1' });
+    mocks.contextList = [tfsStory];
+    mocks.sendMessage.mockImplementation(async ({ onPreflightFailure }) => {
+      onPreflightFailure();
+      throw new Error('device offline');
+    });
+    const { result } = renderHook(() => useProjectComposer(project, 'coordinator'));
+
+    await act(async () => {
+      await result.current.send(composer('看看这条'));
+    });
+
+    expect(mocks.restoreChatContextSelections).toHaveBeenCalledWith('project-home:prj_1', [
+      tfsStory,
+    ]);
   });
 
   it('sends to the project agent the user picked instead of the main agent', async () => {

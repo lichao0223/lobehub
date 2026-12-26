@@ -50,6 +50,7 @@ const buildDevice = (overrides: {
   enroller?: DeviceEnroller | null;
   registered?: boolean;
   scope: DeviceScope;
+  sharedByAdmin?: boolean;
   visibility?: 'private' | 'public';
 }): DeviceListItem => ({
   channels: [],
@@ -64,6 +65,7 @@ const buildDevice = (overrides: {
   platform: null,
   registered: overrides.registered ?? true,
   scope: overrides.scope,
+  sharedByAdmin: overrides.sharedByAdmin,
   visibility: overrides.scope === 'workspace' ? (overrides.visibility ?? 'public') : null,
   workingDirs: [],
 });
@@ -148,6 +150,23 @@ describe('useCanEditDevice', () => {
       expect(result.current(buildDevice({ enroller: null, scope: 'workspace' }))).toBe(false);
     });
 
+    it('is read-only for a console-created share, even for a workspace owner', () => {
+      // The server refuses rename / visibility / remove on `shareOrigin: 'admin'`
+      // rows for every role; exposing the controls would only produce a 403.
+      mocks.isOwner.current = true;
+      const { result } = renderHook(() => useCanEditDevice());
+
+      expect(
+        result.current(
+          buildDevice({
+            enroller: buildEnroller('current-user-id'),
+            scope: 'workspace',
+            sharedByAdmin: true,
+          }),
+        ),
+      ).toBe(false);
+    });
+
     it('is fail-closed for a member when the current user id is unresolved', () => {
       mocks.userState.userId = undefined;
       const { result } = renderHook(() => useCanEditDevice());
@@ -204,6 +223,21 @@ describe('useCanOperateDevice', () => {
     expect(
       result.current(buildDevice({ enroller: null, registered: false, scope: 'workspace' })),
     ).toBe(false);
+  });
+
+  it('still lets members operate a console-shared public device', () => {
+    // Read-only means "cannot remove / hide / rename", not "cannot use": a
+    // shared machine stays an execution target for the workspace.
+    const { result } = renderHook(() => useCanOperateDevice());
+    expect(
+      result.current(
+        buildDevice({
+          enroller: buildEnroller('other-member-id'),
+          scope: 'workspace',
+          sharedByAdmin: true,
+        }),
+      ),
+    ).toBe(true);
   });
 
   it('falls back to edit rights for the enroller and personal devices', () => {

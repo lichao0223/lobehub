@@ -33,8 +33,8 @@ const resolveExecutionModelIdMock = vi.hoisted(() =>
   vi.fn(async ({ model }: { model: string }) => model),
 );
 
-vi.mock('@/business/client/model-bank/loadModels', () => ({
-  loadModels: loadModelsMock,
+vi.mock('@/business/server/companyProvider', () => ({
+  loadServerModelsWithCompanyCatalog: loadModelsMock,
 }));
 
 vi.mock('@/business/server/resolveExecutionModel', () => ({

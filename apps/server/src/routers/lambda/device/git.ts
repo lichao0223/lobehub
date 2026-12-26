@@ -8,6 +8,7 @@ import { requireWorkspaceRoleWhenScoped } from '@/business/server/trpc-middlewar
 import { TopicModel } from '@/database/models/topic';
 import { router } from '@/libs/trpc/lambda';
 import { deviceGateway } from '@/server/services/deviceGateway';
+import { applyGitProxyEnv } from '@/server/services/networkProxy/resolve';
 import { parsePullRequestUrl } from '@/server/services/workRegistration/topicPullRequestLinks';
 import { WorktreeCleanupService } from '@/server/services/worktreeCleanup';
 import { afterUnscoped } from '@/server/utils/scheduleAfterResponse';
@@ -174,6 +175,9 @@ export const gitRouter = router({
       const result = await deviceGateway.gitAheadBehind({
         branch: input.branch,
         deviceId: input.deviceId,
+        // The ahead/behind read fetches before counting, so it is a git
+        // execution point that talks to github.com and needs the proxy.
+        env: await applyGitProxyEnv(ctx.serverDB, undefined),
         path: input.path,
         userId: ctx.userId,
         workspaceId: ctx.workspaceId,
@@ -410,6 +414,7 @@ export const gitRouter = router({
       return deviceGateway.pullGitBranch({
         branch: input.branch,
         deviceId: input.deviceId,
+        env: await applyGitProxyEnv(ctx.serverDB, undefined),
         path: input.path,
         userId: ctx.userId,
         workspaceId: ctx.workspaceId,
@@ -433,6 +438,10 @@ export const gitRouter = router({
       return deviceGateway.pushGitBranch({
         branch: input.branch,
         deviceId: input.deviceId,
+        // Push is the user-facing operation the proxy must cover most: the
+        // repository was cloned through it, so a direct push from a machine
+        // that cannot reach github.com would fail on the one write that matters.
+        env: await applyGitProxyEnv(ctx.serverDB, undefined),
         path: input.path,
         userId: ctx.userId,
         workspaceId: ctx.workspaceId,
@@ -524,6 +533,8 @@ export const gitRouter = router({
       const result = await deviceGateway.getGitBranchDiff({
         baseRef: input.baseRef,
         deviceId: input.deviceId,
+        // The branch diff refreshes origin/<default> with a best-effort fetch.
+        env: await applyGitProxyEnv(ctx.serverDB, undefined),
         path: input.path,
         userId: ctx.userId,
         workspaceId: ctx.workspaceId,

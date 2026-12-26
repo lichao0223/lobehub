@@ -1,6 +1,6 @@
 'use client';
 
-import { DOWNLOAD_URL } from '@lobechat/const';
+import { DOWNLOAD_URL, isOfficialCloudServer } from '@lobechat/const';
 import type { DeviceScope, DeviceVisibility } from '@lobechat/types';
 import { Button, createStaticStyles, cssVar, Flexbox, Icon, Tabs, Text } from '@lobehub/ui';
 import {
@@ -20,6 +20,7 @@ import ImperativeModal from '@/components/ImperativeModal';
 import { lambdaClient } from '@/libs/trpc/client';
 import { densityVars } from '@/styles/densityVars';
 
+import { buildLoginCommand } from './loginCommand';
 import OwnDeviceLimitGate from './OwnDeviceLimitGate';
 import { isOwnDeviceQuotaFull, useOwnDeviceQuota } from './useOwnDeviceQuota';
 
@@ -76,14 +77,14 @@ const Step = memo<StepProps>(({ index, title, desc, children, last }) => (
       <span className={styles.index}>{index}</span>
       {!last && <span className={styles.line} />}
     </Flexbox>
-    <Flexbox flex={1} gap={4} style={{ paddingBlockEnd: last ? 0 : 24 }}>
+    <Flexbox flex={1} gap={4} style={{ minWidth: 0, paddingBlockEnd: last ? 0 : 24 }}>
       <Text weight={500}>{title}</Text>
       {desc && (
         <Text color={cssVar.colorTextTertiary} lineHeight={1.6}>
           {desc}
         </Text>
       )}
-      {children && <div style={{ marginBlockStart: 12 }}>{children}</div>}
+      {children && <div style={{ marginBlockStart: 12, minWidth: 0 }}>{children}</div>}
     </Flexbox>
   </Flexbox>
 ));
@@ -166,10 +167,14 @@ const DeviceConnectModal = memo<DeviceConnectModalProps>(
         } --daemon`
       : 'lh connect --daemon';
 
+    const origin = typeof window === 'undefined' ? undefined : window.location.origin;
+    const loginCommand = buildLoginCommand(origin, pairing?.code);
+    const isSelfHosted = !!origin && !isOfficialCloudServer(origin);
+
     const cliSteps = (
       <Flexbox>
         <Step index={1} title={t('devices.connectWizard.cli.installTitle')}>
-          <CommandLine command={'npm install -g @lobehub/cli'} />
+          <CommandLine command={'npm install -g @lichao0223/lobehub-cli'} />
         </Step>
         <Step
           desc={t('devices.connectWizard.cli.loginDesc')}
@@ -177,7 +182,12 @@ const DeviceConnectModal = memo<DeviceConnectModalProps>(
           title={t('devices.connectWizard.cli.loginTitle')}
         >
           <Flexbox gap={8}>
-            <CommandLine command={pairing ? `lh login --pair ${pairing.code}` : 'lh login'} />
+            <CommandLine wrap command={loginCommand} />
+            {isSelfHosted && (
+              <Text color={cssVar.colorTextTertiary} fontSize={12}>
+                {t('devices.connectWizard.cli.loginServerHint', { server: origin })}
+              </Text>
+            )}
             {pairing ? (
               <Text color={cssVar.colorTextTertiary} fontSize={12}>
                 {t('devices.connectWizard.cli.pairDesc', {

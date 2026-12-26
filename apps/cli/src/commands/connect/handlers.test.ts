@@ -24,6 +24,10 @@ vi.mock('../../tools', () => ({
 
 vi.mock('../../daemon/manager', () => ({ appendLog: vi.fn() }));
 
+vi.mock('../../device/agentRun', () => ({
+  spawnHeteroAgentRun: vi.fn().mockResolvedValue({ status: 'accepted' }),
+}));
+
 vi.mock('../../device/execRelay', () => ({ handleExecSessionOpen: vi.fn() }));
 
 vi.mock('../../device/mcp', () => ({
@@ -305,6 +309,60 @@ describe('bindGatewayClientHandlers tool_call_request completion', () => {
     );
     expect(executeToolCall).toHaveBeenCalledTimes(1);
     expect(client.reportToolCallCompletion).not.toHaveBeenCalled();
+  });
+});
+
+describe('bindGatewayClientHandlers agent_run_request ingest scope', () => {
+  let client: ReturnType<typeof createClient>['client'] & {
+    sendAgentRunAck: ReturnType<typeof vi.fn>;
+  };
+  let handlers: ReturnType<typeof createClient>['handlers'];
+
+  beforeEach(() => {
+    ({ client, handlers } = createClient());
+    client.sendAgentRunAck = vi.fn();
+    bindGatewayClientHandlers(client as unknown as GatewayClient, createContext());
+  });
+
+  const spawnWorkspaceId = () => vi.mocked(spawnHeteroAgentRun).mock.calls.at(-1)?.[0].workspaceId;
+
+  // A personal run reaches a device shared to one of the caller's workspaces:
+  // the request is routed through that workspace while the run belongs to
+  // none. Writing the ingest back under the routing id is refused by the
+  // server as outside the run's scope, and the run hangs instead of finishing.
+  it('keeps a personal ingest scope instead of falling back to the routing workspace', async () => {
+    await handlers.agent_run_request({
+      agentType: 'claude-code',
+      ingestWorkspaceId: null,
+      operationId: 'op-personal',
+      topicId: 'topic-1',
+      workspaceId: 'ws-routing',
+    });
+
+    expect(spawnWorkspaceId()).toBeUndefined();
+  });
+
+  it('uses the routing workspace when the server did not name an ingest scope', async () => {
+    await handlers.agent_run_request({
+      agentType: 'claude-code',
+      operationId: 'op-legacy',
+      topicId: 'topic-1',
+      workspaceId: 'ws-routing',
+    });
+
+    expect(spawnWorkspaceId()).toBe('ws-routing');
+  });
+
+  it('carries an explicit workspace ingest scope through', async () => {
+    await handlers.agent_run_request({
+      agentType: 'claude-code',
+      ingestWorkspaceId: 'ws-topic',
+      operationId: 'op-workspace',
+      topicId: 'topic-1',
+      workspaceId: 'ws-routing',
+    });
+
+    expect(spawnWorkspaceId()).toBe('ws-topic');
   });
 });
 

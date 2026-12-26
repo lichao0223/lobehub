@@ -16,7 +16,7 @@ export class TrashController extends BaseController {
       await this.getDatabase(),
       this.getUserId(c),
       this.getWorkspaceId(c),
-      c.get('workspaceRole') as string | undefined,
+      c.get('workspaceRole') as 'admin' | 'member' | 'owner' | 'viewer' | undefined,
     );
   }
 

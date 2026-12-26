@@ -291,15 +291,19 @@ describe('skillsRuntime execScript Local Sandbox fence (device path)', () => {
       provider: 'anthropic',
     });
 
-    expect(mocks.buildDeviceLhEnv).toHaveBeenCalledWith({
-      agentId: 'agent-1',
-      deviceId: 'device-1',
-      model: 'claude-sonnet-5-5',
-      operationId: 'op-1',
-      provider: 'anthropic',
-      topicId: 'topic-1',
-      workspaceId: undefined,
-    });
+    // Fork also passes the run-scoped LobeHub JWT (may be undefined when signing
+    // is unavailable in unit tests), so assert the identity keys only.
+    expect(mocks.buildDeviceLhEnv).toHaveBeenCalledWith(
+      expect.objectContaining({
+        agentId: 'agent-1',
+        deviceId: 'device-1',
+        model: 'claude-sonnet-5-5',
+        operationId: 'op-1',
+        provider: 'anthropic',
+        topicId: 'topic-1',
+        workspaceId: undefined,
+      }),
+    );
     expect(dispatchedArgs().env).toEqual({ LOBEHUB_TOPIC_ID: 'topic-1' });
   });
 });

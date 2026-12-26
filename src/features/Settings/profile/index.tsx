@@ -21,14 +21,11 @@ import BioRow from './features/BioRow';
 import ComposioAuthorizationList from './features/ComposioAuthorizationList';
 import EmailRow from './features/EmailRow';
 import FullNameRow from './features/FullNameRow';
-import InterestsRow from './features/InterestsRow';
 import PasskeyRow from './features/PasskeyRow';
-import PasswordRow from './features/PasswordRow';
 import ProfileRow from './features/ProfileRow';
 import SessionList from './features/SessionList';
 import SignOutAllDevicesButton from './features/SignOutAllDevicesButton';
 import SSOProvidersList from './features/SSOProvidersList';
-import UsernameRow from './features/UsernameRow';
 
 interface ProfileSettingProps {
   showSettingHeader?: boolean;
@@ -54,7 +51,7 @@ const ProfileSetting = ({ showSettingHeader = true }: ProfileSettingProps) => {
   // Fetch Composio servers
   useFetchUserComposioConnections(enableComposio);
 
-  // Only the core profile rows (avatar / name / username / email) gate on the
+  // Only the core profile rows (avatar / full name / email) gate on the
   // user record itself. Auth-providers (SSO) and Composio are independent, slower
   // sub-sections that render their own rows when ready — folding them into one
   // composite gate let a single slow/failed dependency skeleton the whole tab.
@@ -91,20 +88,10 @@ const ProfileSetting = ({ showSettingHeader = true }: ProfileSettingProps) => {
 
           <Divider style={{ margin: 0 }} />
 
-          <UsernameRow />
-
-          <Divider style={{ margin: 0 }} />
-
           <BioRow />
-
-          <Divider style={{ margin: 0 }} />
-
-          <InterestsRow />
 
           {!isDesktop && isLogin && !disableEmailPassword && (
             <>
-              <Divider style={{ margin: 0 }} />
-              <PasswordRow />
               <Divider style={{ margin: 0 }} />
               <PasskeyRow />
             </>

@@ -4,6 +4,7 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 
 import { createLogger } from '../logger';
+import { gitChildEnv } from './childEnv';
 import { getGitBranch } from './info';
 import type {
   GitBranchDiffPatches,
@@ -630,16 +631,23 @@ export const getGitWorkingTreePatches = (dirPath: string): Promise<GitWorkingTre
 /**
  * Shared implementation for branch-diff collection. Each submodule's base ref is
  * resolved independently.
+ *
+ * `env` reaches the one networked call in here — the best-effort `fetch` that
+ * refreshes `origin/<default>` — for the same reason `pushGitBranch` takes it:
+ * the deployment's git proxy has to cover the Review panel's refresh, not just
+ * the explicit sync buttons.
  */
 const collectBranchDiff = async (
   dirPath: string,
   baseRefOverride: string | undefined,
   recurseSubmodules: boolean,
+  env?: Record<string, string>,
 ): Promise<GitBranchDiffPatches> => {
   // Step 1 — best-effort fetch so origin/<default> reflects remote HEAD.
   try {
     await execFileAsync('git', ['fetch', '--no-tags', '--quiet', 'origin'], {
       cwd: dirPath,
+      env: gitChildEnv(env),
       timeout: 10_000,
     });
   } catch {
@@ -707,7 +715,7 @@ const collectBranchDiff = async (
       Array.from(submodulePaths).map(async (relativePath) => {
         const absolutePath = path.resolve(dirPath, relativePath);
         const [sub, branchInfo] = await Promise.all([
-          collectBranchDiff(absolutePath, undefined, false),
+          collectBranchDiff(absolutePath, undefined, false, env),
           getGitBranch(absolutePath),
         ]);
         return {
@@ -737,5 +745,7 @@ const collectBranchDiff = async (
  */
 export const getGitBranchDiff = (payload: {
   baseRef?: string;
+  env?: Record<string, string>;
   path: string;
-}): Promise<GitBranchDiffPatches> => collectBranchDiff(payload.path, payload.baseRef, true);
+}): Promise<GitBranchDiffPatches> =>
+  collectBranchDiff(payload.path, payload.baseRef, true, payload.env);

@@ -20,6 +20,7 @@ import { useKnowledgeBaseStore } from '@/store/library';
 import { mcpAppActions } from '@/store/mcpApp/action';
 import { useMentionStore } from '@/store/mention';
 import { messengerActions } from '@/store/messenger';
+import { nasActions } from '@/store/nas';
 import { useNotebookStore } from '@/store/notebook';
 import { pageActions } from '@/store/page';
 import { projectFileActions } from '@/store/projectFile';
@@ -28,6 +29,7 @@ import { sandboxActions } from '@/store/sandbox';
 import { useSessionStore } from '@/store/session';
 import { statsActions } from '@/store/stats';
 import { useTaskStore } from '@/store/task';
+import { tfsActions } from '@/store/tfs/action';
 import { useToolStore } from '@/store/tool';
 import { useUserStore } from '@/store/user';
 import { useUserMemoryStore } from '@/store/userMemory';
@@ -62,12 +64,14 @@ const resetableStores: ResetableStoreApi[] = [
 ];
 
 const resetableActions: ResetableStore[] = [
+  tfsActions,
   { reset: resetChannelUserData },
   mcpAppActions,
   agentDocumentActions,
   expertiseActions,
   integrationActions,
   messengerActions,
+  nasActions,
   documentCommentActions,
   pageActions,
   projectFileActions,

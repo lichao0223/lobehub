@@ -17,7 +17,10 @@ import type {
 const log = debug('lobe-server:sandbox:market');
 const REDACTED_SANDBOX_PARAM = '[redacted]';
 // `GIT_CONFIG_VALUE_<n>` carries the clone credential an environment's
-// initializer exports for git; see `buildSandboxEnvironmentInitCommand`.
+// initializer exports for git; see `buildSandboxEnvironmentInitCommand`. It
+// covers the deployment's git proxy as well, whose URL carries the password
+// (CUST-026) — the proxy block is written through the same producer, so the
+// same slot name is what appears in the command string.
 // `LOBE_DRIVE_DOWNLOAD` carries a drive download's presigned upload URL; see
 // `buildDriveDownloadCommand`.
 const SANDBOX_AUTH_ENV_PATTERN =
@@ -226,12 +229,14 @@ export const redactSandboxParams = (params: Record<string, unknown>) => {
   if (params.zipUrl) redacted.zipUrl = REDACTED_SANDBOX_PARAM;
   if (params.skillZipUrls) redacted.skillZipUrls = REDACTED_SANDBOX_PARAM;
   if (typeof params.command === 'string') {
-    redacted.command = CREDS_ENV_WRITE_PATTERN.test(params.command)
-      ? REDACTED_SANDBOX_PARAM
-      : params.command.replaceAll(
-          SANDBOX_AUTH_ENV_PATTERN,
-          (_, name: string) => `${name}=${REDACTED_SANDBOX_PARAM}`,
-        );
+    redacted.command =
+      CREDS_ENV_WRITE_PATTERN.test(params.command) ||
+      /GIT_CONFIG_KEY_\d+='credential\./.test(params.command)
+        ? REDACTED_SANDBOX_PARAM
+        : params.command.replaceAll(
+            SANDBOX_AUTH_ENV_PATTERN,
+            (_, name: string) => `${name}=${REDACTED_SANDBOX_PARAM}`,
+          );
   }
 
   return redacted;

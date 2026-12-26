@@ -409,12 +409,14 @@ export const useModelDetailPanel = ({
       : `${formatTokenNumber(model.contextWindowTokens)} tokens`;
   }, [model?.contextWindowTokens]);
 
+  // Generation panels (image / video / music) pass a `pricingMode`; chat abilities such as
+  // vision, tool calling and reasoning do not apply to those models.
   const enabledAbilities = useMemo(
     () =>
-      model
+      model && !pricingMode
         ? ABILITY_CONFIG.filter((a) => model.abilities[a.key as keyof typeof model.abilities])
         : [],
-    [model],
+    [model, pricingMode],
   );
 
   return {

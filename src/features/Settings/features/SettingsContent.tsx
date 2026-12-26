@@ -4,6 +4,8 @@ import { Text } from '@lobehub/ui';
 import { Fragment, useEffect, useState } from 'react';
 
 import { useCodingPlansTab } from '@/business/client/hooks/useCodingPlansTab';
+import { useFeatureGateEnabled } from '@/features/AdminConsole/FeatureGates/useFeatureGates';
+import { useLabsSettingsVisible } from '@/features/AdminConsole/Labs/visibility';
 import NavHeader from '@/features/NavHeader';
 import SettingContainer from '@/features/Setting/SettingContainer';
 import { useSettingsAnchorScroll } from '@/features/SettingsSearch/anchor';
@@ -31,6 +33,8 @@ interface SettingsContentProps {
 
 const SettingsContent = ({ mobile, activeTab }: SettingsContentProps) => {
   const enableBusinessFeatures = useServerConfigStore(serverConfigSelectors.enableBusinessFeatures);
+  const showLabs = useLabsSettingsVisible();
+  const subscriptionAccountsEnabled = useFeatureGateEnabled('subscriptionAccounts');
   const navigate = useWorkspaceAwareNavigate();
   const codingPlansTab = useCodingPlansTab();
   // The optional business tab is titled by its slot; the rest by static copy.
@@ -48,6 +52,18 @@ const SettingsContent = ({ mobile, activeTab }: SettingsContentProps) => {
       navigate(`/settings/${REDIRECT_MAP[activeTab]}`, { escape: true, replace: true });
     }
   }, [activeTab, navigate]);
+
+  // CUST-009: direct /settings/labs falls back to the first account tab.
+  useEffect(() => {
+    if (activeTab === SettingsTabs.Labs && !showLabs)
+      navigate(`/settings/${SettingsTabs.Appearance}`, { escape: true, replace: true });
+  }, [activeTab, navigate, showLabs]);
+
+  // CUST-030: a closed subscription accounts gate falls back the same way.
+  useEffect(() => {
+    if (activeTab === SettingsTabs.SubscriptionAccounts && !subscriptionAccountsEnabled)
+      navigate(`/settings/${SettingsTabs.Appearance}`, { escape: true, replace: true });
+  }, [activeTab, navigate, subscriptionAccountsEnabled]);
 
   const renderComponent = (tab: string) => {
     const Component = componentMap[tab as keyof typeof componentMap] || componentMap.appearance;
@@ -81,6 +97,8 @@ const SettingsContent = ({ mobile, activeTab }: SettingsContentProps) => {
   };
 
   if (activeTab && REDIRECT_MAP[activeTab]) return null;
+  if (activeTab === SettingsTabs.Labs && !showLabs) return null;
+  if (activeTab === SettingsTabs.SubscriptionAccounts && !subscriptionAccountsEnabled) return null;
 
   if (mobile) {
     return activeTab ? renderComponent(activeTab) : renderComponent(SettingsTabs.Profile);

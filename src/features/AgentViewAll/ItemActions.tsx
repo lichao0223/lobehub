@@ -136,13 +136,14 @@ ActionsDropdown.displayName = 'ActionsDropdown';
 const AgentItemActions = memo<ItemActionsProps>(({ anchor, item, ...rest }) => {
   const { t } = useTranslation('common');
   const { openCreateGroupModal } = useAgentModal();
-  const { id, pinned, slug, userId, visibility } = item;
+  const { externalSource, id, pinned, slug, userId, visibility } = item;
 
   const handleOpenCreateGroupModal = useCallback(() => {
     openCreateGroupModal(id, visibility);
   }, [id, openCreateGroupModal, visibility]);
 
   const getAgentMenu = useAgentDropdownMenu({
+    externalSource,
     group: undefined,
     id,
     labels: item.labels,

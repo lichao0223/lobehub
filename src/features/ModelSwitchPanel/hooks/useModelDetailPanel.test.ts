@@ -248,6 +248,22 @@ describe('useModelDetailPanel', () => {
     expect(result.current.hasAbilities).toBe(true);
   });
 
+  it.each(['image', 'video', 'audio'] as const)(
+    'does not report chat abilities for generation models (%s)',
+    (pricingMode) => {
+      const { result } = renderModelDetailPanelHook({
+        enabledList: createEnabledList('lobehub', basePricing, {
+          abilities: { functionCall: true, reasoning: true, vision: true },
+        }),
+        pricingMode,
+      });
+
+      expect(result.current.model?.id).toBe('test-model');
+      expect(result.current.enabledAbilities).toEqual([]);
+      expect(result.current.hasAbilities).toBe(false);
+    },
+  );
+
   it('updates expanded detail sections', () => {
     const { result } = renderModelDetailPanelHook();
 

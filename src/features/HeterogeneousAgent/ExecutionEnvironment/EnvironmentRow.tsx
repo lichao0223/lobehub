@@ -8,8 +8,9 @@ import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { WorkingDirectoryMenu } from '@/features/ChatInput/ControlBar/WorkingDirectoryMenu';
+import { useScopedDeviceList } from '@/features/DeviceManager/useScopedDeviceList';
 import { useWorkspaceAwareNavigate } from '@/features/Workspace/useWorkspaceAwareNavigate';
-import { useDeviceList } from '@/store/device';
+import { useAgentStore } from '@/store/agent';
 import { densityTokens } from '@/styles/density.stylex';
 
 import DeviceCliNotice from './DeviceCliNotice';
@@ -74,8 +75,9 @@ const EnvironmentRow = ({
   const { t } = useTranslation(['setting', 'device']);
   const selectId = useId();
   const navigate = useWorkspaceAwareNavigate();
-  const targetName = useTargetName();
-  const { data: devices } = useDeviceList();
+  const targetName = useTargetName(agentId);
+  const isWorkspaceAgent = useAgentStore((s) => Boolean(s.agentMap[agentId]?.workspaceId));
+  const { data: devices } = useScopedDeviceList(isWorkspaceAgent ? 'workspace' : 'personal');
   const pick = useEnvironmentPick(agentId, scope, value ?? 'follow');
   const directory = useAgentDefaultWorkingDirectory({
     agentId,
@@ -178,6 +180,7 @@ const EnvironmentRow = ({
             device={device}
             key={`${device.deviceId}:${providerType}`}
             providerType={providerType}
+            scope={isWorkspaceAgent ? 'workspace' : 'personal'}
           />
         ) : null}
       </Flexbox>

@@ -32,7 +32,7 @@ const TEXT_PLACEHOLDER = /\{\{\s*text\s*\}\}/g;
  * literal instead of being read as replacement patterns.
  */
 const applyTemplate = (templateText: string, text: string): string =>
-  templateText.replace(TEXT_PLACEHOLDER, () => text);
+  templateText.replaceAll(TEXT_PLACEHOLDER, () => text);
 
 /**
  * Input Template Processor

@@ -16,6 +16,7 @@ import useSWRMutation from 'swr/mutation';
 
 import { useGroupTemplates } from '@/components/ChatGroupWizard/templates';
 import { DEFAULT_CHAT_GROUP_CHAT_CONFIG } from '@/const/settings';
+import { useFeatureGateEnabled } from '@/features/AdminConsole/FeatureGates/useFeatureGates';
 import { useOpenCreateAgentModal } from '@/features/AgentIdentityModal/useOpenCreateAgentModal';
 import { useOptionalAgentModal } from '@/features/HomeSidebar/Body/Agent/ModalProvider';
 import { docsPagePath } from '@/features/ResourceHome/paths';
@@ -53,6 +54,11 @@ export const useCreateMenuItems = () => {
   const navigate = useWorkspaceAwareNavigate();
   const groupTemplates = useGroupTemplates();
   const { allowed: canCreate } = usePermission('create_content');
+  // Admin feature gates (CUST-030): a closed gate removes the entry instead
+  // of disabling it. `createAgent` covers every agent/group-creation item;
+  // "add from marketplace" also needs the marketplace gate open.
+  const showCreateAgent = useFeatureGateEnabled('createAgent');
+  const showMarketplace = useFeatureGateEnabled('marketplace');
 
   const [addGroup, refreshAgentList, switchToGroup] = useHomeStore((s) => [
     s.addGroup,
@@ -216,27 +222,33 @@ export const useCreateMenuItems = () => {
    * Create agent menu item
    */
   const createAgentMenuItem = useCallback(
-    (options?: CreateAgentOptions): MenuItem => ({
-      icon: <Icon icon={BotIcon} />,
-      disabled: !canCreate,
-      // Key needs to vary by visibility so the public and private "New
-      // Agent" entries can coexist (e.g. if a future menu lists both).
-      key: options?.visibility === 'private' ? 'newPrivateAgent' : 'newAgent',
-      label: t('newAgent'),
-      sfSymbol: 'plus.bubble',
-      onClick: (info) => {
-        info.domEvent?.stopPropagation();
-        openCreateAgentModal(options);
-      },
-    }),
-    [canCreate, t, openCreateAgentModal],
+    (options?: CreateAgentOptions): MenuItem | null => {
+      if (!showCreateAgent) return null;
+
+      return {
+        icon: <Icon icon={BotIcon} />,
+        disabled: !canCreate,
+        // Key needs to vary by visibility so the public and private "New
+        // Agent" entries can coexist (e.g. if a future menu lists both).
+        key: options?.visibility === 'private' ? 'newPrivateAgent' : 'newAgent',
+        label: t('newAgent'),
+        sfSymbol: 'plus.bubble',
+        onClick: (info) => {
+          info.domEvent?.stopPropagation();
+          openCreateAgentModal(options);
+        },
+      };
+    },
+    [canCreate, t, openCreateAgentModal, showCreateAgent],
   );
 
   /**
    * Add market agent menu item
    */
-  const createMarketAgentMenuItem = useCallback(
-    (): MenuItem => ({
+  const createMarketAgentMenuItem = useCallback((): MenuItem | null => {
+    if (!showCreateAgent || !showMarketplace) return null;
+
+    return {
       icon: <Icon icon={Store} />,
       disabled: !canCreate,
       key: 'addAgentFromMarket',
@@ -248,27 +260,30 @@ export const useCreateMenuItems = () => {
 
         navigate('/marketplace/agent');
       },
-    }),
-    [canCreate, navigate, t],
-  );
+    };
+  }, [canCreate, navigate, t, showCreateAgent, showMarketplace]);
 
   /**
    * Open the complete Agent list, where shared Agents can be added to the
    * caller's sidebar without mutating the Agent itself.
    */
   const createAgentListMenuItem = useCallback(
-    (options?: { visibility?: 'private' | 'public' }): MenuItem => ({
-      icon: <Icon icon={ListPlusIcon} />,
-      key: options?.visibility === 'private' ? 'addPrivateAgentFromList' : 'addAgentFromList',
-      label: t('addAgentFromList'),
-      sfSymbol: 'list.bullet',
-      onClick: (info) => {
-        info.domEvent?.stopPropagation();
-        // Land the view-all page on the tab matching the caller's bucket.
-        navigate(options?.visibility === 'private' ? '/agents?tab=private' : '/agents');
-      },
-    }),
-    [navigate, t],
+    (options?: { visibility?: 'private' | 'public' }): MenuItem | null => {
+      if (!showCreateAgent) return null;
+
+      return {
+        icon: <Icon icon={ListPlusIcon} />,
+        key: options?.visibility === 'private' ? 'addPrivateAgentFromList' : 'addAgentFromList',
+        label: t('addAgentFromList'),
+        sfSymbol: 'list.bullet',
+        onClick: (info) => {
+          info.domEvent?.stopPropagation();
+          // Land the view-all page on the tab matching the caller's bucket.
+          navigate(options?.visibility === 'private' ? '/agents?tab=private' : '/agents');
+        },
+      };
+    },
+    [navigate, t, showCreateAgent],
   );
 
   /**
@@ -276,27 +291,31 @@ export const useCreateMenuItems = () => {
    * Creates an empty group and navigates to its profile page
    */
   const createGroupChatMenuItem = useCallback(
-    (options?: CreateAgentOptions): MenuItem => ({
-      icon: <Icon icon={GroupBotSquareIcon} />,
-      disabled: !canCreate,
-      key: options?.visibility === 'private' ? 'newPrivateGroupChat' : 'newGroupChat',
-      label: t('newGroupChat'),
-      sfSymbol: 'person.2',
-      onClick: async (info) => {
-        info.domEvent?.stopPropagation();
-        if (!canCreate) return;
+    (options?: CreateAgentOptions): MenuItem | null => {
+      if (!showCreateAgent) return null;
 
-        if (openCreateModal) {
-          openCreateModal('group', {
-            ...(options?.groupId ? { groupId: options.groupId } : {}),
-            ...(options?.visibility ? { visibility: options.visibility } : {}),
-          });
-        } else {
-          await createEmptyGroup(options);
-        }
-      },
-    }),
-    [canCreate, t, createEmptyGroup, openCreateModal],
+      return {
+        icon: <Icon icon={GroupBotSquareIcon} />,
+        disabled: !canCreate,
+        key: options?.visibility === 'private' ? 'newPrivateGroupChat' : 'newGroupChat',
+        label: t('newGroupChat'),
+        sfSymbol: 'person.2',
+        onClick: async (info) => {
+          info.domEvent?.stopPropagation();
+          if (!canCreate) return;
+
+          if (openCreateModal) {
+            openCreateModal('group', {
+              ...(options?.groupId ? { groupId: options.groupId } : {}),
+              ...(options?.visibility ? { visibility: options.visibility } : {}),
+            });
+          } else {
+            await createEmptyGroup(options);
+          }
+        },
+      };
+    },
+    [canCreate, t, createEmptyGroup, openCreateModal, showCreateAgent],
   );
 
   /**
@@ -389,18 +408,23 @@ export const useCreateMenuItems = () => {
    * so users had no visible entry to `/marketplace/agent`.
    */
   const createTopLevelMenuItems = useCallback((): ItemType[] => {
+    // Closed gate: the caller hides its "+" trigger instead of rendering an
+    // empty menu (CUST-030).
+    if (!showCreateAgent) return [];
+
     return [
       createAgentMenuItem(),
       createGroupChatMenuItem(),
       { type: 'divider' as const },
       createAgentListMenuItem(),
       createMarketAgentMenuItem(),
-    ];
+    ].filter(Boolean) as ItemType[];
   }, [
     createAgentListMenuItem,
     createAgentMenuItem,
     createGroupChatMenuItem,
     createMarketAgentMenuItem,
+    showCreateAgent,
   ]);
 
   return {

@@ -22,6 +22,11 @@ const mocks = vi.hoisted(() => ({
   listActiveAgentTargets: vi.fn(),
   listEligibleUsers: vi.fn(),
   modelConstructor: vi.fn(),
+  resolveNightlyReviewGate: vi.fn(),
+}));
+
+vi.mock('@/business/server/adminConsole/labs', () => ({
+  resolveNightlyReviewGate: mocks.resolveNightlyReviewGate,
 }));
 
 vi.mock('@/database/models/agentSignal/nightlyReview', () => ({
@@ -62,6 +67,9 @@ const createDeps = () => ({
 
 beforeEach(() => {
   vi.clearAllMocks();
+  // `user` mode (the upstream default) keeps the per-user SQL filter.
+  mocks.resolveNightlyReviewGate.mockResolvedValue(undefined);
+  mocks.listEligibleUsers.mockResolvedValue([]);
 });
 
 afterEach(() => {
@@ -465,6 +473,42 @@ describe('nightlyReviewScheduleService', () => {
           userId: 'user-1',
         },
         { delaySeconds: 0 },
+      );
+    });
+
+    // CUST-009: in admin-managed Labs mode the switch is deployment-wide and
+    // leaves the per-user SQL predicate to the model's degraded branch.
+    it('passes the admin-enabled deployment switch to the user query', async () => {
+      mocks.resolveNightlyReviewGate.mockResolvedValue(true);
+
+      await createServerNightlyReviewScheduleService({} as LobeChatDatabase).listEligibleUsersPage({
+        limit: 10,
+      });
+
+      expect(mocks.listEligibleUsers).toHaveBeenCalledWith(
+        expect.objectContaining({ nightlyReviewEnabled: true }),
+      );
+    });
+
+    it('passes the admin-disabled deployment switch to the user query', async () => {
+      mocks.resolveNightlyReviewGate.mockResolvedValue(false);
+
+      await createServerNightlyReviewScheduleService({} as LobeChatDatabase).listEligibleUsersPage({
+        limit: 10,
+      });
+
+      expect(mocks.listEligibleUsers).toHaveBeenCalledWith(
+        expect.objectContaining({ nightlyReviewEnabled: false }),
+      );
+    });
+
+    it('keeps the per-user filter in user mode', async () => {
+      await createServerNightlyReviewScheduleService({} as LobeChatDatabase).listEligibleUsersPage({
+        limit: 10,
+      });
+
+      expect(mocks.listEligibleUsers).toHaveBeenCalledWith(
+        expect.objectContaining({ nightlyReviewEnabled: undefined }),
       );
     });
   });

@@ -3,7 +3,7 @@
 import { isDesktop } from '@lobechat/const';
 import { HETEROGENEOUS_TYPE_LABELS } from '@lobechat/heterogeneous-agents';
 import type { DeviceExecutionTarget, DeviceListItem } from '@lobechat/types';
-import { agentDisplayName, isManagedCloudDevice } from '@lobechat/types';
+import { isManagedCloudDevice } from '@lobechat/types';
 import { Button, Flexbox, Icon, Popover, Tag, toast, Tooltip } from '@lobehub/ui';
 import { cssVar } from '@lobehub/ui/stylex/cssVar.stylex';
 import * as stylex from '@stylexjs/stylex';
@@ -18,7 +18,6 @@ import {
 import { memo, type ReactNode, useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import ManagedDeviceCreateEntry from '@/business/client/features/ManagedDeviceCreateEntry';
 import InstantSwitch from '@/components/InstantSwitch';
 import { ICON_SIZE } from '@/const/iconSize';
 import { DOWNLOAD_URL } from '@/const/url';
@@ -28,7 +27,6 @@ import {
   useClearExecutionTargetOverride,
   useSelectExecutionTarget,
 } from '@/features/ChatInput/hooks/useSelectExecutionTarget';
-import { resolveAgentManagedDeviceVisibility } from '@/features/DeviceManager/BindAgent';
 import DeviceLoadMeter, { useDeviceLoad } from '@/features/DeviceManager/DeviceLoadMeter';
 import {
   devicePoolForAgent,
@@ -38,7 +36,6 @@ import {
 } from '@/features/ExecutionTargetPicker';
 import { getPrivateDeviceBlock } from '@/features/HeterogeneousAgent/ExecutionEnvironment/heteroTargetSelection';
 import { useExecutionScope } from '@/features/HeterogeneousAgent/ExecutionEnvironment/useExecutionScope';
-import { useAgentManagementAccess } from '@/features/ResourcePermission/useAgentManagementAccess';
 import { useWorkspaceAwareNavigate } from '@/features/Workspace/useWorkspaceAwareNavigate';
 import {
   isExecutionTargetUnselected,
@@ -52,7 +49,7 @@ import { useLocalMachineDeviceIds } from '@/hooks/useLocalMachineDeviceIds';
 import { deviceService } from '@/services/device';
 import { localFileService } from '@/services/electron/localFileService';
 import { useAgentStore } from '@/store/agent';
-import { useDeviceList } from '@/store/device';
+import { useAllWorkspacesDeviceList, useDeviceList } from '@/store/device';
 import { useElectronStore } from '@/store/electron';
 import { densityTokens } from '@/styles/density.stylex';
 
@@ -213,26 +210,16 @@ const HeteroDeviceSwitcher = memo<HeteroDeviceSwitcherProps>(({ agentId, placeme
   const agentWorkspaceId = useAgentStore((s) => s.agentMap[agentId]?.workspaceId);
   const isWorkspaceAgent = Boolean(agentWorkspaceId);
   const agentVisibility = useAgentStore((s) => s.agentMap[agentId]?.visibility);
-  const agentDefaultDeviceName = useAgentStore((s) =>
-    s.agentMap[agentId] ? agentDisplayName(s.agentMap[agentId], '') || undefined : undefined,
-  );
   // The stored (shared) policy, not the effective one: the effective config
   // drops the policy for a private Agent's owner, for whom it is dormant.
   const sharedSelectionPolicy = useAgentStore(
     (s) => s.agentMap[agentId]?.agencyConfig?.executionTargetSelectionPolicy,
   );
-  const { canManageAgent } = useAgentManagementAccess(agentId);
   const scopeView = useExecutionScope(agentId);
   const pickScope = scopeView.scoped ? scopeView.scope : undefined;
   // Editing everyone else's default while on an own pick: the caller's open
   // topic and folders stay where they are.
   const editsOthersDefault = pickScope === 'workspace' && scopeView.hasOverride;
-  const createManagedVisibility = resolveAgentManagedDeviceVisibility({
-    agentVisibility,
-    canManageAgent,
-    isWorkspaceAgent,
-    scope: pickScope,
-  });
 
   // Shared config merged with the caller's per-agent override —
   // the hook eagerly fetches the `workspaceUserSettings` bucket on mount so
@@ -259,13 +246,18 @@ const HeteroDeviceSwitcher = memo<HeteroDeviceSwitcherProps>(({ agentId, placeme
 
   // The device replica, partitioned by workspace: a reload paints the persisted
   // list first, so the chip names the bound device instead of "Unknown device".
+  // A personal agent reads the cross-workspace aggregate instead, so a machine
+  // shared to one of their workspaces is pickable without entering it; both
+  // hooks stay mounted and the aggregate is gated off for workspace agents.
+  const scopeDeviceList = useDeviceList();
+  const aggregateDeviceList = useAllWorkspacesDeviceList({ enabled: !isWorkspaceAgent });
   const {
     data: devices,
     error: deviceListError,
     isConfirmed: isDeviceListConfirmed,
     isValidating: isDeviceListValidating,
     mutate: refreshDevices,
-  } = useDeviceList();
+  } = isWorkspaceAgent ? scopeDeviceList : aggregateDeviceList;
 
   // The current machine's own gateway deviceId (desktop only): what a `local`
   // pick resolves to, so the topic tag can tell whether this topic runs here.
@@ -472,13 +464,14 @@ const HeteroDeviceSwitcher = memo<HeteroDeviceSwitcherProps>(({ agentId, placeme
   if (!canShowExecutionTarget) return null;
 
   // The picker splits by whether the caller is inside a workspace agent:
-  // - **Personal agent** — flat list of the caller's personal-scope devices
-  //   only; never `scope: 'workspace'` rows (no workspace context here).
+  // - **Personal agent** — own devices first, then the workspace devices the
+  //   caller can see (the server resolves the device's workspace from the
+  //   deviceId, so a shared machine picked here really runs). The two are
+  //   rendered as separate groups.
   // - **Workspace agent** — `Private` / `Workspace` groups by workspace-scope
-  //   visibility, dropping `scope: 'personal'`: personal devices run under a
-  //   different identity (`sha256(machineUUID + userId)` vs
-  //   `sha256(machineUUID + workspace:<id>)`), and the `local` chip already
-  //   covers "run on my machine" as a per-user override.
+  //   visibility, dropping `scope: 'personal'`: those run under a different
+  //   identity, and the `local` chip already covers "run on my machine" as a
+  //   per-user override.
   //
   // Naming — Personal is reserved for the account-tier concept; workspace
   // groupings say Private/Workspace (私人/工作区) instead.
@@ -528,6 +521,10 @@ const HeteroDeviceSwitcher = memo<HeteroDeviceSwitcherProps>(({ agentId, placeme
   const personalOnlyDevices = isWorkspaceAgent ? [] : personal;
   const personalCloudDevices = personalOnlyDevices.filter(isManagedCloudDevice);
   const personalOwnDevices = personalOnlyDevices.filter((d) => !isManagedCloudDevice(d));
+  // Personal mode lists every reachable workspace device as one "Workspace"
+  // group (cloud machines included): the caller picked a machine, and the
+  // workspace it belongs to is the group.
+  const personalWorkspaceDevices = isWorkspaceAgent ? [] : [...privateWorkspace, ...workspace];
   // Workspace agents always render the Private / Workspace group split (even
   // when one side is empty — the labels tell the user which pool they're
   // looking at). Personal mode stays flat.
@@ -548,9 +545,6 @@ const HeteroDeviceSwitcher = memo<HeteroDeviceSwitcherProps>(({ agentId, placeme
     rowCount: deviceRows.length,
   });
   const isPoolEmpty = poolStatus === 'empty';
-  const hasCloudMachine = deviceRows.some(isManagedCloudDevice);
-  const showCloudMachineCard =
-    !hasCloudMachine && poolStatus !== 'loading' && poolStatus !== 'error';
   // On web with no device, the prominent download card below replaces the small
   // header link — avoid showing the same CTA twice. Workspace agents get the
   // enroll hint instead: downloading the desktop app wouldn't help until the
@@ -700,23 +694,6 @@ const HeteroDeviceSwitcher = memo<HeteroDeviceSwitcherProps>(({ agentId, placeme
     />
   );
 
-  // Owning a cloud machine already hides the create card below, so the way to
-  // another one sits at the foot of the cloud machines submenu: the new machine
-  // joins the same pool and the conversation switches to it once created.
-  const cloudMachineCreateFooter = (
-    <ManagedDeviceCreateEntry
-      defaultName={agentDefaultDeviceName}
-      placement={'menuFooter'}
-      scope={isWorkspaceAgent ? 'workspace' : 'personal'}
-      surface={'chat_switcher'}
-      visibility={createManagedVisibility}
-      onBeforeOpen={() => setOpen(false)}
-      onCreated={(created) => {
-        void handleSelect('device', created.deviceId);
-      }}
-    />
-  );
-
   const content = (
     <Flexbox style={{ maxWidth: 280, minWidth: 240 }}>
       <div {...stylex.props(styles.header)}>
@@ -815,11 +792,6 @@ const HeteroDeviceSwitcher = memo<HeteroDeviceSwitcherProps>(({ agentId, placeme
           icon={<ExecutionTargetIcon target={'sandbox'} />}
           label={t('heteroAgent.executionTarget.sandbox')}
           testId={'cloud-sandbox-row'}
-          badge={
-            <Tag color={'green'} size={'small'} style={{ flex: 'none' }}>
-              {t('heteroAgent.executionTarget.sandboxFreeTag')}
-            </Tag>
-          }
           onClick={() => void handleSelectSandbox()}
         />
       ) : (
@@ -895,7 +867,6 @@ const HeteroDeviceSwitcher = memo<HeteroDeviceSwitcherProps>(({ agentId, placeme
         <DeviceGroupSubmenu
           activeDeviceId={activeDeviceId}
           devices={workspaceCloudDevices}
-          footer={cloudMachineCreateFooter}
           kind={'cloud'}
           label={t('heteroAgent.executionTarget.cloudMachinesGroup')}
           renderDevice={(d) =>
@@ -930,7 +901,6 @@ const HeteroDeviceSwitcher = memo<HeteroDeviceSwitcherProps>(({ agentId, placeme
         <DeviceGroupSubmenu
           activeDeviceId={activeDeviceId}
           devices={personalCloudDevices}
-          footer={cloudMachineCreateFooter}
           kind={'cloud'}
           label={t('heteroAgent.executionTarget.cloudMachinesGroup')}
           renderDevice={renderDeviceRow}
@@ -947,6 +917,17 @@ const HeteroDeviceSwitcher = memo<HeteroDeviceSwitcherProps>(({ agentId, placeme
               ? 'heteroAgent.executionTarget.otherDevicesGroup'
               : 'heteroAgent.executionTarget.myDevicesGroup',
           )}
+        />
+      ) : null}
+      {/* Personal mode: one row per pool — own devices above, the machines the
+          caller's workspaces share below. */}
+      {!showDeviceGroups && personalWorkspaceDevices.length > 0 ? (
+        <DeviceGroupSubmenu
+          activeDeviceId={activeDeviceId}
+          devices={personalWorkspaceDevices}
+          kind={'workspace'}
+          label={t('heteroAgent.executionTarget.workspaceGroup')}
+          renderDevice={renderDeviceRow}
         />
       ) : null}
       {poolStatus === 'loading' ? (
@@ -974,21 +955,6 @@ const HeteroDeviceSwitcher = memo<HeteroDeviceSwitcherProps>(({ agentId, placeme
             cmd: `lh connect --workspace ${agentWorkspaceId}`,
           })}
         </div>
-      ) : null}
-      {/* Highlight Cloud Machine whenever the user has none yet — positioned
-          above desktop download on web so cloud conversion leads the flow. */}
-      {showCloudMachineCard ? (
-        <ManagedDeviceCreateEntry
-          defaultName={agentDefaultDeviceName}
-          placement={'menu'}
-          scope={isWorkspaceAgent ? 'workspace' : 'personal'}
-          surface={'chat_switcher'}
-          visibility={createManagedVisibility}
-          onBeforeOpen={() => setOpen(false)}
-          onCreated={(created) => {
-            void handleSelect('device', created.deviceId);
-          }}
-        />
       ) : null}
       {/* On web with no remote device, guide the user to the desktop app (which
           unlocks local execution + `lh connect`) rather than a muted dead-end. */}

@@ -29,7 +29,11 @@ vi.mock('@/libs/trpc/lambda/middleware', () => ({
   serverDatabase: async (opts: any) => opts.next({ ctx: { ...opts.ctx, serverDB: {} } }),
 }));
 vi.mock('@/database/models/device', () => ({
-  DeviceModel: class {},
+  // The fork's deviceProcedure resolves a named deviceId through
+  // `findEnrollmentsWithCallerRole`; an empty result keeps every id personal.
+  DeviceModel: class {
+    findEnrollmentsWithCallerRole = async () => [];
+  },
   ManagedDeviceRegistrationConflictError: class extends Error {},
   WorkspaceDevicePrivateConflictError: class extends Error {},
 }));

@@ -3,11 +3,16 @@ import debug from 'debug';
 
 import { appEnv } from '@/envs/app';
 import { signHeteroOperationJWT, signUserJWT } from '@/libs/trpc/utils/internalJwt';
+import { heteroOperationCapabilities } from '@/server/services/aiAgent/pipeline/heteroOperationCapabilities';
+import { buildTfsCliDispatch } from '@/server/services/tfs/cliShim';
 import { isDev } from '@/utils/env';
 
 import { buildCliShimCommand, shellSingleQuote } from './cliShim';
 
 const log = debug('lobe-server:lh-command');
+
+/** npm package the `lh` shim runs. Fork publishes its own build. */
+export const LH_CLI_PACKAGE = '@lichao0223/lobehub-cli';
 
 /** Error surfaced when an Agent Share visitor's sandbox command tries to invoke the `lh` CLI. */
 export const SHARE_VISITOR_LH_BLOCKED_MESSAGE =
@@ -158,17 +163,27 @@ const DEVICE_RUN_TOKEN_TTL = '1h';
  * drives) and when there is no operation to bind it to. A signing failure is
  * logged, not thrown: the command runs as before, and only `lh` reports the
  * missing sign-in.
+ *
+ * The capability set is a user turn's ({@link heteroOperationCapabilities}):
+ * a device run answers a person's message, so `lh goal plan|report`
+ * (`goal:manage`) and `lh work` (`work:write`) have to work there too, and a
+ * Task run additionally files into its own verification round
+ * (`acceptance:evidence`). `caller:act` is always included — without it the
+ * CLI is refused on every ordinary user route.
  */
 export const signDeviceRunToken = async ({
   deviceId,
   operationId,
   shareVisitor,
+  taskId,
   userId,
   workspaceId,
 }: {
   deviceId?: string;
   operationId?: string;
   shareVisitor?: boolean;
+  /** Present for a Task run, which may file evidence into its own round. */
+  taskId?: string;
   userId?: string;
   workspaceId?: string;
 }): Promise<string | undefined> => {
@@ -176,7 +191,7 @@ export const signDeviceRunToken = async ({
 
   try {
     return await signHeteroOperationJWT({
-      capabilities: ['caller:act', 'work:write'],
+      capabilities: heteroOperationCapabilities(undefined, { taskId, userTurn: true }),
       deviceId,
       expiresIn: DEVICE_RUN_TOKEN_TTL,
       operationId,
@@ -233,10 +248,10 @@ const lhWrapperBody = (envAssignments: string) =>
     `  lh_bin=$(npx --yes --package="$lh_spec" "$@" --call 'command -v lh' 2>>"$lh_log" </dev/null) &&`,
     '    case $lh_bin in /*/node_modules/.bin/lh) [ -x "$lh_bin" ] ;; *) false ;; esac',
     '}',
-    'if ! lh_resolve @lobehub/cli; then',
-    '  if lh_latest=$(npm view @lobehub/cli version --fetch-retries=0 --fetch-timeout=10000 2>>"$lh_log" </dev/null) &&',
-    '    lh_resolve "@lobehub/cli@<$lh_latest" --fetch-retries=0 --fetch-timeout=20000; then',
-    '    echo "lh: @lobehub/cli@$lh_latest cannot be downloaded from npm yet; using the release before it" >&2',
+    `if ! lh_resolve ${LH_CLI_PACKAGE}; then`,
+    `  if lh_latest=$(npm view ${LH_CLI_PACKAGE} version --fetch-retries=0 --fetch-timeout=10000 2>>"$lh_log" </dev/null) &&`,
+    '    lh_resolve "' + LH_CLI_PACKAGE + '@<$lh_latest" --fetch-retries=0 --fetch-timeout=20000; then',
+    '    echo "lh: ' + LH_CLI_PACKAGE + '@$lh_latest cannot be downloaded from npm yet; using the release before it" >&2',
     '  else',
     '    cat "$lh_log" >&2; rm -f "$lh_log"; exit 1',
     '  fi',
@@ -352,17 +367,21 @@ export const preprocessLhCommand = async (
       ...(operationId ? [`LOBEHUB_OPERATION_ID=${shellSingleQuote(operationId)}`] : []),
     ].join(' ');
 
+    // Upstream factored the shim builder out of this file; the fork's `lh tfs git`
+    // dispatch rides in as the wrapper's pre-`exec` preamble, so a command that
+    // mentions tfs still gets it and everything else is unchanged.
     const finalCommand = buildCliShimCommand({
       command,
       dirVar: LH_SHIM_DIR_VAR,
       eofMarker: LH_SHIM_EOF,
       failureMessage: 'lh: could not set up LobeHub CLI credentials',
-      // Functions resolve before PATH, so an inline `PATH=… lh` still reaches
-      // the wrapper; everything run as a program finds it on PATH instead.
       functionShim: true,
       maxWrapperSeconds: LH_WRAPPER_MAX_SECONDS,
       name: 'lh',
-      wrapperBody: lhWrapperBody(envAssignments),
+      wrapperBody: [
+        ...(/\btfs\b/.test(command) ? [buildTfsCliDispatch(envAssignments)] : []),
+        lhWrapperBody(envAssignments),
+      ].join('\n'),
     });
 
     log(

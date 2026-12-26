@@ -4,10 +4,11 @@ import { getWorkingDirEffectivePath, getWorkingDirSourcePath } from '@lobechat/t
 import { useCallback } from 'react';
 
 import { useMigrateDeviceRecents } from '@/features/ChatInput/ControlBar/useMigrateDeviceRecents';
+import { useScopedDeviceList } from '@/features/DeviceManager/useScopedDeviceList';
 import { usePermission } from '@/hooks/usePermission';
 import { useAgentStore } from '@/store/agent';
 import { agentByIdSelectors } from '@/store/agent/selectors';
-import { useDeviceList, useDeviceStore } from '@/store/device';
+import { useDeviceStore } from '@/store/device';
 import { getElectronStoreState, useElectronStore } from '@/store/electron';
 
 import {
@@ -45,7 +46,11 @@ export const useAgentDefaultWorkingDirectory = ({
   const updateAgentConfigById = useAgentStore((s) => s.updateAgentConfigById);
   const updateAgentRuntimeEnvConfigById = useAgentStore((s) => s.updateAgentRuntimeEnvConfigById);
 
-  const { data: devices, isConfirmed } = useDeviceList();
+  // Same list the environment picker offered the device from: a personal agent
+  // may have picked a machine a workspace shared with them.
+  const { data: devices, isConfirmed } = useScopedDeviceList(
+    isWorkspaceAgent ? 'workspace' : 'personal',
+  );
   const recordPickedWorkingDir = useDeviceStore((s) => s.recordPickedWorkingDir);
   const currentDeviceId = useElectronStore((s) => s.gatewayDeviceInfo?.deviceId);
 

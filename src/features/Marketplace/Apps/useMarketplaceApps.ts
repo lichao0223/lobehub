@@ -5,6 +5,7 @@ import { useFeishuCliConnection } from '@/features/Connectors/FeishuCliConnect';
 import { CONNECTOR_PAGE_IDS } from '@/features/Integrations/connectorPage';
 import { useLinearConnections } from '@/features/Integrations/useLinearIntegration';
 import { buildIntegrationItems } from '@/features/Settings/skill/features/connectorSections';
+import { useTfsConnection } from '@/features/Tfs/useTfsConnection';
 import { integrationActions, integrationSelectors, useIntegrationStore } from '@/store/integration';
 import { messengerActions, messengerSelectors, useMessengerStore } from '@/store/messenger';
 import { serverConfigSelectors, useServerConfigStore } from '@/store/serverConfig';
@@ -31,6 +32,7 @@ export const useMarketplaceApps = () => {
   const installations = useMessengerStore(messengerSelectors.installations);
   const github = useIntegrationStore(integrationSelectors.scmInstallations);
   const platformsSettled = useMessengerStore(messengerSelectors.isPlatformsSettled);
+  const tfs = useTfsConnection();
 
   const useComposio = useToolStore((s) => s.useFetchUserComposioConnections);
   const useLobehub = useToolStore((s) => s.useFetchLobehubSkillConnections);
@@ -76,6 +78,8 @@ export const useMarketplaceApps = () => {
     installedChannels: new Set(installations?.map((s) => s.platform)),
     isOfficialMcpConnected: (id) => connectedOfficialIds.has(id),
     linkedChannels: new Set(links?.map((s) => s.platform)),
+    // Fork-only: drives the TFS card's "manage" label and the connected view.
+    tfsConnected: Boolean(tfs.connection?.identity),
     officialMcpServers: OFFICIAL_MCP_SERVERS,
     tools,
   });

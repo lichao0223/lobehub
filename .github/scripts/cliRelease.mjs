@@ -29,6 +29,22 @@ function compare(a, b) {
 /** Pure release decisions; tags reserve versions even while npm is processing. */
 export async function planRelease({ sourceVersion, metadata, reservations, sha, isAncestor }) {
   parts(sourceVersion);
+  const ordered = [...reservations].sort((a, b) => compare(b.version, a.version));
+  if (metadata?.unpublished) {
+    const existing = ordered.find((entry) => entry.sha === sha);
+    if (existing) return { publish: true, version: existing.version, reserved: true };
+    for (const entry of ordered) {
+      if (entry.sha !== sha && (await isAncestor(sha, entry.sha))) {
+        return { publish: false, reason: 'A newer source commit already has a release reservation' };
+      }
+      if (entry.sha !== sha) {
+        throw new Error(
+          `Release ${entry.version} (${entry.sha}) is unfinished; rerun its original workflow first`,
+        );
+      }
+    }
+    return { publish: true, version: sourceVersion, reserved: false };
+  }
   if (!metadata.versions || !metadata['dist-tags']?.latest) {
     throw new Error('Registry response is missing versions or latest');
   }
@@ -38,7 +54,6 @@ export async function planRelease({ sourceVersion, metadata, reservations, sha, 
     throw new Error('Registry latest is missing from versions');
   }
   const newest = versions.sort(compare).at(-1);
-  const ordered = [...reservations].sort((a, b) => compare(b.version, a.version));
   const existing = ordered.find((entry) => entry.sha === sha);
   if (existing) {
     const published = metadata.versions[existing.version];
@@ -95,7 +110,15 @@ export async function verifyPublication({
   attempts = 60,
 }) {
   for (let attempt = 0; attempt < attempts; attempt++) {
-    const metadata = await read(name);
+    let metadata;
+    try {
+      metadata = await read(name);
+    } catch (error) {
+      if (!(error instanceof Error) || error.message !== 'Registry lookup failed: HTTP 404')
+        throw error;
+      if (attempt + 1 < attempts) await sleep(10_000);
+      continue;
+    }
     const published = metadata.versions?.[version];
     if (published) {
       if (published.gitHead !== sha) throw new Error(`Source mismatch for ${name}@${version}`);
@@ -131,7 +154,16 @@ export async function prepareRelease({ env = process.env, read = readRegistry } 
         return { version: tag.slice(tagPrefix.length), sha: commit };
       })
     : [];
-  const metadata = await read(pkg.name);
+  let metadata;
+  try {
+    metadata = await read(pkg.name);
+  } catch (error) {
+    if (error instanceof Error && error.message === 'Registry lookup failed: HTTP 404') {
+      metadata = { unpublished: true };
+    } else {
+      throw error;
+    }
+  }
   const plan = await planRelease({
     sourceVersion: pkg.version,
     metadata,
@@ -150,11 +182,16 @@ export async function prepareRelease({ env = process.env, read = readRegistry } 
   const outputs = [`publish=${plan.publish}`];
   if (plan.publish) {
     // Never strand a reserved version or suppress an intentional version bump.
+    // A brand-new package has no published version to diff against (fork: 404
+    // with no package metadata), so it always publishes with no baseline.
     const bypass =
-      plan.reserved || plan.version === pkg.version || env.CLI_FORCE_PUBLISH === 'true';
-    const version = metadata['dist-tags'].latest;
-    const { tarball, integrity } = metadata.versions[version].dist ?? {};
-    const baseline = bypass ? null : { version, tarball, integrity };
+      plan.reserved ||
+      plan.version === pkg.version ||
+      env.CLI_FORCE_PUBLISH === 'true' ||
+      metadata?.unpublished === true;
+    const version = metadata?.['dist-tags']?.latest;
+    const { tarball, integrity } = (version && metadata.versions[version].dist) || {};
+    const baseline = bypass || !version ? null : { version, tarball, integrity };
     outputs.push(`version=${plan.version}`, `baseline=${JSON.stringify(baseline)}`);
 
     // npm pack receives the generated version and explicit source identity.
@@ -198,7 +235,7 @@ async function artifactHashes(bytes, version) {
       let content = await readFile(file);
       if (name === 'package.json') {
         const pkg = JSON.parse(content);
-        if (pkg.name !== '@lobehub/cli' || pkg.version !== version)
+        if (pkg.name !== '@lichao0223/lobehub-cli' || pkg.version !== version)
           throw new Error('Unexpected CLI package');
         delete pkg.version;
         delete pkg.gitHead;
@@ -206,7 +243,10 @@ async function artifactHashes(bytes, version) {
       } else if (name === 'man/man1/lh.1') {
         content = content
           .toString()
-          .replace(`.TH LH 1 "" "@lobehub/cli ${version}"`, '.TH LH 1 "" "@lobehub/cli"');
+          .replace(
+            `.TH LH 1 "" "@lichao0223/lobehub-cli ${version}"`,
+            '.TH LH 1 "" "@lichao0223/lobehub-cli"',
+          );
       }
       const mode = (await stat(file)).mode & 0o777;
       hashes.set(name, `${mode}:${createHash('sha256').update(content).digest('hex')}`);
@@ -234,8 +274,8 @@ export async function packRelease({ cwd = 'apps/cli', env = process.env, request
     const changed = [...files].filter((file) => before.get(file) !== after.get(file));
     publish = changed.length > 0;
     summary = publish
-      ? `Changed since @lobehub/cli@${baseline.version}: ${changed.join(', ')}`
-      : `No effective changes since @lobehub/cli@${baseline.version}. Skipping the tag, npm and desktop OTA.`;
+      ? `Changed since @lichao0223/lobehub-cli@${baseline.version}: ${changed.join(', ')}`
+      : `No effective changes since @lichao0223/lobehub-cli@${baseline.version}. Skipping the tag, npm and desktop OTA.`;
   }
   console.log(summary);
   if (env.GITHUB_STEP_SUMMARY)

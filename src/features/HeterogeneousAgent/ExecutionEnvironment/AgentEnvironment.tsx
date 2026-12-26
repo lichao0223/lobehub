@@ -8,9 +8,10 @@ import { useTranslation } from 'react-i18next';
 
 import AsyncError from '@/components/AsyncError';
 import { buildAgentProfileTabPath } from '@/features/AgentProfileTabs/tabOptions';
+import { useScopedDeviceList } from '@/features/DeviceManager/useScopedDeviceList';
+import { useAgentStore } from '@/store/agent';
 import { useAgentSelectionPolicies } from '@/features/ResourcePermission/useAgentSelectionPolicies';
 import { useWorkspaceAwareNavigate } from '@/features/Workspace/useWorkspaceAwareNavigate';
-import { useDeviceList } from '@/store/device';
 
 import EnvironmentRow from './EnvironmentRow';
 import type { ScopedTarget } from './executionScope';
@@ -51,9 +52,10 @@ const AgentEnvironment = ({
 }: AgentEnvironmentProps) => {
   const { t } = useTranslation('setting');
   const navigate = useWorkspaceAwareNavigate();
-  const targetName = useTargetName();
+  const targetName = useTargetName(agentId);
   const { canEditPolicies } = useAgentSelectionPolicies(agentId);
-  const { error, mutate } = useDeviceList();
+  const isWorkspaceAgent = useAgentStore((s) => Boolean(s.agentMap[agentId]?.workspaceId));
+  const { error, mutate } = useScopedDeviceList(isWorkspaceAgent ? 'workspace' : 'personal');
   const { isPending } = executionTarget;
 
   const effective: ScopedTarget = {

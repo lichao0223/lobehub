@@ -1,3 +1,4 @@
+import { parseTfsRepository } from '@lobechat/utils/tfs';
 /**
  * Only what naming a repository needs. Typed structurally rather than against
  * either configuration type, because the stored shape and the service's own
@@ -7,6 +8,14 @@
 interface SourcedConfiguration {
   sources?: { kind?: string; url?: string }[];
 }
+
+export type RepositorySourceKind = 'github' | 'git' | 'tfs';
+
+export const repositorySourceKind = (url?: string): RepositorySourceKind => {
+  if (parseTfsRepository(url ?? '')) return 'tfs';
+  if (/^https:\/\/github\.com\//.test(url ?? '')) return 'github';
+  return 'git';
+};
 
 /**
  * The one repository an environment builds from, as `owner/name`.
@@ -18,7 +27,9 @@ interface SourcedConfiguration {
  */
 export const repositoryPath = (configuration?: SourcedConfiguration): string | undefined => {
   const url = configuration?.sources?.find((source) => source.kind === 'git')?.url;
-  const path = url?.replace(/^https:\/\/github\.com\//, '').replace(/\.git$/, '');
+  const path =
+    parseTfsRepository(url ?? '')?.fullName ??
+    url?.replace(/^https:\/\/github\.com\//, '').replace(/\.git$/, '');
 
   return path || undefined;
 };

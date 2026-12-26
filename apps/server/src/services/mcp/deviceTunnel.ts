@@ -9,6 +9,7 @@ import type { HttpMCPClientParams, McpTool, StdioMCPParams } from '@/libs/mcp/ty
 import { deviceGateway } from '@/server/services/deviceGateway';
 import {
   clientKindFromChannels,
+  type DevicePool,
   resolveMcpClientKinds,
 } from '@/server/services/deviceGateway/deviceChannels';
 import { resolveDeviceDispatchAuthorizationFailure } from '@/server/services/deviceGateway/dispatchAuthorization';
@@ -114,7 +115,16 @@ export const toGatewayMcpParams = (
 export interface McpDeviceTarget {
   clientKinds: DeviceClient[];
   deviceId: string;
-  /** The device's pool: a workspace device is addressed under its workspace. */
+  /**
+   * The principal pool this device is ADDRESSED through. Distinct from
+   * `workspaceId` on a personal run that reaches a machine shared into one of
+   * the caller's workspaces: the run is personal, the device's socket is not.
+   */
+  pool?: DevicePool;
+  /**
+   * The scope the call was routed within (MCP-app relay, delegation grant).
+   * Unset on a personal run, even when the device itself lives in a workspace.
+   */
   workspaceId?: string;
 }
 
@@ -142,13 +152,28 @@ export const findPersonalMcpDevice = async (
       if (!device.online) continue;
       const clientKind = clientKindFromChannels(device.channels);
       if (clientKind === 'unknown') continue;
+      // Address the pool the SCOPED read found this device in, not `undefined`:
+      // a machine shared into one of the caller's workspaces is listed in the
+      // personal scope, but its socket lives under `workspace:<id>`, so the
+      // capability probe would ask a pool that never holds it and read as an
+      // old CLI (T-360).
       const clientKinds = await resolveMcpClientKinds(
         userId,
         device.deviceId,
-        undefined,
+        device.workspaceId,
         clientKind,
       );
-      if (clientKinds) return { clientKinds, deviceId: device.deviceId };
+      if (clientKinds) {
+        // `pool`, not `workspaceId`: `workspaceId` keeps its old meaning ("the
+        // scope this call was routed within", used for MCP-app relay and the
+        // delegation grant), while `pool` is the principal this device is
+        // ADDRESSED through. On a personal run they differ for a shared machine.
+        return {
+          clientKinds,
+          deviceId: device.deviceId,
+          pool: { resolved: true, workspaceId: device.workspaceId },
+        };
+      }
     }
     return undefined;
   } catch (error) {
@@ -192,17 +217,24 @@ export const resolveBoundMcpDevice = async ({
   const deviceName = device.friendlyName || device.hostname || undefined;
   if (!device.online) throw new McpBoundDeviceUnavailableError(identifier, 'offline', deviceName);
 
+  // The pool the scoped read resolved this device in. For a workspace binding
+  // it equals `workspaceId`; for a personal binding it is still the one pool
+  // the device can answer from, so both reads below ask the same principal.
+  const devicePool = device.workspaceId ?? workspaceId;
+
   // Unlabelled channels (an older gateway) keep the desktop routing, as an
   // active run device does: the user chose this device explicitly.
   const clientKinds = await resolveMcpClientKinds(
     userId,
     deviceId,
-    workspaceId,
+    devicePool,
     clientKindFromChannels(device.channels),
   );
   if (!clientKinds) throw new McpBoundDeviceUnavailableError(identifier, 'unsupported', deviceName);
 
-  return { clientKinds, deviceId, workspaceId };
+  // `workspaceId` IS the pool here: the binding names it and the scoped read
+  // above already resolved the device inside it, so no separate `pool` is set.
+  return { clientKinds, deviceId, workspaceId: devicePool };
 };
 
 /**
@@ -248,6 +280,8 @@ export const listMcpToolsOnDevice = async ({
     mcpApps,
     params: toGatewayMcpParams(params),
     userId,
-    workspaceId: device.workspaceId,
+    // The device's own principal pool: a personal run on a shared machine has
+    // no workspace scope, yet that machine only answers under `workspace:<id>`.
+    workspaceId: device.pool?.workspaceId ?? device.workspaceId,
   });
 };

@@ -10,6 +10,8 @@ import { ConnectorSourceType } from '@/database/schemas';
 import ConnectorDetail from './index';
 
 const mocks = vi.hoisted(() => ({
+  /** `useIsExternalAgent` answer for the owning agent of the current connector. */
+  agentIsExternal: false,
   toolState: {
     connectorTools: {
       createTools: [],
@@ -18,13 +20,15 @@ const mocks = vi.hoisted(() => ({
       updateTools: [],
     },
     connectors: [] as Array<{
+      agentExternalSource?: string | null;
+      agentId?: string | null;
       authKind?: string;
       authorizedByName?: string;
       id: string;
       links?: Array<{ id: string; name: string }>;
       identifier: string;
       isEnabled?: boolean;
-      metadata?: { description?: string };
+      metadata?: { description?: string; externalSource?: string } | null;
       mcpConnectionType?: string;
       mcpServerUrl?: string;
       name: string;
@@ -70,6 +74,10 @@ vi.mock('@lobechat/const', async (importOriginal) => ({
   hasCallableMcpEndpoint: (await importOriginal<typeof LobeConst>()).hasCallableMcpEndpoint,
   getComposioAppByIdentifier: () => undefined,
   getLobehubSkillProviderById: () => undefined,
+}));
+
+vi.mock('@/features/ExternalAgent/useIsExternalAgent', () => ({
+  useIsExternalAgent: () => mocks.agentIsExternal,
 }));
 
 vi.mock('@/hooks/useConnectorManagePolicy', () => ({
@@ -134,12 +142,17 @@ vi.mock('./ConnectorAccounts', () => ({
 }));
 
 vi.mock('./ToolPermissionGroup', () => ({
-  default: ({ label }: { label: string }) => <div data-testid="permission-group">{label}</div>,
+  default: ({ disabled, label }: { disabled?: boolean; label: string }) => (
+    <div data-disabled={disabled ? 'true' : 'false'} data-testid="permission-group">
+      {label}
+    </div>
+  ),
 }));
 
 describe('ConnectorDetail', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.agentIsExternal = false;
     mocks.toolState.connectorTools = {
       createTools: [],
       deleteTools: [],
@@ -376,6 +389,96 @@ describe('ConnectorDetail', () => {
     expect(screen.getByTestId('connector-accounts')).toHaveTextContent('2');
     expect(screen.queryByText('connector.overview.authorizedBy')).not.toBeInTheDocument();
     expect(screen.queryByText('Avery')).not.toBeInTheDocument();
+  });
+
+  describe('External connector (read-only)', () => {
+    beforeEach(() => {
+      mocks.toolState.connectorTools = {
+        ...mocks.toolState.connectorTools,
+        readTools: [{ id: 'tool-1' }] as never[],
+      };
+      mocks.toolState.connectors[0] = {
+        id: 'connector-1',
+        identifier: 'this-day',
+        isEnabled: true,
+        mcpConnectionType: 'http',
+        mcpServerUrl: 'https://mcp.example.com',
+        metadata: { externalSource: 'tellhow' },
+        name: 'This Day',
+        sourceType: ConnectorSourceType.custom,
+        status: 'connected',
+      };
+    });
+
+    it('shows the read-only notice and lock, and disables every write control', () => {
+      render(<ConnectorDetail connectorId="connector-1" />);
+
+      expect(screen.getByTestId('external-connector-notice')).toBeInTheDocument();
+      expect(screen.getByTestId('external-connector-lock')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Edit' })).toBeDisabled();
+      expect(screen.getByRole('button', { name: 'Sync' })).toBeDisabled();
+      expect(screen.getByRole('button', { name: 'Reset permissions' })).toBeDisabled();
+      expect(screen.getAllByTestId('permission-group')).toHaveLength(4);
+      for (const group of screen.getAllByTestId('permission-group')) {
+        expect(group).toHaveAttribute('data-disabled', 'true');
+      }
+      // Danger zone is hidden entirely for a read-only connector.
+      expect(screen.queryByRole('button', { name: 'Disconnect' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Delete' })).not.toBeInTheDocument();
+    });
+
+    it('treats a connector owned by an external agent as read-only', () => {
+      mocks.toolState.connectors[0] = {
+        ...mocks.toolState.connectors[0],
+        agentExternalSource: 'tellhow',
+        agentId: 'agent-ext',
+        metadata: { description: 'plain' },
+      };
+
+      render(<ConnectorDetail connectorId="connector-1" />);
+
+      expect(screen.getByTestId('external-connector-notice')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Edit' })).toBeDisabled();
+      expect(screen.getByRole('button', { name: 'Sync' })).toBeDisabled();
+    });
+
+    it('also treats a row without agentExternalSource as read-only when its agent is external', () => {
+      // e.g. rows loaded through `connector.listByAgent` on the agent settings page
+      mocks.agentIsExternal = true;
+      mocks.toolState.connectors[0] = {
+        ...mocks.toolState.connectors[0],
+        agentExternalSource: null,
+        agentId: 'agent-ext',
+        metadata: { description: 'plain' },
+      };
+
+      render(<ConnectorDetail connectorId="connector-1" />);
+
+      expect(screen.getByTestId('external-connector-notice')).toBeInTheDocument();
+      expect(screen.getByTestId('external-connector-lock')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Edit' })).toBeDisabled();
+      expect(screen.getByRole('button', { name: 'Sync' })).toBeDisabled();
+      expect(screen.queryByRole('button', { name: 'Delete' })).not.toBeInTheDocument();
+    });
+
+    it('leaves an ordinary connector editable', () => {
+      mocks.toolState.connectors[0] = {
+        ...mocks.toolState.connectors[0],
+        agentExternalSource: null,
+        agentId: 'agent-1',
+        metadata: { description: 'plain' },
+      };
+
+      render(<ConnectorDetail connectorId="connector-1" />);
+
+      expect(screen.queryByTestId('external-connector-notice')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('external-connector-lock')).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Edit' })).toBeEnabled();
+      expect(screen.getByRole('button', { name: 'Sync' })).toBeEnabled();
+      expect(screen.getByRole('button', { name: 'Reset permissions' })).toBeEnabled();
+      expect(screen.getByRole('button', { name: 'Disconnect' })).toBeEnabled();
+      expect(screen.getByRole('button', { name: 'Delete' })).toBeEnabled();
+    });
   });
 
   describe('Feishu CLI connector', () => {

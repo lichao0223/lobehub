@@ -15,6 +15,7 @@ const mocks = vi.hoisted(() => ({
   calls: [] as string[],
   chatConfig: {} as { toolMode?: 'custom' },
   connectors: [] as ConnectorWithTools[],
+  featureGates: { marketplace: true } as Record<string, boolean>,
   fetchConnectors: vi.fn(),
   confirm: vi.fn(),
   copyConnectorToAgent: vi.fn(),
@@ -25,6 +26,10 @@ const mocks = vi.hoisted(() => ({
   toastError: vi.fn(),
   toastSuccess: vi.fn(),
   updateAgentConfigById: vi.fn(),
+}));
+
+vi.mock('@/features/AdminConsole/FeatureGates/useFeatureGates', () => ({
+  useFeatureGateEnabled: (gate: keyof typeof mocks.featureGates) => mocks.featureGates[gate],
 }));
 
 vi.mock('@lobehub/ui', async (importOriginal) => ({
@@ -95,6 +100,7 @@ beforeEach(() => {
   mocks.calls.length = 0;
   mocks.chatConfig = {};
   mocks.connectors = [connector({ agentId: null, id: 'row-lib' })];
+  mocks.featureGates.marketplace = true;
   mocks.fetchConnectors.mockResolvedValue(undefined);
   mocks.plugins = [{ identifier: 'notion', mode: 'auto' }];
   mocks.copyConnectorToAgent.mockResolvedValue('row-own');
@@ -129,6 +135,20 @@ describe('useOwnConnection', () => {
     // A copy would share the Composio account, and removing either would sign out both.
     expect(mocks.copyConnectorToAgent).not.toHaveBeenCalled();
     expect(mocks.openAgentStore).toHaveBeenCalledWith(AGENT);
+  });
+
+  it('does not open the app store for a Composio connection when marketplace is closed', async () => {
+    mocks.featureGates.marketplace = false;
+    const library = connector({
+      agentId: null,
+      id: 'row-lib',
+      metadata: { composio: { connectedAccountId: 'ca_1' } },
+    });
+
+    await setup().create(library);
+
+    expect(mocks.openAgentStore).not.toHaveBeenCalled();
+    expect(mocks.copyConnectorToAgent).not.toHaveBeenCalled();
   });
 
   it('says so when the own connection could not be set up', async () => {

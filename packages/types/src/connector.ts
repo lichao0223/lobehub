@@ -57,6 +57,17 @@ export interface ConnectorMetadata {
   customHeaders?: Record<string, string>;
   description?: string;
   /**
+   * External platform this connector was mirrored from (e.g. `'tellhow'`). Set
+   * by the assistant sync service; a non-empty value marks the row read-only.
+   */
+  externalSource?: string;
+  /**
+   * Mirrored connectors only: the external platform's user id of the user the
+   * row was synced for. Runtime replaces the `$[yf-userId]` placeholder in
+   * `customHeaders` with it (`resolveRequestHeaders` in `src/libs/mcp`).
+   */
+  externalUserId?: string;
+  /**
    * "Mount" reference lock: a base (user-owned) connector referenced by an
    * agent via the "挂载/Linked" flow. The row stays user-owned (`agent_id`
    * NULL) and keeps syncing with the user's edits, but resolves for this agent

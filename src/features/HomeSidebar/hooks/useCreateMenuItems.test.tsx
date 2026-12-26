@@ -16,6 +16,10 @@ const createNewPageMock = vi.hoisted(() => vi.fn());
 const messageErrorMock = vi.hoisted(() => vi.fn());
 const navigateMock = vi.hoisted(() => vi.fn());
 const openCreateGroupModalMock = vi.hoisted(() => vi.fn());
+const featureGatesMock = vi.hoisted(() => ({
+  createAgent: true,
+  marketplace: true,
+}));
 const agentModalMock = vi.hoisted(() => ({
   current: undefined as
     | {
@@ -52,6 +56,10 @@ vi.mock('swr/mutation', () => ({
 
 vi.mock('@/components/ChatGroupWizard/templates', () => ({
   useGroupTemplates: () => [],
+}));
+
+vi.mock('@/features/AdminConsole/FeatureGates/useFeatureGates', () => ({
+  useFeatureGateEnabled: (gate: keyof typeof featureGatesMock) => featureGatesMock[gate],
 }));
 
 vi.mock('@/features/AgentIdentityModal/useOpenCreateAgentModal', () => ({
@@ -97,10 +105,21 @@ const isActionItem = (
   onClick?: (info: { domEvent?: { stopPropagation?: () => void } }) => Promise<void> | void;
 } => !!item && typeof item === 'object' && 'key' in item;
 
+const menuKeys = (items: unknown[]) =>
+  items.map((item) =>
+    isActionItem(item)
+      ? item.key
+      : item && typeof item === 'object' && 'type' in item
+        ? item.type
+        : item,
+  );
+
 describe('useCreateMenuItems', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     agentModalMock.current = undefined;
+    featureGatesMock.createAgent = true;
+    featureGatesMock.marketplace = true;
   });
 
   it('opens the identity form through the provider when one is mounted', () => {
@@ -251,5 +270,47 @@ describe('useCreateMenuItems', () => {
     }
 
     expect(configItem.label).toBe('sessionGroup.manageCategory');
+  });
+
+  describe('feature gates (CUST-030)', () => {
+    it('returns an empty top-level menu and every create item hidden when createAgent is closed', () => {
+      featureGatesMock.createAgent = false;
+
+      const { result } = renderHook(() => useCreateMenuItems());
+
+      expect(result.current.createTopLevelMenuItems()).toEqual([]);
+      // Every direct caller gets null too, so no surface can still render one
+      // of these entries on its own.
+      expect(result.current.createAgentMenuItem()).toBeNull();
+      expect(result.current.createGroupChatMenuItem()).toBeNull();
+      expect(result.current.createAgentListMenuItem()).toBeNull();
+      expect(result.current.createMarketAgentMenuItem()).toBeNull();
+    });
+
+    it('drops only the marketplace item when only the marketplace gate is closed', () => {
+      featureGatesMock.marketplace = false;
+
+      const { result } = renderHook(() => useCreateMenuItems());
+
+      expect(menuKeys(result.current.createTopLevelMenuItems())).toEqual([
+        'newAgent',
+        'newGroupChat',
+        'divider',
+        'addAgentFromList',
+      ]);
+      expect(result.current.createMarketAgentMenuItem()).toBeNull();
+      expect(result.current.createAgentMenuItem()).not.toBeNull();
+      expect(result.current.createGroupChatMenuItem()).not.toBeNull();
+      expect(result.current.createAgentListMenuItem()).not.toBeNull();
+    });
+
+    it('returns an empty top-level menu when both gates are closed', () => {
+      featureGatesMock.createAgent = false;
+      featureGatesMock.marketplace = false;
+
+      const { result } = renderHook(() => useCreateMenuItems());
+
+      expect(result.current.createTopLevelMenuItems()).toEqual([]);
+    });
   });
 });

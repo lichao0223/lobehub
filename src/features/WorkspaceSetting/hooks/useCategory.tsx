@@ -42,6 +42,8 @@ import { useTranslation } from 'react-i18next';
 
 import { useActiveWorkspaceSlug } from '@/business/client/hooks/useActiveWorkspaceSlug';
 import { useCodingPlansTab } from '@/business/client/hooks/useCodingPlansTab';
+import { useFeatureGateEnabled } from '@/features/AdminConsole/FeatureGates/useFeatureGates';
+import { useLabsSettingsVisible } from '@/features/AdminConsole/Labs/visibility';
 import {
   MARKETPLACE_INSTALLED_MCP_PATH,
   MARKETPLACE_INSTALLED_SKILLS_PATH,
@@ -131,6 +133,13 @@ export const useWorkspaceSettingCategory = (): WorkspaceSettingCategoryGroup[] =
     userProfileSelectors.nickName(s),
   ]);
   const remoteServerUrl = useElectronStore(electronSyncSelectors.remoteServerUrl);
+  // CUST-030: the Skills / MCP shortcuts open the Marketplace, so they follow
+  // the same `marketplace` gate as the sidebar entry.
+  const marketplaceEnabled = useFeatureGateEnabled('marketplace');
+  // CUST-030: the subscription accounts entry follows its own feature gate.
+  const subscriptionAccountsEnabled = useFeatureGateEnabled('subscriptionAccounts');
+  // CUST-009: admin-managed Labs hides the per-user page from normal users.
+  const showLabs = useLabsSettingsVisible();
 
   const avatarUrl = useMemo(() => {
     if (!avatar) return undefined;
@@ -292,7 +301,7 @@ export const useWorkspaceSettingCategory = (): WorkspaceSettingCategoryGroup[] =
               label: t('tab.serviceModel'),
             },
             // Shortcut into Plugins > Installed Skills for users used to finding it in Settings.
-            {
+            marketplaceEnabled && {
               external: true,
               href: slug
                 ? `/${slug}${MARKETPLACE_INSTALLED_SKILLS_PATH}`
@@ -334,11 +343,12 @@ export const useWorkspaceSettingCategory = (): WorkspaceSettingCategoryGroup[] =
             },
             // The coding-agent accounts are shared capacity every agent routes
             // onto, so taking one in or out of rotation is an admin decision.
-            canManageWorkspace && {
-              icon: GaugeIcon,
-              key: WorkspaceSettingsTabs.SubscriptionAccounts,
-              label: t('tab.subscriptionAccounts'),
-            },
+            canManageWorkspace &&
+              subscriptionAccountsEnabled && {
+                icon: GaugeIcon,
+                key: WorkspaceSettingsTabs.SubscriptionAccounts,
+                label: t('tab.subscriptionAccounts'),
+              },
             // Environments & Vault, always there: what a run starts from and
             // the secrets it reads, in one place. An environment is a definition,
             // written down before anything runs it, so it needs no drive.
@@ -355,7 +365,7 @@ export const useWorkspaceSettingCategory = (): WorkspaceSettingCategoryGroup[] =
         {
           items: [
             // Shortcut into Plugins > Installed MCP servers for users used to finding it in Settings.
-            {
+            marketplaceEnabled && {
               external: true,
               href: slug
                 ? `/${slug}${MARKETPLACE_INSTALLED_MCP_PATH}`
@@ -447,7 +457,7 @@ export const useWorkspaceSettingCategory = (): WorkspaceSettingCategoryGroup[] =
               key: WorkspaceSettingsTabs.OAuthApps,
               label: tAuth('tab.oauthApps'),
             },
-            {
+            showLabs && {
               icon: FlaskConical,
               key: WorkspaceSettingsTabs.Labs,
               label: tLabs('title'),
@@ -462,7 +472,9 @@ export const useWorkspaceSettingCategory = (): WorkspaceSettingCategoryGroup[] =
           scope: 'account',
           title: t('group.systemDeveloper'),
         },
-      ].filter(Boolean) as WorkspaceSettingCategoryGroup[],
+      ].filter(
+        (group): group is WorkspaceSettingCategoryGroup => !!group && group.items.length > 0,
+      ),
     [
       t,
       tAuth,
@@ -480,6 +492,9 @@ export const useWorkspaceSettingCategory = (): WorkspaceSettingCategoryGroup[] =
       codingPlansTab,
       avatarUrl,
       username,
+      showLabs,
+      marketplaceEnabled,
+      subscriptionAccountsEnabled,
     ],
   );
 };

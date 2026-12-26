@@ -112,6 +112,11 @@ export interface KnowledgeItem {
   editorData?: Record<string, any> | null;
   embeddingTaskId?: string | null;
   fileId?: string | null;
+  /**
+   * Origin of the backing file row (`'nas'` for NAS imports); absent for
+   * documents that do not back a file. UI reads it to badge rows.
+   */
+  fileSource?: string | null;
   fileType: string;
   /**
    * Whether any document or file row names this row as its parent. Folders are
@@ -202,6 +207,7 @@ const toKnowledgeItem = (row: KnowledgeRow): KnowledgeItem => ({
   editorData: row.editorData,
   embeddingTaskId: row.embeddingTaskId,
   fileId: row.fileId,
+  fileSource: row.fileSource,
   fileType: row.fileType,
   hasChildren: Boolean(row.hasChildren),
   id: row.id,

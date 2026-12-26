@@ -1,20 +1,11 @@
 import type { UserPreference } from '@lobechat/types';
 
+import {
+  resolveEffectiveLabForPreference,
+  resolveNightlyReviewGate,
+} from '@/business/server/adminConsole/labs';
 import { UserModel } from '@/database/models/user';
 import type { LobeChatDatabase } from '@/database/type';
-
-/**
- * Reads the Labs → Self-evolving switch out of a loaded user preference.
- *
- * Use when:
- * - The caller already holds `users.preference` and must not read it again
- *
- * Returns:
- * - `true` only when `preference.lab.enableSelfLearning` is explicitly `true`
- */
-export const isSelfLearningEnabledInPreference = (
-  preference: Pick<UserPreference, 'lab'> | null | undefined,
-) => preference?.lab?.enableSelfLearning === true;
 
 /**
  * How long one user's resolved switch is reused inside this process.
@@ -33,25 +24,46 @@ const userGateCache = new Map<string, { expiresAt: number; value: Promise<boolea
 export const resetAgentSignalUserGateCache = () => userGateCache.clear();
 
 /**
+ * Reads the Labs → Self-evolving switch out of a preference the caller already
+ * holds, resolved through the admin console (CUST-009: in admin-managed Labs
+ * mode the deployment flag replaces the user's own switch).
+ */
+export const isSelfLearningEnabledInPreference = async (
+  db: LobeChatDatabase,
+  preference: Pick<UserPreference, 'lab'> | null | undefined,
+): Promise<boolean> => {
+  try {
+    const lab = await resolveEffectiveLabForPreference(db, preference);
+
+    return lab?.enableSelfLearning === true;
+  } catch (error) {
+    console.error('[AgentSignal] Failed to read the Self-evolving Labs switch:', error);
+    return false;
+  }
+};
+
+/**
  * Seeds the cache with a preference the caller already read this turn, so a
  * later gate check in the same process reuses it like the read it replaces.
  */
 export const primeAgentSignalUserGateCache = (
+  db: LobeChatDatabase,
   userId: string,
   preference: Pick<UserPreference, 'lab'> | null | undefined,
 ) => {
   if (userGateCache.size >= USER_GATE_CACHE_MAX_ENTRIES) userGateCache.clear();
   userGateCache.set(userId, {
     expiresAt: Date.now() + USER_GATE_CACHE_TTL_MS,
-    value: Promise.resolve(isSelfLearningEnabledInPreference(preference)),
+    value: isSelfLearningEnabledInPreference(db, preference),
   });
 };
 
 const readSelfLearningSwitch = async (db: LobeChatDatabase, userId: string) => {
   try {
     const preference = await new UserModel(db, userId).getUserPreference();
-
-    return isSelfLearningEnabledInPreference(preference);
+    // CUST-009: in admin-managed Labs mode the deployment flag replaces the
+    // user's own switch, so background work follows the console too.
+    return isSelfLearningEnabledInPreference(db, preference);
   } catch (error) {
     console.error('[AgentSignal] Failed to read the Self-evolving Labs switch:', error);
     return false;
@@ -80,7 +92,9 @@ export const isAgentSignalEnabledForUser = async (
   userId: string,
   options: { preference?: Pick<UserPreference, 'lab'> | null } = {},
 ): Promise<boolean> => {
-  if ('preference' in options) return isSelfLearningEnabledInPreference(options.preference);
+  if ('preference' in options) {
+    return isSelfLearningEnabledInPreference(db, options.preference);
+  }
 
   const now = Date.now();
   const cached = userGateCache.get(userId);
@@ -101,12 +115,28 @@ export const isAgentSignalEnabledForUser = async (
  * agent, so it does not add a model call to every message the way the realtime path does.
  * `lab.enableNightlyReview` is its own switch, and only an explicit `false` turns it off.
  *
+ * CUST-009: in admin-managed Labs mode the deployment flag replaces the user's own switch,
+ * so the resolved lab answers here instead of the stored row. An unset admin flag is off.
+ *
  * Returns:
- * - `false` only when the user switched nightly review off
+ * - `false` only when nightly review is switched off
  */
-export const isNightlyReviewEnabledInPreference = (
+export const isNightlyReviewEnabledInPreference = async (
+  db: LobeChatDatabase,
   preference: Pick<UserPreference, 'lab'> | null | undefined,
-) => preference?.lab?.enableNightlyReview !== false;
+): Promise<boolean> => {
+  try {
+    // CUST-009: in admin-managed Labs mode the deployment flag owns the switch
+    // (unset = off); user mode keeps upstream's default-on per-user switch.
+    const adminGate = await resolveNightlyReviewGate(db);
+    if (adminGate !== undefined) return adminGate;
+
+    return preference?.lab?.enableNightlyReview !== false;
+  } catch (error) {
+    console.error('[AgentSignal] Failed to read the nightly review Labs switch:', error);
+    return false;
+  }
+};
 
 /**
  * Resolves whether nightly review may run for one user.
@@ -115,7 +145,7 @@ export const isNightlyReviewEnabledInPreference = (
  * - A nightly-review entrypoint (scheduler, workflow, review handler, brief approval) gates work
  *
  * Returns:
- * - `true` unless the user switched nightly review off; read failures resolve to `false`
+ * - `true` unless nightly review is switched off; read failures resolve to `false`
  */
 export const isNightlyReviewEnabledForUser = async (
   db: LobeChatDatabase,
@@ -124,7 +154,7 @@ export const isNightlyReviewEnabledForUser = async (
   try {
     const preference = await new UserModel(db, userId).getUserPreference();
 
-    return isNightlyReviewEnabledInPreference(preference);
+    return isNightlyReviewEnabledInPreference(db, preference);
   } catch (error) {
     console.error('[AgentSignal] Failed to read the nightly review switch:', error);
     return false;

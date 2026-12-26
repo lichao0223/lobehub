@@ -14,6 +14,7 @@ import {
   Icon,
   Input,
   SortableList,
+  Switch,
   Tabs,
   Tag,
   Text,
@@ -34,7 +35,7 @@ import {
   TerminalIcon,
   XIcon,
 } from 'lucide-react';
-import { memo, useState } from 'react';
+import { memo, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
 
@@ -127,6 +128,12 @@ interface DeviceDetailProps {
   isConfirmed: boolean;
   isCurrent?: boolean;
   onBack: () => void;
+  /**
+   * The page runs inside an active workspace, where a workspace row's
+   * rename / cwd / remove (workspace-scoped writes) are available. False on the
+   * personal aggregate route, which has no workspace context.
+   */
+  workspaceContext: boolean;
 }
 
 /**
@@ -134,11 +141,12 @@ interface DeviceDetailProps {
  * (`/settings/devices/:sub`, `/:slug/settings/devices/:sub`). The list stays a
  * plain card grid and every card opens here.
  */
-const DeviceDetail = memo<DeviceDetailProps>(({ device, isConfirmed, isCurrent, onBack }) => {
+const DeviceDetail = memo<DeviceDetailProps>((props) => {
+  const { device, isConfirmed, isCurrent, onBack, workspaceContext } = props;
   const { t } = useTranslation(['setting', 'device']);
   // Permission alone drives the read-only hint; confirmation only defers edits.
   const isEditableRow = useCanEditDevice()(device);
-  const canEdit = isEditableRow && isConfirmed;
+  const canEdit = isEditableRow && isConfirmed && (device.scope === 'personal' || workspaceContext);
   const canOperate = useCanOperateDevice()(device) && isConfirmed;
   const remoteView = useRemoteView(device);
   // Health monitoring and the directory settings are separate jobs; a tab each
@@ -163,6 +171,25 @@ const DeviceDetail = memo<DeviceDetailProps>(({ device, isConfirmed, isCurrent, 
   const [name, setName] = useState(device.friendlyName ?? '');
   const [editingName, setEditingName] = useState(false);
   const [cwd, setCwd] = useState(device.defaultCwd ?? '');
+  // Admin-shared machines always run a new worktree per conversation; the count
+  // is the same one the send-time confirmation reads, shown here so the reason
+  // and the "N conversations already running" caveat read as one explanation.
+  const [runningInCwd, setRunningInCwd] = useState(0);
+
+  useEffect(() => {
+    if (!device.sharedByAdmin || !device.defaultCwd) return;
+
+    let alive = true;
+    deviceService
+      .countRunningTopicsInDirectory(device.deviceId, device.defaultCwd)
+      .then((count) => {
+        if (alive) setRunningInCwd(count);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [device.defaultCwd, device.deviceId, device.sharedByAdmin]);
   // Normalized once: every read and write below goes through this local.
   const workingDirs = device.workingDirs ?? [];
 
@@ -376,6 +403,11 @@ const DeviceDetail = memo<DeviceDetailProps>(({ device, isConfirmed, isCurrent, 
                 {t('devices.visibilityTabs.private')}
               </Tag>
             )}
+            {device.scope === 'workspace' && device.sharedByAdmin && (
+              <Tag color={'gold'} size={'small'}>
+                {t('devices.share.adminShared')}
+              </Tag>
+            )}
           </Flexbox>
         </Flexbox>
         {isManagedCloudDevice(device) && canEdit && <ManagedDeviceResizeAction device={device} />}
@@ -439,11 +471,13 @@ const DeviceDetail = memo<DeviceDetailProps>(({ device, isConfirmed, isCurrent, 
           <Flexbox horizontal align={'center'} gap={8} style={{ fontSize: 12 }}>
             <Icon icon={LockIcon} style={{ color: cssVar.colorTextTertiary }} />
             <Text fontSize={12} type={'secondary'}>
-              {t(
-                device.visibility === 'public'
-                  ? 'workspaceSetting.devices.readonlyHintPublic'
-                  : 'workspaceSetting.devices.readonlyHint',
-              )}
+              {device.sharedByAdmin
+                ? t('devices.share.adminReadonlyHint')
+                : t(
+                    device.visibility === 'public'
+                      ? 'workspaceSetting.devices.readonlyHintPublic'
+                      : 'workspaceSetting.devices.readonlyHint',
+                  )}
             </Text>
           </Flexbox>
         )}
@@ -465,6 +499,35 @@ const DeviceDetail = memo<DeviceDetailProps>(({ device, isConfirmed, isCurrent, 
 
         {tab === 'files' && (
           <>
+            {/* An admin-shared machine is used by the whole workspace, so the
+                worktree policy is read-only here: the switch cannot be turned
+                off, and the reason stays next to it. */}
+            {device.sharedByAdmin && (
+              <Flexbox gap={8}>
+                <FieldLabel>{t('device:workingDirectory.worktreeToggle')}</FieldLabel>
+                <Flexbox horizontal align={'center'} gap={16} justify={'space-between'}>
+                  <Flexbox gap={4} style={{ minWidth: 0 }}>
+                    <Text fontSize={13}>{t('device:workingDirectory.worktreeToggleShared')}</Text>
+                    <Text fontSize={12} type={'secondary'}>
+                      {t('device:workingDirectory.worktreeToggleSharedHint')}
+                    </Text>
+                    {runningInCwd > 1 && (
+                      <Text fontSize={12} type={'secondary'}>
+                        {t('device:workingDirectory.worktreeToggleSharedRunning', {
+                          count: runningInCwd,
+                        })}
+                      </Text>
+                    )}
+                  </Flexbox>
+                  <Switch
+                    checked
+                    disabled
+                    aria-label={t('device:workingDirectory.worktreeToggleShared')}
+                  />
+                </Flexbox>
+              </Flexbox>
+            )}
+
             {/* ─── Default working directory ─── */}
             <Flexbox gap={8}>
               <FieldLabel>{t('devices.edit.defaultCwd')}</FieldLabel>

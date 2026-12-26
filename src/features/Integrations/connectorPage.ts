@@ -30,6 +30,11 @@ export const buildConnectorPagePath = (identifier: ConnectorPageId, search = '')
 /**
  * Where a retired `/settings/integrations[/:sub]` URL goes. The install
  * callbacks still return to those paths, so their result must survive this.
+ *
+ * TFS is a deployment-local integration with a settings tab of its own
+ * (`/settings/tfs`), so its old path keeps pointing at it.
  */
-export const buildLegacyIntegrationPath = (sub: string | undefined, search = ''): string =>
-  sub && hasConnectorPage(sub) ? buildConnectorPagePath(sub, search) : MARKETPLACE_APPS_PATH;
+export const buildLegacyIntegrationPath = (sub: string | undefined, search = ''): string => {
+  if (sub === 'tfs') return '/settings/tfs';
+  return sub && hasConnectorPage(sub) ? buildConnectorPagePath(sub, search) : MARKETPLACE_APPS_PATH;
+};

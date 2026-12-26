@@ -32,17 +32,28 @@ const styles = stylex.create({
     textOverflow: 'ellipsis',
     whiteSpace: 'nowrap',
   },
+  commandWrap: {
+    overflowWrap: 'anywhere',
+    textOverflow: 'clip',
+    whiteSpace: 'pre-wrap',
+    wordBreak: 'break-word',
+  },
 });
 
 interface CommandLineProps {
   command: string;
+  /**
+   * Wraps a long command instead of truncating it, so the whole line can be
+   * checked and typed by hand. Short commands still render on one line.
+   */
+  wrap?: boolean;
   /** Restyles the block, e.g. to fill its container. */
   xstyle?: StyleXStyles;
 }
 
-const CommandLine = memo<CommandLineProps>(({ command, xstyle }) => (
+const CommandLine = memo<CommandLineProps>(({ command, wrap, xstyle }) => (
   <div {...stylex.props(styles.codeBlock, xstyle)}>
-    <code {...stylex.props(styles.command)}>{command}</code>
+    <code {...stylex.props(styles.command, wrap && styles.commandWrap)}>{command}</code>
     <CopyButton content={command} size={'small'} />
   </div>
 ));

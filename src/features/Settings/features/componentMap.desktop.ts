@@ -4,6 +4,7 @@ import Credits from '@/business/client/BusinessSettingPages/Credits';
 import Plans from '@/business/client/BusinessSettingPages/Plans';
 import Referral from '@/business/client/BusinessSettingPages/Referral';
 import Usage from '@/business/client/BusinessSettingPages/Usage';
+import Tfs from '@/features/Tfs/SettingsPage';
 import { SettingsTabs } from '@/store/global/initialState';
 
 import About from '../about';
@@ -64,6 +65,8 @@ export const componentMap = {
   [SettingsTabs.Automations]: Automations,
   [SettingsTabs.Webhooks]: Webhooks,
   [SettingsTabs.Tools]: Tools,
+  // Fork-only tab: TFS / Azure DevOps bindings.
+  [SettingsTabs.Tfs]: Tfs,
 
   [SettingsTabs.Plans]: Plans,
   [SettingsTabs.CodingPlans]: CodingPlans,

@@ -7,12 +7,14 @@ import {
   confirmModal,
   createModal,
   Flexbox,
+  Icon,
   Input,
   ModalFooter,
   Text,
   useModalContext,
 } from '@lobehub/ui';
 import { t as translate } from 'i18next';
+import { GitBranchIcon } from 'lucide-react';
 import { memo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -22,6 +24,7 @@ import RepositoryField, {
   AdvancedRepositories,
   type PickedRepository,
 } from '@/features/Projects/CreateFromGithub/RepositoryField';
+import { TfsRepositoryPicker } from '@/features/Tfs/TfsRepositoryPicker';
 import VisibilityConfirmContent from '@/features/VisibilityConfirmContent';
 import { useWorkspaceAwareNavigate } from '@/features/Workspace/useWorkspaceAwareNavigate';
 import { useIMECompositionEvent } from '@/hooks/useIMECompositionEvent';
@@ -59,6 +62,10 @@ const CreateEnvironmentContent = memo<CreateEnvironmentContentProps>(
     // Picked from the list or pasted, the same field the create-project dialog
     // uses. None is fine; several are laid out side by side.
     const [repositories, setRepositories] = useState<PickedRepository[]>([]);
+    // TFS is a source this deployment adds on top of GitHub: the shared
+    // `RepositoryField` only knows GitHub and pasted GitHub URLs, so its
+    // repositories are appended to the same list from a picker of our own.
+    const [pickingTfsRepository, setPickingTfsRepository] = useState(false);
     const navigate = useWorkspaceAwareNavigate();
     const connectGithub = () => {
       close();
@@ -78,7 +85,20 @@ const CreateEnvironmentContent = memo<CreateEnvironmentContentProps>(
       // Naming a thing that does not exist yet is the harder half of this dialog,
       // so the first repository answers it: an environment for a repository is
       // almost always called after it.
-      if (nameIsSuggested) setName((next[0] && parseGithubRepository(next[0].url)?.name) ?? '');
+      if (nameIsSuggested) {
+        // GitHub picks carry `owner/name`; TFS picks carry the repository name
+        // itself, and `parseGithubRepository` does not recognise their URL.
+        setName((next[0] && (parseGithubRepository(next[0].url)?.name ?? next[0].fullName)) ?? '');
+      }
+    };
+
+    const addTfsRepository = (picked: { defaultBranch?: string; name: string; remoteUrl: string }) => {
+      setPickingTfsRepository(false);
+      if (repositories.some((item) => item.url === picked.remoteUrl)) return;
+      changeRepositories([
+        ...repositories,
+        { defaultBranch: picked.defaultBranch, fullName: picked.name, url: picked.remoteUrl },
+      ]);
     };
 
     const create = async () => {
@@ -155,6 +175,34 @@ const CreateEnvironmentContent = memo<CreateEnvironmentContentProps>(
             onChange={changeRepositories}
             onConnect={connectGithub}
           />
+
+          {/* TFS repositories join the same list. `onClear` means the picker's
+              previous choice no longer applies, not "leave this section", so it
+              stays mounted while the person changes project or URL. */}
+          {pickingTfsRepository ? (
+            <Flexbox gap={8}>
+              <TfsRepositoryPicker
+                onClear={() => undefined}
+                onLeave={() => setPickingTfsRepository(false)}
+                onSelect={addTfsRepository}
+              />
+              <Flexbox horizontal>
+                <Button size={'small'} onClick={() => setPickingTfsRepository(false)}>
+                  {t('cancel', { ns: 'common' })}
+                </Button>
+              </Flexbox>
+            </Flexbox>
+          ) : (
+            <Flexbox horizontal>
+              <Button
+                icon={<Icon icon={GitBranchIcon} />}
+                size={'small'}
+                onClick={() => setPickingTfsRepository(true)}
+              >
+                {t('environments.form.addTfsRepository')}
+              </Button>
+            </Flexbox>
+          )}
 
           <Flexbox gap={6}>
             <Text fontSize={12} type={'secondary'} weight={500}>

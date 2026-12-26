@@ -1,4 +1,6 @@
 export default {
+  'create.fromTfs': 'Create from TFS',
+  'createFromTfs.title': 'Create project from TFS',
   'directories.currentFolder': 'Current folder',
   'settings.startDirectoryConversation': 'New topic here',
   'settings.editDirectory': 'Edit folder',
@@ -195,6 +197,7 @@ export default {
   'create.slugPlaceholder': 'my-project',
   'create.slugTaken': 'Another project in this workspace already uses this link name.',
   'create.title': 'New project',
+  'createFromGithub.changeToken': 'Change token',
   'createFromGithub.connect': 'Connect GitHub',
   'createFromGithub.disconnected':
     'Connect GitHub to choose from your repositories, or paste a public repository URL below.',
@@ -202,19 +205,27 @@ export default {
     'Another project already uses this identifier. Choose a different one.',
   'createFromGithub.duplicateName':
     'A project with this name already exists, including in the trash. Choose a different name.',
-  'createFromGithub.empty':
-    "The connected GitHub accounts haven't given LobeHub access to any repositories yet.",
+  'createFromGithub.empty': "This token can't see any repositories yet",
+  'createFromGithub.emptyHint':
+    'The token is connected, but its scopes cover no repositories. Use a token with repo scope, or paste a repository URL below.',
+  'createFromGithub.environmentHint':
+    'Selected repositories will be checked out into this project environment.',
   'createFromGithub.loadFailed': "Couldn't load repositories from GitHub.",
+  'createFromGithub.loginMeta': '{{login}}',
   'createFromGithub.manageAccess': 'Manage access',
+  'createFromGithub.pasteHint': "Public repositories don't need a connection to be added.",
   'createFromGithub.private': 'Private',
   'createFromGithub.repositoriesLabel': 'Your repositories',
   'createFromGithub.searchEmpty': 'No matching repositories',
   'createFromGithub.searchPlaceholder': 'Search repositories…',
+  'createFromGithub.source.app': 'GitHub App',
+  'createFromGithub.source.pat': 'Personal access token',
   'createFromGithub.title': 'New project from GitHub',
   'createFromGithub.truncated':
     "Only {{count}} repositories are listed. If yours isn't here, paste its URL below.",
-  'createFromGithub.unconfigured':
-    "GitHub isn't set up on this server. Paste a public repository URL below.",
+  'createFromGithub.unconfigured': 'No GitHub connection yet',
+  'createFromGithub.unconfiguredHint':
+    'Connect once and this lists every repository you can reach, private ones included.',
   'createFromGithub.urlInvalid':
     'Enter a GitHub repository URL, such as https://github.com/owner/repo.',
   'createFromGithub.urlLabel': 'Or paste a repository URL',
@@ -521,6 +532,14 @@ export default {
   'onboarding.connect.goal.title': 'Goals',
   'onboarding.connect.goal.description': 'Set a goal you can sign off',
   'onboarding.connect.goal.count': '{{count}} set',
+  'environment.add.action': 'Add',
+  'environment.add.existing': 'Add an existing one',
+  'environment.add.failed': "Couldn't add the environment to this project",
+  'environment.add.github': 'New from GitHub',
+  'environment.add.noExisting': 'All of your environments are already in this project.',
+  'environment.add.noPublished':
+    'No published environments to add. A shared project only uses published environments.',
+  'environment.add.title': 'Add environment',
   'artboard.card.boards_one': '{{count}} screen',
   'artboard.card.boards_other': '{{count}} screens',
   'artboard.card.openBoard': 'Open board',

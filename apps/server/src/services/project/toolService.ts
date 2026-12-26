@@ -17,6 +17,7 @@ import { ProjectEnvironmentRepository } from '@/database/repositories/projectEnv
 import { configurationSchema } from '@/server/routers/lambda/_schema/environment';
 import { describeProjectEnvironment } from '@/server/services/aiAgent/pipeline/projectRunners';
 import { deviceGateway } from '@/server/services/deviceGateway';
+import { resolveDevicePrincipalWorkspaceId } from '@/server/services/deviceGateway/devicePrincipal';
 import { getRunSelectableDevices } from '@/server/services/deviceGateway/scopedDevices';
 
 interface ProjectToolScope {
@@ -89,6 +90,54 @@ export const createProjectToolService = (
       personal: !!workspaceId && device.scope === 'personal',
     }));
 
+  /**
+   * The gateway principal that owns a device's connection. In a workspace call
+   * it is the call's own workspace; a personal call may name a machine shared
+   * to one of the caller's workspaces, and such a machine has NO personal
+   * connection — only a `workspace:<id>` one — so its principal is resolved per
+   * device (the same rule `projectWorkingDirectory` addresses devices with).
+   * Asking the personal pool for it reaches nothing, which is how a shared
+   * device came to read as offline here while the device list, which reads per
+   * workspace, read it as online.
+   */
+  const devicePrincipalWorkspaceId = (deviceId: string) =>
+    workspaceId
+      ? Promise.resolve(workspaceId)
+      : resolveDevicePrincipalWorkspaceId({ db, deviceId, userId });
+
+  /**
+   * Live presence per device, read from the pool that answers for it: one read
+   * per principal, so a personal project pays one personal-pool read plus one
+   * per workspace that holds a runner's connection. Read through
+   * `readDeviceList` so a pool that could not be asked answers "unknown"
+   * instead of "offline" — a dropped gateway call must not claim a device went
+   * away.
+   */
+  const readPresence = async (deviceIds: string[]) => {
+    const principalOf = new Map<string, string | undefined>();
+    await Promise.all(
+      [...new Set(deviceIds)].map(async (deviceId) => {
+        principalOf.set(deviceId, await devicePrincipalWorkspaceId(deviceId));
+      }),
+    );
+    const onlineByPrincipal = new Map<string | undefined, Set<string> | undefined>();
+    await Promise.all(
+      [...new Set(principalOf.values())].map(async (principal) => {
+        const pool = await deviceGateway.readDeviceList(userId, principal);
+        onlineByPrincipal.set(
+          principal,
+          pool.ok
+            ? new Set(pool.devices.filter((device) => device.online).map((d) => d.deviceId))
+            : undefined,
+        );
+      }),
+    );
+    return (deviceId: string) =>
+      principalOf.has(deviceId)
+        ? onlineByPrincipal.get(principalOf.get(deviceId))?.has(deviceId)
+        : undefined;
+  };
+
   /** Moves a conversation, like the conversation header does. */
   const assertCanMoveTopic = async () => {
     if (!topicId) throw new Error('Moving works only inside a conversation');
@@ -101,15 +150,14 @@ export const createProjectToolService = (
   };
 
   const readRunners = async (): Promise<ProjectToolRunner[]> => {
-    const [directories, order, presence, topic] = await Promise.all([
+    const [directories, order, topic] = await Promise.all([
       directoryModel.list(projectId),
       directoryRepo.executionOrder(projectId),
-      deviceGateway.queryDeviceList(userId, workspaceId).catch(() => undefined),
       topicId ? new TopicModel(db, userId, workspaceId).findById(topicId) : undefined,
     ]);
-    const online = presence
-      ? new Set(presence.filter((device) => device.online).map((device) => device.deviceId))
-      : undefined;
+    const online = await readPresence(
+      directories.flatMap((directory) => (directory.deviceId ? [directory.deviceId] : [])),
+    );
     // A project conversation without a folder runs in the cloud sandbox,
     // unless it was moved to a personal device (`readPersonalDevice`).
     const currentId =
@@ -126,7 +174,7 @@ export const createProjectToolService = (
       deviceName: directory.deviceName,
       id: directory.id,
       kind: 'device',
-      online: online && directory.deviceId ? online.has(directory.deviceId) : undefined,
+      online: directory.deviceId ? online(directory.deviceId) : undefined,
       path: directory.path,
       platform: directory.platform,
       runnable: !!directory.runnable,
@@ -163,7 +211,12 @@ export const createProjectToolService = (
         );
       // Same gate as the settings dialog: a definite "not there" is refused;
       // an unreachable device cannot be checked and stays addable.
-      const stat = await deviceGateway.statPath({ deviceId, path, userId, workspaceId });
+      const stat = await deviceGateway.statPath({
+        deviceId,
+        path,
+        userId,
+        workspaceId: await devicePrincipalWorkspaceId(deviceId),
+      });
       if (stat && (!stat.exists || !stat.isDirectory))
         throw new Error(`${path} does not exist on this device or is not a folder`);
       const bound = await directoryRepo.bind({
@@ -254,7 +307,7 @@ export const createProjectToolService = (
         deviceId: directory.deviceId,
         path: directory.path,
         userId,
-        workspaceId,
+        workspaceId: await devicePrincipalWorkspaceId(directory.deviceId),
       });
       if (!stat?.exists || !stat.isDirectory)
         throw new Error('That device is offline or the folder is not available on it');

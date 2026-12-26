@@ -15,6 +15,10 @@ vi.mock('@/server/services/deviceGateway/authorizedToolCall', () => ({
   executeAuthorizedDeviceToolCall: (_serverDB: unknown, ...args: unknown[]) =>
     mockExecuteToolCall(...args),
 }));
+const mockInitializeTfsDeviceCheckout = vi.fn();
+vi.mock('@/server/services/tfs/deviceCheckout', () => ({
+  initializeTfsDeviceCheckout: mockInitializeTfsDeviceCheckout,
+}));
 
 const mockSignHeteroOperationJWT = vi.fn();
 vi.mock('@/libs/trpc/utils/internalJwt', async (importOriginal) => ({
@@ -556,6 +560,43 @@ describe('localSystemRuntime', () => {
     });
   });
 
+  it('passes the temporary TFS Git config to device shell commands', async () => {
+    mockInitializeTfsDeviceCheckout.mockImplementationOnce(async ({ onCredential }) => {
+      onCredential?.([
+        ['credential.helper', ''],
+        ['http.http://dev.tellhowsoft.com/DefaultCollection/.helper', 'secret-helper'],
+      ]);
+      return 'TFS checkout: TFS repository checkout ready.';
+    });
+    mockExecuteToolCall.mockResolvedValue({ content: '', success: true });
+
+    const proxy = localSystemRuntime.factory({
+      activeDeviceId: 'device-1',
+      operationId: 'op-1',
+      serverDB: {} as any,
+      toolManifestMap: {},
+      topicId: 'topic-1',
+      userId: 'user-1',
+      workingDirectory: '/root/workflow',
+    });
+
+    await proxy[LocalSystemApiName.runCommand]({
+      command: 'git push -u origin feature/ui-optimize',
+    });
+
+    const args = JSON.parse(mockExecuteToolCall.mock.calls[0][1].arguments);
+    expect(args.env).toMatchObject({
+      GIT_CONFIG_COUNT: '2',
+      GIT_CONFIG_GLOBAL: '/dev/null',
+      GIT_CONFIG_KEY_0: ['credential', 'helper'].join('.'),
+      GIT_CONFIG_VALUE_0: '',
+      GIT_CONFIG_KEY_1: 'http.http://dev.tellhowsoft.com/DefaultCollection/.helper',
+      GIT_CONFIG_VALUE_1: 'secret-helper',
+      GIT_CONFIG_NOSYSTEM: '1',
+      GIT_TERMINAL_PROMPT: '0',
+    });
+  });
+
   // A device shell runs the user's own `lh` against their stored credentials,
   // which default to PERSONAL scope — so a workspace agent asking the CLI to
   // edit itself silently read and wrote the wrong tenancy.
@@ -636,14 +677,17 @@ describe('localSystemRuntime', () => {
       const proxy = buildProxy({ operationId: 'op-1', workspaceId: 'ws-42' });
       await proxy[LocalSystemApiName.runCommand]({ command: 'lh gen text hi' });
 
-      expect(mockSignHeteroOperationJWT).toHaveBeenCalledWith({
-        capabilities: ['caller:act', 'work:write'],
+      const call = mockSignHeteroOperationJWT.mock.calls.at(-1)![0];
+      expect(call).toMatchObject({
         deviceId: 'device-1',
         expiresIn: '1h',
         operationId: 'op-1',
         userId: 'user-1',
         workspaceId: 'ws-42',
       });
+      // Fork: a device run is a user turn — `goal:manage` / `work:write` travel too.
+      expect(call.capabilities).toContain('caller:act');
+      expect(call.capabilities).toContain('work:write');
       expect(parseArgs().env).toMatchObject(RUN_SIGN_IN);
     });
 

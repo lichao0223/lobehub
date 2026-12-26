@@ -4,6 +4,7 @@ import { AGENT_CHAT_URL } from '@lobechat/const';
 import { useWatchBroadcast } from '@lobechat/electron-client-ipc';
 import { useCallback } from 'react';
 
+import { useFeatureGateEnabled } from '@/features/AdminConsole/FeatureGates/useFeatureGates';
 import { useOpenCreateAgentModal } from '@/features/AgentIdentityModal/useOpenCreateAgentModal';
 import { useCreateMenuItems } from '@/features/HomeSidebar/hooks/useCreateMenuItems';
 import { useWorkspaceAwareNavigate } from '@/features/Workspace/useWorkspaceAwareNavigate';
@@ -20,6 +21,11 @@ import { openCurrentWorkspaceInNewWindow } from './openCurrentWorkspaceInNewWind
 const DesktopFileMenuBridge = () => {
   const { createEmptyGroup, createPage } = useCreateMenuItems();
   const openCreateAgentModal = useOpenCreateAgentModal();
+  // CUST-030: a closed `createAgent` gate silences both native File-menu
+  // creation entries (`createNewAgent` / `createNewAgentGroup`) the same way
+  // it hides them in the SPA. The bridge renders nothing, so there is no
+  // button to hide — the broadcast handler is the only path to gate.
+  const createAgentEnabled = useFeatureGateEnabled('createAgent');
   const navigate = useWorkspaceAwareNavigate();
   const inboxAgentId = useAgentStore(builtinAgentSelectors.inboxAgentId);
   const activeAgentId = useAgentStore((s) => s.activeAgentId);
@@ -39,13 +45,17 @@ const DesktopFileMenuBridge = () => {
 
   // Handle create new agent from File menu — same identity form as the sidebar
   const handleCreateNewAgent = useCallback(() => {
+    if (!createAgentEnabled) return;
+
     openCreateAgentModal();
-  }, [openCreateAgentModal]);
+  }, [createAgentEnabled, openCreateAgentModal]);
 
   // Handle create new agent group from File menu
   const handleCreateNewAgentGroup = useCallback(async () => {
+    if (!createAgentEnabled) return;
+
     await createEmptyGroup();
-  }, [createEmptyGroup]);
+  }, [createAgentEnabled, createEmptyGroup]);
 
   // Handle create new page from File menu
   const handleCreateNewPage = useCallback(async () => {

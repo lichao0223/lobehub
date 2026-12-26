@@ -18,6 +18,7 @@ import {
   FlaskConical,
   GaugeIcon,
   Gift,
+  GitBranchIcon,
   Info,
   KeyboardIcon,
   KeyIcon,
@@ -38,6 +39,8 @@ import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { useCodingPlansTab } from '@/business/client/hooks/useCodingPlansTab';
+import { useFeatureGateEnabled } from '@/features/AdminConsole/FeatureGates/useFeatureGates';
+import { useLabsSettingsVisible } from '@/features/AdminConsole/Labs/visibility';
 import {
   MARKETPLACE_INSTALLED_MCP_PATH,
   MARKETPLACE_INSTALLED_SKILLS_PATH,
@@ -107,6 +110,13 @@ export const useCategory = () => {
     return avatar;
   }, [avatar, remoteServerUrl]);
   const enableBusinessFeatures = useServerConfigStore(serverConfigSelectors.enableBusinessFeatures);
+  // CUST-030: the Skills / MCP shortcuts open the Marketplace, so they follow
+  // the same `marketplace` gate as the sidebar entry.
+  const marketplaceEnabled = useFeatureGateEnabled('marketplace');
+  // CUST-030: the subscription accounts entry follows its own feature gate.
+  const subscriptionAccountsEnabled = useFeatureGateEnabled('subscriptionAccounts');
+  // CUST-009: admin-managed Labs hides the per-user page from normal users.
+  const showLabs = useLabsSettingsVisible();
   const codingPlansTab = useCodingPlansTab();
   const categoryGroups: CategoryGroup[] = useMemo(() => {
     const groups: CategoryGroup[] = [];
@@ -197,7 +207,7 @@ export const useCategory = () => {
         label: t('tab.serviceModel'),
       },
       // Shortcut into Plugins > Installed Skills for users used to finding it in Settings.
-      {
+      marketplaceEnabled && {
         external: true,
         href: MARKETPLACE_INSTALLED_SKILLS_PATH,
         icon: SkillsIcon,
@@ -239,7 +249,7 @@ export const useCategory = () => {
       },
       // The coding-agent subscriptions this member's devices signed in to:
       // the capacity their agents are balanced onto.
-      {
+      subscriptionAccountsEnabled && {
         icon: GaugeIcon,
         key: SettingsTabs.SubscriptionAccounts,
         label: t('tab.subscriptionAccounts'),
@@ -264,7 +274,7 @@ export const useCategory = () => {
     // Connection group — the outside services the space's agents can reach.
     const connectionItems: CategoryItem[] = [
       // Shortcut into Plugins > Installed MCP servers for users used to finding it in Settings.
-      {
+      marketplaceEnabled && {
         external: true,
         href: MARKETPLACE_INSTALLED_MCP_PATH,
         icon: Cable,
@@ -284,9 +294,17 @@ export const useCategory = () => {
         key: SettingsTabs.Webhooks,
         label: t('tab.webhooks'),
       },
+      // Fork-only: the member's own TFS / Azure DevOps account. The page itself
+      // explains when the deployment has no TFS collection configured.
+      {
+        icon: GitBranchIcon,
+        key: SettingsTabs.Tfs,
+        label: t('tab.tfs'),
+      },
     ].filter(Boolean) as CategoryItem[];
 
-    // Every entry is conditional, so a self-hosted deployment may have none.
+    // TFS is always offered; the others depend on features this deployment
+    // turned on, so the group itself can never be empty.
     if (connectionItems.length > 0)
       groups.push({
         items: connectionItems,
@@ -353,7 +371,8 @@ export const useCategory = () => {
         key: SettingsTabs.OAuthApps,
         label: tAuth('tab.oauthApps'),
       },
-      {
+      // CUST-009: admin-managed Labs hides the per-user page from normal users.
+      showLabs && {
         icon: FlaskConical,
         key: SettingsTabs.Labs,
         label: tLabs('title'),
@@ -387,6 +406,9 @@ export const useCategory = () => {
     showProvider,
     enableOAuthApps,
     enableWebhook,
+    marketplaceEnabled,
+    subscriptionAccountsEnabled,
+    showLabs,
     avatarUrl,
     username,
   ]);

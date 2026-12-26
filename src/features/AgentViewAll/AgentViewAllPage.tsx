@@ -8,6 +8,7 @@ import {
   createStaticStyles,
   cssVar,
   cx,
+  type DropdownItem,
   DropdownMenu,
   Empty,
   Flexbox,
@@ -615,13 +616,21 @@ const AgentViewAllPage = memo(() => {
   );
 
   // Omit "add from Agent list": it navigates to this page.
-  const createMenuItems = useMemo(() => {
-    return [
+  // A closed gate returns null for the item, so drop it and its divider; an
+  // empty menu means the "+" trigger is not rendered at all (CUST-030).
+  const createMenuItems = useMemo<DropdownItem[]>(() => {
+    const createItems = [
       createAgentMenuItem(createOptions),
       createGroupChatMenuItem(createOptions),
-      { type: 'divider' as const },
-      createMarketAgentMenuItem(),
-    ];
+    ].filter(Boolean);
+    const discoveryItems = [createMarketAgentMenuItem()].filter(Boolean);
+    return [
+      ...createItems,
+      ...(createItems.length > 0 && discoveryItems.length > 0
+        ? [{ type: 'divider' as const }]
+        : []),
+      ...discoveryItems,
+    ] as DropdownItem[];
   }, [createAgentMenuItem, createGroupChatMenuItem, createMarketAgentMenuItem, createOptions]);
 
   // A phone header has no room beside the title, so the controls keep a row of
@@ -649,7 +658,10 @@ const AgentViewAllPage = memo(() => {
       {activeWorkspaceId && (
         <VisibilityFilter size={controlSize} value={visibility} onChange={handleVisibilityChange} />
       )}
-      {canCreate ? (
+      {/* CUST-030: a closed gate returns null for the item; an empty menu means the
+          "+" trigger is not rendered at all — keep this at the shared toolbar so the
+          desktop header and the phone row agree. */}
+      {createMenuItems.length === 0 ? null : canCreate ? (
         <DropdownMenu items={createMenuItems}>{createButton}</DropdownMenu>
       ) : (
         <Tooltip title={createBlockedReason}>{createButton}</Tooltip>
@@ -703,7 +715,7 @@ const AgentViewAllPage = memo(() => {
         )}
         {mobile && (
           <Flexbox horizontal align={'center'} gap={8}>
-            {toolbar}
+{toolbar}
           </Flexbox>
         )}
         {!isInit ? (

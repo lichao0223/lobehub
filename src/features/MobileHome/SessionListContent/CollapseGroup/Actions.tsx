@@ -10,6 +10,7 @@ import { memo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { MemberSelectionModal } from '@/components/MemberSelectionModal';
+import { useFeatureGateEnabled } from '@/features/AdminConsole/FeatureGates/useFeatureGates';
 import { useIsMobile } from '@/hooks/useIsMobile';
 import { usePermission } from '@/hooks/usePermission';
 import { useAgentGroupStore } from '@/store/agentGroup';
@@ -35,6 +36,7 @@ const Actions = memo<ActionsProps>(
     const [isCreatingGroup, setIsCreatingGroup] = useState(false);
 
     const { create, loading, allowed: canCreate, reason: createReason } = useCreateAgent();
+    const createAgentEnabled = useFeatureGateEnabled('createAgent');
     const { allowed: canEdit } = usePermission('edit_own_content');
     const [removeSessionGroup, refreshAgentList] = useHomeStore((s) => [
       s.removeGroup,
@@ -165,9 +167,11 @@ const Actions = memo<ActionsProps>(
     ];
     const tailItems = isCustomGroup ? customGroupItems : [sessionGroupConfigPublicItem];
     const menuItems: DropdownItem[] = [
-      newAgentPublicItem,
-      newGroupChatItem,
-      { type: 'divider' },
+      // Closed `createAgent` gate drops the create entries and their divider,
+      // leaving the group management actions (CUST-030).
+      ...(createAgentEnabled
+        ? [newAgentPublicItem, newGroupChatItem, { type: 'divider' as const }]
+        : []),
       ...tailItems,
     ];
 

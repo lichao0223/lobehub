@@ -41,6 +41,7 @@ import SubmenuChevron from '../components/SubmenuChevron';
 import { useControls as useKnowledgeControls } from '../Knowledge/useControls';
 import { usePopupToolsMenuItem } from './usePopupToolsMenuItem';
 import { useSkillsMenuItem } from './useSkillsMenuItem';
+import { useTfsScenarioMenuItem } from './useTfsScenarioMenuItem';
 import { useToolsMenuItem } from './useToolsMenuItem';
 import { useVaultMenuItem } from './useVaultMenuItem';
 
@@ -257,6 +258,7 @@ const useConversationPlusMenuItems = ({
   } = useKnowledgeControls({ openAttachKnowledgeModal: handleOpenKnowledge });
   const closeDropdown = useCallback(() => close(), [close]);
   const skillsMenuItem = useSkillsMenuItem(closeDropdown);
+  const tfsScenarioMenuItem = useTfsScenarioMenuItem(closeDropdown);
   const disabledCredentialKeys = useAgentStore(
     (s) => s.agentMap[agentId]?.chatConfig?.disabledCredentialKeys,
   );
@@ -285,6 +287,7 @@ const useConversationPlusMenuItems = ({
     const coreItems: ActionDropdownMenuItems = [
       ...(canConfigureResource ? toolsItems : []),
       skillsMenuItem,
+      tfsScenarioMenuItem,
       vaultMenuItem,
     ];
 
@@ -353,6 +356,7 @@ const useConversationPlusMenuItems = ({
     knowledgeItems,
     skillsMenuItem,
     t,
+    tfsScenarioMenuItem,
     toolsMenuItem,
     tSetting,
     typoItem,

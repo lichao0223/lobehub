@@ -1,4 +1,5 @@
 import { auth } from '@/auth';
+import { isBlockedAdminEndpoint } from '@/libs/better-auth/adminEndpointGuard';
 import { stripEmptyUntypedBody } from '@/libs/better-auth/request-body';
 import { withNoStore } from '@/server/routeHandlers/middleware/cacheControl';
 import type { RouteRequest } from '@/server/utils/routeRequest';
@@ -31,6 +32,11 @@ const validateJsonBody = async (request: Request) => {
 export const GET = async (request: RouteRequest) => withNoStore(await handler(request));
 
 export const POST = async (request: RouteRequest) => {
+  // CUST-008 §12.6: native admin endpoints bypass the console's guards.
+  const pathname = request.nextUrl?.pathname ?? new URL(request.url).pathname;
+  if (isBlockedAdminEndpoint(pathname)) {
+    return Response.json({ code: 'NOT_FOUND', message: 'Not Found' }, { status: 404 });
+  }
   const invalidJsonResponse = await validateJsonBody(request);
   if (invalidJsonResponse) return invalidJsonResponse;
 

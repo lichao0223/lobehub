@@ -28,6 +28,7 @@ import { serverDatabase } from '@/libs/trpc/lambda/middleware';
 import { FileService } from '@/server/services/file';
 import { GoalService } from '@/server/services/goal';
 import { assertCanPerformResourceAction } from '@/server/services/resourcePermission';
+import { validateTfsSources } from '@/server/services/tfs/source';
 
 import { rethrowDuplicateProjectField } from './_helpers/projectConstraintErrors';
 import { projectModelOptions } from './_helpers/projectRights';
@@ -225,6 +226,13 @@ export const projectRouter = router({
     )
     .mutation(async ({ ctx, input }) => {
       try {
+        await validateTfsSources(ctx.serverDB, ctx.userId, [
+          ...(input.repository ? [{ kind: 'git', url: input.repository.url }] : []),
+          ...(input.additionalRepositories ?? []).map((repository) => ({
+            kind: 'git',
+            url: repository.url,
+          })),
+        ]);
         if (input.coordinatorAgentId) {
           await assertResourceUsable(ctx, 'agent', input.coordinatorAgentId);
         }

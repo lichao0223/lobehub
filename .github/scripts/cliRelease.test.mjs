@@ -39,6 +39,14 @@ test('increments the registry patch without a checked-in version bump', async ()
   assert.equal((await plan({ sourceVersion: '0.0.1' })).version, '0.0.79');
 });
 
+test('starts a new package at its checked-in version when npm has no package metadata', async () => {
+  assert.deepEqual(await plan({ metadata: { unpublished: true } }), {
+    publish: true,
+    version: '0.0.78',
+    reserved: false,
+  });
+});
+
 test('allocates beyond every stable version even when latest was rolled back', async () => {
   assert.equal(
     (await plan({ metadata: registry('0.0.78', { '0.0.80': {}, '1.0.0-beta.1': {} }) })).version,
@@ -126,12 +134,12 @@ test('rejects prereleases and malformed registry metadata', async () => {
 test('does not interpret registry authentication, outage or malformed JSON as an unpublished version', async () => {
   for (const status of [401, 404, 500]) {
     await assert.rejects(
-      readRegistry('@lobehub/cli', async () => new Response('', { status })),
+      readRegistry('@lichao0223/lobehub-cli', async () => new Response('', { status })),
       new RegExp(`HTTP ${status}`),
     );
   }
   await assert.rejects(
-    readRegistry('@lobehub/cli', async () => new Response('not JSON')),
+    readRegistry('@lichao0223/lobehub-cli', async () => new Response('not JSON')),
     /JSON/,
   );
 });
@@ -139,7 +147,7 @@ test('does not interpret registry authentication, outage or malformed JSON as an
 test('waits for public registry visibility, verifies source and latest, and bounds pending publications', async () => {
   let calls = 0;
   const opts = {
-    name: '@lobehub/cli',
+    name: '@lichao0223/lobehub-cli',
     version: '0.0.79',
     sha: 'current',
     sleep: async () => {},
@@ -168,6 +176,23 @@ test('waits for public registry visibility, verifies source and latest, and boun
   );
 });
 
+test('retries a temporary registry 404 after npm publication', async () => {
+  let calls = 0;
+  await verifyPublication({
+    name: '@lichao0223/lobehub-cli',
+    version: '0.0.79',
+    sha: 'current',
+    attempts: 2,
+    sleep: async () => {},
+    read: async () => {
+      calls++;
+      if (calls === 1) throw new Error('Registry lookup failed: HTTP 404');
+      return registry('0.0.79', { '0.0.79': { gitHead: 'current' } });
+    },
+  });
+  assert.equal(calls, 2);
+});
+
 test('rejects failed or unverified baseline downloads', async () => {
   await assert.rejects(
     downloadBaseline({ tarball }, async () => new Response('', { status: 503 })),
@@ -191,7 +216,7 @@ test('compares the packed CLI against verified npm bytes before reserving a vers
     await write(
       'package.json',
       JSON.stringify({
-        name: '@lobehub/cli',
+        name: '@lichao0223/lobehub-cli',
         version,
         gitHead: `source-${version}`,
         files: ['dist', 'man'],
@@ -199,13 +224,16 @@ test('compares the packed CLI against verified npm bytes before reserving a vers
         scripts: { prepack: 'exit 1' },
       }),
     );
-    await write('man/man1/lh.1', `.TH LH 1 "" "@lobehub/cli ${version}" "User Commands"\nhelp`);
+    await write(
+      'man/man1/lh.1',
+      `.TH LH 1 "" "@lichao0223/lobehub-cli ${version}" "User Commands"\nhelp`,
+    );
   };
   await prepare('0.0.78');
   await write('dist/index.js', 'console.log(1)');
   await write('dist/acceptance-report.html', 'original');
   await exec('npm', ['pack', '--ignore-scripts'], { cwd });
-  const bytes = await readFile(path.join(cwd, 'lobehub-cli-0.0.78.tgz'));
+  const bytes = await readFile(path.join(cwd, 'lichao0223-lobehub-cli-0.0.78.tgz'));
   const baseline = {
     version: '0.0.78',
     tarball,
@@ -227,7 +255,10 @@ test('compares the packed CLI against verified npm bytes before reserving a vers
     env: { ...env, CLI_BASELINE: 'null' },
     request: () => assert.fail('unexpected download'),
   });
-  assert.match(await readFile(output, 'utf8'), /publish=true\nfilename=lobehub-cli-0\.0\.79\.tgz/);
+  assert.match(
+    await readFile(output, 'utf8'),
+    /publish=true\nfilename=lichao0223-lobehub-cli-0\.0\.79\.tgz/,
+  );
   await write('dist/index.js', 'console.log(2)');
   assert.match(await pack(), /publish=true/);
   await write('dist/index.js', 'console.log(1)');
@@ -258,7 +289,7 @@ test('persists a reservation in Git, reuses it after a failed run, and skips aft
   await git('config', 'user.name', 'Test');
   await mkdir(path.join(checkout, 'apps/cli'), { recursive: true });
   const pkgPath = path.join(checkout, 'apps/cli/package.json');
-  const pkg = { name: '@lobehub/cli', version: '0.0.78' };
+  const pkg = { name: '@lichao0223/lobehub-cli', version: '0.0.78' };
   await writeFile(pkgPath, JSON.stringify(pkg));
   await git('add', '.');
   await git('commit', '-m', 'source');
@@ -270,12 +301,15 @@ test('persists a reservation in Git, reuses it after a failed run, and skips aft
     const runner = `
       const { prepareRelease, reserveRelease } = await import(process.argv[1]);
       const metadata = JSON.parse(process.argv[2]);
-      const plan = await prepareRelease({ read: async () => metadata });
+      const read = metadata === null
+        ? async () => { throw new Error('Registry lookup failed: HTTP 404'); }
+        : async () => metadata;
+      const plan = await prepareRelease({ read });
       if (plan.publish && ${reserve}) await reserveRelease();
     `;
     await exec(
       process.execPath,
-      ['--input-type=module', '-e', runner, script, JSON.stringify(metadata)],
+      ['--input-type=module', '-e', runner, script, JSON.stringify(metadata), String(reserve)],
       {
         cwd: checkout,
         env: { ...process.env, CLI_FORCE_PUBLISH: String(force), GITHUB_OUTPUT: output },
@@ -283,6 +317,9 @@ test('persists a reservation in Git, reuses it after a failed run, and skips aft
     );
     return readFile(output, 'utf8');
   };
+  await invoke(null, { reserve: false });
+  assert.equal(JSON.parse(await readFile(pkgPath, 'utf8')).version, '0.0.78');
+  await git('restore', 'apps/cli/package.json');
   const dist = { tarball, integrity: 'sha512-example' };
   const metadata = registry('0.0.78', { '0.0.78': { dist } });
   assert.match(await invoke(metadata, { force: true, reserve: false }), /baseline=null/);
@@ -392,7 +429,7 @@ test('workflow limits automatic publication to production inputs and serializes 
       if (version.startsWith('workspace:')) visit(dependency);
     }
   };
-  visit('@lobehub/cli');
+  visit('@lichao0223/lobehub-cli');
 
   assert.equal(workflow.concurrency.group, 'release-cli');
   assert.equal(workflow.concurrency['cancel-in-progress'], false);

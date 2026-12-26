@@ -10,11 +10,18 @@ import {
 const mocks = vi.hoisted(() => ({
   getServerFeatureFlagsStateFromRuntimeConfig: vi.fn(),
   getUserPreference: vi.fn(),
+  resolveEffectiveLabForPreference: vi.fn(),
+  resolveNightlyReviewGate: vi.fn(),
   userModelConstructor: vi.fn(),
 }));
 
 vi.mock('@/server/featureFlags', () => ({
   getServerFeatureFlagsStateFromRuntimeConfig: mocks.getServerFeatureFlagsStateFromRuntimeConfig,
+}));
+
+vi.mock('@/business/server/adminConsole/labs', () => ({
+  resolveEffectiveLabForPreference: mocks.resolveEffectiveLabForPreference,
+  resolveNightlyReviewGate: mocks.resolveNightlyReviewGate,
 }));
 
 vi.mock('@/database/models/user', () => ({
@@ -37,6 +44,11 @@ describe('isAgentSignalEnabledForUser', () => {
     mocks.getServerFeatureFlagsStateFromRuntimeConfig.mockResolvedValue({
       enableAgentSelfIteration: true,
     });
+    // `user` mode (the upstream default) returns the stored lab unchanged.
+    mocks.resolveEffectiveLabForPreference.mockImplementation(
+      async (_db: unknown, preference: { lab?: Record<string, boolean> } | null | undefined) =>
+        preference?.lab,
+    );
   });
 
   /**
@@ -94,6 +106,29 @@ describe('isAgentSignalEnabledForUser', () => {
     await expect(isAgentSignalEnabledForUser(db, 'user-1')).resolves.toBe(false);
     consoleError.mockRestore();
   });
+
+  // CUST-009: in admin-managed Labs mode the deployment owns the switch.
+  it('admin mode: enables the switch even when the user never turned it on', async () => {
+    mocks.getUserPreference.mockResolvedValue({ lab: { enableSelfLearning: false } });
+    mocks.resolveEffectiveLabForPreference.mockResolvedValue({ enableSelfLearning: true });
+
+    await expect(isAgentSignalEnabledForUser(db, 'user-1')).resolves.toBe(true);
+  });
+
+  it('admin mode: disables the switch even when the user turned it on', async () => {
+    mocks.getUserPreference.mockResolvedValue({ lab: { enableSelfLearning: true } });
+    mocks.resolveEffectiveLabForPreference.mockResolvedValue({ enableSelfLearning: false });
+
+    await expect(isAgentSignalEnabledForUser(db, 'user-1')).resolves.toBe(false);
+  });
+
+  it('user mode: passes the personal switch through', async () => {
+    const preference = { lab: { enableSelfLearning: true } };
+    mocks.getUserPreference.mockResolvedValue(preference);
+
+    await expect(isAgentSignalEnabledForUser(db, 'user-1')).resolves.toBe(true);
+    expect(mocks.resolveEffectiveLabForPreference).toHaveBeenCalledWith(db, preference);
+  });
 });
 
 describe('isNightlyReviewEnabledForUser', () => {
@@ -101,11 +136,13 @@ describe('isNightlyReviewEnabledForUser', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    // `user` mode (the upstream default): the deployment does not own the switch.
+    mocks.resolveNightlyReviewGate.mockResolvedValue(undefined);
   });
 
   /**
-   * Nightly review is the one Self-evolving path on by default: Labs off, or no preference at
-   * all, still runs it. Only its own switch set to `false` turns it off.
+   * Nightly review is on by default: Labs → Self-evolving off, or no preference at all,
+   * still runs it. Only its own switch set to `false` turns it off.
    */
   it.each([
     [undefined, true],
@@ -114,10 +151,35 @@ describe('isNightlyReviewEnabledForUser', () => {
     [{ lab: { enableNightlyReview: true } }, true],
     [{ lab: { enableNightlyReview: false, enableSelfLearning: true } }, false],
   ])('reads %j as %s', async (preference, expected) => {
-    expect(isNightlyReviewEnabledInPreference(preference as never)).toBe(expected);
+    await expect(isNightlyReviewEnabledInPreference(db, preference as never)).resolves.toBe(
+      expected,
+    );
 
     mocks.getUserPreference.mockResolvedValue(preference);
     await expect(isNightlyReviewEnabledForUser(db, 'user-1')).resolves.toBe(expected);
+  });
+
+  // CUST-009: in admin-managed Labs mode the deployment flag owns the switch.
+  it('admin mode: enables nightly review even when the user switched it off', async () => {
+    mocks.getUserPreference.mockResolvedValue({ lab: { enableNightlyReview: false } });
+    mocks.resolveNightlyReviewGate.mockResolvedValue(true);
+
+    await expect(isNightlyReviewEnabledForUser(db, 'user-1')).resolves.toBe(true);
+  });
+
+  it('admin mode: disables nightly review even when the user turned it on', async () => {
+    mocks.getUserPreference.mockResolvedValue({ lab: { enableNightlyReview: true } });
+    mocks.resolveNightlyReviewGate.mockResolvedValue(false);
+
+    await expect(isNightlyReviewEnabledForUser(db, 'user-1')).resolves.toBe(false);
+  });
+
+  it('user mode: reads the personal switch off the preference', async () => {
+    const preference = { lab: { enableNightlyReview: true } };
+    mocks.getUserPreference.mockResolvedValue(preference);
+
+    await expect(isNightlyReviewEnabledForUser(db, 'user-1')).resolves.toBe(true);
+    expect(mocks.getUserPreference).toHaveBeenCalledOnce();
   });
 
   it('fails closed when the preference read errors', async () => {

@@ -4,6 +4,7 @@ import { TRPCError } from '@trpc/server';
 
 import type { WorkspaceRole } from '@/business/server/trpc-middlewares/workspaceAuth';
 import { DeviceModel } from '@/database/models/device';
+import { canCarryPersonalCredential } from '@/server/services/deviceCredentialPolicy';
 
 import { canOperateWorkspaceDevice } from '../deviceWorkspaceGuard';
 
@@ -33,8 +34,10 @@ export interface ConnectorBindingWrite {
  * so it must be one every run that loads the connector can reach. Who runs it
  * follows the connector's visibility, the same split as connector loading:
  *
- * - personal connector (no `workspaceId`): one of the caller's personal
- *   devices — its runs only ever reach the owner's own pool;
+ * - personal connector (no `workspaceId`): a device the caller's own
+ *   credentials may reach (`canCarryPersonalCredential`): one of the caller's
+ *   personal devices, or a workspace device they can address — public in a
+ *   workspace they are an active member of, or their own private enrollment;
  * - shared workspace connector: a PUBLIC device of that workspace. Every
  *   member's runs load it, and a private enrollment resolves only for the
  *   member who enrolled it;
@@ -64,10 +67,18 @@ export const assertConnectorDeviceBindingAllowed = async (
   }
 
   if (!ctx.workspaceId) {
-    if (await new DeviceModel(ctx.serverDB, ctx.userId).findPersonalByDeviceId(deviceId)) return;
+    if (
+      await canCarryPersonalCredential({
+        db: ctx.serverDB,
+        deviceId,
+        userId: ctx.userId,
+      })
+    )
+      return;
     throw new TRPCError({
       code: 'BAD_REQUEST',
-      message: 'An MCP server can only be bound to one of your own devices.',
+      message:
+        'An MCP server can only be bound to one of your own devices or a device shared with you in a workspace.',
     });
   }
 

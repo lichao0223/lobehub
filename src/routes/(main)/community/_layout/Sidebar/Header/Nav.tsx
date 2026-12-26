@@ -6,6 +6,7 @@ import { Blocks, Bot, Cable } from 'lucide-react';
 import { memo, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { useFeatureGateEnabled } from '@/features/AdminConsole/FeatureGates/useFeatureGates';
 import {
   getMarketplaceSubPath,
   MARKETPLACE_AGENT_PATH,
@@ -42,6 +43,10 @@ const Nav = memo(() => {
   const navigate = useWorkspaceAwareNavigate();
   const { t } = useTranslation('discover');
   const { showMarket } = useServerConfigStore(featureFlagsSelectors);
+  // Both switches must agree: a closed admin gate behaves like the upstream
+  // market flag being off — no market-only tab, installed views only (CUST-030).
+  const marketplaceEnabled = useFeatureGateEnabled('marketplace');
+  const marketAvailable = showMarket && marketplaceEnabled;
 
   const items: Item[] = useMemo(
     () =>
@@ -57,7 +62,7 @@ const Nav = memo(() => {
           key: DiscoverTab.Skills,
           title: t('tab.skill'),
           // Without the market only the installed view exists.
-          url: showMarket ? MARKETPLACE_SKILL_PATH : MARKETPLACE_INSTALLED_SKILLS_PATH,
+          url: marketAvailable ? MARKETPLACE_SKILL_PATH : MARKETPLACE_INSTALLED_SKILLS_PATH,
         },
         {
           icon: Bot,
@@ -70,10 +75,10 @@ const Nav = memo(() => {
           icon: Cable,
           key: DiscoverTab.Mcp,
           title: t('tab.mcp'),
-          url: showMarket ? MARKETPLACE_MCP_PATH : MARKETPLACE_INSTALLED_MCP_PATH,
+          url: marketAvailable ? MARKETPLACE_MCP_PATH : MARKETPLACE_INSTALLED_MCP_PATH,
         },
-      ].filter((item: Item) => showMarket || !item.marketOnly) as Item[],
-    [showMarket, t],
+      ].filter((item: Item) => marketAvailable || !item.marketOnly) as Item[],
+    [marketAvailable, t],
   );
 
   return (

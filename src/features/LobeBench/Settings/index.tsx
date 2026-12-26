@@ -5,6 +5,7 @@ import * as stylex from '@stylexjs/stylex';
 import { memo } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { useFeatureGateEnabled } from '@/features/AdminConsole/FeatureGates/useFeatureGates';
 import { MARKETPLACE_INSTALLED_CONNECTORS_PATH } from '@/features/Marketplace/paths';
 import WorkspaceLink from '@/features/Workspace/WorkspaceLink';
 
@@ -25,6 +26,9 @@ const styles = stylex.create({
  */
 const LobeBenchSettings = memo(() => {
   const { t } = useTranslation('eval');
+  // Mock connections are managed inside the marketplace, so a closed
+  // `marketplace` gate keeps the explanation and drops the entry (CUST-030).
+  const marketplaceEnabled = useFeatureGateEnabled('marketplace');
 
   return (
     <Flexbox className={stylex.props(styles.container).className} flex={1}>
@@ -39,9 +43,11 @@ const LobeBenchSettings = memo(() => {
           <Flexbox gap={8}>
             <Text weight={600}>{t('connections.title')}</Text>
             <Text type="secondary">{t('connections.settingsHint')}</Text>
-            <WorkspaceLink to={MARKETPLACE_INSTALLED_CONNECTORS_PATH}>
-              {t('connections.openManager')}
-            </WorkspaceLink>
+            {marketplaceEnabled && (
+              <WorkspaceLink to={MARKETPLACE_INSTALLED_CONNECTORS_PATH}>
+                {t('connections.openManager')}
+              </WorkspaceLink>
+            )}
           </Flexbox>
         </Block>
       </Flexbox>

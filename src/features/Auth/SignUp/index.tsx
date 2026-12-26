@@ -1,5 +1,6 @@
 'use client';
 
+import { ADMIN_ONLY_SIGNIN } from '@lobechat/business-const';
 import { Navigate } from 'react-router';
 
 import { useAuthServerConfigStore } from '@/features/AuthShell/AuthServerConfigProvider';
@@ -11,7 +12,7 @@ const SignUp = () => {
     (s) => s.serverConfig.disableEmailPassword || false,
   );
 
-  if (disableEmailPassword) return <Navigate replace to="/signin" />;
+  if (disableEmailPassword || ADMIN_ONLY_SIGNIN) return <Navigate replace to="/signin" />;
 
   return <BetterAuthSignUpForm />;
 };

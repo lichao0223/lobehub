@@ -1,7 +1,8 @@
+import { ArtifactsIdentifier, TfsIdentifier } from '@lobechat/builtin-skills/manifests';
 import { AgentPluginEntrySchema, getBuiltinOverrides, setBuiltinPluginMode } from '@lobechat/types';
 import { describe, expect, it } from 'vitest';
 
-import { getLegacyDisabledBuiltinSkillIds } from './builtinSkillGate';
+import { getImplicitBuiltinSkillIds, getLegacyDisabledBuiltinSkillIds } from './builtinSkillGate';
 
 describe('agent-scoped builtin skill choices', () => {
   const id = 'lobe-artifacts';
@@ -29,5 +30,28 @@ describe('agent-scoped builtin skill choices', () => {
       identifier: id,
       mode: 'disabled',
     });
+  });
+});
+
+describe('getImplicitBuiltinSkillIds', () => {
+  const agentMode = { toolMode: 'agent' as const };
+  const newAgent = '2026-12-01T00:00:00Z';
+  const oldAgent = '2026-11-01T00:00:00Z';
+
+  it('offers tfs without opt-in, including to agents created after the opt-in cutoff', () => {
+    expect(getImplicitBuiltinSkillIds(newAgent, agentMode)).toEqual([TfsIdentifier]);
+    expect(getImplicitBuiltinSkillIds(oldAgent, agentMode)).toContain(TfsIdentifier);
+  });
+
+  it('gives nothing implicit in manual mode or a chat-mode run', () => {
+    expect(
+      getImplicitBuiltinSkillIds(oldAgent, { ...agentMode, skillActivateMode: 'manual' }),
+    ).toEqual([]);
+    expect(getImplicitBuiltinSkillIds(newAgent, { toolMode: 'chat' })).toEqual([]);
+  });
+
+  it('keeps the legacy set to agents created before the cutoff', () => {
+    expect(getImplicitBuiltinSkillIds(newAgent, agentMode)).not.toContain(ArtifactsIdentifier);
+    expect(getImplicitBuiltinSkillIds(oldAgent, agentMode)).toContain(ArtifactsIdentifier);
   });
 });

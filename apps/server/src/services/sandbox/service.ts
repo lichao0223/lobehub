@@ -34,7 +34,6 @@ import {
 } from './ephemeralFiles';
 import { isSandboxAccessDeniedError, isSandboxAuthError } from './errors';
 import type {
-  SandboxCommandResult,
   SandboxProvider,
   SandboxProviderCapabilities,
   SandboxProviderKind,
@@ -197,21 +196,28 @@ export class SandboxMiddlewareService implements SandboxService {
    * like a coding agent — see what the environment declares, not only its
    * clone and setup. Other tools, and calls without a string command, pass
    * through unchanged.
+   *
+   * The deployment's proxy goes on the same line, and for the same reason: an
+   * agent that runs `git push` an hour after the checkout gets a fresh shell,
+   * and the proxy has to be in front of that command too. It is exported even
+   * when the environment declares no variables of its own — a shell with no
+   * environment behind it still pushes.
    */
   private applyEnvironmentVariables(
     toolName: string,
     params: Record<string, unknown>,
   ): Record<string, unknown> {
-    const env = this.options.sandboxInitialization?.env;
+    const init = this.options.sandboxInitialization;
+    const env = init?.env;
     if (
-      !env ||
+      (!env && !init?.proxy) ||
       !SHELL_TOOLS.has(toolName) ||
       typeof params.command !== 'string' ||
       !params.command.trim()
     )
       return params;
 
-    return { ...params, command: withEnvironmentVariables(params.command, env) };
+    return { ...params, command: withEnvironmentVariables(params.command, env, init?.proxy) };
   }
 
   /**
@@ -255,7 +261,13 @@ export class SandboxMiddlewareService implements SandboxService {
         result.success,
       );
 
-      return environmentInitReport(stdout) || undefined;
+      const secret =
+        init.cloneCredential && 'tfs' in init.cloneCredential
+          ? init.cloneCredential.tfs.secret
+          : undefined;
+      const stderr = (result.result as { stderr?: string } | null | undefined)?.stderr;
+      const report = [environmentInitReport(stdout), stderr].filter(Boolean).join('\n');
+      return (secret ? report.split(secret).join('[redacted]') : report) || undefined;
     } catch (error) {
       log('Environment init failed for topic %s: %O', this.options.topicId, error);
 
@@ -523,49 +535,7 @@ export class SandboxMiddlewareService implements SandboxService {
   }
 }
 
-export const normalizeSandboxCommandResult = (
-  result: SandboxCallToolResult,
-): SandboxCommandResult => {
-  const sessionState = result.sessionExpiredAndRecreated
-    ? { sessionExpiredAndRecreated: true }
-    : {};
-  if (!result.success) {
-    return {
-      ...sessionState,
-      exitCode: 1,
-      output: '',
-      stderr: result.error?.message || 'Command execution failed',
-      success: false,
-    };
-  }
-
-  const raw = result.result || {};
-  const rawExitCode = raw.exitCode ?? raw.exit_code;
-  const reportedExitCode = typeof rawExitCode === 'number' ? rawExitCode : undefined;
-  // A command that outlived the provider's wait (or a poll that caught it mid-run)
-  // has no exit code yet. Reporting it as exit 0 would claim it finished.
-  const running = raw.running === true || (raw.running !== false && reportedExitCode === undefined);
-  const output = String(raw.stdout || raw.output || '');
-  const stderr = raw.stderr === undefined ? undefined : String(raw.stderr);
-  const success =
-    typeof raw.success === 'boolean' ? raw.success : running || reportedExitCode === 0;
-  const exitCode = running ? undefined : (reportedExitCode ?? (success ? 0 : 1));
-  const shellId =
-    typeof raw.commandId === 'string'
-      ? raw.commandId
-      : typeof raw.shell_id === 'string'
-        ? raw.shell_id
-        : undefined;
-
-  return {
-    ...sessionState,
-    ...(exitCode !== undefined && { exitCode }),
-    output,
-    ...(running && shellId && { shellId }),
-    stderr,
-    success,
-  };
-};
+export { normalizeSandboxCommandResult } from './commandResult';
 
 const SHELL_TOOLS = new Set(['execScript', 'runCommand']);
 

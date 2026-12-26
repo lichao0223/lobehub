@@ -140,6 +140,29 @@ export async function mintWorkspaceConnectToken(
 }
 
 /**
+ * The machine's PERSONAL deviceId for the admin console's grouping key.
+ *
+ * `lh connect --workspace` enrolls the machine under a workspace-derived id, so
+ * the console could not tell that the workspace row and the owner's personal row
+ * are the same physical machine. Reporting the personal id lets it group them
+ * (ADMIN_CONSOLE_DESIGN.md §17.11).
+ *
+ * Returns undefined — leaving the column NULL, so the row simply shows up as its
+ * own group — whenever there is nothing honest to report: no account, a pinned
+ * `--device-id` (the personal derivation cannot be known, and the row is flagged
+ * `fallback` anyway), or an unreadable machine id (a random per-install id would
+ * invent a group that never reconverges).
+ */
+export function resolveOwnerPersonalDeviceId(
+  userId: string | undefined,
+  explicitDeviceId?: string,
+): string | undefined {
+  if (explicitDeviceId || !userId) return undefined;
+  const personal = deriveDeviceId(userId);
+  return personal.identitySource === 'machine-id' ? personal.deviceId : undefined;
+}
+
+/**
  * Mint the ticket for one remote exec session on a workspace device. The
  * server answers only when the caller may operate that device (a private one
  * is limited to its enrolling member and workspace owners), and the token is
@@ -198,6 +221,7 @@ export async function registerWorkspaceDevice(
   identity: DeviceIdentity,
   workspaceId: string,
   visibility?: 'private' | 'public',
+  ownerPersonalDeviceId?: string,
 ): Promise<void> {
   const trpc = createLambdaClient(auth, workspaceId);
   await trpc.device.registerWorkspaceDevice.mutate({
@@ -206,6 +230,12 @@ export async function registerWorkspaceDevice(
     hostname: os.hostname(),
     identitySource: identity.identitySource,
     ...buildDeviceInfo(),
+    // This machine's PERSONAL deviceId, used by the admin console to group this
+    // workspace row with the owner's personal row (ADMIN_CONSOLE_DESIGN.md
+    // §17.11). Only meaningful for `machine-id` rows on a real account: the
+    // server drops it for managed cloud devices, and it stays NULL for fallback
+    // identities (a random id would invent a group that never reconverges).
+    ownerPersonalDeviceId,
     visibility,
   });
 }

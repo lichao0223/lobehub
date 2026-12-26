@@ -19,7 +19,6 @@ import { useInViewport } from 'ahooks';
 import {
   CloudIcon,
   EyeOffIcon,
-  GaugeIcon,
   GlobeIcon,
   MoreVerticalIcon,
   ScreenShareIcon,
@@ -38,18 +37,18 @@ import VisibilityConfirmContent from '@/features/VisibilityConfirmContent';
 import { deviceService } from '@/services/device';
 import { useUserStore } from '@/store/user';
 import { userProfileSelectors } from '@/store/user/selectors';
+import { densityVars } from '@/styles/densityVars';
 
+import { DeviceRunningSummaryValue } from './DeviceActivity/RunningUsers';
 import {
   canOfferDeviceShare,
   getDeviceCardViewState,
   removeConfirmDescKey,
 } from './deviceCardActions';
-import { formatPercent } from './DeviceHealth/format';
-import { USAGE_COLOR, useDeviceMetricSeries } from './DeviceHealth/shared';
-import { litSegments } from './DeviceHealth/UsageMeter';
-import { currentUsage } from './DeviceHealth/viewState';
-import { type LoadHint, loadHint } from './deviceLoadHint';
-import { formatLoadReadings } from './DeviceLoadMeter';
+import { useDeviceMetricSeries } from './DeviceHealth/shared';
+import UsageMeter, { UsageMeterGroup, UsageMeterSkeleton } from './DeviceHealth/UsageMeter';
+import { latestUsageView } from './DeviceHealth/viewState';
+import { deviceShareSourceNames } from './deviceShareSources';
 import { runUnlessPinnedByFixedAgents } from './fixedAgentGuard';
 import { openFixedAgentsBlockModal } from './FixedAgentsBlockModal';
 import { getDeviceIcon, getPlatformLabel } from './getDeviceIcon';
@@ -63,7 +62,7 @@ import { useDeviceCardMutations } from './useDeviceCardMutations';
 
 const styles = createStaticStyles(({ css }) => ({
   body: css`
-    padding-block: 16px;
+    padding-block: 20px 16px;
     padding-inline: 20px;
   `,
   card: css`
@@ -94,26 +93,24 @@ const styles = createStaticStyles(({ css }) => ({
       transition: none;
     }
   `,
+  // Code-font value that truncates rather than wrapping, so a deep path or a
+  // long hostname keeps the info grid at one line per field.
+  code: css`
+    overflow: hidden;
+
+    font-family: ${cssVar.fontFamilyCode};
+    font-size: 13px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  `,
   footer: css`
-    min-height: 40px;
+    min-height: 46px;
     margin-block-start: auto;
-    padding-block: 10px;
+    padding-block: ${densityVars.contentGap};
     padding-inline: 20px;
     border-block-start: 1px solid ${cssVar.colorBorderSecondary};
 
     background: ${cssVar.colorFillQuaternary};
-  `,
-  hostname: css`
-    overflow: hidden;
-    flex: 0 1 auto;
-
-    min-width: 0;
-
-    font-family: ${cssVar.fontFamilyCode};
-    font-size: 12px;
-    color: ${cssVar.colorTextTertiary};
-    text-overflow: ellipsis;
-    white-space: nowrap;
   `,
   iconTile: css`
     display: flex;
@@ -129,18 +126,16 @@ const styles = createStaticStyles(({ css }) => ({
 
     background: ${cssVar.colorFillTertiary};
   `,
-  loadBar: css`
-    display: inline-flex;
-    flex: none;
-    flex-direction: row;
-    gap: 2px;
-    align-items: center;
+  infoGrid: css`
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: ${densityVars.sectionGap};
   `,
-  loadSegment: css`
-    width: 3px;
-    height: 10px;
-    border-radius: 1.5px;
-    background: ${cssVar.colorFillSecondary};
+  infoRow: css`
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    justify-content: space-between;
   `,
   // Presence dot leading the footer's status text, so "online" reads as one
   // unit in the corner rather than a badge on the icon plus a label below.
@@ -150,45 +145,18 @@ const styles = createStaticStyles(({ css }) => ({
     height: 8px;
     border-radius: 50%;
   `,
+  statusNotice: css`
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+
+    padding-block: 12px;
+    padding-inline: 12px;
+    border-radius: ${cssVar.borderRadius};
+
+    background: ${cssVar.colorFillQuaternary};
+  `,
 }));
-
-const CARD_LOAD_SEGMENTS = 10;
-
-const SingleLoadBar = memo<{
-  hint: LoadHint;
-  tooltip: string;
-}>(({ hint, tooltip }) => {
-  const peak = Math.max(...hint.readings.map((r) => r.value));
-  const lit = litSegments(peak, CARD_LOAD_SEGMENTS);
-  const color = USAGE_COLOR[hint.level];
-  const iconColor = hint.level === 'normal' ? cssVar.colorTextTertiary : color;
-
-  return (
-    <Tooltip title={tooltip}>
-      <Flexbox
-        horizontal
-        align={'center'}
-        aria-label={tooltip}
-        gap={6}
-        role={'img'}
-        style={{ flex: 'none' }}
-      >
-        <Icon icon={GaugeIcon} size={ICON_SIZE.xs} style={{ color: iconColor }} />
-        <span className={styles.loadBar}>
-          {Array.from({ length: CARD_LOAD_SEGMENTS }, (_, i) => (
-            <span
-              className={styles.loadSegment}
-              key={i}
-              style={i < lit ? { background: color } : undefined}
-            />
-          ))}
-        </span>
-      </Flexbox>
-    </Tooltip>
-  );
-});
-
-SingleLoadBar.displayName = 'DeviceCardSingleLoadBar';
 
 interface DeviceCardProps {
   device: DeviceListItem;
@@ -197,371 +165,414 @@ interface DeviceCardProps {
   isCurrent?: boolean;
   /** Open this device's detail page. */
   onOpen: () => void;
+  /**
+   * The page runs inside an active workspace, where a workspace row's rename /
+   * visibility / remove (workspace-scoped writes) are available. False on the
+   * personal aggregate page, which has no workspace context.
+   */
+  workspaceContext: boolean;
 }
 
-const DeviceCard = memo<DeviceCardProps>(({ device, idFragment, isCurrent, onOpen }) => {
-  // Cards are not virtualized; only visible online cards poll live metrics
-  // (sleeping cloud hosts and offline own devices stay silent).
-  const isManaged = isManagedCloudDevice(device);
-  const channels = device.channels ?? [];
-  const online = channels.length > 0;
-  const cardRef = useRef<HTMLDivElement>(null);
-  const [inViewport] = useInViewport(cardRef);
-  const { data } = useDeviceMetricSeries(device.deviceId, device.scope, !!inViewport && online);
-  const { t } = useTranslation('setting');
-  const { t: tCommon } = useTranslation('common');
-  const { t: tDevice } = useTranslation('device');
-  const canEdit = useCanEditDevice()(device);
-  const currentUserId = useUserStore(userProfileSelectors.userId);
+const DeviceCard = memo<DeviceCardProps>(
+  ({ device, idFragment, isCurrent, workspaceContext, onOpen }) => {
+    // Cards are not virtualized; only cards on screen keep their usage meters polling.
+    const cardRef = useRef<HTMLDivElement>(null);
+    const [inViewport] = useInViewport(cardRef);
+    const { data, error } = useDeviceMetricSeries(device.deviceId, device.scope, !!inViewport);
+    const { t } = useTranslation('setting');
+    const { t: tCommon } = useTranslation('common');
+    const { t: tDevice } = useTranslation('device');
+    const canEdit = useCanEditDevice()(device) && (device.scope === 'personal' || workspaceContext);
+    const currentUserId = useUserStore(userProfileSelectors.userId);
 
-  const { removeDevice, setVisibility } = useDeviceCardMutations(device.scope);
+    const { removeDevice, setVisibility } = useDeviceCardMutations(device.scope);
 
-  const isFallback = device.identitySource === 'fallback';
-  const managedStatus = getManagedDeviceStatus(device);
-  const { displayName, hasDistinctHostname } = getDeviceCardViewState({
-    device,
-    managedStatus,
-    online,
-    usageLoading: false,
-  });
+    const isFallback = device.identitySource === 'fallback';
+    const isManaged = isManagedCloudDevice(device);
+    const managedStatus = getManagedDeviceStatus(device);
+    // Online when the device has at least one live connection in `device.channels`.
+    const channels = device.channels ?? [];
+    const online = channels.length > 0;
+    const usage = latestUsageView({ data, error });
+    const { displayName, hasDistinctHostname, healthVariant, runningTopicsReachable } =
+      getDeviceCardViewState({
+        device,
+        managedStatus,
+        online,
+        usageLoading: usage.loading,
+      });
+    // Rendered inline (not as a dot tooltip): "when was this machine last
+    // reachable" is the answer needed to pick between rows, and hover can't
+    // answer it for a whole list at once — nor at all on touch.
+    const activityText = useDeviceActivityText(device);
 
-  const freshUsage = online && !managedStatus ? currentUsage(data) : null;
-  const freshDiskPercent = freshUsage ? (data?.points.at(-1)?.diskPercent ?? null) : null;
-  const overallLoad = loadHint(freshUsage);
-  const loadTooltip = overallLoad
-    ? [
-        formatLoadReadings(overallLoad.readings, (key) => t(key)),
-        ...(freshDiskPercent !== null
-          ? [`${t('devices.health.disk')} ${formatPercent(freshDiskPercent)}`]
-          : []),
-      ].join(' · ')
-    : undefined;
+    // Publish / make-private for workspace enrollments. Reuses the
+    // shared visibility-confirm body so the consequences copy matches agents /
+    // files.
 
-  // Rendered inline (not as a dot tooltip): "when was this machine last
-  // reachable" is the answer needed to pick between rows, and hover can't
-  // answer it for a whole list at once — nor at all on touch.
-  const activityText = useDeviceActivityText(device);
+    const handlePublish = () =>
+      confirmModal({
+        content: <VisibilityConfirmContent variant={'publish'} />,
+        okText: t('devices.visibility.publish'),
+        onOk: async () => {
+          await setVisibility.mutateAsync({ deviceId: device.deviceId, visibility: 'public' });
+        },
+        title: t('devices.visibility.publishConfirmTitle'),
+      });
 
-  // Publish / make-private for workspace enrollments. Reuses the
-  // shared visibility-confirm body so the consequences copy matches agents /
-  // files.
+    // A workspace agent pinning this device as its fixed run device blocks both
+    // making it private and removing it. Look that up before the confirm, so
+    // the dialog names the agents to change instead of failing on confirm.
+    const unlessPinnedByFixedAgents = (
+      blocked: { continueText: string; title: string },
+      proceed: () => void,
+    ) =>
+      runUnlessPinnedByFixedAgents({
+        device,
+        fetchBindings: (deviceId) => deviceService.getFixedAgentBindings(deviceId),
+        onBlocked: (bindings) =>
+          openFixedAgentsBlockModal({
+            bindings,
+            continueText: blocked.continueText,
+            fetchBindings: () => deviceService.getFixedAgentBindings(device.deviceId),
+            onContinue: proceed,
+            title: blocked.title,
+            unbind: unbindFixedAgent,
+          }),
+        proceed,
+      });
 
-  const handlePublish = () =>
-    confirmModal({
-      content: <VisibilityConfirmContent variant={'publish'} />,
-      okText: t('devices.visibility.publish'),
-      onOk: async () => {
-        await setVisibility.mutateAsync({ deviceId: device.deviceId, visibility: 'public' });
-      },
-      title: t('devices.visibility.publishConfirmTitle'),
-    });
+    const confirmMakePrivate = () =>
+      confirmModal({
+        content: <VisibilityConfirmContent variant={'makePrivate'} />,
+        okButtonProps: { danger: true },
+        okText: tCommon('makePrivate.confirm.ok'),
+        onOk: async () => {
+          await setVisibility.mutateAsync({ deviceId: device.deviceId, visibility: 'private' });
+        },
+        title: tCommon('makePrivate.confirm.title'),
+      });
 
-  // A workspace agent pinning this device as its fixed run device blocks both
-  // making it private and removing it. Look that up before the confirm, so
-  // the dialog names the agents to change instead of failing on confirm.
-  const unlessPinnedByFixedAgents = (
-    blocked: { continueText: string; title: string },
-    proceed: () => void,
-  ) =>
-    runUnlessPinnedByFixedAgents({
-      device,
-      fetchBindings: (deviceId) => deviceService.getFixedAgentBindings(deviceId),
-      onBlocked: (bindings) =>
-        openFixedAgentsBlockModal({
-          bindings,
-          continueText: blocked.continueText,
-          fetchBindings: () => deviceService.getFixedAgentBindings(device.deviceId),
-          onContinue: proceed,
-          title: blocked.title,
-          unbind: unbindFixedAgent,
-        }),
-      proceed,
-    });
+    const handleMakePrivate = () =>
+      unlessPinnedByFixedAgents(
+        {
+          continueText: tCommon('makePrivate.confirm.ok'),
+          title: t('devices.visibility.makePrivateBlockedTitle'),
+        },
+        confirmMakePrivate,
+      );
 
-  const confirmMakePrivate = () =>
-    confirmModal({
-      content: <VisibilityConfirmContent variant={'makePrivate'} />,
-      okButtonProps: { danger: true },
-      okText: tCommon('makePrivate.confirm.ok'),
-      onOk: async () => {
-        await setVisibility.mutateAsync({ deviceId: device.deviceId, visibility: 'private' });
-      },
-      title: tCommon('makePrivate.confirm.title'),
-    });
+    // Only persisted workspace rows carry a visibility to toggle — ghosts
+    // (unregistered) and personal devices don't. The enroller may toggle both
+    // ways; a workspace owner / admin manages a PUBLIC device with the enroller's
+    // rights (`canEdit`), so they may pull it back to private — it returns to
+    // the enroller's private list. The server enforces the same rule.
+    const isEnroller = !!currentUserId && device.enroller?.userId === currentUserId;
+    const canToggleVisibility = isEnroller || (device.visibility === 'public' && canEdit);
+    const visibilityItems =
+      device.scope === 'workspace' && device.registered && canToggleVisibility
+        ? device.visibility === 'private'
+          ? [
+              {
+                icon: <Icon icon={GlobeIcon} />,
+                key: 'publish',
+                label: t('devices.visibility.publish'),
+                onClick: handlePublish,
+              },
+            ]
+          : [
+              {
+                icon: <Icon icon={EyeOffIcon} />,
+                key: 'makePrivate',
+                label: tCommon('makePrivate'),
+                onClick: handleMakePrivate,
+              },
+            ]
+        : [];
 
-  const handleMakePrivate = () =>
-    unlessPinnedByFixedAgents(
-      {
-        continueText: tCommon('makePrivate.confirm.ok'),
-        title: t('devices.visibility.makePrivateBlockedTitle'),
-      },
-      confirmMakePrivate,
-    );
-
-  // Only persisted workspace rows carry a visibility to toggle — ghosts
-  // (unregistered) and personal devices don't. The enroller may toggle both
-  // ways; a workspace owner / admin manages a PUBLIC device with the enroller's
-  // rights (`canEdit`), so they may pull it back to private — it returns to
-  // the enroller's private list. The server enforces the same rule.
-  const isEnroller = !!currentUserId && device.enroller?.userId === currentUserId;
-  const canToggleVisibility = isEnroller || (device.visibility === 'public' && canEdit);
-  const visibilityItems =
-    device.scope === 'workspace' && device.registered && canToggleVisibility
-      ? device.visibility === 'private'
-        ? [
-            {
-              icon: <Icon icon={GlobeIcon} />,
-              key: 'publish',
-              label: t('devices.visibility.publish'),
-              onClick: handlePublish,
-            },
-          ]
-        : [
-            {
-              icon: <Icon icon={EyeOffIcon} />,
-              key: 'makePrivate',
-              label: tCommon('makePrivate'),
-              onClick: handleMakePrivate,
-            },
-          ]
+    // Share-to-workspace entry for personal enrollments. The share
+    // handshake needs a live connection to mint the workspace identity, so the
+    // item stays disabled (with an explanatory desc) while the device is offline.
+    const shareItems = canOfferDeviceShare(device)
+      ? [
+          {
+            desc: online ? undefined : t('devices.share.offlineDesc'),
+            disabled: !online,
+            icon: <Icon icon={Share2Icon} />,
+            key: 'share',
+            label: t('devices.share.menu'),
+            onClick: () => openShareDeviceModal(device),
+          },
+        ]
       : [];
 
-  // Share-to-workspace entry for personal enrollments. The share
-  // handshake needs a live connection to mint the workspace identity, so the
-  // item stays disabled (with an explanatory desc) while the device is offline.
-  const shareItems = canOfferDeviceShare(device)
-    ? [
-        {
-          desc: online ? undefined : t('devices.share.offlineDesc'),
-          disabled: !online,
-          icon: <Icon icon={Share2Icon} />,
-          key: 'share',
-          label: t('devices.share.menu'),
-          onClick: () => openShareDeviceModal(device),
+    const remoteView = useRemoteView(device);
+    const remoteViewItems = remoteView.visible
+      ? [
+          {
+            icon: <Icon icon={ScreenShareIcon} />,
+            key: 'remoteView',
+            label: tDevice('streaming.remoteView'),
+            onClick: () => void remoteView.open(),
+          },
+        ]
+      : [];
+
+    const confirmRemove = () =>
+      confirmModal({
+        content: isCurrent
+          ? `${t(removeConfirmDescKey(device))}\n\n${t('devices.remove.currentSessionWarning')}`
+          : t(removeConfirmDescKey(device)),
+        okButtonProps: { danger: true },
+        okText: t('devices.actions.remove'),
+        onOk: async () => {
+          await removeDevice.mutateAsync({ deviceId: device.deviceId });
         },
-      ]
-    : [];
+        title: t('devices.remove.confirm'),
+      });
 
-  const remoteView = useRemoteView(device);
-  const remoteViewItems = remoteView.visible
-    ? [
-        {
-          icon: <Icon icon={ScreenShareIcon} />,
-          key: 'remoteView',
-          label: tDevice('streaming.remoteView'),
-          onClick: () => void remoteView.open(),
-        },
-      ]
-    : [];
+    const handleRemove = () =>
+      unlessPinnedByFixedAgents(
+        { continueText: t('devices.actions.remove'), title: t('devices.remove.blockedTitle') },
+        confirmRemove,
+      );
 
-  const confirmRemove = () =>
-    confirmModal({
-      content: isCurrent
-        ? `${t(removeConfirmDescKey(device))}\n\n${t('devices.remove.currentSessionWarning')}`
-        : t(removeConfirmDescKey(device)),
-      okButtonProps: { danger: true },
-      okText: t('devices.actions.remove'),
-      onOk: async () => {
-        await removeDevice.mutateAsync({ deviceId: device.deviceId });
-      },
-      title: t('devices.remove.confirm'),
-    });
-
-  const handleRemove = () =>
-    unlessPinnedByFixedAgents(
-      { continueText: t('devices.actions.remove'), title: t('devices.remove.blockedTitle') },
-      confirmRemove,
-    );
-
-  const enrollerName =
-    device.enroller?.fullName ||
-    device.enroller?.username ||
-    t('workspaceSetting.devices.unknownEnroller');
-  const platformLabel = getPlatformLabel(device.platform, device.architecture, device.metadata);
+    const enrollerName =
+      device.enroller?.fullName ||
+      device.enroller?.username ||
+      t('workspaceSetting.devices.unknownEnroller');
+    const platformLabel = getPlatformLabel(device.platform, device.architecture, device.metadata);
   const managedSpecLabel = isManaged
     ? formatManagedDeviceSpec(device.managedSpec, {
         formatCores: (count) => t('devices.spec.cores', { count }),
         formatGiB: (count) => t('devices.spec.gib', { count }),
       })
     : undefined;
+    const shareSourceNames = deviceShareSourceNames(device);
 
-  return (
-    <div
-      className={styles.card}
-      ref={cardRef}
-      role={'link'}
-      tabIndex={0}
-      onClick={onOpen}
-      onKeyDown={(e) => {
-        // Native link keyboard semantics for the div-as-link card. Only the
-        // card itself — keys inside the action menu stay with the menu.
-        if (e.key === 'Enter' && e.target === e.currentTarget) {
-          e.preventDefault();
-          onOpen();
-        }
-      }}
-    >
-      <Flexbox className={styles.body}>
-        <Flexbox horizontal align={'center'} gap={16}>
-          <div className={styles.iconTile}>
-            {isManaged ? (
-              <Icon icon={CloudIcon} size={ICON_SIZE.xl} />
-            ) : (
-              getDeviceIcon(device.platform, ICON_SIZE.xl)
-            )}
-          </div>
-
-          <Flexbox flex={1} gap={4} style={{ minWidth: 0 }}>
-            <Flexbox horizontal align={'center'} gap={6} style={{ minWidth: 0 }}>
-              <Text ellipsis fontSize={16} weight={600}>
-                {displayName}
-              </Text>
-              {device.scope === 'workspace' && device.visibility === 'private' && (
-                <PrivateLockIcon />
+    return (
+      <div
+        className={styles.card}
+        ref={cardRef}
+        role={'link'}
+        tabIndex={0}
+        onClick={onOpen}
+        onKeyDown={(e) => {
+          // Native link keyboard semantics for the div-as-link card. Only the
+          // card itself — keys inside the action menu stay with the menu.
+          if (e.key === 'Enter' && e.target === e.currentTarget) {
+            e.preventDefault();
+            onOpen();
+          }
+        }}
+      >
+        <Flexbox className={styles.body} gap={20}>
+          <Flexbox horizontal align={'flex-start'} gap={16}>
+            <div className={styles.iconTile}>
+              {isManaged ? (
+                <Icon icon={CloudIcon} size={ICON_SIZE.xl} />
+              ) : (
+                getDeviceIcon(device.platform, ICON_SIZE.xl)
               )}
+            </div>
+
+            <Flexbox flex={1} gap={4} style={{ minWidth: 0 }}>
+              <Flexbox horizontal align={'center'} gap={6} style={{ minWidth: 0 }}>
+                <Text ellipsis fontSize={16} weight={600}>
+                  {displayName}
+                </Text>
+                {device.scope === 'workspace' && device.visibility === 'private' && (
+                  <PrivateLockIcon />
+                )}
+              </Flexbox>
+              <Flexbox horizontal align={'center'} gap={6} wrap={'wrap'}>
+                {platformLabel && (
+                  <Text fontSize={13} type={'secondary'}>
+                    {platformLabel}
+                  </Text>
+                )}
+                {managedSpecLabel && (
+                  <Text
+                    ellipsis
+                    fontSize={13}
+                    style={{ fontVariantNumeric: 'tabular-nums', minWidth: 0 }}
+                    type={'secondary'}
+                  >
+                    {managedSpecLabel}
+                  </Text>
+                )}
+                {deviceClientKinds(device).map((kind) => (
+                  <Tag key={kind} size={'small'}>
+                    {kind}
+                  </Tag>
+                ))}
+                {idFragment && (
+                  <Text fontSize={12} type={'secondary'}>
+                    #{idFragment}
+                  </Text>
+                )}
+                {isCurrent && <Tag size={'small'}>{t('devices.currentBadge')}</Tag>}
+                {device.scope === 'workspace' && device.sharedByAdmin && (
+                  // Console-created share: the tag answers "why is this here and
+                  // why can't I remove it", so the read-only boundary is not a
+                  // surprise when the card has no actions menu.
+                  <Tooltip title={t('devices.share.adminReadonlyHint')}>
+                    <Tag color={'gold'} size={'small'}>
+                      {t('devices.share.adminShared')}
+                    </Tag>
+                  </Tooltip>
+                )}
+                {device.scope === 'workspace' && device.sharedFromPersonal && (
+                  // Member-shared machine (vs directly enrolled infra) — mirrors the
+                  // "Shared by {name}" tag on workspace connectors/credentials.
+                  <Tag size={'small'}>{t('devices.share.sharedByTag', { name: enrollerName })}</Tag>
+                )}
+                {shareSourceNames.length > 0 && (
+                  // At-a-glance "this machine also lives in these workspaces"
+                  // marker; the per-workspace list (and revoke) sits on the
+                  // detail page. The aggregate page shows one card per
+                  // `deviceId`, so every source is named here.
+                  <Tag size={'small'}>
+                    {t('devices.share.sourceTag', {
+                      names: shareSourceNames.join(t('devices.share.sourceSeparator')),
+                    })}
+                  </Tag>
+                )}
+                {isFallback && (
+                  <Tooltip title={t('devices.fallbackTooltip')}>
+                    <Tag icon={<Icon icon={TriangleAlertIcon} />} size={'small'}>
+                      {t('devices.fallbackBadge')}
+                    </Tag>
+                  </Tooltip>
+                )}
+              </Flexbox>
             </Flexbox>
+
             <Flexbox
               horizontal
               align={'center'}
-              gap={6}
-              style={{ minWidth: 0, overflow: 'hidden' }}
+              gap={8}
+              style={{ flex: 'none' }}
+              onClick={(e) => e.stopPropagation()}
             >
-              {platformLabel && (
-                <Text fontSize={13} style={{ flex: 'none' }} type={'secondary'}>
-                  {platformLabel}
-                </Text>
-              )}
-              {deviceClientKinds(device).map((kind) => (
-                <Tag key={kind} size={'small'} style={{ flex: 'none' }}>
-                  {kind}
-                </Tag>
-              ))}
-              {managedSpecLabel && (
-                <Text
-                  ellipsis
-                  fontSize={13}
-                  style={{ fontVariantNumeric: 'tabular-nums', minWidth: 0 }}
-                  type={'secondary'}
-                >
-                  {managedSpecLabel}
-                </Text>
-              )}
-              {!isManaged && hasDistinctHostname && device.hostname && (
-                <span className={styles.hostname} title={device.hostname}>
-                  {device.hostname}
-                </span>
-              )}
-              {idFragment && (
-                <Text fontSize={12} style={{ flex: 'none' }} type={'secondary'}>
-                  #{idFragment}
-                </Text>
-              )}
-              {isCurrent && (
-                <Tag size={'small'} style={{ flex: 'none' }}>
-                  {t('devices.currentBadge')}
-                </Tag>
-              )}
-              {device.scope === 'workspace' && device.sharedFromPersonal && (
-                // Member-shared machine (vs directly enrolled infra) — mirrors the
-                // "Shared by {name}" tag on workspace connectors/credentials.
-                <Tag size={'small'} style={{ flex: 'none' }}>
-                  {t('devices.share.sharedByTag', { name: enrollerName })}
-                </Tag>
-              )}
-              {device.scope === 'personal' && !!device.sharedWorkspaces?.length && (
-                // At-a-glance "this machine also lives in N workspaces" marker;
-                // the per-workspace list (and revoke) sits on the detail page.
-                <Tag size={'small'} style={{ flex: 'none' }}>
-                  {t('devices.share.badge', { count: device.sharedWorkspaces.length })}
-                </Tag>
-              )}
-              {isFallback && (
-                <Tooltip title={t('devices.fallbackTooltip')}>
-                  <Tag icon={<Icon icon={TriangleAlertIcon} />} size={'small'}>
-                    {t('devices.fallbackBadge')}
-                  </Tag>
+              {device.scope === 'workspace' && device.enroller && (
+                // Enroller avatar — the at-a-glance "who put this here" answer for
+                // shared workspace pools. Hidden in personal scope (always the
+                // caller) and for ghost rows (no row yet).
+                <Tooltip title={t('workspaceSetting.devices.enrolledBy', { name: enrollerName })}>
+                  <UserAvatar avatar={device.enroller.avatar} name={enrollerName} size={20} />
                 </Tooltip>
+              )}
+              {canEdit && (
+                <DropdownMenu
+                  placement={'bottomRight'}
+                  items={[
+                    ...remoteViewItems,
+                    ...visibilityItems,
+                    ...shareItems,
+                    {
+                      danger: true,
+                      icon: <Icon icon={Trash2Icon} />,
+                      key: 'remove',
+                      label: t('devices.actions.remove'),
+                      onClick: handleRemove,
+                    },
+                  ]}
+                >
+                  <ActionIcon icon={MoreVerticalIcon} size={'small'} title={tCommon('more')} />
+                </DropdownMenu>
               )}
             </Flexbox>
           </Flexbox>
 
-          <Flexbox
-            horizontal
-            align={'center'}
-            gap={8}
-            style={{ flex: 'none' }}
-            onClick={(e) => e.stopPropagation()}
-          >
-            {device.scope === 'workspace' && device.enroller && (
-              // Enroller avatar — the at-a-glance "who put this here" answer for
-              // shared workspace pools. Hidden in personal scope (always the
-              // caller) and for ghost rows (no row yet).
-              <Tooltip title={t('workspaceSetting.devices.enrolledBy', { name: enrollerName })}>
-                <UserAvatar avatar={device.enroller.avatar} name={enrollerName} size={20} />
-              </Tooltip>
-            )}
-            {canEdit && (
-              <DropdownMenu
-                placement={'bottomRight'}
-                items={[
-                  ...remoteViewItems,
-                  ...visibilityItems,
-                  ...shareItems,
-                  {
-                    danger: true,
-                    icon: <Icon icon={Trash2Icon} />,
-                    key: 'remove',
-                    label: t('devices.actions.remove'),
-                    onClick: handleRemove,
-                  },
-                ]}
-              >
-                <ActionIcon icon={MoreVerticalIcon} size={'small'} title={tCommon('more')} />
-              </DropdownMenu>
-            )}
-          </Flexbox>
-        </Flexbox>
-      </Flexbox>
+          {hasDistinctHostname ? (
+            <div className={styles.infoGrid}>
+              <Flexbox gap={4} style={{ minWidth: 0 }}>
+                <Text fontSize={13} type={'secondary'}>
+                  {t('devices.card.hostname')}
+                </Text>
+                <span className={styles.code} title={device.hostname ?? undefined}>
+                  {device.hostname || '--'}
+                </span>
+              </Flexbox>
+              <Flexbox gap={4} style={{ minWidth: 0 }}>
+                <Text fontSize={13} type={'secondary'}>
+                  {t('devices.card.runningTopics')}
+                </Text>
+                <DeviceRunningSummaryValue
+                  deviceId={device.deviceId}
+                  online={runningTopicsReachable}
+                />
+              </Flexbox>
+            </div>
+          ) : (
+            <div className={styles.infoRow}>
+              <Text fontSize={13} type={'secondary'}>
+                {t('devices.card.runningTopics')}
+              </Text>
+              <DeviceRunningSummaryValue
+                deviceId={device.deviceId}
+                online={runningTopicsReachable}
+              />
+            </div>
+          )}
 
-      <Flexbox
-        horizontal
-        align={'center'}
-        className={styles.footer}
-        gap={12}
-        justify={'space-between'}
-      >
-        <Flexbox horizontal align={'center'} gap={8} style={{ minWidth: 0 }}>
+          {healthVariant === 'sleeping' ? (
+            <div className={styles.statusNotice}>
+              <Text fontSize={13} weight={500}>
+                {t('devices.card.sleepingTitle')}
+              </Text>
+              <Text color={cssVar.colorTextTertiary} fontSize={12}>
+                {t('devices.card.sleepingDesc')}
+              </Text>
+            </div>
+          ) : healthVariant === 'offline' ? (
+            <div className={styles.statusNotice}>
+              <Text fontSize={13} type={'secondary'} weight={500}>
+                {t('devices.card.offlineTitle')}
+              </Text>
+              <Text color={cssVar.colorTextTertiary} fontSize={12}>
+                {t('devices.card.offlineDesc')}
+              </Text>
+            </div>
+          ) : usage.loading || healthVariant === 'loading' ? (
+            <UsageMeterGroup loading>
+              <UsageMeterSkeleton />
+              <UsageMeterSkeleton />
+            </UsageMeterGroup>
+          ) : (
+            <UsageMeterGroup>
+              <UsageMeter label={t('devices.card.cpuUsage')} value={usage.latest?.cpuPercent} />
+              <UsageMeter
+                label={t('devices.card.memoryUsage')}
+                value={usage.latest?.memoryPercent}
+              />
+              {usage.reportsDisk && (
+                <UsageMeter label={t('devices.card.diskUsage')} value={usage.latest?.diskPercent} />
+              )}
+            </UsageMeterGroup>
+          )}
+        </Flexbox>
+
+        <Flexbox horizontal align={'center'} className={styles.footer} gap={8}>
           <span
             aria-hidden
             className={styles.presence}
             style={{ background: presenceDotColor(managedStatus, online) }}
           />
-          {!isManaged && !managedStatus && online && overallLoad ? (
-            <Tooltip title={activityText}>
-              <Text ellipsis fontSize={13} style={{ minWidth: 0 }} type={'secondary'}>
-                {channels.length > 1
-                  ? t('devices.status.onlineConnections', { count: channels.length })
-                  : t('devices.status.online')}
-              </Text>
-            </Tooltip>
-          ) : (
-            <Text
-              ellipsis
-              fontSize={13}
-              style={{ minWidth: 0 }}
-              type={managedStatus === 'failed' ? 'danger' : 'secondary'}
-            >
-              {isManaged && !managedStatus && online
-                ? t('devices.managed.status.running')
-                : activityText}
-            </Text>
-          )}
+          <Text
+            ellipsis
+            fontSize={13}
+            style={{ minWidth: 0 }}
+            type={managedStatus === 'failed' ? 'danger' : 'secondary'}
+          >
+            {activityText}
+          </Text>
         </Flexbox>
-        {overallLoad && loadTooltip && <SingleLoadBar hint={overallLoad} tooltip={loadTooltip} />}
-      </Flexbox>
-    </div>
-  );
-});
+      </div>
+    );
+  },
+);
 
 DeviceCard.displayName = 'DeviceCard';
 

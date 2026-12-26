@@ -497,6 +497,52 @@ describe('tallyCheckUnion', () => {
     expect(tallyCheckUnion(union)).toEqual({ failed: 0, passed: 1, total: 1, unjudged: 0 });
   });
 
+  it('drops checks a later round replaced instead of counting them as failures', () => {
+    // Rewriting a task's criteria mints NEW criterion ids: the old plan items
+    // still carry their own results, so a plain union tally counts the coarse
+    // generation beside the refined one — "0 of 8" for a delivery whose real
+    // contract is the last round's 4 checks, all passing.
+    const union = buildAcceptanceCheckUnion([
+      {
+        results: [
+          result('c1', 'failed'),
+          result('c2', 'failed'),
+          result('c3', 'failed'),
+          result('c4', 'failed'),
+        ],
+        run: run('r1', 1, [planItem('c1'), planItem('c2'), planItem('c3'), planItem('c4')]),
+      },
+      {
+        results: [
+          result('c5', 'passed'),
+          result('c6', 'passed'),
+          result('c7', 'passed'),
+          result('c8', 'passed'),
+        ],
+        run: run('r2', 2, [planItem('c5'), planItem('c6'), planItem('c7'), planItem('c8')]),
+      },
+    ]);
+
+    // The rows still exist for history — the earlier generation is not deleted.
+    expect(union).toHaveLength(8);
+
+    expect(tallyCheckUnion(union)).toEqual({ failed: 0, passed: 4, total: 4, unjudged: 0 });
+  });
+
+  it('counts only the latest round’s contract when a later round narrows it', () => {
+    // Round 2 planned only c1, so c2 is no longer part of the contract even
+    // though round 1 judged it and its row survives in the union.
+    const union = buildAcceptanceCheckUnion([
+      {
+        results: [result('c1', 'passed'), result('c2', 'failed')],
+        run: run('r1', 1, [planItem('c1'), planItem('c2')]),
+      },
+      { results: [result('c1', 'passed')], run: run('r2', 2, [planItem('c1')]) },
+    ]);
+
+    expect(tallyCheckUnion(union)).toEqual({ failed: 0, passed: 1, total: 1, unjudged: 0 });
+  });
+
   it('leaves a dispute-waived verdict out of the tally', () => {
     const union = buildAcceptanceCheckUnion([
       {

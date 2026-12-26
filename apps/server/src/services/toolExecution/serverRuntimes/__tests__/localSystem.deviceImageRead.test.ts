@@ -21,10 +21,15 @@ import { readExternalAssetForPublish } from '@/server/services/deviceGateway/pro
 import { type ToolExecutionContext } from '../../types';
 
 const mocks = vi.hoisted(() => ({
+  checkout: vi.fn(),
   executeToolCall: vi.fn(),
   invokeRpc: vi.fn(),
   quota: vi.fn(),
   upload: vi.fn(),
+}));
+
+vi.mock('@/server/services/tfs/deviceCheckout', () => ({
+  initializeTfsDeviceCheckout: mocks.checkout,
 }));
 
 vi.mock('@/server/services/deviceGateway/authorizedToolCall', () => ({
@@ -212,5 +217,24 @@ describe('readFile of an image on a device that cannot upload it', () => {
 
     expect(mocks.invokeRpc).not.toHaveBeenCalled();
     expect(result.content).toContain('fake');
+  });
+});
+
+// CUST-005 prepends the TFS checkout report to the same result this rewrite
+// reads. Both must survive: the report first, and the image still uploaded.
+describe('a TFS checkout report on the same readFile call', () => {
+  it('keeps the report and still uploads the image', async () => {
+    mocks.checkout.mockResolvedValue('TFS checkout: TFS repository checkout ready.');
+    const file = path.join(dir, 'cover.jpg');
+
+    const result = await readFile({ path: file }, { topicId: 'topic-1' });
+
+    expect(result.content.startsWith('TFS checkout: TFS repository checkout ready.\n\n')).toBe(
+      true,
+    );
+    expect(result.content).toContain('[Image: cover.jpg]');
+    expect(result.state.images).toEqual([
+      { fileId: 'file_cover', mediaType: 'image/jpeg', url: 'https://files.example.com/cover.jpg' },
+    ]);
   });
 });

@@ -26,6 +26,7 @@ import { sanitizeAgentApiConfig } from '../../utils/sanitizeAgentApiConfig';
 import { buildWorkspaceWhere } from '../../utils/workspace';
 import { RESERVED_AGENT_SLUGS } from './constants';
 import { type AgentModelContext } from './context';
+import { assertExternalAgentWritable } from './externalGuard';
 
 /**
  * Fields the Agent Builder's own row (`slug = BUILTIN_AGENT_SLUGS.agentBuilder`) must never
@@ -138,6 +139,7 @@ export const stripImmutableFields = <T extends Record<string, any>>(data: T): T 
 };
 
 export const update = async (ctx: AgentModelContext, agentId: string, data: Partial<AgentItem>) => {
+  await assertExternalAgentWritable(ctx, agentId, data);
   const apiSafeData = Object.hasOwn(data, 'agencyConfig')
     ? { ...data, agencyConfig: sanitizeAgentApiConfig(data.agencyConfig) }
     : data;
@@ -250,6 +252,7 @@ export const setVisibility = async (
   agentId: string,
   visibility: 'private' | 'public',
 ) => {
+  await assertExternalAgentWritable(ctx, agentId);
   // A sidebar folder cannot mix visibilities (HomeRepository.processAgentList
   // buckets grouped items by item visibility under same-visibility groups),
   // so an agent crossing scopes while keyed to a group of the OLD scope
@@ -301,6 +304,7 @@ export const updateConfig = async (
   input: PartialDeep<AgentItem> | undefined | null,
   replaceWorkingDirDeviceIds?: string[],
 ) => {
+  await assertExternalAgentWritable(ctx, agentId, input);
   if (!input || Object.keys(input).length === 0) return;
 
   const data = stripImmutableFields(input);
@@ -590,6 +594,7 @@ export const updateSlug = async (
   agentId: string,
   slug: string,
 ): Promise<{ reason?: 'builtin' | 'invalid' | 'reserved' | 'taken'; success: boolean }> => {
+  await assertExternalAgentWritable(ctx, agentId);
   const next = slug.trim().toLowerCase();
 
   if (!AGENT_SLUG_PATTERN.test(next)) return { reason: 'invalid', success: false };

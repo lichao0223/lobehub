@@ -5,6 +5,8 @@ import { Avatar, cssVar, Icon, Tag } from '@lobehub/ui';
 import { McpIcon } from '@lobehub/ui/icons';
 import { memo } from 'react';
 
+import ExternalConnectorLock from '@/features/Connectors/ExternalConnectorLock';
+import { useIsExternalConnector } from '@/features/Connectors/useIsExternalConnector';
 import type { AgentBoundConnector } from '@/store/tool/slices/connector/types';
 
 import { RowMoreMenu } from './RowActions';
@@ -31,6 +33,8 @@ const AgentConnectorItem = memo<{
   const brand =
     getComposioAppByIdentifier(connector.identifier) ??
     getLobehubSkillProviderById(connector.identifier);
+  const isExternal = useIsExternalConnector(connector);
+  const titleSuffix = isExternal ? <ExternalConnectorLock /> : undefined;
 
   const renderIcon = () => {
     if (brand) {
@@ -49,6 +53,7 @@ const AgentConnectorItem = memo<{
         // The owning agent is what sets this row apart from a base connector.
         summary={connector.agentTitle || undefined}
         title={brand?.label || connector.name || connector.identifier}
+        titleSuffix={titleSuffix}
         onClick={onSelect}
       />
     );
@@ -59,6 +64,7 @@ const AgentConnectorItem = memo<{
       extra={connector.agentTitle ? <Tag size="small">{connector.agentTitle}</Tag> : undefined}
       icon={renderIcon}
       title={brand?.label || connector.name || connector.identifier}
+      titleSuffix={titleSuffix}
       onClick={onSelect}
     />
   );

@@ -42,7 +42,10 @@ import { mergeAgentDefaultConfig } from '@/database/utils/agentConfig';
 import { normalizeInboxAgentAvatar, normalizeInboxAgentTitle } from '@/database/utils/inboxAgent';
 import { getRedisConfig } from '@/envs/redis';
 import { takesPlatformDefaultTarget } from '@/helpers/executionTarget';
-import { getServerDefaultAgentConfig } from '@/server/globalConfig';
+import {
+  getDeploymentDefaultAgentConfig,
+  getServerDefaultAgentConfig,
+} from '@/server/globalConfig';
 import {
   getJSONFromRedis,
   initializeRedisWithPrefix,
@@ -67,6 +70,8 @@ import { type UpdateAgentResult } from './type';
 
 interface DefaultAgentConfigLayers {
   accountDefault?: PersonalAgentDefaults;
+  /** CUST-011: deployment default — administrator console above the environment variable. */
+  serverDefault?: PartialDeep<LobeAgentConfig>;
   userDefault?: Awaited<ReturnType<UserModel['getUserSettingsDefaultAgentConfig']>>;
   workspaceDefault?: WorkspaceAgentDefaults;
 }
@@ -328,6 +333,10 @@ export class AgentService {
 
   async createInbox() {
     const sessionModel = new SessionModel(this.db, this.userId, this.workspaceId);
+    // The environment layer only: a row must not bake in a default that is
+    // meant to follow on read. The administrator default is applied by
+    // `mergeDefaultConfig()`, so changing it still reaches inboxes that were
+    // created earlier instead of being frozen at creation time.
     const defaultAgentConfig = getServerDefaultAgentConfig();
     await sessionModel.createInbox(defaultAgentConfig);
   }
@@ -496,7 +505,8 @@ export class AgentService {
    *
    * Merge order (later values override earlier):
    * 1. DEFAULT_AGENT_CONFIG - hardcoded defaults
-   * 2. serverDefaultAgentConfig - from environment variable
+   * 2. serverDefaultAgentConfig - deployment default: administrator console
+   *    default above the environment variable
    * 3. accountDefault - account-level defaults from the business layer (personal scope only)
    * 4. userDefaultAgentConfig - from user settings (defaultAgent.config)
    * 5. agent - actual agent config from database
@@ -517,7 +527,12 @@ export class AgentService {
 
     return mergeAgentDefaultConfig(agent, {
       accountDefault: defaults.accountDefault,
-      serverDefault: getServerDefaultAgentConfig(),
+      // CUST-011 §7.1: the deployment layer is the administrator default above
+      // `DEFAULT_AGENT_CONFIG`, so an agent row that never picked a model (the
+      // inbox, a fresh session) resolves to the administrator's main model
+      // instead of the code default. The account / user layers and the row
+      // still win, and `loadDefaultAgentConfig()` always supplies it.
+      serverDefault: defaults.serverDefault ?? getServerDefaultAgentConfig(),
       userDefault: defaults.userDefault,
       workspaceDefault: defaults.workspaceDefault,
       workspaceId: this.workspaceId,
@@ -531,9 +546,13 @@ export class AgentService {
   private async loadDefaultAgentConfig(
     runFacts?: Pick<RunFacts, 'userSettings'>,
   ): Promise<DefaultAgentConfigLayers> {
+    // The deployment layer applies to every scope, including workspaces, so it
+    // is resolved before the workspace short-circuit below.
+    const serverDefault = await getDeploymentDefaultAgentConfig();
+
     if (this.workspaceId) {
       const workspaceDefault = await getWorkspaceAgentDefaults(this.workspaceId, this.userId);
-      return { workspaceDefault };
+      return { serverDefault, workspaceDefault };
     }
 
     // Inside a turn the fact reader already holds this user's settings row,
@@ -545,7 +564,7 @@ export class AgentService {
       readUserDefault,
       getPersonalAgentDefaults(this.userId),
     ]);
-    return { accountDefault, userDefault };
+    return { accountDefault, serverDefault, userDefault };
   }
 
   /** The platform agents this deployment offers (none in the open-source build). */

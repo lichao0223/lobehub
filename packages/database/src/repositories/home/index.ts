@@ -119,6 +119,7 @@ export class HomeRepository {
         avatar: agents.avatar,
         backgroundColor: agents.backgroundColor,
         description: agents.description,
+        externalSource: sql<string | null>`${agents.metadata}->>'externalSource'`,
         forkedFromIdentifier: sql<string | null>`${agents.params}->>'forkedFromIdentifier'`,
         id: agents.id,
         name: agents.name,
@@ -480,6 +481,7 @@ export class HomeRepository {
       avatar: string | null;
       backgroundColor: string | null;
       description: string | null;
+      externalSource: string | null;
       forkedFromIdentifier: string | null;
       id: string;
       name: string | null;
@@ -538,6 +540,7 @@ export class HomeRepository {
           avatar: meta.avatar,
           backgroundColor: a.backgroundColor,
           description: a.description,
+          externalSource: a.externalSource ?? null,
           forkedFromIdentifier: a.forkedFromIdentifier,
           groupId: a.sessionGroupId,
           heterogeneousType: a.agencyConfig?.heterogeneousProvider?.type ?? null,

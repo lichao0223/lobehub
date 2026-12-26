@@ -139,8 +139,8 @@ const GithubRepositoryPicker = memo<GithubRepositoryPickerProps>(({ onChange, on
           ),
         }
       : state === 'unconfigured'
-        ? // Connecting needs the deployment's GitHub App first; the settings
-          // page says what is missing, so the guide still leads somewhere.
+        ? // Neither the GitHub App nor a personal access token is connected;
+          // the settings page is where either is added.
           { action: 'settings', text: t('environments.github.unconfigured') }
         : state === 'disconnected'
           ? { action: 'connect', text: t('environments.github.notConnected') }

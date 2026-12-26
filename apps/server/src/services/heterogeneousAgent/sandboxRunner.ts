@@ -11,10 +11,13 @@ import {
 import type { HeteroPermissionMode } from '@lobechat/types';
 import debug from 'debug';
 
+import type { ResolvedGitProxy } from '@/business/server/adminConsole/networkProxy';
 import { appEnv } from '@/envs/app';
 import type { MarketService } from '@/server/services/market';
+import { gitProxyShellExports } from '@/server/services/networkProxy/gitEnv';
 import { createSandboxService } from '@/server/services/sandbox';
 import type { SandboxSessionConfig } from '@/server/services/sandbox/session';
+import { withTfsCloudCli } from '@/server/services/tfs/cliShim';
 
 const log = debug('lobe-server:hetero-sandbox-runner');
 
@@ -119,27 +122,41 @@ function buildCredsSetupScript(githubToken?: string): string | null {
  * Build an idempotent setup script that clones each repo if not already present.
  * Uses `[ -d <dir> ] || git clone ...` so re-runs on the same sandbox are no-ops.
  * Returns null when repos is empty.
+ *
+ * The clone is the first thing this sandbox does, and it is a github.com clone,
+ * so the deployment's proxy is exported at the top of the script. It is put
+ * here rather than on the `lh hetero exec` environment prefix: that prefix is
+ * inherited by every process the agent starts, while these pairs are only
+ * meaningful to git — and, more to the point, the clone happens before that
+ * prefix is ever evaluated.
  */
-function buildRepoSetupScript(repos: string[], githubToken?: string): string | null {
+function buildRepoSetupScript(
+  repos: string[],
+  githubToken?: string,
+  proxy?: ResolvedGitProxy | null,
+): string | null {
   if (!repos || repos.length === 0) return null;
 
-  const lines = repos.map((repo) => {
-    const dir = repoToLocalDir(repo);
-    // Normalise to "owner/repo" for the clone URL
-    const repoPath = repo.startsWith('http') ? (repo.split('github.com/')[1] ?? repo) : repo;
-    // Use git's insteadOf rewrite (passed via -c, not stored in .git/config) so the token
-    // never ends up in the cloned repo's remote URL.
-    const dirArg = shellQuote(dir);
-    const repoUrlArg = shellQuote(`https://github.com/${repoPath}`);
-    const cloneCmd = githubToken
-      ? `git -c ${shellQuote(
-          `url.https://oauth2:${githubToken}@github.com/.insteadOf=https://github.com/`,
-        )} clone -q ${repoUrlArg} ${dirArg}`
-      : `git clone -q ${repoUrlArg} ${dirArg}`;
+  const lines = [
+    ...(proxy ? gitProxyShellExports(proxy).exports : []),
+    ...repos.map((repo) => {
+      const dir = repoToLocalDir(repo);
+      // Normalise to "owner/repo" for the clone URL
+      const repoPath = repo.startsWith('http') ? (repo.split('github.com/')[1] ?? repo) : repo;
+      // Use git's insteadOf rewrite (passed via -c, not stored in .git/config) so the token
+      // never ends up in the cloned repo's remote URL.
+      const dirArg = shellQuote(dir);
+      const repoUrlArg = shellQuote(`https://github.com/${repoPath}`);
+      const cloneCmd = githubToken
+        ? `git -c ${shellQuote(
+            `url.https://oauth2:${githubToken}@github.com/.insteadOf=https://github.com/`,
+          )} clone -q ${repoUrlArg} ${dirArg}`
+        : `git clone -q ${repoUrlArg} ${dirArg}`;
 
-    // `|| true` makes clone failures non-fatal — CC still runs even if a repo can't be cloned.
-    return `{ [ -d ${dirArg} ] || ${cloneCmd}; } || true`;
-  });
+      // `|| true` makes clone failures non-fatal — CC still runs even if a repo can't be cloned.
+      return `{ [ -d ${dirArg} ] || ${cloneCmd}; } || true`;
+    }),
+  ];
 
   return lines.join(' && \\\n');
 }
@@ -253,7 +270,7 @@ export async function spawnHeteroSandbox(params: SandboxRunParams): Promise<void
   const mainCommand = `echo ${shellQuote(base64Payload)} | base64 -d | ${envVars} ${shellArgs}`;
   // Creds first (writes ~/.creds/env + authenticates gh CLI), then repo clone.
   const credsScript = buildCredsSetupScript(githubToken);
-  const repoScript = buildRepoSetupScript(repos ?? [], githubToken);
+  const repoScript = buildRepoSetupScript(repos ?? [], githubToken, sandbox?.initialization?.proxy);
   const setupParts = [credsScript, repoScript].filter(Boolean);
   const shellCommand =
     setupParts.length > 0 ? `${setupParts.join(' && \\\n')} && \\\n${mainCommand}` : mainCommand;
@@ -279,7 +296,10 @@ export async function spawnHeteroSandbox(params: SandboxRunParams): Promise<void
   });
   const result = await sandboxService.callTool('runCommand', {
     background: true,
-    command: shellCommand,
+    command:
+      sandbox?.initialization?.cloneCredential && 'tfs' in sandbox.initialization.cloneCredential
+        ? withTfsCloudCli(shellCommand)
+        : shellCommand,
     timeout: 600_000,
   });
 

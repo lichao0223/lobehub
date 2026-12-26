@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
+import { applyOperationInitSlots } from '@/server/services/agentRuntime/AgentRuntimeService/operationInitSlots';
+import { resolveRunWorkspaceId } from '@/server/services/toolExecution/serverRuntimes/resolveWorkspaceScope';
+
 import { resolveOperationInitSlots } from './operationInitSlots';
 
 const discovery = (overrides: Record<string, unknown>) =>
@@ -12,6 +15,27 @@ const discovery = (overrides: Record<string, unknown>) =>
 const prep = { deviceSystemInfo: { workingDirectory: '/srv/project' } } as any;
 
 describe('resolveOperationInitSlots — device binding', () => {
+  it('routes a personal run to the workspace pool of its shared device', async () => {
+    const slots = await resolveOperationInitSlots({
+      discovery: discovery({
+        activeDeviceId: 'shared-device',
+        activeDeviceScope: 'workspace',
+        activeDeviceWorkspaceId: 'workspace-a',
+        executionPlan: { deviceId: 'shared-device', kind: 'device', target: 'device' },
+      }),
+      initialContext: undefined as any,
+      prep,
+    });
+    const state = applyOperationInitSlots({}, slots);
+
+    await expect(
+      resolveRunWorkspaceId({
+        activeDeviceScope: state.principal?.actor?.deviceScope,
+        activeDeviceWorkspaceId: state.principal?.actor?.deviceWorkspaceId,
+      }),
+    ).resolves.toBe('workspace-a');
+  });
+
   it('binds a waking managed device to the operation', async () => {
     const slots = await resolveOperationInitSlots({
       discovery: discovery({

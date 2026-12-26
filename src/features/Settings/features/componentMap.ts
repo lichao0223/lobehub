@@ -95,6 +95,10 @@ export const componentMap = {
   [SettingsTabs.Tools]: dynamic(() => import('../tools'), {
     loading: loading('Settings > Tools'),
   }),
+  // Fork-only tab: TFS / Azure DevOps bindings.
+  [SettingsTabs.Tfs]: dynamic(() => import('@/features/Tfs/SettingsPage'), {
+    loading: loading('Settings > TFS'),
+  }),
 
   [SettingsTabs.Plans]: dynamic(() => import('@/business/client/BusinessSettingPages/Plans'), {
     loading: loading('Settings > Plans'),

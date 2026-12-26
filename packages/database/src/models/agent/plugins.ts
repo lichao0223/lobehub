@@ -5,6 +5,7 @@ import { and, eq, inArray, isNull, or, type SQL, sql } from 'drizzle-orm';
 import { agents } from '../../schemas';
 import { normalizeWorkspaceId } from '../../utils/workspace';
 import { type AgentModelContext } from './context';
+import { assertExternalAgentsWritable } from './externalGuard';
 
 export interface AgentPluginModeItem {
   agentId: string;
@@ -76,6 +77,7 @@ export const setPluginMode = async (
 ): Promise<{ id: string; plugins: AgentPluginEntry[] }[]> => {
   if (agentIds?.length === 0) return [];
   if (mode !== 'auto' && !agentIds) throw new Error('setPluginMode: agentIds is required');
+  if (agentIds) await assertExternalAgentsWritable(ctx, agentIds);
 
   const current = sql`CASE WHEN jsonb_typeof(${agents.plugins}) = 'array' THEN ${agents.plugins} ELSE '[]'::jsonb END`;
 

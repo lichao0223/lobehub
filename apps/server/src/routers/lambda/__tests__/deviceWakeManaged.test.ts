@@ -12,9 +12,33 @@ const mocks = vi.hoisted(() => ({
   requestManagedDeviceWake: vi.fn(),
 }));
 
+// These tests drive the device router with a synthetic workspace context; workspace
+// membership itself is covered by the device workspace-scope regression test, so the
+// workspace builders are plain procedures here and the file keeps testing the device
+// behaviour it owns. `authedProcedure` is kept on purpose: it carries
+// `apiKeyScopeGuard`, which is exactly what the "agent run's token" cases below
+// assert — a run may wake a cloud device and reach nothing else.
+vi.mock('@/business/server/trpc-middlewares/workspaceAuth', async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
+  const { trpc } = await vi.importActual<{ trpc: any }>('@/libs/trpc/lambda/init');
+  const { authedProcedure } = await vi.importActual<{ authedProcedure: any }>('@/libs/trpc/lambda');
+  const passThrough = trpc.middleware(async (opts: any) => opts.next());
+
+  return {
+    ...actual,
+    lobeWorkspaceAuth: passThrough,
+    requireWorkspaceRole: () => passThrough,
+    wsCompatProcedure: authedProcedure,
+    wsProcedure: authedProcedure,
+  };
+});
+
 vi.mock('@/database/core/db-adaptor', () => ({ getServerDB: vi.fn() }));
 vi.mock('@/database/models/device', () => ({
   DeviceModel: class {
+    // The router resolves the caller's workspace principal first; these cases
+    // all address a workspace device, so no personal-scope enrollment applies.
+    findEnrollmentsWithCallerRole = async () => [];
     findWorkspaceDeviceById = mocks.findWorkspaceDeviceById;
   },
 }));
