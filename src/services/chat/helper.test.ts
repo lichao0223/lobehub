@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { useAiInfraStore } from '@/store/aiInfra';
 
 import {
+  getRuntimeModelFamily,
   getRuntimeModelKnowledgeCutoff,
   isCanUseAudio,
   isCanUseVideo,
@@ -96,5 +97,34 @@ describe('chat helper', () => {
     expect(
       getRuntimeModelKnowledgeCutoff('gemini-3.1-flash-lite-preview', ModelProvider.OpenAI),
     ).toBeUndefined();
+  });
+
+  it('should resolve model family from the enabled tellhow card', () => {
+    useAiInfraStore.setState({
+      enabledAiModels: [
+        {
+          family: 'deepseek',
+          id: 'deepseek-flash-latest',
+          providerId: 'tellhow',
+          type: 'chat',
+        } as EnabledAiModel,
+      ],
+    });
+
+    expect(getRuntimeModelFamily('deepseek-flash-latest', 'tellhow')).toBe('deepseek');
+  });
+
+  it('should return undefined when the model card has no family', () => {
+    useAiInfraStore.setState({
+      enabledAiModels: [
+        {
+          id: 'deepseek-flash-latest',
+          providerId: 'tellhow',
+          type: 'chat',
+        } as EnabledAiModel,
+      ],
+    });
+
+    expect(getRuntimeModelFamily('deepseek-flash-latest', 'tellhow')).toBeUndefined();
   });
 });

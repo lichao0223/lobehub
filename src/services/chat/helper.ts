@@ -42,6 +42,9 @@ export const getRuntimeModelKnowledgeCutoff = (
 export const getRuntimeModelDisplayName = (model: string, provider: string): string | undefined =>
   getEnabledRuntimeModel(model, provider)?.displayName;
 
+export const getRuntimeModelFamily = (model: string, provider: string): string | undefined =>
+  getEnabledRuntimeModel(model, provider)?.family;
+
 /**
  * TODO: we need to update this function to auto find deploymentName with provider setting config
  */

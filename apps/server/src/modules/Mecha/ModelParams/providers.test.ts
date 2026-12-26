@@ -41,4 +41,22 @@ describe('createServerModelParamsProviders', () => {
       expect.objectContaining({ id: 'text-embedding-3-small', maxOutput: undefined }),
     ]);
   });
+
+  it('carries the card family onto the facts so the rules can match by family', () => {
+    const providers = createServerModelParamsProviders({
+      builtinModels: [
+        {
+          abilities: {},
+          enabled: true,
+          family: 'deepseek',
+          id: 'deepseek-flash-latest',
+          providerId: 'tellhow',
+          source: 'builtin',
+          type: 'chat',
+        },
+      ] as unknown as LobeDefaultAiModelListItem[],
+    });
+
+    expect(providers.listModelCards()[0].family).toBe('deepseek');
+  });
 });

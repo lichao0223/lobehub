@@ -51,6 +51,7 @@ const MAX_API_KEY_LENGTH = 4096;
 const MAX_MODELS = 500;
 const MAX_MODEL_ID_LENGTH = 200;
 const MAX_MODEL_NAME_LENGTH = 200;
+const MAX_MODEL_FAMILY_LENGTH = 64;
 
 const DEFAULT_AI_CONFIG: AdminConsoleAiConfigView = {
   apiKey: null,
@@ -187,11 +188,38 @@ const normalizeModel = (model: CompanyModel): CompanyModel => {
 
   const parameters = parseGenerationParameters(model.type, model.parameters);
 
+  // Like `family`, `maxOutput` is a chat-card fact: a generation row drops it.
+  let maxOutput: number | undefined;
+  if (readChatControls && model.maxOutput !== undefined) {
+    if (!Number.isSafeInteger(model.maxOutput) || model.maxOutput <= 0) {
+      throw invalidConfig(ADMIN_CONSOLE_ERROR.invalidModel);
+    }
+    maxOutput = model.maxOutput;
+  }
+
+  // The model family is a chat-only metadata tag (like capabilities): a
+  // generation row drops whatever it carries. A blank string means "not
+  // declared"; a wrong type or an overlong value is a bad write, not a value
+  // to drop silently.
+  let family: string | undefined;
+  if (readChatControls && model.family !== undefined) {
+    if (typeof model.family !== 'string') {
+      throw invalidConfig(ADMIN_CONSOLE_ERROR.invalidModel);
+    }
+    const trimmed = model.family.trim();
+    if (trimmed.length > MAX_MODEL_FAMILY_LENGTH) {
+      throw invalidConfig(ADMIN_CONSOLE_ERROR.invalidModel);
+    }
+    if (trimmed) family = trimmed;
+  }
+
   return {
     ...(capabilities ? { capabilities } : {}),
     ...(readChatControls && model.contextWindowTokens !== undefined
       ? { contextWindowTokens: model.contextWindowTokens }
       : {}),
+    ...(maxOutput ? { maxOutput } : {}),
+    ...(family ? { family } : {}),
     id,
     name,
     open: model.open,

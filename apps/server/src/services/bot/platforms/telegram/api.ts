@@ -2,7 +2,9 @@ import debug from 'debug';
 
 const log = debug('bot-platform:telegram:client');
 
-export const TELEGRAM_API_BASE = 'https://api.telegram.org';
+// ponytail: env override lets both Telegram pipelines point at the Yufeng gateway; add a getter if it must be hot-reloadable
+export const TELEGRAM_API_BASE =
+  process.env.TELEGRAM_API_BASE_URL?.replace(/\/$/, '') || 'https://api.telegram.org';
 
 /**
  * Hard cap per Telegram API request. Vercel functions have a finite total

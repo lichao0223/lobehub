@@ -95,6 +95,26 @@ describe('toCompanyModelCard', () => {
     });
   });
 
+  it('carries a declared model family onto the card, and omits it when absent', () => {
+    const card = toCompanyModelCard({ ...visionModel, family: 'deepseek' });
+
+    expect(card.family).toBe('deepseek');
+    expect(toCompanyModelCard(visionModel)).not.toHaveProperty('family');
+  });
+
+  it('carries a declared maxOutput onto the card, and omits it when absent', () => {
+    const card = toCompanyModelCard({
+      ...visionModel,
+      family: 'deepseek',
+      maxOutput: 393_216,
+    });
+
+    expect(card.maxOutput).toBe(393_216);
+    // S1 family passthrough stays intact alongside maxOutput.
+    expect(card.family).toBe('deepseek');
+    expect(toCompanyModelCard(visionModel)).not.toHaveProperty('maxOutput');
+  });
+
   it('omits capabilities the catalog does not declare', () => {
     expect(
       toCompanyModelCard({ ...visionModel, capabilities: ['functionCall'] }).abilities,

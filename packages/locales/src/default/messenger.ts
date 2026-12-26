@@ -278,6 +278,9 @@ export default {
     'Your account is now connected to {{platform}}. Open {{platform}} and send your first message.',
   'verify.success.openBot': 'Open in {{platform}}',
   'verify.success.title': 'Linked successfully!',
+  'verify.webPending.guide':
+    'Scan the QR code below with your IM app (or open the bot), then send /start — this page will continue automatically.',
+  'verify.webPending.openBot': 'Open the bot',
   'messenger.linq.accountLabel': 'Phone',
   'messenger.linq.code.expired': 'This link code expired. Generate a new one to continue.',
   'messenger.linq.code.label': 'Your one-time link code',

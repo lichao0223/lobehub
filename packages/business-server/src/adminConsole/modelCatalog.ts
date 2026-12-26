@@ -62,6 +62,8 @@ const TYPE_RULES: ReadonlyArray<{ patterns: readonly string[]; type: AiModelType
 export interface CatalogLookupModel {
   capabilities?: CompanyModelCapability[];
   contextWindowTokens?: number;
+  /** Model family from the repo catalog, e.g. 'deepseek'. */
+  family?: string;
   /** Display name from the repo catalog, used only for newly added models. */
   name?: string;
   /** `AiModelType` of the known card, used when the name rule cannot decide. */
@@ -210,6 +212,9 @@ const enrichModelMetadata = (model: CompanyModel, lookup?: CatalogModelLookup): 
   if (next.capabilities === undefined && known.capabilities?.length) {
     next = { ...next, capabilities: [...known.capabilities] };
   }
+  if (next.family === undefined && known.family) {
+    next = { ...next, family: known.family };
+  }
 
   return next;
 };
@@ -290,6 +295,7 @@ export const diffModelCatalog = (
     diff.added.push({
       ...(known?.capabilities?.length ? { capabilities: [...known.capabilities] } : {}),
       ...(known?.contextWindowTokens ? { contextWindowTokens: known.contextWindowTokens } : {}),
+      ...(known?.family && !GENERATION_TYPES.has(resolved.type) ? { family: known.family } : {}),
       id,
       name: known?.name?.trim() || id,
       open: false,
@@ -319,6 +325,7 @@ const toLookupModel = (card: AiFullModelCard): CatalogLookupModel => {
   return {
     ...(capabilities.length ? { capabilities } : {}),
     ...(card.contextWindowTokens ? { contextWindowTokens: card.contextWindowTokens } : {}),
+    ...(card.family ? { family: card.family } : {}),
     ...(card.displayName ? { name: card.displayName } : {}),
     type: card.type,
   };

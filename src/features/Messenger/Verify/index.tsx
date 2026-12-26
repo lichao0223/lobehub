@@ -16,9 +16,14 @@ import { type MessengerPlatform } from '../constants';
 import { getMessengerErrorMessage } from '../i18n';
 import Body from './Body';
 import { Heading, IconRow, styles } from './Body/shared';
+import WebPendingGuide from './WebPending';
 
 const isSupportedPlatform = (value: string): value is MessengerPlatform =>
   value === 'telegram' || value === 'slack' || value === 'discord';
+
+/** The web-side bind entry mints its token with this placeholder identity. */
+const isWebPendingIdentity = (platformUserId: string | undefined): boolean =>
+  !!platformUserId?.startsWith('web-pending:');
 
 const MessengerVerifyPage = memo(() => {
   const { t } = useTranslation('messenger');
@@ -106,6 +111,20 @@ const MessengerVerifyPage = memo(() => {
     return (
       <Flexbox align="center" className={styles.card} gap={24}>
         <Heading subtitle={t('verify.error.expired')} title={t('verify.error.title')} />
+      </Flexbox>
+    );
+  }
+
+  // Web-side bind: the settings channel card minted this token. The payload
+  // still carries the `web-pending` placeholder until the user reaches the bot
+  // (scan / tap the deep link, which sends `/start` and overwrites the token
+  // payload with the real IM identity). Poll the peek while showing the QR
+  // guide; once the real identity lands, the normal confirm flow takes over.
+  if (activeToken && isWebPendingIdentity(activeToken.platformUserId)) {
+    return (
+      <Flexbox align="center" className={styles.card} gap={24}>
+        <IconRow platform={platform} />
+        <WebPendingGuide platform={platform} randomId={randomId} />
       </Flexbox>
     );
   }

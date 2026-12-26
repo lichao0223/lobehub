@@ -19,6 +19,7 @@ export type ExtendedChatCompletionContentPart = {
 };
 
 export type ConvertMessageContentOptions = {
+  family?: string;
   forceImageBase64?: boolean;
   forceVideoBase64?: boolean;
   model?: string;

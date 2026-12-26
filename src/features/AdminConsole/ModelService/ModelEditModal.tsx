@@ -15,7 +15,7 @@ import {
 } from '@lobehub/ui';
 import { Form, useForm } from '@lobehub/ui/form';
 import type { AiModelReasoningEffortSettings, AiModelType } from 'model-bank';
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import MaxTokenSlider from '@/components/MaxTokenSlider';
@@ -44,6 +44,7 @@ export const ModelForm = ({ model, existingIds, onSave, onRemove }: ModelFormOpt
   const { t } = useTranslation(['adminConsole', 'modelProvider']);
   const { close } = useModalContext();
   const isEdit = Boolean(model);
+  const familyId = useId();
 
   const [name, setName] = useState(model?.name ?? '');
   const [id, setId] = useState(model?.id ?? '');
@@ -57,6 +58,7 @@ export const ModelForm = ({ model, existingIds, onSave, onRemove }: ModelFormOpt
   const [reasoningEffort, setReasoningEffort] = useState<
     AiModelReasoningEffortSettings | undefined
   >(model?.settings?.reasoningEffort);
+  const [family, setFamily] = useState(model?.family ?? '');
   const [templateId, setTemplateId] = useState<string | undefined>(
     model === undefined
       ? undefined
@@ -100,6 +102,7 @@ export const ModelForm = ({ model, existingIds, onSave, onRemove }: ModelFormOpt
         source: model?.source ?? 'manual',
         type,
         ...(reasoningEffort ? { settings: { reasoningEffort } } : {}),
+        ...(type === 'chat' && family.trim() ? { family: family.trim() } : {}),
         ...(current ? { parameters: current.parameters } : {}),
       },
       next,
@@ -109,6 +112,9 @@ export const ModelForm = ({ model, existingIds, onSave, onRemove }: ModelFormOpt
     setCapabilities(stripped.capabilities ?? []);
     setContextWindowTokens(stripped.contextWindowTokens);
     setReasoningEffort(stripped.settings?.reasoningEffort);
+    // Family is a chat-row tag: a switch away from chat drops it, and a row
+    // turned back into chat starts blank instead of reviving the old tag.
+    setFamily(next === 'chat' ? (stripped.family ?? '') : '');
     setTemplateId(
       isGenerationType(next)
         ? (matchTemplate(next, stripped.parameters)?.id ?? defaultTemplate(next)?.id)
@@ -140,9 +146,14 @@ export const ModelForm = ({ model, existingIds, onSave, onRemove }: ModelFormOpt
       open,
       // The admin has reviewed the row: the pending marker is cleared.
       ...(model?.removedAt ? { removedAt: model.removedAt } : {}),
+      // No dedicated input yet; carry the stored value so editing another
+      // field does not silently drop the model card's output window.
+      ...(model?.maxOutput ? { maxOutput: model.maxOutput } : {}),
       // Effort is a chat-card setting. Clearing every level is "not declared",
       // so it must not leave an empty `settings` object in the catalog.
       ...(type === 'chat' && reasoningEffort ? { settings: { reasoningEffort } } : {}),
+      // Family is a chat-row metadata tag; blank means "not declared".
+      ...(type === 'chat' && family.trim() ? { family: family.trim() } : {}),
       // Generation pages read this schema; the template only picked which one.
       ...(template ? { parameters: template.parameters } : {}),
       source: model?.source ?? 'manual',
@@ -234,12 +245,27 @@ export const ModelForm = ({ model, existingIds, onSave, onRemove }: ModelFormOpt
         )}
 
         {type === 'chat' && (
-          <Form.Field
-            extra={t('modelService.edit.reasoningEffortDesc')}
-            label={t('modelService.edit.reasoningEffort')}
-          >
-            <ReasoningEffortSettingsField value={reasoningEffort} onChange={setReasoningEffort} />
-          </Form.Field>
+          <>
+            <Form.Field
+              extra={t('modelService.edit.familyDesc')}
+              label={t('modelService.edit.family')}
+            >
+              <Input
+                id={familyId}
+                maxLength={64}
+                placeholder={t('modelService.edit.familyPlaceholder')}
+                value={family}
+                onChange={(event) => setFamily(event.target.value)}
+              />
+            </Form.Field>
+
+            <Form.Field
+              extra={t('modelService.edit.reasoningEffortDesc')}
+              label={t('modelService.edit.reasoningEffort')}
+            >
+              <ReasoningEffortSettingsField value={reasoningEffort} onChange={setReasoningEffort} />
+            </Form.Field>
+          </>
         )}
 
         {!generation && (

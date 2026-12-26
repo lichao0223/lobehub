@@ -1527,7 +1527,7 @@ export default {
   'notification.email.desc': 'Receive email notifications when important events occur',
   'notification.im.banner.platformUnlinked': '{{platform}} is not linked yet',
   'notification.im.desc':
-    'Deliver notifications to your linked messenger (Telegram, Discord, Slack, or WeChat) via the LobeHub bot',
+    'Deliver notifications to your linked 御风IM (Telegram-compatible) via the 御风Hub bot',
   'notification.im.linkAccount': 'Link account',
   'notification.im.title': 'Messenger notifications',
   'notification.im.platform.desc':
@@ -1555,6 +1555,7 @@ export default {
   'notification.item.agent_cron_job_completed': 'Scheduled task completed',
   'notification.item.agent_cron_job_failed': 'Scheduled task failed',
   'notification.item.agent_task_run_failed': 'Task failed',
+  'notification.item.agent_intervention_required': 'Agent needs your approval',
   'notification.item.agent_run_completed': 'Agent task completed',
   'notification.item.agent_transfer_result': 'Transfer request result',
   'notification.item.channel_mentioned': 'Mentioned in a channel',
@@ -1583,6 +1584,12 @@ export default {
   'notification.item.workspace_payment_method_removed': 'Payment method removed',
   'notification.item.workspace_primary_ownership_transferred': 'Primary ownership transferred',
   'notification.item.workspace_subscription_expired': 'Subscription ended',
+  // CUST-033 (Yufeng IM): the fork's notification channel page binds the
+  // branded IM (Telegram-compatible gateway) instead of listing platforms.
+  'notification.im.link': 'Bind',
+  'notification.im.linkedAs': 'Linked as {{account}}',
+  'notification.im.unlink': 'Unbind',
+  'notification.im.unlinked': 'Not linked',
   'notification.title': 'Notification channels',
   'myAgents.actions.cancel': 'Cancel',
   'myAgents.actions.confirmDeprecate': 'Confirm deprecate',

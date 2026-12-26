@@ -3,6 +3,7 @@ import { eq } from 'drizzle-orm';
 import { z } from 'zod';
 
 import { type MessengerPlatform } from '@/config/messenger';
+import { isMessengerPlatformEnabled } from '@/config/messenger';
 import {
   MessengerAccountLinkConflictError,
   MessengerAccountLinkModel,
@@ -13,6 +14,7 @@ import { publicProcedure, router } from '@/libs/trpc/lambda';
 import { serverDatabase } from '@/libs/trpc/lambda/middleware';
 import {
   consumeLinkToken,
+  issueLinkToken,
   MessengerDiscordBinder,
   MessengerSlackBinder,
   MessengerTelegramBinder,
@@ -23,6 +25,7 @@ import {
 import { resolveAuthorizedAgentScope } from './agentScope';
 import { messengerProcedure } from './procedures';
 
+const platformEnum = z.enum(['telegram', 'slack', 'discord', 'wechat', 'linq']);
 /**
  * Reveal enough of the email so a legitimate owner recognizes the account
  * without exposing the full address to anyone with Slack-side access to
@@ -68,6 +71,36 @@ const notifyLinkSuccess = async (
 };
 
 export const linkTokenRouter = router({
+  /**
+   * Web-side link entry: mint a pending link token for the signed-in user so
+   * the settings channel card can send them straight to `/verify-im` — the
+   * same page a `/start` deep link from the IM bot lands on. The token carries
+   * a `web-pending` placeholder identity (recognized by `isWebPendingPayload`);
+   * the verify page renders a QR/deep link to the bot for this user to
+   * scan/tap, polls the token, and the bot's inbound `/start` handler
+   * overwrites the payload with the real IM identity (same reuse token, see
+   * `issueLinkToken`), at which point the normal confirm flow resumes.
+   */
+  createLinkToken: messengerProcedure
+    .input(z.object({ platform: platformEnum }))
+    .mutation(async ({ input, ctx }) => {
+      if (input.platform !== 'wechat' && !(await isMessengerPlatformEnabled(input.platform))) {
+        throw new TRPCError({
+          code: 'BAD_REQUEST',
+          message: 'messenger.error.platformNotConfigured',
+        });
+      }
+
+      const randomId = await issueLinkToken({
+        platform: input.platform,
+        // Placeholder identity that cannot collide with a real platform id:
+        // the bot-side handler replaces the whole payload on /start.
+        platformUserId: `web-pending:${ctx.userId}`,
+        platformUsername: undefined,
+      });
+
+      return { platform: input.platform, randomId };
+    }),
   /**
    * Public peek used by the verify-im page to render the IM identity preview
    * before the user confirms. Does NOT consume the token.

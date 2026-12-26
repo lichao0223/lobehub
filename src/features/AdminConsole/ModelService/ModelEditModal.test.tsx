@@ -54,7 +54,59 @@ describe('ModelEditModal', () => {
     renderForm({ ...chatModel, parameters: undefined, type: 'image' });
 
     expect(screen.queryByRole('slider')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('modelService.edit.family')).not.toBeInTheDocument();
     expect(screen.getByText('modelService.edit.template')).toBeInTheDocument();
+  });
+
+  it('renders the model family input on a chat row and fills the stored family back', () => {
+    renderForm({ ...chatModel, family: 'deepseek' });
+
+    expect(screen.getByText('modelService.edit.family')).toBeInTheDocument();
+    expect(screen.getByText('modelService.edit.familyDesc')).toBeInTheDocument();
+    expect(screen.getByLabelText('modelService.edit.family')).toHaveValue('deepseek');
+  });
+
+  it('saves a changed family trimmed, and omits family when it is cleared', async () => {
+    const onSave = vi.fn().mockResolvedValue(true);
+    render(
+      <ModalContext value={{ close: vi.fn(), setCanDismissByClickOutside: vi.fn() }}>
+        <ModelForm existingIds={['tellhow-chat']} model={chatModel} onSave={onSave} />
+      </ModalContext>,
+    );
+
+    const input = screen.getByLabelText('modelService.edit.family');
+    fireEvent.change(input, { target: { value: '  deepseek  ' } });
+    fireEvent.click(screen.getByRole('button', { name: 'modelService.edit.save' }));
+
+    await waitFor(() =>
+      expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ family: 'deepseek' })),
+    );
+
+    onSave.mockClear();
+    fireEvent.change(input, { target: { value: '' } });
+    fireEvent.click(screen.getByRole('button', { name: 'modelService.edit.save' }));
+
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
+    expect(onSave.mock.calls[0]![0]).not.toHaveProperty('family');
+  });
+
+  it('keeps the stored maxOutput when another field is saved', async () => {
+    const onSave = vi.fn().mockResolvedValue(true);
+    render(
+      <ModalContext value={{ close: vi.fn(), setCanDismissByClickOutside: vi.fn() }}>
+        <ModelForm
+          existingIds={['tellhow-chat']}
+          model={{ ...chatModel, maxOutput: 393_216 }}
+          onSave={onSave}
+        />
+      </ModalContext>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'modelService.edit.save' }));
+
+    await waitFor(() =>
+      expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ maxOutput: 393_216 })),
+    );
   });
 
   it('saves the capability toggled on its own checkbox', async () => {

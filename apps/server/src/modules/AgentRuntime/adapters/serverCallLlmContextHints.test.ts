@@ -1053,3 +1053,37 @@ describe('resolveServerCallLlmContextHints - remapped execution model', () => {
     }
   });
 });
+
+describe('resolveServerCallLlmContextHints - model family', () => {
+  it('surfaces the card family of a company model served by tellhow', async () => {
+    loadModelsMock.mockResolvedValue([
+      {
+        abilities: {},
+        displayName: 'DeepSeek Flash Latest',
+        family: 'deepseek',
+        id: 'deepseek-flash-latest',
+        providerId: 'tellhow',
+      },
+    ]);
+
+    const hints = await resolveServerCallLlmContextHints({
+      ctx: createCtx(),
+      llmPayload,
+      model: 'deepseek-flash-latest',
+      provider: 'tellhow',
+    });
+
+    expect(hints.modelFamily).toBe('deepseek');
+  });
+
+  it('leaves modelFamily undefined when the card declares none', async () => {
+    const hints = await resolveServerCallLlmContextHints({
+      ctx: createCtx(),
+      llmPayload,
+      model: 'gpt-4',
+      provider: 'openai',
+    });
+
+    expect(hints.modelFamily).toBeUndefined();
+  });
+});
