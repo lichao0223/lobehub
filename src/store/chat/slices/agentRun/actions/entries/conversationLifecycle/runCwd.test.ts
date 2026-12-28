@@ -1,7 +1,11 @@
-import type { WorkingDirConfig } from '@lobechat/types';
-import { describe, expect, it, vi } from 'vitest';
+import type { ConversationContext, WorkingDirConfig } from '@lobechat/types';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { resolveSendRunCwd } from './runCwd';
+import { useDeviceStore } from '@/store/device';
+import type { ProjectDirectory } from '@/store/projectWorkingDirectory';
+import { useProjectDirectoryStore } from '@/store/projectWorkingDirectory';
+
+import { resolveSendProjectRun, resolveSendRunCwd } from './runCwd';
 
 vi.mock('@lobechat/const', async (importOriginal) => ({
   ...(await importOriginal()),
@@ -100,5 +104,61 @@ describe('resolveSendRunCwd with a pinned worktree', () => {
   it('keeps the agent default for topics without a pinned directory', async () => {
     const result = await resolveSendRunCwd(base);
     expect(result.workingDirectoryConfig).toEqual({ path: '/code/lobehub' });
+  });
+});
+
+describe('resolveSendProjectRun — a staged draft across a direct @mention', () => {
+  const directory = (id: string, deviceId: string) =>
+    ({ deviceId, id, projectId: 'prj', runnable: true }) as unknown as ProjectDirectory;
+
+  afterEach(() => {
+    useProjectDirectoryStore.setState({ directoriesMap: {} });
+    useDeviceStore.setState({ deviceListMap: {} } as never);
+  });
+
+  // The first message of a project draft @mentions another agent (supervisor
+  // dispatch): the mention only routes this run. Dropping the draft's project
+  // binding here created the topic outside the project, so the project topic
+  // list never had it and the route read "this topic does not belong to this
+  // project" after the revalidate loop gave up.
+  it('keeps the staged directory binding when the first send @mentions an agent', async () => {
+    useProjectDirectoryStore.setState({
+      directoriesMap: { prj: [directory('dir-1', 'dev-1')] },
+    } as never);
+
+    const result = await resolveSendProjectRun({
+      agencyConfig: { boundDeviceId: 'dev-1', executionTarget: 'device' },
+      boundTopic: undefined,
+      context: { agentId: 'agt-owner' } as ConversationContext,
+      directMentionRoute: true,
+      isGatewayMode: true,
+      ownerAgentId: 'agt-owner',
+      pendingDirectory: { agentId: 'agt-owner', projectWorkingDirectoryId: 'dir-1' },
+      sourceTopic: undefined,
+    });
+
+    expect(result?.newTopicProject).toEqual({
+      projectId: 'prj',
+      projectWorkingDirectoryId: 'dir-1',
+    });
+    expect(result?.stagedDirectory?.id).toBe('dir-1');
+  });
+
+  // The intentional asymmetry: a handoff source's directory is still not
+  // inherited into a mention-routed send — only the staged draft binding is.
+  it('still drops the handoff source inheritance on a direct mention', async () => {
+    const result = await resolveSendProjectRun({
+      agencyConfig: undefined,
+      boundTopic: undefined,
+      context: { agentId: 'agt-owner' } as ConversationContext,
+      directMentionRoute: true,
+      isGatewayMode: true,
+      ownerAgentId: 'agt-owner',
+      pendingDirectory: undefined,
+      sourceTopic: { projectId: 'prj-src', projectWorkingDirectoryId: 'dir-src' },
+    });
+
+    expect(result?.newTopicProject).toBeUndefined();
+    expect(result?.stagedDirectory).toBeUndefined();
   });
 });
