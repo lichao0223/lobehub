@@ -17,6 +17,8 @@ import { ALL_LAB_FEATURES } from './features';
  * the reason — `enableTaskVerify` is read by the thread UI only.
  */
 const NO_SETTINGS_ENTRY_SELECTORS: Record<string, string> = {
+  enableNightlyReview:
+    'no Labs toggle upstream (memory settings switch); the admin page renders it as a bare row',
   enableTaskVerify: 'no Labs toggle upstream; the admin page renders it as a bare row',
 };
 

@@ -129,7 +129,7 @@ describe('admin Labs row visibility', () => {
   });
 
   it('leaves plain labs editable', () => {
-    const row = getLabMatrixRows().find(({ flag }) => flag === 'enableProjects')!;
+    const row = getLabMatrixRows().find(({ flag }) => flag === 'enableSelfLearning')!;
 
     expect(isLabRowReadOnly(row)).toBe(false);
   });
@@ -192,7 +192,6 @@ describe('admin Labs row badges', () => {
   });
 
   it('gives plain labs no narrowing badge', () => {
-    expect(getLabRowBadges(rowOf('enableProjects'))).toEqual([]);
     expect(getLabRowBadges(rowOf('enableSelfLearning'))).toEqual([]);
   });
 
