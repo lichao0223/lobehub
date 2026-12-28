@@ -16,82 +16,11 @@ import TextVerbositySlider from '@/features/ModelSwitchPanel/components/Controls
 import ThinkingBudgetSlider from '@/features/ModelSwitchPanel/components/ControlsForm/ThinkingBudgetSlider';
 import ThinkingSlider from '@/features/ModelSwitchPanel/components/ControlsForm/ThinkingSlider';
 
-type ExtendParamsOption = {
-  hintKey: string;
-  key: ExtendParamsType;
-};
-
-const EXTEND_PARAMS_OPTIONS: ExtendParamsOption[] = [
-  {
-    hintKey: 'providerModels.item.modelConfig.extendParams.options.disableContextCaching.hint',
-    key: 'disableContextCaching',
-  },
-  {
-    hintKey: 'providerModels.item.modelConfig.extendParams.options.enableReasoning.hint',
-    key: 'enableReasoning',
-  },
-  {
-    hintKey: 'providerModels.item.modelConfig.extendParams.options.enableAdaptiveThinking.hint',
-    key: 'enableAdaptiveThinking',
-  },
-  {
-    hintKey: 'providerModels.item.modelConfig.extendParams.options.reasoningBudgetToken.hint',
-    key: 'reasoningBudgetToken',
-  },
-  {
-    hintKey: 'providerModels.item.modelConfig.extendParams.options.reasoningBudgetToken32k.hint',
-    key: 'reasoningBudgetToken32k',
-  },
-  {
-    hintKey: 'providerModels.item.modelConfig.extendParams.options.reasoningBudgetToken80k.hint',
-    key: 'reasoningBudgetToken80k',
-  },
-  {
-    hintKey: 'providerModels.item.modelConfig.extendParams.options.reasoningMode.hint',
-    key: 'reasoningMode',
-  },
-  {
-    hintKey: 'providerModels.item.modelConfig.extendParams.options.textVerbosity.hint',
-    key: 'textVerbosity',
-  },
-  {
-    hintKey: 'providerModels.item.modelConfig.extendParams.options.thinking.hint',
-    key: 'thinking',
-  },
-  {
-    hintKey: 'providerModels.item.modelConfig.extendParams.options.thinkingBudget.hint',
-    key: 'thinkingBudget',
-  },
-  {
-    hintKey: 'providerModels.item.modelConfig.extendParams.options.urlContext.hint',
-    key: 'urlContext',
-  },
-  {
-    hintKey: 'providerModels.item.modelConfig.extendParams.options.imageAspectRatio.hint',
-    key: 'imageAspectRatio',
-  },
-  {
-    hintKey: 'providerModels.item.modelConfig.extendParams.options.imageAspectRatio2.hint',
-    key: 'imageAspectRatio2',
-  },
-  {
-    hintKey: 'providerModels.item.modelConfig.extendParams.options.imageResolution.hint',
-    key: 'imageResolution',
-  },
-  {
-    hintKey: 'providerModels.item.modelConfig.extendParams.options.imageResolution2.hint',
-    key: 'imageResolution2',
-  },
-];
-
-// Map variant keys to their base i18n title key (synced with ControlsForm.tsx)
-// This allows reusing existing i18n translations instead of adding new ones
-const TITLE_KEY_ALIASES: Partial<Record<ExtendParamsType, ExtendParamsType>> = {
-  imageAspectRatio2: 'imageAspectRatio',
-  imageResolution2: 'imageResolution',
-  reasoningBudgetToken32k: 'reasoningBudgetToken',
-  reasoningBudgetToken80k: 'reasoningBudgetToken',
-};
+import {
+  EXTEND_PARAMS_OPTIONS,
+  TITLE_KEY_ALIASES,
+  type ExtendParamsOption,
+} from './extendParamsOptions';
 
 type PreviewMeta = {
   labelOverride?: string;

@@ -151,6 +151,47 @@ describe('toCompanyModelCard reasoning effort', () => {
   });
 });
 
+describe('toCompanyModelCard extend params', () => {
+  const extendParams = ['enableReasoning', 'disableContextCaching'] as const;
+
+  it('carries the catalog default onto the chat card', () => {
+    expect(
+      toCompanyModelCard({ ...visionModel, settings: { extendParams: [...extendParams] } })
+        .settings,
+    ).toEqual({ extendParams: [...extendParams] });
+  });
+
+  it('keeps effort and extend params together when both are declared', () => {
+    const effort = {
+      controlsThinking: true,
+      default: 'high' as const,
+      levels: ['none' as const, 'high' as const],
+    };
+
+    expect(
+      toCompanyModelCard({
+        ...visionModel,
+        settings: { extendParams: [...extendParams], reasoningEffort: effort },
+      }).settings,
+    ).toEqual({ extendParams: [...extendParams], reasoningEffort: effort });
+  });
+
+  it('leaves settings off when the catalog declares neither control', () => {
+    expect(toCompanyModelCard(visionModel)).not.toHaveProperty('settings');
+    expect(toCompanyModelCard({ ...visionModel, settings: {} })).not.toHaveProperty('settings');
+  });
+
+  it('drops settings for a non-chat card, which has no chat controls', () => {
+    expect(
+      toCompanyModelCard({
+        ...visionModel,
+        type: 'embedding',
+        settings: { extendParams: [...extendParams] },
+      }),
+    ).not.toHaveProperty('settings');
+  });
+});
+
 describe('toCompanyModelCard parameters', () => {
   const parameters = {
     imageUrls: { default: [], maxCount: 4 },

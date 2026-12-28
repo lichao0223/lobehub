@@ -1,6 +1,7 @@
 import type {
   AiModelReasoningEffortSettings,
   AiModelType,
+  ExtendParamsType,
   ModelParamsSchema,
   MusicModelParamsSchema,
   VideoModelParamsSchema,
@@ -82,11 +83,14 @@ export interface CompanyModel {
   /** Set when the upstream catalog no longer lists the model. */
   removedAt?: string;
   /**
-   * Card settings the console declares for this model. Only reasoning effort is
-   * editable here: it is the one card-level control the built-in catalog would
-   * otherwise supply, and a company model has no built-in card to inherit from.
+   * Card settings the console declares for this model. Only reasoning effort
+   * and extend params are editable here: they are the card-level controls a
+   * built-in catalog would otherwise supply, and a company model has no
+   * built-in card to inherit from. Extend params are the catalog default —
+   * a user's own model row, when it declares its own list, still wins.
    */
   settings?: {
+    extendParams?: ExtendParamsType[];
     reasoningEffort?: AiModelReasoningEffortSettings;
   };
   source: 'sync' | 'manual';

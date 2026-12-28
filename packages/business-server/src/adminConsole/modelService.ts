@@ -16,6 +16,7 @@ import { TRPCError } from '@trpc/server';
 import {
   AiModelReasoningEffortSettingsSchema,
   AiModelTypeSchema,
+  ExtendParamsTypeSchema,
   ModelParamsMetaSchema,
   MusicModelParamsMetaSchema,
   VideoModelParamsMetaSchema,
@@ -176,14 +177,32 @@ const normalizeModel = (model: CompanyModel): CompanyModel => {
   }
 
   let settings: CompanyModel['settings'];
-  if (readChatControls && model.settings?.reasoningEffort !== undefined) {
-    const parsed = AiModelReasoningEffortSettingsSchema.safeParse(model.settings.reasoningEffort);
-    if (!parsed.success) {
-      throw invalidConfig(ADMIN_CONSOLE_ERROR.invalidModel);
+  if (
+    readChatControls &&
+    (model.settings?.reasoningEffort !== undefined ||
+      model.settings?.extendParams !== undefined)
+  ) {
+    const nextSettings: CompanyModel['settings'] = {};
+    if (model.settings?.reasoningEffort !== undefined) {
+      const parsed = AiModelReasoningEffortSettingsSchema.safeParse(
+        model.settings.reasoningEffort,
+      );
+      if (!parsed.success) {
+        throw invalidConfig(ADMIN_CONSOLE_ERROR.invalidModel);
+      }
+      nextSettings.reasoningEffort = parsed.data;
+    }
+    if (model.settings?.extendParams !== undefined) {
+      const parsed = ExtendParamsTypeSchema.array().safeParse(model.settings.extendParams);
+      if (!parsed.success) {
+        throw invalidConfig(ADMIN_CONSOLE_ERROR.invalidModel);
+      }
+      // The catalog default is only meaningful with at least one param.
+      if (parsed.data.length > 0) nextSettings.extendParams = parsed.data;
     }
     // `settings: {}` and an empty control both mean "not declared"; storing an
     // empty object would make later reads look configured.
-    settings = { reasoningEffort: parsed.data };
+    settings = Object.keys(nextSettings).length > 0 ? nextSettings : undefined;
   }
 
   const parameters = parseGenerationParameters(model.type, model.parameters);

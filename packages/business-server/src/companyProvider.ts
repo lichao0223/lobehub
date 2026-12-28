@@ -295,6 +295,11 @@ export const ensureCompanyProviderReady = async (
 export const toCompanyModelCard = (model: CompanyModel): LobeDefaultAiModelListItem => {
   const capabilities = new Set(model.capabilities ?? []);
   const reasoningEffort = model.settings?.reasoningEffort;
+  // The catalog's extend params are the card default: the model-parameter
+  // rules read `settings.extendParams` off the card and still prefer the
+  // user's own row when that row declares its own list.
+  const extendParams = model.settings?.extendParams;
+  const declaresChatSettings = model.type === 'chat' && (!!reasoningEffort || !!extendParams?.length);
 
   return {
     // Always an object: the model bank's list items carry a non-optional
@@ -315,9 +320,17 @@ export const toCompanyModelCard = (model: CompanyModel): LobeDefaultAiModelListI
     // The image / video / music pages build their controls from this schema;
     // without it every generation control is missing (T-242).
     ...(model.parameters ? { parameters: model.parameters } : {}),
-    // Reasoning effort is a chat control; other card types have no `settings`
-    // to render, so declaring it there would be dead configuration.
-    ...(model.type === 'chat' && reasoningEffort ? { settings: { reasoningEffort } } : {}),
+    // Reasoning effort and extend params are chat controls; other card types
+    // have no `settings` to render, so declaring them there would be dead
+    // configuration.
+    ...(declaresChatSettings
+      ? {
+          settings: {
+            ...(reasoningEffort ? { reasoningEffort } : {}),
+            ...(extendParams?.length ? { extendParams } : {}),
+          },
+        }
+      : {}),
     type: model.type,
   };
 };

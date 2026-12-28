@@ -227,6 +227,33 @@ describe('config validation', () => {
       }),
     ).rejects.toMatchObject({ code: 'BAD_REQUEST', message: 'INVALID_MODEL' });
   });
+
+  it('stores the extend-param default and keeps it round-trippable', async () => {
+    const service = serviceFor();
+    const extendParams = ['enableReasoning', 'disableContextCaching'];
+
+    const saved = await service.updateConfig({
+      enabled: false,
+      models: [{ ...chatModel, settings: { extendParams } }],
+    });
+
+    expect(saved.config.models[0].settings).toEqual({ extendParams });
+
+    const read = await service.getConfig();
+    expect(read.config.models[0].settings).toEqual({ extendParams });
+  });
+
+  it.each([
+    ['an unknown extend param', ['enableTelepathy']],
+    ['a non-array extend param', 'enableReasoning'],
+  ])('rejects %s instead of storing a broken default', async (_name, extendParams) => {
+    await expect(
+      serviceFor().updateConfig({
+        enabled: false,
+        models: [{ ...chatModel, settings: { extendParams: extendParams as never } }],
+      }),
+    ).rejects.toMatchObject({ code: 'BAD_REQUEST', message: 'INVALID_MODEL' });
+  });
 });
 
 describe('generation parameters', () => {

@@ -141,4 +141,43 @@ describe('ModelEditModal', () => {
       ),
     );
   });
+
+  it('offers the extend-param default on a chat row, but not on a generation row', () => {
+    const chat = renderForm(chatModel);
+    expect(
+      screen.getByText('providerModels.item.modelConfig.extendParams.title'),
+    ).toBeInTheDocument();
+    chat.unmount();
+
+    renderForm({ ...chatModel, parameters: undefined, type: 'image' });
+    expect(
+      screen.queryByText('providerModels.item.modelConfig.extendParams.title'),
+    ).not.toBeInTheDocument();
+  });
+
+  it('keeps the stored extend-param default on save', async () => {
+    const onSave = vi.fn().mockResolvedValue(true);
+    render(
+      <ModalContext value={{ close: vi.fn(), setCanDismissByClickOutside: vi.fn() }}>
+        <ModelForm
+          existingIds={['tellhow-chat']}
+          model={{
+            ...chatModel,
+            settings: { extendParams: ['enableReasoning', 'disableContextCaching'] },
+          }}
+          onSave={onSave}
+        />
+      </ModalContext>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'modelService.edit.save' }));
+
+    await waitFor(() =>
+      expect(onSave).toHaveBeenCalledWith(
+        expect.objectContaining({
+          settings: { extendParams: ['enableReasoning', 'disableContextCaching'] },
+        }),
+      ),
+    );
+  });
 });

@@ -15,12 +15,17 @@ import {
   useModalContext,
 } from '@lobehub/ui';
 import { Form, useForm } from '@lobehub/ui/form';
-import type { AiModelReasoningEffortSettings, AiModelType } from 'model-bank';
+import type {
+  AiModelReasoningEffortSettings,
+  AiModelType,
+  ExtendParamsType,
+} from 'model-bank';
 import { type ReactNode, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import MaxTokenSlider from '@/components/MaxTokenSlider';
 import ReasoningEffortSettingsField from '@/components/ReasoningEffortSettingsField';
+import ExtendParamsField from './ExtendParamsField';
 
 import { KNOWN_MODEL_FAMILIES } from './modelFamilies';
 import {
@@ -64,6 +69,9 @@ export const ModelForm = ({ model, existingIds, onSave, onRemove }: ModelFormOpt
     AiModelReasoningEffortSettings | undefined
   >(model?.settings?.reasoningEffort);
   const [family, setFamily] = useState(model?.family ?? '');
+  const [extendParams, setExtendParams] = useState<ExtendParamsType[] | undefined>(
+    model?.settings?.extendParams,
+  );
   const [templateId, setTemplateId] = useState<string | undefined>(
     model === undefined
       ? undefined
@@ -90,6 +98,20 @@ export const ModelForm = ({ model, existingIds, onSave, onRemove }: ModelFormOpt
   const invalid = !id.trim() || !name.trim() || duplicate;
 
   /**
+   * `settings` only carries chat controls (effort + the extend-param default),
+   * and clearing every one of them is "not declared": it must not leave an
+   * empty `settings` object in the catalog.
+   */
+  const buildSettings = (forType: AiModelType) => {
+    if (forType !== 'chat') return undefined;
+    const settings = {
+      ...(reasoningEffort ? { reasoningEffort } : {}),
+      ...(extendParams?.length ? { extendParams } : {}),
+    };
+    return Object.keys(settings).length > 0 ? settings : undefined;
+  };
+
+  /**
    * Switching type drops the fields owned by the old one, so a chat row turned
    * image row does not carry abilities the image page never reads — and a
    * generation row turned chat row does not carry a schema the chat card
@@ -106,7 +128,7 @@ export const ModelForm = ({ model, existingIds, onSave, onRemove }: ModelFormOpt
         open,
         source: model?.source ?? 'manual',
         type,
-        ...(reasoningEffort ? { settings: { reasoningEffort } } : {}),
+        ...(buildSettings(type) ? { settings: buildSettings(type) } : {}),
         ...(type === 'chat' && family.trim() ? { family: family.trim() } : {}),
         ...(current ? { parameters: current.parameters } : {}),
       },
@@ -120,6 +142,7 @@ export const ModelForm = ({ model, existingIds, onSave, onRemove }: ModelFormOpt
     // Family is a chat-row tag: a switch away from chat drops it, and a row
     // turned back into chat starts blank instead of reviving the old tag.
     setFamily(next === 'chat' ? (stripped.family ?? '') : '');
+    setExtendParams(stripped.settings?.extendParams);
     setTemplateId(
       isGenerationType(next)
         ? (matchTemplate(next, stripped.parameters)?.id ?? defaultTemplate(next)?.id)
@@ -154,9 +177,10 @@ export const ModelForm = ({ model, existingIds, onSave, onRemove }: ModelFormOpt
       // No dedicated input yet; carry the stored value so editing another
       // field does not silently drop the model card's output window.
       ...(model?.maxOutput ? { maxOutput: model.maxOutput } : {}),
-      // Effort is a chat-card setting. Clearing every level is "not declared",
-      // so it must not leave an empty `settings` object in the catalog.
-      ...(type === 'chat' && reasoningEffort ? { settings: { reasoningEffort } } : {}),
+      // Effort and the extend-param default are chat-card settings; an empty
+      // selection means "not declared" and must not leave an empty `settings`
+      // object in the catalog.
+      ...(buildSettings(type) ? { settings: buildSettings(type) } : {}),
       // Family is a chat-row metadata tag; blank means "not declared".
       ...(type === 'chat' && family.trim() ? { family: family.trim() } : {}),
       // Generation pages read this schema; the template only picked which one.
@@ -272,6 +296,22 @@ export const ModelForm = ({ model, existingIds, onSave, onRemove }: ModelFormOpt
               <ReasoningEffortSettingsField value={reasoningEffort} onChange={setReasoningEffort} />
             </Form.Field>
           </>
+        )}
+
+        {type === 'chat' && (
+          <Form.Field
+            extra={t('providerModels.item.modelConfig.extendParams.extra', {
+              ns: 'modelProvider',
+            })}
+            label={t('providerModels.item.modelConfig.extendParams.title', {
+              ns: 'modelProvider',
+            })}
+          >
+            <ExtendParamsField
+              value={extendParams}
+              onChange={(value) => setExtendParams(value.length > 0 ? value : undefined)}
+            />
+          </Form.Field>
         )}
 
         {!generation && (
