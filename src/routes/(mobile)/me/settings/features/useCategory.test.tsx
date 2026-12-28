@@ -129,7 +129,7 @@ describe('mobile settings useCategory', () => {
 
     expect(keys).not.toContain(SettingsTabs.Skill);
     expect(keys).not.toContain(SettingsTabs.Mcp);
-    // The Connection group still lists Credentials, which are not a Marketplace page.
-    expect(keys).toContain(SettingsTabs.Creds);
+    // Credentials moved into the Environments page, which is not a Marketplace page.
+    expect(keys).toContain(SettingsTabs.Environments);
   });
 });
