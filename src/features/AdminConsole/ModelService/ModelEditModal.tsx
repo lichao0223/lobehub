@@ -2,6 +2,7 @@
 
 import type { CompanyModel, CompanyModelCapability } from '@lobechat/types';
 import {
+  AutoComplete,
   Button,
   Checkbox,
   confirmModal,
@@ -21,6 +22,7 @@ import { useTranslation } from 'react-i18next';
 import MaxTokenSlider from '@/components/MaxTokenSlider';
 import ReasoningEffortSettingsField from '@/components/ReasoningEffortSettingsField';
 
+import { KNOWN_MODEL_FAMILIES } from './modelFamilies';
 import {
   defaultTemplate,
   isGenerationType,
@@ -29,6 +31,9 @@ import {
   stripTypeSpecificFields,
 } from './parameterTemplates';
 import { MODEL_TYPES, modelTypeLabelKey } from './utils';
+
+// ponytail: static list from model-bank (genModelFamilies.ts); open slug, free typing stays allowed
+const FAMILY_OPTIONS = KNOWN_MODEL_FAMILIES.map((family) => ({ label: family, value: family }));
 
 interface ModelFormOptions {
   /** Ids already in the catalog, used to reject a duplicate manual add. */
@@ -250,12 +255,13 @@ export const ModelForm = ({ model, existingIds, onSave, onRemove }: ModelFormOpt
               extra={t('modelService.edit.familyDesc')}
               label={t('modelService.edit.family')}
             >
-              <Input
+              <AutoComplete
+                aria-label={t('modelService.edit.family')}
                 id={familyId}
-                maxLength={64}
+                options={FAMILY_OPTIONS}
                 placeholder={t('modelService.edit.familyPlaceholder')}
                 value={family}
-                onChange={(event) => setFamily(event.target.value)}
+                onChange={(value) => setFamily(value as string)}
               />
             </Form.Field>
 

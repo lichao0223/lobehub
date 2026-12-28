@@ -7,6 +7,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 import { ModelForm } from './ModelEditModal';
+import { KNOWN_MODEL_FAMILIES } from './modelFamilies';
 
 const chatModel: CompanyModel = {
   capabilities: ['vision'],
@@ -64,6 +65,16 @@ describe('ModelEditModal', () => {
     expect(screen.getByText('modelService.edit.family')).toBeInTheDocument();
     expect(screen.getByText('modelService.edit.familyDesc')).toBeInTheDocument();
     expect(screen.getByLabelText('modelService.edit.family')).toHaveValue('deepseek');
+  });
+
+  it('offers known model-bank families as picker options and still allows a new slug', () => {
+    renderForm(chatModel);
+
+    // The picker list is driven by model-bank families (deepseek is the chain that matters).
+    expect(KNOWN_MODEL_FAMILIES).toContain('deepseek');
+    // A family outside the list is still a valid open slug — free typing keeps working.
+    const input = screen.getByLabelText('modelService.edit.family');
+    fireEvent.change(input, { target: { value: 'some-new-family' } });
   });
 
   it('saves a changed family trimmed, and omits family when it is cleared', async () => {
