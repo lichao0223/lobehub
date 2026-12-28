@@ -1,6 +1,7 @@
 import { act, renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 
+import { useDeviceStore } from '@/store/device';
 import { useElectronStore } from '@/store/electron';
 
 import { draftBranchKey, getDraftGitTarget, useDraftGitStore } from './draftGitStore';
@@ -16,6 +17,7 @@ const base = {
 
 beforeEach(() => {
   useDraftGitStore.setState({ selections: {}, targets: {} });
+  useDeviceStore.setState({ allDevicesMap: {}, deviceListMap: {} } as any);
   useElectronStore.setState({ gatewayDeviceInfo: { deviceId: 'this-mac' } } as any);
 });
 
@@ -62,5 +64,33 @@ describe('useDraftBranch', () => {
   it('registers nothing for an existing topic', () => {
     renderHook(() => useDraftBranch({ ...base, enabled: false }));
     expect(getDraftGitTarget('agent-1')).toBeUndefined();
+  });
+
+  it('forces the worktree for a workspace-shared device only the personal aggregate lists', () => {
+    // The send reads `sharedWithWorkspace` off the registered target; without the
+    // aggregate row a personal-scope send to a workspace machine would arm no
+    // worktree, start in the shared checkout, and be refused on the next message.
+    useDeviceStore.setState({
+      allDevicesMap: { all: [{ deviceId: 'dev-shared', sharedByAdmin: true }] },
+      deviceListMap: { all: [] },
+    } as any);
+
+    renderHook(() => useDraftBranch({ ...base, deviceId: 'dev-shared', enabled: true }));
+
+    expect(getDraftGitTarget('agent-1')).toMatchObject({
+      keyDeviceId: 'dev-shared',
+      sharedWithWorkspace: true,
+    });
+  });
+
+  it('leaves a personal device unforced when the aggregate does not list it as shared', () => {
+    useDeviceStore.setState({
+      allDevicesMap: { all: [{ deviceId: 'dev-personal', visibility: 'private' }] },
+      deviceListMap: { all: [] },
+    } as any);
+
+    renderHook(() => useDraftBranch({ ...base, deviceId: 'dev-personal', enabled: true }));
+
+    expect(getDraftGitTarget('agent-1')).toMatchObject({ sharedWithWorkspace: false });
   });
 });

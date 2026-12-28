@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 
 import { deviceService } from '@/services/device';
 import { deviceSelectors, useDeviceStore } from '@/store/device';
+import type { DeviceState } from '@/store/device/initialState';
 
 /** Which copy the tooltip and the ARIA name render. */
 export type WorktreeToggleState = 'on' | 'off' | 'shared';
@@ -57,14 +58,28 @@ export const describeWorktreeToggle = ({
 };
 
 /**
- * Whether the device behind the switch is shared with the workspace — the same
- * verdict the server enforces (`requiresIsolatedWorktree`, reading the row's
- * `visibility` / `share_origin`), plus how many conversations already run in
- * this directory.
+ * Whether `deviceId` is a machine shared with a workspace — the same verdict
+ * the server enforces (`requiresIsolatedWorktree`, reading the row's
+ * `visibility` / `share_origin`).
  *
  * The row is read from the active scope first and from the cross-workspace
  * aggregate second: a personal-scope conversation can target a workspace device
- * (T-240), and only the aggregate carries that row there.
+ * (T-240), and only the aggregate carries that row there. Every decision that
+ * follows this rule — the switch's forced-on state, and forcing the worktree at
+ * send time — reads it through here, or the two disagree.
+ */
+export const selectDeviceSharedWithWorkspace =
+  (deviceId: string | undefined) =>
+  (s: DeviceState): boolean => {
+    if (deviceId == null) return false;
+    const scoped = deviceSelectors.getDeviceById(deviceId)(s);
+    const aggregate = deviceSelectors.allDevicesList(s).find((row) => row.deviceId === deviceId);
+    return requiresIsolatedWorktree(scoped) || requiresIsolatedWorktree(aggregate);
+  };
+
+/**
+ * Whether the device behind the switch is shared with the workspace, plus how
+ * many conversations already run in this directory.
  *
  * The count comes from the same `countRunningTopicsInDirectory` read the send-time
  * branch-switch confirmation uses — one concurrency source, not a second gate.
@@ -72,12 +87,7 @@ export const describeWorktreeToggle = ({
  * readable: the count is a hint, not a condition.
  */
 export const useWorktreeIsolation = (deviceId: string | undefined, path: string) => {
-  const shared = useDeviceStore((s) => {
-    if (deviceId == null) return false;
-    const scoped = deviceSelectors.getDeviceById(deviceId)(s);
-    const aggregate = deviceSelectors.allDevicesList(s).find((row) => row.deviceId === deviceId);
-    return requiresIsolatedWorktree(scoped) || requiresIsolatedWorktree(aggregate);
-  });
+  const shared = useDeviceStore(selectDeviceSharedWithWorkspace(deviceId));
   // Keyed so switching directories never shows the previous directory's count.
   const [counted, setCounted] = useState<{ count: number; key: string }>();
   const key = `${deviceId ?? ''}::${path}`;

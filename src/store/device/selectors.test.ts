@@ -137,3 +137,50 @@ describe('deviceSelectors.isDeviceKnownOffline', () => {
     ).toBe(true);
   });
 });
+
+describe('deviceSelectors.getDeviceWorkingDirs', () => {
+  const workingDirs = [
+    { path: '/code/lobehub', repoType: 'github' },
+  ] as DeviceListItem['workingDirs'];
+  const bothLists = (scoped: DeviceListItem[], aggregate: DeviceListItem[]) =>
+    ({
+      allDevicesMap: { all: aggregate },
+      deviceListMap: { all: scoped },
+    }) as unknown as DeviceState;
+
+  it('reads the active scope list first', () => {
+    const s = bothLists([device({ deviceId: 'dev-1', workingDirs })], []);
+
+    expect(deviceSelectors.getDeviceWorkingDirs('dev-1')(s)).toEqual(workingDirs);
+  });
+
+  it('falls back to the cross-workspace aggregate for a personal-scope surface', () => {
+    // A personal-scope conversation can target a workspace-shared machine (T-240);
+    // only the aggregate carries that row there, and its persisted repoType is
+    // what shows the git bar and the "New worktree" switch.
+    const s = bothLists([], [device({ deviceId: 'dev-shared', workingDirs })]);
+
+    expect(deviceSelectors.getDeviceWorkingDirs('dev-shared')(s)).toEqual(workingDirs);
+  });
+
+  it('answers a stable empty list for an unknown device', () => {
+    const s = bothLists([], []);
+
+    expect(deviceSelectors.getDeviceWorkingDirs('missing')(s)).toBe(
+      deviceSelectors.getDeviceWorkingDirs('missing')(s),
+    );
+  });
+});
+
+describe('deviceSelectors.getDeviceDefaultCwd', () => {
+  it('falls back to the cross-workspace aggregate for a personal-scope surface', () => {
+    const s = {
+      allDevicesMap: {
+        all: [device({ defaultCwd: '/code/shared', deviceId: 'dev-shared' })],
+      },
+      deviceListMap: { all: [] },
+    } as unknown as DeviceState;
+
+    expect(deviceSelectors.getDeviceDefaultCwd('dev-shared')(s)).toBe('/code/shared');
+  });
+});

@@ -1,7 +1,6 @@
-import { requiresIsolatedWorktree } from '@lobechat/types';
 import { useCallback, useEffect, useMemo } from 'react';
 
-import { deviceSelectors, useDeviceStore } from '@/store/device';
+import { useDeviceStore } from '@/store/device';
 import { useElectronStore } from '@/store/electron';
 
 import {
@@ -12,6 +11,7 @@ import {
   unregisterDraftGitTarget,
   useDraftGitStore,
 } from './draftGitStore';
+import { selectDeviceSharedWithWorkspace } from './useWorktreeIsolation';
 
 interface UseDraftBranchOptions {
   agentId: string;
@@ -42,13 +42,11 @@ export const useDraftBranch = ({
   const localDeviceId = useElectronStore((s) => s.gatewayDeviceInfo?.deviceId);
   const keyDeviceId = deviceId ?? localDeviceId;
   // A machine shared with the workspace is used by the whole team, so its
-  // sends must get their own worktree whatever this member's switch says. The
-  // device list is already loaded wherever this bar renders (it also feeds the
-  // device presence and picker); an unknown device reads as not shared, and the
-  // server refuses the run rather than silently sharing the checkout.
-  const sharedWithWorkspace = useDeviceStore((s) =>
-    requiresIsolatedWorktree(deviceSelectors.getDeviceById(keyDeviceId)(s)),
-  );
+  // sends must get their own worktree whatever this member's switch says. Same
+  // verdict the switch shows (`useWorktreeIsolation`) — scoped list plus the
+  // cross-workspace aggregate — so a personal-scope send to a workspace device
+  // is forced too, instead of showing "always on" and sending in the checkout.
+  const sharedWithWorkspace = useDeviceStore(selectDeviceSharedWithWorkspace(keyDeviceId));
 
   const target = useMemo<DraftGitTarget | undefined>(
     () =>

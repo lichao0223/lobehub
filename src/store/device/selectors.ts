@@ -19,6 +19,8 @@ import {
 
 const EMPTY_DEVICES: DeviceListItem[] = [];
 const EMPTY_ALL_DEVICES: AggregateDeviceListItem[] = [];
+// Stable identity: `useDeviceStore(getDeviceWorkingDirs(id))` compares by reference.
+const EMPTY_WORKING_DIRS: DeviceListItem['workingDirs'] = [];
 
 const deviceList = (s: DeviceState): DeviceListItem[] =>
   s.deviceListMap[DEVICE_LIST_KEY] ?? EMPTY_DEVICES;
@@ -127,14 +129,34 @@ const isDeviceKnownOffline =
   };
 
 /** A device's user-configured default working directory (per-device fallback cwd). */
-const getDeviceDefaultCwd =
-  (deviceId: string | undefined) =>
-  (s: DeviceState): string | undefined =>
-    getDeviceById(deviceId)(s)?.defaultCwd ?? undefined;
+/**
+ * The row of a device: the active scope's list first, then the cross-workspace
+ * aggregate. A personal-scope surface can target a machine a workspace shared
+ * with the member (T-240), and only the aggregate lists that machine there.
+ */
+const deviceRow = (deviceId: string | undefined, s: DeviceState) =>
+  getDeviceById(deviceId)(s) ??
+  (deviceId ? allDevicesList(s).find((device) => device.deviceId === deviceId) : undefined);
 
-/** A device's recent working dirs (also the cache for workspace-init / repoType). */
-const getDeviceWorkingDirs = (deviceId: string | undefined) => (s: DeviceState) =>
-  getDeviceById(deviceId)(s)?.workingDirs ?? [];
+const getDeviceDefaultCwd = (deviceId: string | undefined) => (s: DeviceState) =>
+  deviceRow(deviceId, s)?.defaultCwd ?? undefined;
+
+/**
+ * A device's recent working dirs (also the cache for workspace-init / repoType).
+ *
+ * Falls back to the cross-workspace aggregate row: a personal-scope surface can
+ * target a workspace-shared machine (T-240), which only the aggregate lists
+ * there. Its persisted `repoType` is what shows the git bar — and the "New
+ * worktree" switch — for that machine.
+ */
+const getDeviceWorkingDirs = (deviceId: string | undefined) => (s: DeviceState) => {
+  const scoped = getDeviceById(deviceId)(s)?.workingDirs;
+  if (scoped && scoped.length > 0) return scoped;
+  const aggregate = deviceId
+    ? allDevicesList(s).find((device) => device.deviceId === deviceId)?.workingDirs
+    : undefined;
+  return aggregate && aggregate.length > 0 ? aggregate : EMPTY_WORKING_DIRS;
+};
 
 /** A device's health series, or `undefined` until storage or the server answers. */
 const getMetricSeries =
