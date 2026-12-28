@@ -44,6 +44,7 @@ import {
   normalizeBuiltinToolIdentifier,
   normalizeBuiltinToolIdentifiers,
   resolveToolMode,
+  usesSandboxBrowser,
 } from '@lobechat/types';
 import debug from 'debug';
 
@@ -52,6 +53,7 @@ import {
   getShareGrantActivatedPluginIds,
   getShareGrantedExtensionIds,
 } from '@/business/server/agent-share/gate';
+import { isBrowserSignInAvailable } from '@/business/server/browserSignIn';
 import { loadServerModelsWithCompanyCatalog } from '@/business/server/companyProvider';
 import { type ExecutionPlan, executionPlanToManifestExecutionEnv } from '@/helpers/executionTarget';
 import { buildConnectorManifests } from '@/libs/mcp/buildConnectorManifests';
@@ -67,6 +69,7 @@ import { resolveUnsupportedMessageApis } from '@/server/services/bot/platforms/m
 import { deviceGateway } from '@/server/services/deviceGateway';
 import { isMcpAppsEnabled } from '@/server/services/mcp/featureGate';
 import { buildPluginMcpParams } from '@/server/services/mcp/pluginParams';
+import { isSandboxAvailableForUser } from '@/server/services/sandbox/availability';
 import { listGatedToolIds } from '@/server/services/toolExecution/gatedToolIds';
 
 import { buildAllowedBuiltinTools } from '../../deviceToolRegistry';
@@ -699,7 +702,15 @@ export const discoverTools = async (
     // Read in the same wave as the other facts; absent when the read failed,
     // which keeps `lobe-tfs` (resolver: `context.tfs`) out of this run.
     const tfsAvailability = await toolReads.tfsAvailability;
+    const sandboxBrowserReady =
+      !shareGate &&
+      canUseDevice &&
+      usesSandboxBrowser(executionPlan) &&
+      (await isSandboxAvailableForUser(deps.db, deps.userId));
     const manifestContext: BuiltinToolResolveContext = {
+      browserSignIn:
+        sandboxBrowserReady &&
+        (await isBrowserSignInAvailable({ userId: deps.userId, workspaceId: deps.workspaceId })),
       ...(tfsAvailability && { tfs: tfsAvailability }),
       ...(botContext?.platform && {
         botPlatform: {
@@ -758,6 +769,7 @@ export const discoverTools = async (
       manifestContext,
       model,
       provider,
+      sandboxBrowserReady,
       useApplicationBuiltinSearchTool: searchDecision.useApplicationBuiltinSearchTool,
     });
 
