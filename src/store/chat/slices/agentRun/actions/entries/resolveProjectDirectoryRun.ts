@@ -174,6 +174,10 @@ export const resolveProjectDirectoryRun = async <T extends DeviceRouting>(params
       ? { projectId: directory.projectId, projectWorkingDirectoryId: directory.id }
       : undefined,
     stagedDirectory: stagedDirectoryId ? directory : undefined,
-    stagedProjectId: undefined,
+    // The gateway branch binds the new topic from `newTopicProject` alone; the
+    // client and heterogeneous branches (@-mention sends bypass the gateway
+    // branch) read `stagedProjectId` instead, so it must carry the project too
+    // or the topic is born outside its project.
+    stagedProjectId: directory.projectId,
   };
 };

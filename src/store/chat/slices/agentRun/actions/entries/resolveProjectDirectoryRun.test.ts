@@ -189,5 +189,20 @@ describe('resolveProjectDirectoryRun — an agent on its own device', () => {
       claudeCode,
     );
     expect(picked.agencyConfig?.boundDeviceId).toBe('dev-2');
+    expect(picked.stagedProjectId).toBe('prj');
+  });
+
+  // Regression: an @-mention send bypasses the gateway branch, and the client
+  // branch binds the new topic from `stagedProjectId` alone. It used to be
+  // `undefined` on this exit, so the topic was born outside its project.
+  it('hands a staged directory project to the client branch when the gateway branch is bypassed', async () => {
+    seed([directory('dir-1', 'dev-2')]);
+    const result = await run({ agentId: 'agt', projectWorkingDirectoryId: 'dir-1' });
+
+    expect(result.stagedProjectId).toBe('prj');
+    expect(result.newTopicProject).toEqual({
+      projectId: 'prj',
+      projectWorkingDirectoryId: 'dir-1',
+    });
   });
 });
