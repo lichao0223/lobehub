@@ -1,3 +1,4 @@
+import type * as BusinessConst from '@lobechat/business-const';
 import { ModelProvider } from 'model-bank';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -50,7 +51,8 @@ const mockGlobalConfigDependencies = (
   enableBusinessFeatures: boolean,
   options: MockGlobalConfigOptions = {},
 ) => {
-  vi.doMock('@lobechat/business-const', () => ({
+  vi.doMock('@lobechat/business-const', async (importOriginal) => ({
+    ...(await importOriginal<typeof BusinessConst>()),
     DEFAULT_ONLY_COMPANY_PROVIDER_ENABLED: options.onlyCompanyProviderEnabled ?? true,
     ENABLE_BUSINESS_FEATURES: enableBusinessFeatures,
   }));
