@@ -15,10 +15,11 @@ import type {
 import { BaseFormatConverter, Message, parseMarkdown, stringifyMarkdown } from 'chat';
 import debug from 'debug';
 
-import { YufengApi, YufengApiError } from './api';
+import { YufengApi } from './api';
 import { YufengEventDeduper } from './dedup';
+import { editWithPlainFallback, sendWithPlainFallback } from './fallback';
 import { verifyYufengSecretToken } from './helpers';
-import { markdownToYufengHTML, stripYufengHTML } from './markdownToHTML';
+import { markdownToYufengHTML } from './markdownToHTML';
 
 import {
   type YufengCallbackData,
@@ -145,17 +146,18 @@ export class YufengAdapter implements Adapter<YufengThread, YufengEvent> {
       return json(405, 'method_not_allowed', 'only POST is accepted');
     }
 
+    // A1：口令缺失/不匹配 → 401。先验证头再读 body：未授权请求不缓冲任何字节。
+    if (!this.verifySecret(request.headers.get(YUFENG_SECRET_HEADER))) {
+      this.logger?.warn('yufeng webhook rejected: missing or invalid secret token');
+      await request.body?.cancel().catch(() => {});
+      return json(401, 'unauthorized', 'missing or invalid X-Yufeng-Secret-Token');
+    }
+
     const read = await readBodyWithinLimit(request, YUFENG_MAX_BODY_BYTES);
     if (!read.ok) {
       return json(400, 'invalid_json', 'request body exceeds the size limit');
     }
     const body = read.body;
-
-    // A1：口令缺失/不匹配 → 401，事件一个字节都不处理。
-    if (!this.verifySecret(request.headers.get(YUFENG_SECRET_HEADER))) {
-      this.logger?.warn('yufeng webhook rejected: missing or invalid secret token');
-      return json(401, 'unauthorized', 'missing or invalid X-Yufeng-Secret-Token');
-    }
 
     let raw: unknown;
     try {
@@ -166,7 +168,7 @@ export class YufengAdapter implements Adapter<YufengThread, YufengEvent> {
 
     const parsed = YufengEventSchema.safeParse(raw);
     if (!parsed.success) {
-      const missing = firstMissingField(parsed.error.issues);
+      const missing = firstMissingField(parsed.error.issues, raw);
       return json(
         400,
         missing ? 'missing_field' : 'invalid_json',
@@ -187,9 +189,9 @@ export class YufengAdapter implements Adapter<YufengThread, YufengEvent> {
     }
 
     if (event.type === 'message.created') {
-      this.dispatchMessageEvent(event.data, options);
+      this.dispatchMessageEvent(event, options);
     } else {
-      this.dispatchCallbackEvent(event.data, options);
+      this.dispatchCallbackEvent(event, options);
     }
 
     // 先回再干：200 只表示「收到了」。
@@ -200,35 +202,27 @@ export class YufengAdapter implements Adapter<YufengThread, YufengEvent> {
     return verifyYufengSecretToken(received, this.secretToken);
   }
 
-  private dispatchMessageEvent(data: YufengMessageData, options?: WebhookOptions): void {
+  private dispatchMessageEvent(event: YufengEvent, options?: WebhookOptions): void {
+    const data = event.data as YufengMessageData;
     const threadId = encodeYufengThreadId({ botId: this.botId, chatId: data.chat_id });
-    const task = (async () => {
-      const message = this.buildMessage(data, threadId);
-      this.chat.processMessage(this, threadId, message, options);
-    })().catch((error) => {
-      log('failed to dispatch message.created: %O', error);
-    });
-    options?.waitUntil?.(task);
+    // processMessage 自己注册 waitUntil 并吞掉异步错误（与 webhook/adapter.ts 一致）。
+    this.chat.processMessage(this, threadId, this.buildMessage(event, threadId), options);
   }
 
-  private dispatchCallbackEvent(data: YufengCallbackData, options?: WebhookOptions): void {
+  private dispatchCallbackEvent(event: YufengEvent, options?: WebhookOptions): void {
+    const data = event.data as YufengCallbackData;
     const threadId = encodeYufengThreadId({ botId: this.botId, chatId: data.chat_id });
     // B8 应答只反馈「点过了」；失败不回滚，切换动作由消息管道完成。
     const ack = this.api
       .answerCallback(data.callback_id)
       .catch((error) => log('answerCallback failed: %O', error));
-    const task = (async () => {
-      const message = this.buildCallbackMessage(data, threadId);
-      this.chat.processMessage(this, threadId, message, options);
-    })().catch((error) => {
-      log('failed to dispatch callback.pressed: %O', error);
-    });
     options?.waitUntil?.(ack);
-    options?.waitUntil?.(task);
+    this.chat.processMessage(this, threadId, this.buildCallbackMessage(event, threadId), options);
   }
 
   /** callback.pressed → 一条以 payload 为文本的消息（暗号照抄，不解析）。 */
-  private buildCallbackMessage(data: YufengCallbackData, threadId: string): Message {
+  private buildCallbackMessage(event: YufengEvent, threadId: string): Message<YufengEvent> {
+    const data = event.data as YufengCallbackData;
     return new Message({
       attachments: [],
       author: {
@@ -241,8 +235,8 @@ export class YufengAdapter implements Adapter<YufengThread, YufengEvent> {
       formatted: parseMarkdown(data.payload),
       id: `${threadId}#cb:${data.callback_id}`,
       isMention: true,
-      metadata: { dateSent: new Date(), edited: false },
-      raw: data,
+      metadata: { dateSent: new Date(event.occurred_at), edited: false },
+      raw: event,
       text: data.payload,
       threadId,
     });
@@ -261,7 +255,7 @@ export class YufengAdapter implements Adapter<YufengThread, YufengEvent> {
       return { id: '', raw: {} as never, threadId };
     }
     const { chatId } = decodeYufengThreadId(threadId);
-    const messageId = await this.sendWithFallback(chatId, text);
+    const messageId = await sendWithPlainFallback(this.api, chatId, text);
     return { id: messageId, raw: {} as never, threadId };
   }
 
@@ -272,42 +266,8 @@ export class YufengAdapter implements Adapter<YufengThread, YufengEvent> {
   ): Promise<RawMessage<YufengEvent>> {
     const text = markdownToYufengHTML(this.formatConverter.renderPostable(message).trimEnd());
     const { chatId } = decodeYufengThreadId(threadId);
-    try {
-      await this.api.editMessage(chatId, messageId, text);
-      return { id: messageId, raw: {} as never, threadId };
-    } catch (error) {
-      // B5 关键降级（v6 B0.1）：
-      // - not_modified：静默忽略，流式收尾常见，正常路径。
-      // - message_not_found：放弃编辑，改 B4 新发，用户照样收到回答。
-      // - text_invalid_markup：去标记纯文本重发一次。
-      if (error instanceof YufengApiError) {
-        if (error.code === 'not_modified') return { id: messageId, raw: {} as never, threadId };
-        if (error.code === 'message_not_found') {
-          log('edit failed (message_not_found), falling back to create: %s', messageId);
-          const newId = await this.sendWithFallback(chatId, text);
-          return { id: newId, raw: {} as never, threadId };
-        }
-        if (error.code === 'text_invalid_markup') {
-          log('markup rejected, retrying as plain text');
-          await this.api.editMessage(chatId, messageId, stripYufengHTML(text));
-          return { id: messageId, raw: {} as never, threadId };
-        }
-      }
-      throw error;
-    }
-  }
-
-  /** B4 + `text_invalid_markup` 降级（纯文本重发一次）。 */
-  private async sendWithFallback(chatId: string, text: string): Promise<string> {
-    try {
-      return await this.api.sendMessage(chatId, text);
-    } catch (error) {
-      if (error instanceof YufengApiError && error.code === 'text_invalid_markup') {
-        log('markup rejected on create, retrying as plain text');
-        return await this.api.sendMessage(chatId, stripYufengHTML(text));
-      }
-      throw error;
-    }
+    const finalId = await editWithPlainFallback(this.api, chatId, messageId, text);
+    return { id: finalId, raw: {} as never, threadId };
   }
 
   async startTyping(threadId: string): Promise<void> {
@@ -346,13 +306,16 @@ export class YufengAdapter implements Adapter<YufengThread, YufengEvent> {
   // ------------------------------------------------------------------
 
   parseMessage(raw: YufengEvent, threadId?: string): Message<YufengEvent> {
-    const data = raw.data as YufengMessageData;
     const resolvedThreadId =
-      threadId ?? encodeYufengThreadId({ botId: this.botId, chatId: data.chat_id });
-    return this.buildMessage(data, resolvedThreadId);
+      threadId ?? encodeYufengThreadId({ botId: this.botId, chatId: raw.data.chat_id });
+    if (raw.type === 'callback.pressed') {
+      return this.buildCallbackMessage(raw, resolvedThreadId);
+    }
+    return this.buildMessage(raw, resolvedThreadId);
   }
 
-  private buildMessage(data: YufengMessageData, resolvedThreadId: string): Message<YufengEvent> {
+  private buildMessage(event: YufengEvent, resolvedThreadId: string): Message<YufengEvent> {
+    const data = event.data as YufengMessageData;
     return new Message({
       attachments: [],
       author: {
@@ -368,7 +331,7 @@ export class YufengAdapter implements Adapter<YufengThread, YufengEvent> {
       id: `${resolvedThreadId}#${data.message_id}`,
       isMention: true,
       metadata: { dateSent: data.sent_at ? new Date(data.sent_at) : new Date(), edited: false },
-      raw: { data, event_id: '', occurred_at: '', type: 'message.created' } as YufengEvent,
+      raw: event,
       text: data.text,
       threadId: resolvedThreadId,
     });

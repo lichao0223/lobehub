@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { YufengApi, YufengApiError, hasYufengApiBase } from './api';
+import { YufengApi, hasYufengApiBase } from './api';
 
 const BASE = 'https://yufeng-gw.test';
 
@@ -81,6 +81,25 @@ describe('B4 sendMessage / B3 deleteWebhook status handling', () => {
     expect(body.text).toHaveLength(4096);
     expect((body.text as string).endsWith('...')).toBe(true);
   });
+
+  it('does not cut an HTML tag in half when truncating', async () => {
+    const fetchSpy = mockFetch().mockResolvedValueOnce(jsonResponse(200, { message_id: 'm' }));
+
+    const text = `${'x'.repeat(4090)}<a href="https://x.test">link</a>`;
+    await new YufengApi('tok').sendMessage('c', text);
+
+    const body = JSON.parse((fetchSpy.mock.calls[0][1] as RequestInit).body as string);
+    expect(body.text).toBe(`${'x'.repeat(4090)}...`);
+    expect(body.text).not.toContain('<');
+  });
+
+  it('warns but still returns an empty id when a 2xx body misses message_id', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    mockFetch().mockResolvedValueOnce(jsonResponse(200, {}));
+
+    await expect(new YufengApi('tok').sendMessage('c', 'hi')).resolves.toBe('');
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('message_id'));
+  });
 });
 
 describe('retries (B0)', () => {
@@ -101,6 +120,34 @@ describe('retries (B0)', () => {
 
     const pending = new YufengApi('tok').sendMessage('c', 'x');
     await vi.advanceTimersByTimeAsync(2000);
+    await expect(pending).resolves.toBe('m');
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+  });
+
+  it('retries a 429 with a non-JSON body after the 5s default backoff', async () => {
+    vi.useFakeTimers();
+    const fetchSpy = mockFetch()
+      .mockResolvedValueOnce(new Response('<html>429 Too Many Requests</html>', { status: 429 }))
+      .mockResolvedValueOnce(jsonResponse(200, { message_id: 'm' }));
+
+    const pending = new YufengApi('tok').sendMessage('c', 'x');
+    await vi.advanceTimersByTimeAsync(4999);
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    await expect(pending).resolves.toBe('m');
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+  });
+
+  it('falls back to the HTTP Retry-After header on a 429 without retry_after in the body', async () => {
+    vi.useFakeTimers();
+    const fetchSpy = mockFetch()
+      .mockResolvedValueOnce(new Response('', { headers: { 'Retry-After': '3' }, status: 429 }))
+      .mockResolvedValueOnce(jsonResponse(200, { message_id: 'm' }));
+
+    const pending = new YufengApi('tok').sendMessage('c', 'x');
+    await vi.advanceTimersByTimeAsync(2999);
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
     await expect(pending).resolves.toBe('m');
     expect(fetchSpy).toHaveBeenCalledTimes(2);
   });
@@ -127,5 +174,15 @@ describe('YUFENG_API_BASE_URL not configured', () => {
 
   it('hasYufengApiBase is true when configured', () => {
     expect(hasYufengApiBase()).toBe(true);
+  });
+
+  it('treats a blank value as unconfigured and trims whitespace/trailing slash', async () => {
+    vi.stubEnv('YUFENG_API_BASE_URL', '   ');
+    expect(hasYufengApiBase()).toBe(false);
+
+    vi.stubEnv('YUFENG_API_BASE_URL', '  https://yufeng-gw.test/  ');
+    const fetchSpy = mockFetch().mockResolvedValueOnce(jsonResponse(200, { bot_id: 'b1' }));
+    await new YufengApi('tok').getMe();
+    expect(fetchSpy.mock.calls[0][0]).toBe('https://yufeng-gw.test/v1/bots/me');
   });
 });

@@ -66,7 +66,22 @@ describe('PLATFORM_UNSUPPORTED_MESSAGE_APIS', () => {
     // service behind the message tool at all, so history is pre-injected. `wecom` is the same:
     // AI bots only answer on their own long connection and have no history API. A custom
     // `webhook` bot only carries messages out, so nothing reads its history back either.
-    expect(noHistory).toEqual(['dingtalk', 'linq', 'qq', 'telegram', 'webhook', 'wechat', 'wecom']);
+    // `yufeng` shares wecom's shape: native adapter only, no `lobe-message` service.
+    expect(noHistory).toEqual([
+      'dingtalk',
+      'linq',
+      'qq',
+      'telegram',
+      'webhook',
+      'wechat',
+      'wecom',
+      'yufeng',
+    ]);
+  });
+
+  it('marks every channel API unsupported for yufeng (no lobe-message service)', () => {
+    expect(resolveUnsupportedMessageApis('yufeng')).toEqual([...CHANNEL_MESSAGE_APIS]);
+    expect(resolveUnsupportedMessageApis('yufeng')).toContain('readMessages');
   });
 });
 

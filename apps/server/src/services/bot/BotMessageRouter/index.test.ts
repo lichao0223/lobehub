@@ -164,6 +164,28 @@ describe('BotMessageRouter', () => {
       expect(resp.status).toBe(400);
     });
 
+    it('returns 400 plain text when appId is missing for yufeng', async () => {
+      const router = new BotMessageRouter();
+      const resp = await router.getWebhookHandler('yufeng')(
+        new Request('https://example.com/webhook', { body: '{}', method: 'POST' }),
+      );
+
+      expect(resp.status).toBe(400);
+      expect(await resp.text()).toBe('Missing appId for yufeng webhook');
+    });
+
+    it('returns 404 plain text when no yufeng bot is configured', async () => {
+      mockFindEnabledByPlatform.mockResolvedValue([]);
+      const router = new BotMessageRouter();
+      const resp = await router.getWebhookHandler(
+        'yufeng',
+        'no-such-bot',
+      )(new Request('https://example.com/webhook', { body: '{}', method: 'POST' }));
+
+      expect(resp.status).toBe(404);
+      expect(await resp.text()).toBe('No bot configured for yufeng');
+    });
+
     describe('unverified webhook self-heal', () => {
       const post = (headers?: Record<string, string>) =>
         new Request('https://example.com/webhook', { body: '{}', headers, method: 'POST' });

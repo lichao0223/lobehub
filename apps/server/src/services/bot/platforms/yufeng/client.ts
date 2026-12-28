@@ -18,8 +18,9 @@ import {
 } from '../types';
 import { formatUsageStats } from '../utils';
 
-import { YufengApi, YufengApiError, hasYufengApiBase } from './api';
+import { YufengApi, hasYufengApiBase } from './api';
 import { YufengAdapter } from './adapter';
+import { editWithPlainFallback, sendWithPlainFallback } from './fallback';
 import { resolveYufengSecretToken } from './helpers';
 import { markdownToYufengHTML } from './markdownToHTML';
 import { decodeYufengThreadId } from './protocol';
@@ -129,24 +130,12 @@ export class YufengWebhookClient implements PlatformClient {
     return {
       addReaction: async () => {},
       createMessage: async (content) => {
-        await api.sendMessage(chatId, html(content));
+        await sendWithPlainFallback(api, chatId, html(content));
       },
-      // B5 降级（v6 B0.1）：not_modified 视为成功；message_not_found 改 B4 新发。
+      // B5 降级（v6 B0.1）：not_modified 视为成功；message_not_found 改 B4 新发；
+      // text_invalid_markup 去标记重试。共用 fallback 里的同一份实现。
       editMessage: async (messageId, content) => {
-        const text = html(content);
-        try {
-          await api.editMessage(chatId, parseYufengMessageId(messageId), text);
-        } catch (error) {
-          if (error instanceof YufengApiError) {
-            if (error.code === 'not_modified') return;
-            if (error.code === 'message_not_found') {
-              log('edit failed (message_not_found), falling back to create: %s', messageId);
-              await api.sendMessage(chatId, text);
-              return;
-            }
-          }
-          throw error;
-        }
+        await editWithPlainFallback(api, chatId, parseYufengMessageId(messageId), html(content));
       },
       removeReaction: async () => {},
       triggerTyping: () => api.sendTyping(chatId),
@@ -169,10 +158,6 @@ export class YufengWebhookClient implements PlatformClient {
 
   parseMessageId(compositeId: string): string {
     return parseYufengMessageId(compositeId);
-  }
-
-  formatMarkdown(markdown: string): string {
-    return markdownToYufengHTML(markdown);
   }
 
   formatReply(body: string, stats?: UsageStats): string {
@@ -215,7 +200,18 @@ export class YufengClientFactory extends ClientFactory {
 
     try {
       const me = await new YufengApi(credentials.botToken).getMe();
-      if (me.bot_id !== credentials.botId) {
+      if (!me?.bot_id) {
+        return {
+          errors: [
+            {
+              field: 'botToken',
+              message: 'Failed to authenticate with Yufeng gateway: response is missing bot_id',
+            },
+          ],
+          valid: false,
+        };
+      }
+      if (String(me.bot_id) !== String(credentials.botId)) {
         return {
           errors: [
             {

@@ -70,9 +70,26 @@ export type YufengMessageData = z.infer<typeof YufengMessageDataSchema>;
 export type YufengCallbackData = z.infer<typeof YufengCallbackDataSchema>;
 export type YufengEvent = z.infer<typeof YufengEventSchema>;
 
-/** 把 zod 缺字段问题归一到 v6 的 `missing_field` 错误码。 */
-export const firstMissingField = (issues: z.ZodIssue[]): string | undefined => {
-  const required = issues.find((issue) => issue.code === 'invalid_type');
+const valueAtPath = (input: unknown, path: Array<string | number>): unknown => {
+  let current: unknown = input;
+  for (const key of path) {
+    if (current === null || typeof current !== 'object') return undefined;
+    current = (current as Record<string | number, unknown>)[key];
+  }
+  return current;
+};
+
+/**
+ * 把 zod 缺字段问题归一到 v6 的 `missing_field` 错误码。
+ * zod 4 的 invalid_type issue 不保留原始输入，要配合原始 JSON 判断：只有该
+ * 路径上的值为 `undefined` 才算缺字段；类型不对（如 `text: 123`）归 `invalid_json`。
+ */
+export const firstMissingField = (issues: z.ZodIssue[], raw: unknown): string | undefined => {
+  const required = issues.find(
+    (issue) =>
+      issue.code === 'invalid_type' &&
+      valueAtPath(raw, issue.path as Array<string | number>) === undefined,
+  );
   return required ? required.path.join('.') : undefined;
 };
 

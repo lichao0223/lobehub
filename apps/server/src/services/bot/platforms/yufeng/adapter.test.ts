@@ -79,14 +79,23 @@ describe('A1–A3 inbound webhook semantics', () => {
     expect(res.status).toBe(405);
   });
 
-  it('rejects an oversized body with 400 before touching the secret', async () => {
+  it('rejects an oversized signed body with 400 invalid_json', async () => {
     const { adapter } = makeAdapter();
     const res = await adapter.handleWebhook(
-      post(JSON.stringify({ event_id: 'e', fill: 'x'.repeat(256 * 1024 + 1) })),
+      signedEvent({ event_id: 'e', fill: 'x'.repeat(256 * 1024 + 1) }),
     );
     expect(res.status).toBe(400);
     const body = await res.json();
     expect(body.error.code).toBe('invalid_json');
+  });
+
+  it('returns 401 for an unsigned oversized body without buffering it', async () => {
+    const { adapter } = makeAdapter();
+    const res = await adapter.handleWebhook(
+      post(JSON.stringify({ event_id: 'e', fill: 'x'.repeat(256 * 1024 + 1) })),
+    );
+    expect(res.status).toBe(401);
+    expect((await res.json()).error.code).toBe('unauthorized');
   });
 
   it('returns 401 without the secret header or with a wrong secret', async () => {
@@ -127,11 +136,21 @@ describe('A1–A3 inbound webhook semantics', () => {
     );
     expect(noText.status).toBe(400);
     expect((await noText.json()).error.code).toBe('missing_field');
+
+    const wrongType = await adapter.handleWebhook(
+      signedEvent({
+        ...messageEvent('e-1', 'hi'),
+        data: { ...messageEvent('e-1', 'hi').data, text: 123 },
+      }),
+    );
+    expect(wrongType.status).toBe(400);
+    expect((await wrongType.json()).error.code).toBe('invalid_json');
   });
 
   it('accepts a valid message.created with 200 and dispatches it', async () => {
     const { adapter, options, processMessage, tasks } = makeAdapter();
-    const res = await adapter.handleWebhook(signedEvent(messageEvent('e-1', '你好 bot')), options);
+    const event = messageEvent('e-1', '你好 bot');
+    const res = await adapter.handleWebhook(signedEvent(event), options);
 
     expect(res.status).toBe(200);
     expect(await res.text()).toBe('');
@@ -141,6 +160,22 @@ describe('A1–A3 inbound webhook semantics', () => {
     expect(message.text).toBe('你好 bot');
     expect(message.id).toBe(`${THREAD}#m-1`);
     expect(message.threadId).toBe(THREAD);
+    expect(message.raw).toEqual(event);
+  });
+
+  it('parseMessage keeps the full event as raw and routes callback.pressed', async () => {
+    const { adapter } = makeAdapter();
+    const event = messageEvent('e-9', 'hello');
+    const message = adapter.parseMessage(event as any);
+    expect(message.raw).toEqual(event);
+    expect(message.text).toBe('hello');
+    expect(message.id).toBe(`${THREAD}#m-1`);
+
+    const callback = callbackEvent('cb-e');
+    const callbackMessage = adapter.parseMessage(callback as any);
+    expect(callbackMessage.text).toBe('messenger:switch:telegram');
+    expect(callbackMessage.id).toBe(`${THREAD}#cb:cb-1`);
+    expect(callbackMessage.raw).toEqual(callback);
   });
 
   it('acknowledges a duplicate event_id with 200 and ignores it', async () => {
@@ -167,6 +202,7 @@ describe('A1–A3 inbound webhook semantics', () => {
     const message = processMessage.mock.calls[0][2];
     expect(message.text).toBe('messenger:switch:telegram');
     expect(message.id).toBe(`${THREAD}#cb:cb-1`);
+    expect(message.raw).toEqual(callbackEvent('cb-e'));
 
     expect(fetchSpy).toHaveBeenCalledWith(
       expect.stringContaining('/v1/callbacks/cb-1/answer'),

@@ -23,4 +23,9 @@ describe('stripYufengHTML (plain-text fallback)', () => {
     );
     expect(stripYufengHTML('<code>x</code><br/>y')).toBe('xy');
   });
+
+  it('does not strip plain-text comparison symbols', () => {
+    expect(stripYufengHTML('a < b > c')).toBe('a < b > c');
+    expect(stripYufengHTML('1 < 2 > 0')).toBe('1 < 2 > 0');
+  });
 });

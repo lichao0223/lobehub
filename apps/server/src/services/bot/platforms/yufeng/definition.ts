@@ -1,5 +1,4 @@
-import { MessageApiName } from '@lobechat/builtin-tool-message';
-
+import { PLATFORM_UNSUPPORTED_MESSAGE_APIS } from '../messageCapabilities';
 import type { PlatformDefinition } from '../types';
 import { YufengClientFactory } from './client';
 import { YUFENG_PLATFORM_ID } from './protocol';
@@ -7,28 +6,9 @@ import { schema } from './schema';
 
 /**
  * 一期（v6 C4）只落 B4 发送 / B5 编辑 / B6 typing：媒体、投票、话题、
- * reaction、历史读取都不在协议面，逐项列出不支持的 API。
+ * reaction、历史读取都不在协议面。能力表以 `PLATFORM_UNSUPPORTED_MESSAGE_APIS`
+ * 为唯一真源（lobe-message 没有 yufeng service，故全部渠道 API 不支持）。
  */
-const YUFENG_UNSUPPORTED_MESSAGE_APIS: string[] = [
-  MessageApiName.createPoll,
-  MessageApiName.createThread,
-  MessageApiName.deleteMessage,
-  MessageApiName.getChannelInfo,
-  MessageApiName.getMemberInfo,
-  MessageApiName.getReactions,
-  MessageApiName.listChannels,
-  MessageApiName.listPins,
-  MessageApiName.listThreads,
-  MessageApiName.pinMessage,
-  MessageApiName.reactToMessage,
-  MessageApiName.readDocument,
-  MessageApiName.readMessages,
-  MessageApiName.replyToThread,
-  MessageApiName.searchMessages,
-  MessageApiName.sendDirectMessage,
-  MessageApiName.unpinMessage,
-];
-
 export const yufeng: PlatformDefinition = {
   id: YUFENG_PLATFORM_ID,
   name: 'Yufeng',
@@ -39,6 +19,6 @@ export const yufeng: PlatformDefinition = {
   supportsMarkdown: true,
   supportsMessageEdit: true,
   schema,
-  unsupportedMessageApis: YUFENG_UNSUPPORTED_MESSAGE_APIS,
+  unsupportedMessageApis: PLATFORM_UNSUPPORTED_MESSAGE_APIS.yufeng,
   clientFactory: new YufengClientFactory(),
 };

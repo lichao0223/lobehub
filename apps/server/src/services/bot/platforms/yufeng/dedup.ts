@@ -8,6 +8,8 @@
 const DEDUP_TTL_MS = 24 * 60 * 60 * 1000;
 /** 清理扫描间隔：窗口内事件量级很小，一把扫全表足够。 */
 const SWEEP_INTERVAL_MS = 60 * 60 * 1000;
+/** 内存上限：超过后按插入顺序淘汰最旧条目（单个 key 的过期判定不变）。 */
+const MAX_TRACKED_EVENTS = 100_000;
 
 export class YufengEventDeduper {
   private seen = new Map<string, number>();
@@ -22,6 +24,14 @@ export class YufengEventDeduper {
     const at = this.seen.get(key);
     if (at !== undefined && now - at <= DEDUP_TTL_MS) return false;
     this.seen.set(key, now);
+    // ponytail: 进程内内存有界；超过上限淘汰最旧的 key，极老事件可能被判为新事件
+    // （下游按 message id 幂等）。多实例/严格去重时换 Redis SET NX EX。
+    if (this.seen.size > MAX_TRACKED_EVENTS) {
+      for (const oldest of this.seen.keys()) {
+        if (this.seen.size <= MAX_TRACKED_EVENTS) break;
+        this.seen.delete(oldest);
+      }
+    }
     return true;
   }
 

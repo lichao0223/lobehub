@@ -63,11 +63,13 @@ export function markdownToYufengHTML(md: string): string {
   text = text.replaceAll(/!\[([^\]]*)\]\(([^)]+)\)/g, '<a href="$2">$1</a>');
 
   // 6. Re-insert inline code
+  // eslint-disable-next-line no-control-regex -- \0 是本函数自插入的占位符
   text = text.replaceAll(/\0INLINECODE_(\d+)\0/g, (_match, idx: string) => {
     return inlineCodes[Number.parseInt(idx)];
   });
 
   // 7. Re-insert code blocks
+  // eslint-disable-next-line no-control-regex -- \0 是本函数自插入的占位符
   text = text.replaceAll(/\0CODEBLOCK_(\d+)\0/g, (_match, idx: string) => {
     return codeBlocks[Number.parseInt(idx)];
   });
@@ -81,7 +83,8 @@ function escapeHTML(text: string): string {
 
 /**
  * `text_invalid_markup` 降级用：去掉全部 HTML 标记与实体，得到纯文本重发。
- * 与 telegram/api.ts 的 stripHTML 同一实现。
+ * 标签匹配与 telegram/api.ts 的 stripHTML 对齐（只剥 `<tag ...>`，不误删
+ * 形如 `a < b > c` 的纯文本比较符号）。
  */
 export function stripYufengHTML(html: string): string {
   let sanitized = html;
@@ -95,8 +98,8 @@ export function stripYufengHTML(html: string): string {
       .replaceAll('&quot;', '"')
       .replaceAll('&#39;', "'")
       .replaceAll('&amp;', '&')
-      // Remove tags like <b>, </b>, <a href="...">, <br/>
-      .replaceAll(/<[^>]+>/g, '');
+      // Remove tags like <b>, </b>, <a href="...">, <br/> — 与 telegram 的 /<\/?[a-z][^>]*>/gi 一致
+      .replace(/<\/?[a-z][^>]*>/gi, '');
   } while (sanitized !== previous);
 
   return sanitized;

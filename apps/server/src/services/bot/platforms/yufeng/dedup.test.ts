@@ -21,4 +21,17 @@ describe('YufengEventDeduper', () => {
     expect(deduper.claim('bot-1', 'evt-1', 24 * HOUR)).toBe(false);
     expect(deduper.claim('bot-1', 'evt-1', 24 * HOUR + 1)).toBe(true);
   });
+
+  it('caps memory by evicting the oldest keys', () => {
+    const deduper = new YufengEventDeduper();
+    const base = 1000;
+    for (let i = 0; i < 100_000; i++) {
+      expect(deduper.claim('bot-1', `evt-${i}`, base)).toBe(true);
+    }
+    // 第 100001 条触发淘汰最旧的一条（evt-0）。
+    expect(deduper.claim('bot-1', 'evt-extra', base)).toBe(true);
+    expect(deduper.claim('bot-1', 'evt-0', base + 1)).toBe(true);
+    // 近期事件仍在窗口内，继续去重。
+    expect(deduper.claim('bot-1', 'evt-99999', base + 1)).toBe(false);
+  });
 });

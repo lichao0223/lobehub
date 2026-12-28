@@ -188,6 +188,9 @@ export const PLATFORM_UNSUPPORTED_MESSAGE_APIS: Record<string, string[]> = {
   // WeCom AI bots only answer on their own long connection; the message tool has no service for
   // them (no REST API, no history), so every channel operation is unsupported.
   wecom: [...CHANNEL_MESSAGE_APIS],
+  // Yufeng has no `lobe-message` service either: its channel runtime is the native B4/B5/B6
+  // adapter only, with no history/read/edit API behind the message tool.
+  yufeng: [...CHANNEL_MESSAGE_APIS],
 };
 
 /**

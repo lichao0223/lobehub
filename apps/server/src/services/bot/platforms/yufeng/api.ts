@@ -9,9 +9,13 @@ const log = debug('bot-platform:yufeng:api');
  * 与 TELEGRAM_API_BASE_URL 的 inline 读取方式一致（ponytail: 现有模式就是
  * process.env 直读，未走 packages/env 注册；惰性读取让单测能切 env）。
  */
-const yufengApiBase = (): string => process.env.YUFENG_API_BASE_URL?.replace(/\/$/, '') || '';
+const yufengApiBase = (): string =>
+  process.env.YUFENG_API_BASE_URL?.trim().replace(/\/$/, '') || '';
 
-/** v6 B0：御风必须在 8 秒内响应；超时视为失败重试一次。 */
+/**
+ * v6 B0：御风必须在 8 秒内响应；超时视为失败重试一次。
+ * 每次尝试各自独立计时（`AbortSignal.timeout`），429 等待不计入第二次尝试。
+ */
 const YUFENG_FETCH_TIMEOUT_MS = 8000;
 /** 429 退避上限，防止 retry_after 异常巨大拖死回复链。 */
 const MAX_RETRY_AFTER_MS = 30_000;
@@ -77,7 +81,7 @@ export class YufengApi {
 
   // --- B1–B8 ---------------------------------------------------------------
 
-  /** B1：凭证是否是活的（保存时 + 启动时）。 */
+  /** B1：凭证是否是活的（保存渠道凭证时由 `validateCredentials` 调用）。 */
   async getMe(): Promise<YufengBotIdentity> {
     log('getMe');
     return (await this.request('GET', '/v1/bots/me')) as YufengBotIdentity;
@@ -108,7 +112,12 @@ export class YufengApi {
       text: this.truncate(text),
       ...(buttons ? { buttons } : {}),
     })) as { message_id?: string };
-    return data.message_id ?? '';
+    if (!data.message_id) {
+      // ponytail: 2xx 缺 message_id 无法做 B5 编辑，按空 id 继续而不是失败。
+      console.warn('[yufeng] sendMessage 2xx response is missing message_id; edits will degrade');
+      return '';
+    }
+    return data.message_id;
   }
 
   /** B5：全量改写一条消息（流式打字机 + 卡片重绘）。 */
@@ -150,24 +159,29 @@ export class YufengApi {
   /** B8：按钮应答（30 秒时效）。失败不回滚——切换动作在服务端已完成。 */
   async answerCallback(callbackId: string, text?: string): Promise<void> {
     log('answerCallback: id=%s', callbackId);
-    await this.request('POST', `/v1/callbacks/${encodeURIComponent(callbackId)}/answer`, {
-      ...(text ? { text } : {}),
-    });
+    await this.request(
+      'POST',
+      `/v1/callbacks/${encodeURIComponent(callbackId)}/answer`,
+      text ? { text } : {},
+    );
   }
 
   // --- B0 通用请求器 ---------------------------------------------------------
 
   private truncate(text: string): string {
-    if (text.length > YUFENG_MAX_TEXT_LENGTH) {
-      return `${text.slice(0, YUFENG_MAX_TEXT_LENGTH - 3)}...`;
-    }
-    return text;
+    if (text.length <= YUFENG_MAX_TEXT_LENGTH) return text;
+    let cut = text.slice(0, YUFENG_MAX_TEXT_LENGTH - 3);
+    // 不在 HTML 标签中间截断：去掉末尾未闭合的 `<...` 片段。
+    const lastOpen = cut.lastIndexOf('<');
+    if (lastOpen > cut.lastIndexOf('>')) cut = cut.slice(0, lastOpen);
+    return `${cut}...`;
   }
 
   /**
    * 成败只看 HTTP 状态码：2xx=成功（200 解析 JSON / 204 无 body）；非 2xx 解析
-   * 统一错误信封并抛 `YufengApiError`。8 秒超时，瞬时网络错误重试一次；
-   * 429 等 `retry_after` 秒后重试一次（等待计入第二次尝试）。
+   * 统一错误信封并抛 `YufengApiError`。每次尝试独立 8 秒超时；瞬时网络错误
+   * 立即重试一次；429（body code 或 HTTP 状态）等 `retry_after`/`Retry-After`
+   * 秒后重试一次。
    */
   private async request(
     method: 'DELETE' | 'GET' | 'PATCH' | 'POST' | 'PUT',
@@ -211,7 +225,10 @@ export class YufengApi {
     try {
       return await attempt();
     } catch (error) {
-      if (error instanceof YufengApiError && error.code === 'rate_limited') {
+      if (
+        error instanceof YufengApiError &&
+        (error.status === 429 || error.code === 'rate_limited')
+      ) {
         const wait = Math.min(error.retryAfterMs ?? 5000, MAX_RETRY_AFTER_MS);
         log('rate limited, waiting %dms then retrying once: %s', wait, path);
         await new Promise((resolve) => setTimeout(resolve, wait));
@@ -223,7 +240,11 @@ export class YufengApi {
     }
   }
 
-  /** 非 2xx → 解析 `{error:{code,message,retry_after}}` 信封；坏 body 归一 internal。 */
+  /**
+   * 非 2xx → 解析 `{error:{code,message,retry_after}}` 信封；坏 body 归一 internal。
+   * 429 且 body code 未给出时归一 `rate_limited`；body 无 `retry_after` 时回退
+   * 读取 HTTP `Retry-After` 头（秒）。
+   */
   private async toApiError(path: string, response: Response): Promise<YufengApiError> {
     const raw = await response.text().catch(() => '');
     let code: YufengErrorCode | 'internal' = 'internal';
@@ -241,6 +262,17 @@ export class YufengApi {
       }
     } catch {
       // 保持默认 internal。
+    }
+
+    if (response.status === 429) {
+      if (code === 'internal') code = 'rate_limited';
+      if (retryAfterMs === undefined) {
+        const header = response.headers.get('Retry-After');
+        const seconds = Number(header);
+        if (header !== null && Number.isFinite(seconds) && seconds >= 0) {
+          retryAfterMs = seconds * 1000;
+        }
+      }
     }
 
     log('Yufeng API error: path=%s status=%d code=%s', path, response.status, code);
