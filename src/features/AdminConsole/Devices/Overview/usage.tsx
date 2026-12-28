@@ -74,7 +74,7 @@ export const UsageBar = ({ height = 8, thresholds, value }: UsageBarProps) => {
       {Array.from({ length: segments }, (_, index) => (
         <span
           {...sx(styles.segment, {
-            backgroundColor: index < lit ? color : cssVar.colorFillQuaternary,
+            backgroundColor: index < lit ? color : cssVar.colorFillSecondary,
             height,
           })}
           key={index}
