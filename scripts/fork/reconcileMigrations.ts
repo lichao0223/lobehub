@@ -321,27 +321,25 @@ const main = () => {
             `快照：${padded(latestForkIdx)}_snapshot.json 与「上游最新快照 + fork 表」不一致，已按上游快照重建`,
           );
           if (!checkOnly) writeJson(targetPath, expected);
-        } else if (current.prevId !== upstreamSnapshot.snapshot.id) {
-          fixes.push(`快照：${padded(latestForkIdx)}_snapshot.json 的 prevId 指向上游快照`);
-          if (!checkOnly) {
-            writeJson(targetPath, { ...current, prevId: upstreamSnapshot.snapshot.id });
-          }
-        }
-
-        // drizzle-kit 要求所有快照的 prevId 两两不同：两个快照指向同一个
-        // 父快照时它报 "pointing to a parent snapshot … which is a
-        // collision" 并拒绝生成。fork 快照的 prevId 若与任何现存快照撞车
-        // （9006 与 9007 都指向上游 0263 就会撞），改成本快照自己的 id——
-        // 运行时（drizzle-orm）只按 journal 执行，prevId 对它无语义；
-        // drizzle-kit 也只拿文件名排序最后一个快照做 diff，不校验链完整性。
-        const prevIds = new Set(
-          snapshots.filter((item) => item.path !== targetPath).map((item) => item.snapshot.prevId),
-        );
-        if (prevIds.has(expected.prevId)) {
-          fixes.push(
-            `快照：${padded(latestForkIdx)}_snapshot.json 的 prevId 与其他快照碰撞，改为自身 id`,
+        } else {
+          // drizzle-kit 要求所有快照的 prevId 两两不同：两个快照指向同一个
+          // 父快照时它报 "pointing to a parent snapshot … which is a
+          // collision" 并拒绝生成。fork 快照因此不挂在上游链上（rebuild
+          // 后 9007 与后续上游快照、以及 9006 都会撞同一个父 id），而是
+          // 指向自身 id——运行时（drizzle-orm）只按 journal 执行，prevId
+          // 对它无语义；drizzle-kit 只拿文件名排序最后一个快照做 diff，
+          // 不校验链完整性。只在新上游快照落地后跑一次 reconcile 即可。
+          const prevIds = new Set(
+            snapshots
+              .filter((item) => item.path !== targetPath)
+              .map((item) => item.snapshot.prevId),
           );
-          if (!checkOnly) writeJson(targetPath, { ...expected, prevId: expected.id });
+          if (current.prevId !== current.id || prevIds.has(current.prevId)) {
+            const note =
+              current.prevId === current.id ? '保持自身 id' : '与其他快照碰撞，改为自身 id';
+            fixes.push(`快照：${padded(latestForkIdx)}_snapshot.json 的 prevId ${note}`);
+            if (!checkOnly) writeJson(targetPath, { ...current, prevId: current.id });
+          }
         }
       }
     }
