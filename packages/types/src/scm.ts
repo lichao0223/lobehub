@@ -333,6 +333,12 @@ export interface ScmUpsertIdentityParams {
   credentials?: ScmIdentityCredentials | null;
   externalLogin: string;
   externalUserId: string;
+  /**
+   * Whether the binding is made by a LobeHub administrator (CUST-023).
+   * Admin rows sit outside the provider-account exclusivity enforced by the
+   * partial unique index. Defaults to false; the caller resolves the role.
+   */
+  isAdmin?: boolean;
   metadata?: ScmIdentityMetadata;
   provider: ScmProvider;
   tokenExpiresAt?: Date | null;

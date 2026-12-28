@@ -142,9 +142,13 @@ class TfsService {
 }
 export const tfsService = new TfsService();
 
+// Server messages are `TFS_XXX` codes, optionally with a detail suffix
+// appended by the router (`TFS_AUTH_FAILED (HTTP 401): …`, T-310). Match the
+// leading code only so localized copy still shows when a suffix rides along;
+// anything else falls back to the generic request-failed message.
 const throwTfsError = (error: unknown): never => {
-  const code = error instanceof Error ? error.message : '';
-  const key = /^TFS_[A-Z_]+$/.test(code) ? code : 'TFS_REQUEST_FAILED';
+  const message = error instanceof Error ? error.message : '';
+  const key = /^(TFS_[A-Z_]+)/.exec(message)?.[1] ?? 'TFS_REQUEST_FAILED';
   throw new Error(
     String(
       t(`tfs.error.${key}`, {

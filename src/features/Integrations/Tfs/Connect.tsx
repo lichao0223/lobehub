@@ -4,7 +4,6 @@ import { Button, Flexbox, Input, InputPassword, Select, Text, useModalContext } 
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import AsyncError from '@/components/AsyncError';
 import { tfsService } from '@/services/tfs';
 import { tfsActions } from '@/store/tfs/action';
 
@@ -75,7 +74,9 @@ export const TfsConnect = ({
         value={secret}
         onChange={(e) => setSecret(e.target.value)}
       />
-      {error && <AsyncError error={error} onRetry={() => void connect()} />}
+      {/* Inline localized error, same shape as the onboarding wizard: a
+          form-submit failure is a message to read, not a page to reload. */}
+      {error && <Text type={'danger'}>{error.message}</Text>}
       <Flexbox horizontal gap={8} justify="flex-end">
         <Button disabled={busy} onClick={close}>
           {t('tfs.cancel')}

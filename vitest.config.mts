@@ -66,6 +66,12 @@ const exclude = [
   '**/apps/cli/**',
   '**/packages/**',
   '**/e2e/**',
+  // Device-runner checkout sync re-creates these nested clones of the same
+  // repositories inside the workspace before every command; without this the
+  // server project scans their test files too and every run reports a
+  // duplicate failing suite from the mirror.
+  '**/lobehub/**',
+  '**/lobehub-gateway/**',
   // Opt-in local verification tooling, not app/server CI unit tests.
   // Run with `bun run stylex:verify:test` instead.
   '**/scripts/stylexMigration/verification/**',
