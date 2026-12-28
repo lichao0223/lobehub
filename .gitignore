@@ -194,3 +194,8 @@ apps/desktop/core-dist
 /apps/desktop/core.asar
 /apps/desktop/core.asar.unpacked/
 
+
+# Device-runner checkout sync re-creates these nested clones (same repos as
+# this checkout) before every command; they are mirrors, never workspaces.
+/lobehub/
+/lobehub-gateway/

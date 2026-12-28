@@ -13,6 +13,7 @@ import { validateTfsSources } from '../source';
 const db = await getTestDB();
 const userId = 'tfs-connection-a';
 const otherUserId = 'tfs-connection-b';
+const adminUserId = 'tfs-connection-admin';
 const collection = 'https://tfs.example.com/Collection';
 const credentials = {
   authType: 'ntlm' as const,
@@ -21,6 +22,7 @@ const credentials = {
 };
 const service = new TfsConnectionService(db, userId);
 const other = new TfsConnectionService(db, otherUserId);
+const adminService = new TfsConnectionService(db, adminUserId);
 
 beforeEach(async () => {
   vi.stubEnv('TFS_COLLECTION_URL', collection);
@@ -32,13 +34,14 @@ beforeEach(async () => {
   });
   await db
     .insert(users)
-    .values([{ id: userId }, { id: otherUserId }])
+    .values([{ id: userId }, { id: otherUserId }, { id: adminUserId, role: 'admin' }])
     .onConflictDoNothing();
 });
 
 afterEach(async () => {
   await db.delete(users).where(eq(users.id, userId));
   await db.delete(users).where(eq(users.id, otherUserId));
+  await db.delete(users).where(eq(users.id, adminUserId));
   vi.restoreAllMocks();
   vi.unstubAllEnvs();
 });
@@ -60,6 +63,26 @@ describe('personal TFS connections', () => {
     await other.disconnect();
     expect((await service.status()).hasBinding).toBe(true);
     await expect(service.credentials()).resolves.toEqual(credentials);
+  });
+
+  it('exempts administrators from identity exclusivity in both directions (CUST-023)', async () => {
+    // Admin binds first: a regular user can still bind the same account, and
+    // so can another admin — the admin row sits outside the partial index.
+    await adminService.connect(credentials);
+    const adminRow = await ScmIdentityModel.findByUser(db, 'tfs', adminUserId);
+    expect(adminRow?.isAdmin).toBe(true);
+    await expect(service.connect(credentials)).resolves.toMatchObject({
+      identity: { login: 'verified-a' },
+    });
+    // Mirror case: regular user bound first, admin binds the same account.
+    await adminService.disconnect();
+    await db.delete(scmIdentities).where(eq(scmIdentities.userId, userId));
+    await service.connect(credentials);
+    await expect(adminService.connect(credentials)).resolves.toMatchObject({
+      identity: { login: 'verified-a' },
+    });
+    // Regular exclusivity is untouched: two regular users still cannot share.
+    await expect(other.connect(credentials)).rejects.toThrow('TFS_IDENTITY_TAKEN');
   });
 
   it('requires disconnect before switching accounts and permits updating the same account', async () => {

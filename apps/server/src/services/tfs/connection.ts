@@ -3,8 +3,11 @@ import { createHash } from 'node:crypto';
 import type { TfsCredentials } from '@lobechat/types';
 import { normalizeTfsCollection } from '@lobechat/utils/tfs';
 import { TRPCError } from '@trpc/server';
+import { eq } from 'drizzle-orm';
 
+import { isAdminRole } from '@/business/server/adminConsole/permissions';
 import { ScmIdentityModel, ScmIdentityTakenError } from '@/database/models/scm';
+import { users } from '@/database/schemas';
 import type { LobeChatDatabase } from '@/database/type';
 import { KeyVaultsGateKeeper } from '@/server/modules/KeyVaultsEncrypt';
 
@@ -19,6 +22,16 @@ export class TfsConnectionService {
     private db: LobeChatDatabase,
     private userId: string,
   ) {}
+
+  /** CUST-023: administrators bind outside the one-account-one-user exclusivity. */
+  private async isAdmin() {
+    const [row] = await this.db
+      .select({ role: users.role })
+      .from(users)
+      .where(eq(users.id, this.userId))
+      .limit(1);
+    return isAdminRole(row?.role);
+  }
 
   async status() {
     const collectionUrl = tfsCollection();
@@ -40,7 +53,10 @@ export class TfsConnectionService {
     const client = new TfsClient(collection, credentials);
     const identity = await client.identity();
     const externalUserId = `${createHash('sha256').update(collection).digest('hex').slice(0, 32)}:${identity.id}`;
-    const existing = await ScmIdentityModel.findByUser(this.db, 'tfs', this.userId);
+    const [existing, admin] = await Promise.all([
+      ScmIdentityModel.findByUser(this.db, 'tfs', this.userId),
+      this.isAdmin(),
+    ]);
     if (existing && existing.externalUserId !== externalUserId)
       throw new TRPCError({ code: 'CONFLICT', message: 'TFS_DISCONNECT_FIRST' });
     try {
@@ -53,20 +69,23 @@ export class TfsConnectionService {
           externalLogin: identity.login,
           credentials: { accessToken: '', tfs: credentials },
           metadata: { collectionUrl: collection },
+          isAdmin: admin,
         },
         gateKeeper,
       );
     } catch (error) {
-      // The unique indexes are what actually enforce one-to-one: a lost race
-      // (the other request's row landed between the lookup above and this
-      // upsert) arrives with no owner to find. Report both shapes as the same
-      // conflict — the raw message would surface as a generic "request failed"
-      // with nothing for the person in front of the form to act on.
-      if (error instanceof ScmIdentityTakenError)
+      // The partial unique index is what actually enforces regular-user
+      // exclusivity: a lost race (the other request's row landed between the
+      // lookup above and this upsert) arrives with no owner to find. Admins
+      // (CUST-023) sit outside the index entirely, so neither shape applies
+      // to them — a taken regular row only blocks regular callers.
+      if (error instanceof ScmIdentityTakenError) {
+        if (admin) throw error;
         throw new TRPCError({ code: 'CONFLICT', message: 'TFS_IDENTITY_TAKEN' });
+      }
 
       const owner = await ScmIdentityModel.findByExternalUser(this.db, 'tfs', externalUserId);
-      if (owner && owner.userId !== this.userId)
+      if (owner && owner.userId !== this.userId && !owner.isAdmin && !admin)
         throw new TRPCError({ code: 'CONFLICT', message: 'TFS_IDENTITY_TAKEN' });
       throw error;
     }

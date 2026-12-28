@@ -4,7 +4,7 @@ import type {
   ScmProvider,
   ScmUpsertIdentityParams,
 } from '@lobechat/types';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 
 import type { ScmIdentityItem } from '../../schemas';
 import { scmIdentities } from '../../schemas';
@@ -70,8 +70,10 @@ export class ScmIdentityModel {
    * Bind a provider account to a LobeHub user. The provider account is the
    * identity: re-authorizing from the same account updates the row in place
    * (fresh token, possibly a new login after a rename). A provider account
-   * already bound to a *different* LobeHub user is a conflict the caller
-   * must surface, so the unique index is left to throw.
+   * already bound to a *different* regular LobeHub user is a conflict the
+   * caller must surface, so the partial unique index is left to throw —
+   * admin-bound rows (CUST-023) sit outside that index and never conflict
+   * with a regular bind from here.
    */
   static upsert = async (
     db: LobeChatDatabase,
@@ -88,6 +90,7 @@ export class ScmIdentityModel {
     const values = {
       externalLogin: params.externalLogin,
       externalUserId: params.externalUserId,
+      isAdmin: params.isAdmin ?? false,
       metadata: params.metadata ?? {},
       provider: params.provider,
       tokenExpiresAt: params.tokenExpiresAt ?? null,
@@ -96,17 +99,22 @@ export class ScmIdentityModel {
     };
 
     // The conflict target is the provider account, which is global: without
-    // the `where` an authorization from a second LobeHub account would
-    // rewrite `userId` and hand over the stored token. Restricting the
-    // update to the current owner turns that case into zero rows, which the
-    // callback reports as `identity_taken`.
+    // the guard an authorization from a second LobeHub account would rewrite
+    // `userId` and hand over the stored token. Restricting the update to the
+    // current owner turns that case into zero rows, which the callback
+    // reports as `identity_taken`. `targetWhere` mirrors the partial index
+    // predicate — without it Postgres raises "no unique or exclusion
+    // constraint matching the ON CONFLICT specification" — and the owner
+    // guard rides in `setWhere`: drizzle rejects the deprecated `where` once
+    // `targetWhere`/`setWhere` are in play.
     const [row] = await db
       .insert(scmIdentities)
       .values(values)
       .onConflictDoUpdate({
         set: { ...values, updatedAt: new Date() },
         target: [scmIdentities.provider, scmIdentities.externalUserId],
-        where: eq(scmIdentities.userId, params.userId),
+        targetWhere: sql`not ${scmIdentities.isAdmin}`,
+        setWhere: eq(scmIdentities.userId, params.userId),
       })
       .returning();
 

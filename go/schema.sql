@@ -3575,6 +3575,7 @@ CREATE TABLE "scm_identities" (
 	"provider" text NOT NULL,
 	"external_user_id" varchar(255) NOT NULL,
 	"external_login" varchar(255) NOT NULL,
+	"is_admin" boolean DEFAULT false NOT NULL,
 	"credentials" text,
 	"token_expires_at" timestamp with time zone,
 	"metadata" jsonb DEFAULT '{}'::jsonb NOT NULL,
@@ -8325,7 +8326,7 @@ CREATE INDEX "scm_change_requests_task_id_idx" ON "scm_change_requests" USING bt
 
 CREATE INDEX "scm_change_requests_head_sha_idx" ON "scm_change_requests" USING btree ("head_sha");
 
-CREATE UNIQUE INDEX "scm_identities_provider_external_user_unique" ON "scm_identities" USING btree ("provider","external_user_id");
+CREATE UNIQUE INDEX "scm_identities_provider_external_user_unique" ON "scm_identities" USING btree ("provider","external_user_id") WHERE not "scm_identities"."is_admin";
 
 CREATE UNIQUE INDEX "scm_identities_provider_user_unique" ON "scm_identities" USING btree ("provider","user_id");
 

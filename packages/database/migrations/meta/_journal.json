@@ -1890,6 +1890,13 @@
       "tag": "9006_nas_sources",
       "version": "7",
       "when": 1798273723074
+    },
+    {
+      "idx": 9007,
+      "version": "7",
+      "when": 1798431170908,
+      "tag": "9007_scm_identity_admin_exempt",
+      "breakpoints": true
     }
   ],
   "version": "6"

@@ -40,11 +40,18 @@ const SNAPSHOT_FILE = /^(\d+)_snapshot\.json$/;
  * 但 CUST-010 的 `9002_device_admin_share.sql` 给 `devices` 加了两列，重建快照时
  * 必须把这份增量叠回去，否则 `db:generate` 会把它们当成“未同步的变更”。
  *
- * 这里只描述结构（列/外键），SQL 仍以 `migrations/9002_*.sql` 为准。
+ * 这里只描述结构（列/外键/索引），SQL 仍以 `migrations/9002_*.sql`、`9007_*.sql` 为准。
+ * CUST-023 的 `9007_scm_identity_admin_exempt.sql` 给 `scm_identities` 加了
+ * `is_admin` 列并把账号唯一索引改成 partial（豁免管理员绑定），索引增量必须一并登记，
+ * 否则重建快照会把 partial 谓词抹掉、下次 generate 重复产出这条迁移。
  */
 const FORK_TABLE_DELTAS: Record<
   string,
-  { columns?: Record<string, unknown>; foreignKeys?: Record<string, unknown> }
+  {
+    columns?: Record<string, unknown>;
+    foreignKeys?: Record<string, unknown>;
+    indexes?: Record<string, unknown>;
+  }
 > = {
   'public.devices': {
     columns: {
@@ -71,6 +78,31 @@ const FORK_TABLE_DELTAS: Record<
         columnsTo: ['id'],
         onDelete: 'set null',
         onUpdate: 'no action',
+      },
+    },
+  },
+  'public.scm_identities': {
+    columns: {
+      is_admin: {
+        name: 'is_admin',
+        type: 'boolean',
+        primaryKey: false,
+        notNull: true,
+        default: false,
+      },
+    },
+    indexes: {
+      scm_identities_provider_external_user_unique: {
+        name: 'scm_identities_provider_external_user_unique',
+        columns: [
+          { expression: 'provider', isExpression: false, asc: true, nulls: 'last' },
+          { expression: 'external_user_id', isExpression: false, asc: true, nulls: 'last' },
+        ],
+        isUnique: true,
+        where: 'not "scm_identities"."is_admin"',
+        concurrently: false,
+        method: 'btree',
+        with: {},
       },
     },
   },
@@ -176,7 +208,7 @@ const stripIds = (snapshot: Snapshot) => {
   return copy;
 };
 
-/** 以最新上游快照为底，叠加 fork 表，重建 fork 快照（id 重新生成，prevId 指向上游快照）。 */
+/** 以最新上游快照为底，叠加 fork 表，重建 fork 快照（id 重新生成，prevId 暂指上游快照）。 */
 const buildSnapshot = (upstream: Snapshot, fork: Snapshot): Snapshot => {
   const tables = { ...upstream.tables };
   const forkMeta = fork._meta ?? {};
@@ -188,10 +220,16 @@ const buildSnapshot = (upstream: Snapshot, fork: Snapshot): Snapshot => {
 
   for (const [table, delta] of Object.entries(FORK_TABLE_DELTAS)) {
     const target = tables[table] as
-      { columns?: Record<string, unknown>; foreignKeys?: Record<string, unknown> } | undefined;
+      | {
+          columns?: Record<string, unknown>;
+          foreignKeys?: Record<string, unknown>;
+          indexes?: Record<string, unknown>;
+        }
+      | undefined;
     if (!target) continue;
     target.columns = { ...target.columns, ...delta.columns };
     target.foreignKeys = { ...target.foreignKeys, ...delta.foreignKeys };
+    target.indexes = { ...target.indexes, ...delta.indexes };
   }
 
   if (forkMeta.tables) meta.tables = { ...meta.tables, ...pick(forkMeta.tables, FORK_TABLES) };
@@ -283,10 +321,24 @@ const main = () => {
             `快照：${padded(latestForkIdx)}_snapshot.json 与「上游最新快照 + fork 表」不一致，已按上游快照重建`,
           );
           if (!checkOnly) writeJson(targetPath, expected);
-        } else if (current.prevId !== upstreamSnapshot.snapshot.id) {
-          fixes.push(`快照：${padded(latestForkIdx)}_snapshot.json 的 prevId 指向上游快照`);
-          if (!checkOnly) {
-            writeJson(targetPath, { ...current, prevId: upstreamSnapshot.snapshot.id });
+        } else {
+          // drizzle-kit 要求所有快照的 prevId 两两不同：两个快照指向同一个
+          // 父快照时它报 "pointing to a parent snapshot … which is a
+          // collision" 并拒绝生成。fork 快照因此不挂在上游链上（rebuild
+          // 后 9007 与后续上游快照、以及 9006 都会撞同一个父 id），而是
+          // 指向自身 id——运行时（drizzle-orm）只按 journal 执行，prevId
+          // 对它无语义；drizzle-kit 只拿文件名排序最后一个快照做 diff，
+          // 不校验链完整性。只在新上游快照落地后跑一次 reconcile 即可。
+          const prevIds = new Set(
+            snapshots
+              .filter((item) => item.path !== targetPath)
+              .map((item) => item.snapshot.prevId),
+          );
+          if (current.prevId !== current.id || prevIds.has(current.prevId)) {
+            const note =
+              current.prevId === current.id ? '保持自身 id' : '与其他快照碰撞，改为自身 id';
+            fixes.push(`快照：${padded(latestForkIdx)}_snapshot.json 的 prevId ${note}`);
+            if (!checkOnly) writeJson(targetPath, { ...current, prevId: current.id });
           }
         }
       }

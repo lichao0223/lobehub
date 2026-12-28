@@ -13,7 +13,7 @@ import type {
   ScmReviewDecision,
   ScmWebhookDeliveryStatus,
 } from '@lobechat/types';
-import { isNotNull } from 'drizzle-orm';
+import { isNotNull, sql } from 'drizzle-orm';
 import {
   boolean,
   index,
@@ -130,6 +130,15 @@ export const scmIdentities = pgTable(
     externalLogin: varchar255('external_login').notNull(),
 
     /**
+     * Bound by a LobeHub administrator (CUST-023). Admin rows sit outside the
+     * provider-account exclusivity below: an account an admin bound stays
+     * bindable by regular users, and vice versa. Redundant with `users.role`
+     * at write time because the partial index predicate can only reference
+     * columns of this table.
+     */
+    isAdmin: boolean('is_admin').default(false).notNull(),
+
+    /**
      * `KeyVaultsGateKeeper`-encrypted JSON `{ accessToken, refreshToken?, … }`
      * for the user-to-server token. Null when the user only identified
      * themselves without granting a token.
@@ -143,8 +152,17 @@ export const scmIdentities = pgTable(
     ...timestamps,
   },
   (t) => [
-    /** One row per provider account. */
-    uniqueIndex('scm_identities_provider_external_user_unique').on(t.provider, t.externalUserId),
+    /**
+     * One row per provider account among regular users (CUST-023). The
+     * exclusivity is a partial index over `is_admin = false`: admin-bound
+     * rows sit outside it, so an account an admin holds stays bindable by
+     * regular users and by other admins. Two regular users still can never
+     * share one provider account — that is the hard rule this index enforces
+     * at write time, whatever the service layer checks.
+     */
+    uniqueIndex('scm_identities_provider_external_user_unique')
+      .on(t.provider, t.externalUserId)
+      .where(sql`not ${t.isAdmin}`),
     /** One provider identity per LobeHub user. */
     uniqueIndex('scm_identities_provider_user_unique').on(t.provider, t.userId),
     /** Supports the token refresh sweep. */

@@ -136,6 +136,13 @@ table acceptance_reviews {
   }
 }
 
+table admin_console_settings {
+  id text [pk, not null]
+  config jsonb [not null, default: `{}`]
+  updated_at "timestamp with time zone" [not null, default: `now()`]
+  updated_by text [not null]
+}
+
 table agents {
   id text [pk, not null]
   slug varchar(100)
@@ -2345,12 +2352,37 @@ table dashboards {
   }
 }
 
+table deploy_resume_queue {
+  id text [pk, not null]
+  kind text [not null]
+  status text [not null, default: 'pending']
+  task_id text
+  topic_id text [not null]
+  operation_id text
+  user_id text [not null]
+  workspace_id text
+  payload jsonb
+  attempts integer [not null, default: 0]
+  error text
+  resumed_at "timestamp with time zone"
+  created_at "timestamp with time zone" [not null, default: `now()`]
+  updated_at "timestamp with time zone" [not null, default: `now()`]
+
+  indexes {
+    (status, created_at) [name: 'deploy_resume_queue_status_created_at_idx']
+    topic_id [name: 'deploy_resume_queue_topic_id_unique', unique]
+  }
+}
+
 table devices {
   id uuid [pk, not null, default: `gen_random_uuid()`]
   user_id text [not null]
   workspace_id text
   visibility text [not null, default: 'private']
   shared_from_device_id varchar(64)
+  share_origin text
+  shared_by_user_id text
+  owner_personal_device_id varchar(32)
   device_id varchar(64) [not null]
   identity_source varchar(20) [not null]
   hostname text
@@ -3974,6 +4006,72 @@ table metrics {
   }
 }
 
+table nas_file_links {
+  id text [pk, not null]
+  binding_id text [not null]
+  source_id text [not null]
+  file_id text
+  relative_path text [not null]
+  nas_mtime "timestamp with time zone"
+  nas_size integer
+  file_hash varchar(64)
+  status text [not null, default: 'synced']
+  skip_reason text
+  last_synced_at "timestamp with time zone"
+  created_at "timestamp with time zone" [not null, default: `now()`]
+  updated_at "timestamp with time zone" [not null, default: `now()`]
+
+  indexes {
+    (binding_id, relative_path) [name: 'nas_file_links_binding_path_unique', unique]
+    file_id [name: 'nas_file_links_file_id_idx']
+  }
+}
+
+table nas_sources {
+  id text [pk, not null]
+  name text [not null]
+  host text [not null]
+  port integer [not null, default: 445]
+  share text [not null]
+  base_path text [not null, default: '']
+  username text [not null]
+  password_cipher text [not null]
+  protocol text [not null, default: 'auto']
+  status text [not null, default: 'untested']
+  last_error text
+  last_checked_at "timestamp with time zone"
+  created_by text
+  created_at "timestamp with time zone" [not null, default: `now()`]
+  updated_at "timestamp with time zone" [not null, default: `now()`]
+}
+
+table nas_sync_bindings {
+  id text [pk, not null]
+  source_id text [not null]
+  knowledge_base_id text [not null]
+  user_id text [not null]
+  workspace_id text
+  path text [not null, default: '']
+  frequency_minutes integer [not null, default: 30]
+  include_subfolders boolean [not null, default: true]
+  file_types jsonb [not null, default: `["documents","pdf","spreadsheets","presentations"]`]
+  status text [not null, default: 'pending']
+  last_error text
+  last_sync_at "timestamp with time zone"
+  next_sync_at "timestamp with time zone"
+  stats jsonb
+  progress jsonb
+  file_count integer [not null, default: 0]
+  created_at "timestamp with time zone" [not null, default: `now()`]
+  updated_at "timestamp with time zone" [not null, default: `now()`]
+
+  indexes {
+    knowledge_base_id [name: 'nas_sync_bindings_kb_idx']
+    source_id [name: 'nas_sync_bindings_source_idx']
+    (status, next_sync_at) [name: 'nas_sync_bindings_due_idx']
+  }
+}
+
 table nextauth_accounts {
   access_token text
   expires_at integer
@@ -4246,7 +4344,6 @@ table operation_analyses {
   category text
   secondary_category text
   intent text
-  labels jsonb
   model text
   provider text
   feedback_version text
@@ -4257,6 +4354,7 @@ table operation_analyses {
   reason text
   evidence jsonb
   fault text
+  labels jsonb
   metadata jsonb
   review jsonb
   accessed_at "timestamp with time zone" [not null, default: `now()`]
@@ -4929,6 +5027,7 @@ table scm_identities {
   provider text [not null]
   external_user_id varchar(255) [not null]
   external_login varchar(255) [not null]
+  is_admin boolean [not null, default: false]
   credentials text
   token_expires_at "timestamp with time zone"
   metadata jsonb [not null, default: `{}`]
