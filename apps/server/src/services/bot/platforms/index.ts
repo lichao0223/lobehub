@@ -13,6 +13,7 @@ import { telegram } from './telegram/definition';
 import { webhook } from './webhook/definition';
 import { wechat } from './wechat/definition';
 import { wecom } from './wecom/definition';
+import { yufeng } from './yufeng/definition';
 
 export {
   allowFromField,
@@ -133,6 +134,7 @@ export { telegram } from './telegram/definition';
 export { webhook } from './webhook/definition';
 export { wechat } from './wechat/definition';
 export { wecom } from './wecom/definition';
+export { yufeng } from './yufeng/definition';
 
 export const platformRegistry = new PlatformRegistry();
 
@@ -148,3 +150,4 @@ platformRegistry.register(line);
 platformRegistry.register(wecom);
 platformRegistry.register(dingtalk);
 platformRegistry.register(webhook);
+platformRegistry.register(yufeng);

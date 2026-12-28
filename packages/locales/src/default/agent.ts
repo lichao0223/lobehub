@@ -409,6 +409,13 @@ export default {
   'channel.wechatUserId': 'WeChat user ID',
   'channel.wechatBotIdHint': 'Bot identifier assigned after QR code authorization.',
   'channel.wechatUserIdHint': 'WeChat account identifier returned by the authorization flow.',
+  'channel.yufeng.botId': 'Bot ID',
+  'channel.yufeng.botIdHint':
+    'The bot_id registered on the Yufeng gateway. It forms the inbound webhook URL and must match the token below.',
+  'channel.yufeng.botIdPlaceholder': 'e.g. lobe-assistant',
+  'channel.yufeng.botToken': 'Bot Token',
+  'channel.yufeng.botTokenHint':
+    'The bot token issued by the Yufeng gateway. LobeHub derives the webhook secret from it automatically.',
   'channel.removeChannel': 'Remove IM bot',
   'channel.removed': 'Bot removed',
   'channel.removeFailed': 'Failed to remove bot',
