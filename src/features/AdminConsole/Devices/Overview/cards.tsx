@@ -1,5 +1,6 @@
 'use client';
 
+import { ICON_SIZE } from '@lobechat/const/iconSize';
 import { Flexbox, Icon, Text } from '@lobehub/ui';
 import { cssVar } from '@lobehub/ui/stylex/cssVar.stylex';
 import * as stylex from '@stylexjs/stylex';
@@ -98,7 +99,7 @@ export const DetailCard = ({ children, extra, icon, padded = true, title }: Deta
   <section {...stylex.props(styles.card)}>
     <div {...stylex.props(styles.header)}>
       <div {...stylex.props(styles.headerTitle)}>
-        <Icon icon={icon} size={14} style={{ color: cssVar.colorTextTertiary }} />
+        <Icon icon={icon} size={ICON_SIZE.sm} style={{ color: cssVar.colorTextTertiary }} />
         <Text fontSize={13} weight={500}>
           {title}
         </Text>
@@ -120,7 +121,7 @@ interface InfoRowProps {
 export const InfoRow = ({ children, icon, label }: InfoRowProps) => (
   <div {...stylex.props(styles.row)}>
     <div {...stylex.props(styles.rowLabel)}>
-      <Icon icon={icon} size={14} style={{ color: cssVar.colorTextTertiary }} />
+      <Icon icon={icon} size={ICON_SIZE.sm} style={{ color: cssVar.colorTextTertiary }} />
       <Text fontSize={13} type={'secondary'}>
         {label}
       </Text>
@@ -165,7 +166,7 @@ export const StatCard = ({ detail, icon, loading, thresholds, title, value }: St
             </Text>
           )}
         </Flexbox>
-        <UsageBar thresholds={thresholds} value={value} />
+        <UsageBar height={8} thresholds={thresholds} value={value} />
       </Flexbox>
     )}
   </DetailCard>
