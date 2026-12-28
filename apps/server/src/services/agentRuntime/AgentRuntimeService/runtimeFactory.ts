@@ -3,6 +3,7 @@ import {
   AgentRuntime,
   findInMessages,
   GeneralChatAgent,
+  getRunIdentity,
   resolveRunRootAgentId,
 } from '@lobechat/agent-runtime';
 import {
@@ -245,6 +246,35 @@ const holdsMailFromOutside = async (
 };
 
 /**
+ * The run's context window: the one the user set on their own model row (custom
+ * models exist only there), then the model card's. Undefined when neither names
+ * one, which leaves the default to the token counter.
+ */
+const resolveContextWindowTokens = async (
+  config: AgentState['modelRuntimeConfig'],
+  // The bundled bank has no entry for administrator-managed catalogs (e.g. the
+  // `tellhow` company provider), so a model pinned from one resolved to the
+  // 128K default and compressed at 64K instead of half its real window. Pass
+  // the merged catalog so the compression budget reads the configured window.
+  models?: Awaited<ReturnType<typeof loadServerModelsWithCompanyCatalog>>,
+): Promise<number | undefined> => {
+  if (!config?.model || !config.provider) return undefined;
+
+  const facts = config.modelFacts;
+  if (facts?.model === config.model && facts.provider === config.provider) {
+    const userWindow = facts.userModelRow?.contextWindowTokens;
+    if (userWindow && userWindow > 0) return userWindow;
+  }
+
+  return getModelPropertyWithFallback<number | undefined>(
+    config.model,
+    'contextWindowTokens',
+    config.provider,
+    models,
+  );
+};
+
+/**
  * Create Agent Runtime instance
  */
 export async function createAgentRuntime(
@@ -278,19 +308,12 @@ export async function createAgentRuntime(
 ) {
   const state = agentState as AgentState | undefined;
   const modelRuntimeConfig = state?.modelRuntimeConfig;
-  // The bundled bank has no entry for administrator-managed catalogs (e.g. the
-  // `tellhow` company provider), so a model pinned from one resolved to the
-  // 128K default and compressed at 64K instead of half its real window. Pass
-  // the merged catalog so the compression budget reads the configured window.
-  const contextWindowTokens =
+  const contextWindowTokens = await resolveContextWindowTokens(
+    modelRuntimeConfig,
     modelRuntimeConfig?.model && modelRuntimeConfig?.provider
-      ? await getModelPropertyWithFallback<number | undefined>(
-          modelRuntimeConfig.model,
-          'contextWindowTokens',
-          modelRuntimeConfig.provider,
-          await loadServerModelsWithCompanyCatalog({ db: deps.serverDB }),
-        )
-      : undefined;
+      ? await loadServerModelsWithCompanyCatalog({ db: deps.serverDB })
+      : undefined,
+  );
 
   const world = state?.world;
   const origin = state?.origin;
@@ -383,6 +406,7 @@ export async function createAgentRuntime(
     messageModel: deps.messageModel,
     modelRuntimeConfig,
     operationId,
+    run: state && getRunIdentity(state),
     scheduleShellExpiry: deps.queueService
       ? async ({ delayMs, operationId: expiryOperationId, toolCallId, toolMessageId }) => {
           await deps.queueService!.scheduleMessage({

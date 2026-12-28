@@ -138,6 +138,9 @@ export const useSettingsSearch = (
   const enableBusinessFeatures = useServerConfigStore(serverConfigSelectors.enableBusinessFeatures);
   const enableChannels = useChannelsEnabled();
   const enableComposio = useServerConfigStore(serverConfigSelectors.enableComposio);
+  const enableNextMessageSuggestion = useServerConfigStore(
+    serverConfigSelectors.enableNextMessageSuggestion,
+  );
   const disableEmailPassword = useServerConfigStore(serverConfigSelectors.disableEmailPassword);
   const isLogin = useUserStore(authSelectors.isLogin);
   const hasEmail = useUserStore((s) => !!userProfileSelectors.userProfile(s)?.email);
@@ -157,6 +160,7 @@ export const useSettingsSearch = (
       enableBusinessFeatures: !!enableBusinessFeatures,
       enableChannels,
       enableComposio: !!enableComposio,
+      enableNextMessageSuggestion,
       hasEmail,
       hideDocs: !!hideDocs,
       isDesktop,
@@ -311,6 +315,7 @@ export const useSettingsSearch = (
     enableBusinessFeatures,
     enableChannels,
     enableComposio,
+    enableNextMessageSuggestion,
     hasEmail,
     hideDocs,
     isLogin,

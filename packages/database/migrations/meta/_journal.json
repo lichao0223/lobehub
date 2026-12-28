@@ -1836,30 +1836,44 @@
       "breakpoints": true
     },
     {
+      "idx": 262,
+      "version": "7",
+      "when": 1798213162712,
+      "tag": "0262_generation_async_task_index",
+      "breakpoints": true
+    },
+    {
+      "idx": 263,
+      "version": "7",
+      "when": 1798273723068,
+      "tag": "0263_task_credential_allowance",
+      "breakpoints": true
+    },
+    {
       "idx": 9000,
       "version": "7",
-      "when": 1798134193902,
+      "when": 1798273723069,
       "tag": "9000_nosy_tag",
       "breakpoints": true
     },
     {
       "idx": 9001,
       "version": "7",
-      "when": 1798134193903,
+      "when": 1798273723070,
       "tag": "9001_admin_console_settings",
       "breakpoints": true
     },
     {
       "idx": 9002,
       "version": "7",
-      "when": 1798134193904,
+      "when": 1798273723071,
       "tag": "9002_device_admin_share",
       "breakpoints": true
     },
     {
       "idx": 9004,
       "version": "7",
-      "when": 1798134193905,
+      "when": 1798273723072,
       "tag": "9004_device_owner_personal_device_id",
       "breakpoints": true
     },
@@ -1868,14 +1882,14 @@
       "idx": 9005,
       "tag": "9005_onboarding_completed_for_existing_users",
       "version": "7",
-      "when": 1798134193906
+      "when": 1798273723073
     },
     {
       "breakpoints": true,
       "idx": 9006,
       "tag": "9006_nas_sources",
       "version": "7",
-      "when": 1798134193907
+      "when": 1798273723074
     }
   ],
   "version": "6"

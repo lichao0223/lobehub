@@ -1,7 +1,7 @@
 import path from 'node:path';
 
 import type { WorkingDirConfig, WorkingDirConfigValue } from '@lobechat/types';
-import { getWorkingDirEffectivePath, isCheckoutOfSource } from '@lobechat/types';
+import { dropTopicWorktree, getWorkingDirEffectivePath, isCheckoutOfSource } from '@lobechat/types';
 
 /**
  * A project directory binding on the device this run lands on
@@ -153,9 +153,11 @@ export const resolveDeviceWorkingDirectoryResolution = (params: {
   const isRepoIdentifier = (value?: string): boolean =>
     !!value && (params.repos ?? []).includes(value);
 
-  const agentChoice = toWorkingDirConfig(
+  const savedChoice = toWorkingDirConfig(
     params.deviceId ? params.workingDirByDevice?.[params.deviceId] : undefined,
   );
+  // Saved choices may still hold a worktree created for some earlier topic.
+  const agentChoice = savedChoice && dropTopicWorktree(savedChoice);
   const topicPin =
     params.topicWorkingDirectoryConfig ??
     (params.topicWorkingDirectory ? { path: params.topicWorkingDirectory } : undefined);

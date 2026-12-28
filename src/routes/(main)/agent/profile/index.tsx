@@ -46,6 +46,7 @@ const styles = StyleSheet.create({
 });
 
 // One editor per route: the shell stays small and each page loads only its own editor.
+const AgentDocumentRules = lazy(() => import('@/features/AgentDocumentRules'));
 const CredentialsEditor = lazy(() => import('@/features/ProfileEditor/AgentCredentialList'));
 const EngineEditor = lazy(() => import('./features/EngineEditor'));
 const EnvironmentEditor = lazy(() => import('./features/EnvironmentEditor'));
@@ -58,6 +59,7 @@ const ToolsEditor = lazy(() => import('./features/ToolsEditor'));
 /** Which page of the profile group the shell renders. They share one editing session. */
 export type AgentProfileViewKey =
   | 'credentials'
+  | 'documentRules'
   | 'engine'
   | 'environment'
   | 'instruction'
@@ -68,6 +70,7 @@ export type AgentProfileViewKey =
 
 const VIEWS: Record<AgentProfileViewKey, FC> = {
   credentials: CredentialsEditor,
+  documentRules: AgentDocumentRules,
   engine: EngineEditor,
   environment: EnvironmentEditor,
   instruction: InstructionEditor,
@@ -116,7 +119,8 @@ const ProfileArea = memo<AgentProfileViewProps>(({ children, view }) => {
           loading={<ProfileSkeleton />}
           onRetry={() => retryAgentConfigFetch()}
         >
-          <Header active={view} />
+          {/* The document rules are one level below the knowledge base page. */}
+          <Header active={view === 'documentRules' ? 'knowledge' : view} />
           <Flexbox
             horizontal
             height={'100%'}

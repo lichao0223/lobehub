@@ -81,7 +81,6 @@ describe('mobile settings useCategory', () => {
     const keys = result.current.flatMap((group) => group.items.map((item) => item.key));
 
     expect(provider).toBeDefined();
-    expect(keys).not.toContain(SettingsTabs.OAuthApps);
 
     provider?.onClick?.();
 
@@ -98,14 +97,7 @@ describe('mobile settings useCategory', () => {
     expect(keys).not.toContain(SettingsTabs.Provider);
   });
 
-  it('shows OAuth Apps when the Labs preference is enabled', () => {
-    useUserStore.setState({
-      preference: {
-        ...initialUserStoreState.preference,
-        lab: { ...initialUserStoreState.preference.lab, enableOAuthApps: true },
-      },
-    });
-
+  it('always shows OAuth Apps', () => {
     const { result } = renderHook(() => useCategory(), {
       wrapper: createWrapper(true),
     });

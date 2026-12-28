@@ -68,7 +68,6 @@ vi.mock('@/store/user', () => ({
     selector({ preference: { tfsScenario: state.tfsScenario } }),
 }));
 vi.mock('@/store/user/selectors', () => ({
-  labPreferSelectors: { enableProjects: () => true },
   userGeneralSettingsSelectors: { interfaceDensity: () => 'loose' },
   userProfileSelectors: { userId: () => 'u1' },
 }));

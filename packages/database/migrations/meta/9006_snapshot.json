@@ -1,28 +1,8 @@
 {
-  "_meta": {
-    "columns": {},
-    "schemas": {},
-    "tables": {}
-  },
+  "id": "a2f771ae-ba14-4a61-8bdb-7ea855568a97",
+  "prevId": "ba720055-bb0d-4a38-a7e5-7ca314f37e60",
+  "version": "7",
   "dialect": "postgresql",
-  "enums": {},
-  "id": "0ca68b5d-7ce5-436a-838b-e21c57d19f45",
-  "policies": {},
-  "prevId": "79736e73-b1f2-440e-b768-d028966c9cdd",
-  "roles": {},
-  "schemas": {},
-  "sequences": {
-    "public.fts_search_sync_revision_seq": {
-      "name": "fts_search_sync_revision_seq",
-      "schema": "public",
-      "increment": "1",
-      "startWith": "1",
-      "minValue": "1",
-      "maxValue": "9223372036854775807",
-      "cache": "1",
-      "cycle": false
-    }
-  },
   "tables": {
     "public.acceptance_comments": {
       "name": "acceptance_comments",
@@ -29554,6 +29534,22 @@
           "method": "btree",
           "with": {}
         },
+        "generations_async_task_id_idx": {
+          "name": "generations_async_task_id_idx",
+          "columns": [
+            {
+              "expression": "async_task_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"generations\".\"async_task_id\" is not null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
         "generations_workspace_id_idx": {
           "name": "generations_workspace_id_idx",
           "columns": [
@@ -34509,6 +34505,38 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
+        },
+        "message_plugins_user_id_with_files_idx": {
+          "name": "message_plugins_user_id_with_files_idx",
+          "columns": [
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"message_plugins\".\"state\" ? 'images' OR \"message_plugins\".\"state\" ? 'fileId'",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "message_plugins_workspace_id_with_files_idx": {
+          "name": "message_plugins_workspace_id_with_files_idx",
+          "columns": [
+            {
+              "expression": "workspace_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"message_plugins\".\"state\" ? 'images' OR \"message_plugins\".\"state\" ? 'fileId'",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
         }
       },
       "foreignKeys": {
@@ -37920,6 +37948,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "issuer_migrated_at": {
+          "name": "issuer_migrated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
         "accessed_at": {
           "name": "accessed_at",
           "type": "timestamp with time zone",
@@ -38624,12 +38658,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "labels": {
-          "name": "labels",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
         "model": {
           "name": "model",
           "type": "text",
@@ -38687,6 +38715,12 @@
         "fault": {
           "name": "fault",
           "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "labels": {
+          "name": "labels",
+          "type": "jsonb",
           "primaryKey": false,
           "notNull": false
         },
@@ -48685,6 +48719,12 @@
           "notNull": false,
           "default": "'{}'::jsonb"
         },
+        "credential_allowance": {
+          "name": "credential_allowance",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
         "error": {
           "name": "error",
           "type": "text",
@@ -55611,6 +55651,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "document_id": {
+          "name": "document_id",
+          "type": "varchar(255)",
+          "primaryKey": false,
+          "notNull": false
+        },
         "profile": {
           "name": "profile",
           "type": "varchar(255)",
@@ -55720,6 +55766,21 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
+        },
+        "user_persona_documents_document_id_index": {
+          "name": "user_persona_documents_document_id_index",
+          "columns": [
+            {
+              "expression": "document_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
         }
       },
       "foreignKeys": {
@@ -55734,6 +55795,19 @@
             "id"
           ],
           "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "user_memory_persona_documents_document_id_documents_id_fk": {
+          "name": "user_memory_persona_documents_document_id_documents_id_fk",
+          "tableFrom": "user_memory_persona_documents",
+          "tableTo": "documents",
+          "columnsFrom": [
+            "document_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
           "onUpdate": "no action"
         }
       },
@@ -61977,6 +62051,26 @@
       "isRLSEnabled": false
     }
   },
-  "version": "7",
-  "views": {}
+  "enums": {},
+  "schemas": {},
+  "sequences": {
+    "public.fts_search_sync_revision_seq": {
+      "name": "fts_search_sync_revision_seq",
+      "schema": "public",
+      "increment": "1",
+      "startWith": "1",
+      "minValue": "1",
+      "maxValue": "9223372036854775807",
+      "cache": "1",
+      "cycle": false
+    }
+  },
+  "roles": {},
+  "policies": {},
+  "views": {},
+  "_meta": {
+    "columns": {},
+    "schemas": {},
+    "tables": {}
+  }
 }

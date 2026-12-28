@@ -3,6 +3,7 @@
  */
 import { accountDeletionRouter } from '@/business/server/lambda-routers/accountDeletion';
 import { agentAvailabilityRouter } from '@/business/server/lambda-routers/agentAvailability';
+import { agentDatabaseRouter } from '@/business/server/lambda-routers/agentDatabase';
 import { agentShareRouter } from '@/business/server/lambda-routers/agentShare';
 import { artifactShareRouter } from '@/business/server/lambda-routers/artifactShare';
 import { channelRouter } from '@/business/server/lambda-routers/channel';
@@ -63,6 +64,7 @@ import { briefRouter } from './brief';
 import { canvasRouter } from './canvas';
 import { changelogRouter } from './changelog';
 import { chunkRouter } from './chunk';
+import { codexHostedLoginRouter } from './codexHostedLogin';
 import { comfyuiRouter } from './comfyui';
 import { composioRouter } from './composio';
 import { configRouter } from './config';
@@ -158,6 +160,7 @@ export const lambdaRouter = router({
   agentBotWake: agentBotWakeRouter,
   agentNotify: agentNotifyRouter,
   botMessage: botMessageRouter,
+  agentDatabase: agentDatabaseRouter,
   agentDocument: agentDocumentRouter,
   agentEval: agentEvalRouter,
   agentEvalExternal: agentEvalExternalRouter,
@@ -192,6 +195,7 @@ export const lambdaRouter = router({
   auth: authRouter,
   tts: ttsRouter,
   chunk: chunkRouter,
+  codexHostedLogin: codexHostedLoginRouter,
   comfyui: comfyuiRouter,
   config: configRouter,
   connector: connectorRouter,

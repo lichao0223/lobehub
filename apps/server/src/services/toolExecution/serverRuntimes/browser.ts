@@ -263,6 +263,7 @@ export const browserRuntime: ServerRuntimeRegistration = {
             deviceId: context.activeDeviceId!,
             operationId: context.operationId,
             userId: context.userId!,
+            visitor: context.agentShareVisitor,
             workspaceId: await getDeviceWorkspaceId(),
           },
           {

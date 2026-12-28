@@ -15,6 +15,9 @@ const explicitConnectorInput = (toolId: string) => ({
   toolIds: [toolId],
 });
 
+vi.mock('@/business/server/agent-share/gate', () =>
+  import('@/server/services/aiAgent/shareGate/testSlots').then((m) => m.shareGateSlot()),
+);
 vi.mock('@/business/server/companyProvider', () => ({
   loadServerModelsWithCompanyCatalog: vi.fn().mockResolvedValue([]),
 }));

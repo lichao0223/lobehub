@@ -1,5 +1,10 @@
 import { type LobeChatDatabase, type Transaction } from '@lobechat/database';
-import type { FileAccessScope, FileRef, FileSource } from '@lobechat/types';
+import type {
+  AgentShareFileProvenance,
+  FileAccessScope,
+  FileRef,
+  FileSource,
+} from '@lobechat/types';
 import { ordinaryFileAccessScope } from '@lobechat/types';
 import { inferContentTypeFromImageUrl, nanoid } from '@lobechat/utils';
 import { toRecord } from '@lobechat/utils/object';
@@ -294,6 +299,15 @@ export class FileService {
     return isExist && !!url?.startsWith(keyPrefix) && (await this.isStoredFileAvailable(url));
   }
 
+  /**
+   * The contents among `fileHashes` recorded under `keyPrefix`, in one query. Unlike
+   * {@link isContentStored} it does not ask storage about each object, so use it for
+   * contents something already references.
+   */
+  public async findContentsRecorded(fileHashes: string[], keyPrefix: string): Promise<Set<string>> {
+    return this.fileModel.findHashesStoredUnder(fileHashes, keyPrefix);
+  }
+
   private async isStoredFileAvailable(url: string): Promise<boolean> {
     try {
       await this.getFileMetadata(url);
@@ -548,11 +562,16 @@ export class FileService {
      * is removed again when it rejects.
      */
     beforeRecord: ((trx: Transaction) => Promise<void>) | undefined,
-    recordOptions: Partial<Pick<FileItem, 'source' | 'visibility'>> & {
-      ref: FileRef;
+    {
+      agentShare,
+      ...recordOptions
+    }: Partial<Pick<FileItem, 'source' | 'visibility'>> & {
+      /** Stamps the file as a shared Agent visitor's, which keeps it out of the owner's library. */
+      agentShare?: AgentShareFileProvenance;
       metadata?: Record<string, unknown>;
       /** Display name for the file row when it differs from the stored key's basename. */
       name?: string;
+      ref: FileRef;
     },
   ): Promise<{ fileId: string; key: string; url: string }> {
     // Use uploadBuffer with explicit contentType so S3 Content-Type matches
@@ -584,6 +603,7 @@ export class FileService {
           filename,
           path: pathname,
           ...recordOptions?.metadata,
+          ...(agentShare && { agentShare }),
         },
       },
       beforeRecord,

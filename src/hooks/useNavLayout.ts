@@ -10,8 +10,6 @@ import { useGlobalStore } from '@/store/global';
 import { SidebarTabKey } from '@/store/global/initialState';
 import { MEMORY_SECTION_KEY, SKILLS_SECTION_KEY } from '@/store/global/selectors/systemStatus';
 import { featureFlagsSelectors, useServerConfigStore } from '@/store/serverConfig';
-import { useUserStore } from '@/store/user';
-import { labPreferSelectors } from '@/store/user/selectors';
 
 export interface NavItem {
   /** First path segment that marks this item active, when it differs from `key`. */
@@ -45,7 +43,6 @@ export const useNavLayout = (): NavLayout => {
   const { t } = useTranslation(['common', 'chat']);
   const toggleCommandMenu = useGlobalStore((s) => s.toggleCommandMenu);
   const { showMarket, hideGitHub } = useServerConfigStore(featureFlagsSelectors);
-  const enableProjects = useUserStore(labPreferSelectors.enableProjects);
   // Admin feature gate (CUST-030): closed → the Marketplace entry is left out
   // of the list entirely (not folded into the installed-skills page).
   const marketplaceEnabled = useFeatureGateEnabled('marketplace');
@@ -75,7 +72,6 @@ export const useNavLayout = (): NavLayout => {
         {
           // Keyed `project` to match the sidebar layout id; the page is `/projects`.
           activeTab: 'projects',
-          hidden: !enableProjects,
           icon: getRouteById('project')!.icon,
           key: 'project',
           title: t('tab.projects'),
@@ -88,7 +84,7 @@ export const useNavLayout = (): NavLayout => {
           url: '/resource',
         },
       ] as NavItem[],
-    [t, toggleCommandMenu, enableProjects],
+    [t, toggleCommandMenu],
   );
 
   const bottomMenuItems = useMemo(

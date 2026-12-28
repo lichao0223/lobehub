@@ -4,17 +4,35 @@ import { useTranslation } from 'react-i18next';
 import { useScopedDeviceList } from '@/features/DeviceManager/useScopedDeviceList';
 import { useAgentStore } from '@/store/agent';
 
-/** The name a run location goes by in the environment settings. */
+interface NamedTarget {
+  deviceId?: string;
+  /** A name the caller already has, for a device the list may not hold yet. */
+  deviceName?: string;
+  target?: DeviceExecutionTarget;
+}
+
+/** The name a run location goes by in the environment settings, never a raw device id. */
 export const useTargetName = (agentId: string) => {
   const { t } = useTranslation(['setting', 'chat']);
   const isWorkspaceAgent = useAgentStore((s) => Boolean(s.agentMap[agentId]?.workspaceId));
-  const { data: devices } = useScopedDeviceList(isWorkspaceAgent ? 'workspace' : 'personal');
+  const { data: devices, isConfirmed } = useScopedDeviceList(
+    isWorkspaceAgent ? 'workspace' : 'personal',
+  );
 
-  return ({ deviceId, target }: { deviceId?: string; target?: DeviceExecutionTarget }): string => {
+  return ({ deviceId, deviceName, target }: NamedTarget): string => {
     switch (target) {
       case 'device': {
         const device = devices?.find((item) => item.deviceId === deviceId);
-        return device?.friendlyName || device?.hostname || deviceId || '';
+        return (
+          device?.friendlyName ||
+          device?.hostname ||
+          deviceName ||
+          t(
+            isConfirmed
+              ? 'chat:heteroAgent.executionTarget.unknownDevice'
+              : 'chat:heteroAgent.executionTarget.loading',
+          )
+        );
       }
       case 'sandbox': {
         return t('settingAgent.envPage.modes.sandbox.title');

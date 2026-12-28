@@ -35,6 +35,7 @@ import {
   resolveDiscoveryPool,
   resolveInvocationToolIds,
 } from '@lobechat/mecha';
+import { supportsFunctionCall } from '@lobechat/model-runtime/utils/supportsFunctionCall';
 import type { BuiltinToolResolveContext, FrozenCredentialFacts } from '@lobechat/types';
 import {
   getActivePluginIds,
@@ -46,6 +47,11 @@ import {
 } from '@lobechat/types';
 import debug from 'debug';
 
+import {
+  filterPluginsByShareGate,
+  getShareGrantActivatedPluginIds,
+  getShareGrantedExtensionIds,
+} from '@/business/server/agent-share/gate';
 import { loadServerModelsWithCompanyCatalog } from '@/business/server/companyProvider';
 import { type ExecutionPlan, executionPlanToManifestExecutionEnv } from '@/helpers/executionTarget';
 import { buildConnectorManifests } from '@/libs/mcp/buildConnectorManifests';
@@ -65,11 +71,6 @@ import { listGatedToolIds } from '@/server/services/toolExecution/gatedToolIds';
 
 import { buildAllowedBuiltinTools } from '../../deviceToolRegistry';
 import { applyFrozenEvalManifests } from '../../evalGate/frozenManifests';
-import {
-  filterPluginsByShareGate,
-  getShareGrantActivatedPluginIds,
-  getShareGrantedExtensionIds,
-} from '../../shareGate';
 import type { ExecRunContext } from '../../types';
 import {
   buildOwnershipNote,
@@ -486,7 +487,7 @@ export const discoverTools = async (
     // 5b. Get model abilities from model-bank for function calling support check
     const isModelSupportToolUse = (m: string, p: string) => {
       const info = builtinModels.find((item) => item.id === m && item.providerId === p);
-      return info?.abilities?.functionCall ?? true;
+      return supportsFunctionCall(m, info?.abilities);
     };
 
     // 5c / 5d. LobeHub Skills and Composio manifests, read in the wave above.

@@ -38,8 +38,6 @@ import {
   serverConfigSelectors,
   useServerConfigStore,
 } from '@/store/serverConfig';
-import { useUserStore } from '@/store/user';
-import { labPreferSelectors } from '@/store/user/selectors';
 
 export enum SettingsGroupKey {
   Agent = 'agent',
@@ -65,7 +63,6 @@ export const useCategory = (): CategoryGroup[] => {
   const { hideDocs, showApiKeyManage, showProvider } = useServerConfigStore(featureFlagsSelectors);
   const enableBusinessFeatures = useServerConfigStore(serverConfigSelectors.enableBusinessFeatures);
   const codingPlansTab = useCodingPlansTab();
-  const enableOAuthApps = useUserStore(labPreferSelectors.enableOAuthApps);
   // CUST-030: the Skills / MCP shortcuts open the Marketplace, so they follow
   // the same `marketplace` gate as the mobile nav entry.
   const marketplaceEnabled = useFeatureGateEnabled('marketplace');
@@ -154,12 +151,11 @@ export const useCategory = (): CategoryGroup[] => {
       makeItem({ icon: Database, key: SettingsTabs.Storage, label: t('setting:tab.storage') }),
       showApiKeyManage &&
         makeItem({ icon: KeyIcon, key: SettingsTabs.APIKey, label: t('auth:tab.apikey') }),
-      enableOAuthApps &&
-        makeItem({
-          icon: AppWindowIcon,
-          key: SettingsTabs.OAuthApps,
-          label: t('auth:tab.oauthApps'),
-        }),
+      makeItem({
+        icon: AppWindowIcon,
+        key: SettingsTabs.OAuthApps,
+        label: t('auth:tab.oauthApps'),
+      }),
       !hideDocs && makeItem({ icon: Info, key: SettingsTabs.About, label: t('setting:tab.about') }),
     ].filter((item): item is CategoryItem => Boolean(item));
 
@@ -181,7 +177,6 @@ export const useCategory = (): CategoryGroup[] => {
     hideDocs,
     showApiKeyManage,
     showProvider,
-    enableOAuthApps,
     marketplaceEnabled,
     navigate,
   ]);

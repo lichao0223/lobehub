@@ -507,6 +507,7 @@ describe('spawnHeteroAgentRun', () => {
         agentType: 'antigravity',
         operationId: `op-unsettled-${code}`,
       });
+      await vi.waitFor(() => expect(spawnMock).toHaveBeenCalled());
       child.emit('spawn');
       await ack;
 

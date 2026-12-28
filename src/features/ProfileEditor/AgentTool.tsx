@@ -6,10 +6,7 @@ import {
   onDemandBuiltinToolIds,
 } from '@lobechat/builtin-tools';
 import { CLI_CONNECTORS, getConnectorCatalog } from '@lobechat/const';
-import {
-  getImplicitBuiltinSkillIds,
-  legacyBuiltinSkillIds,
-} from '@lobechat/mecha/builtinSkillGate';
+import { legacyBuiltinSkillIds } from '@lobechat/mecha/builtinSkillGate';
 import {
   getBuiltinOverrides,
   getDisabledPluginIds,
@@ -65,6 +62,7 @@ import {
 import { agentSkillListResource } from '@/store/tool/slices/agentSkills/projection';
 import {
   legacyDisabledBuiltinSkillsForRun,
+  listedImplicitSkillIds,
   runtimeUninstalledBuiltinTools,
 } from '@/store/tool/slices/builtin/projection';
 import type { LobeToolMetaWithAvailability } from '@/store/tool/slices/builtin/selectors';
@@ -211,25 +209,29 @@ const AgentTool = memo<AgentToolProps>(
       ],
       isEqual,
     );
-    const implicitSkills = getImplicitBuiltinSkillIds(createdAt, config?.chatConfig);
+    const implicitSkills = useMemo(
+      () => listedImplicitSkillIds(installedBuiltinSkills, createdAt, config?.chatConfig),
+      [createdAt, config?.chatConfig, installedBuiltinSkills],
+    );
+    const privateSkillIds = useMemo(
+      () =>
+        new Set(
+          installedBuiltinSkills
+            .filter((skill) => skill.contentPrivate)
+            .map((skill) => skill.identifier),
+        ),
+      [installedBuiltinSkills],
+    );
     const implicitToolIds = useMemo(
       () =>
         resolveToolMode(config?.chatConfig) === 'agent'
           ? [
               ...profileBuiltinList.map((tool) => tool.identifier).filter(isOnDemandBuiltinTool),
               ...connectedIds,
-              ...installedBuiltinSkills
-                .map((skill) => skill.identifier)
-                .filter((id) => implicitSkills.includes(id)),
+              ...implicitSkills,
             ]
           : [],
-      [
-        config?.chatConfig,
-        profileBuiltinList,
-        connectedIds,
-        installedBuiltinSkills,
-        implicitSkills,
-      ],
+      [config?.chatConfig, profileBuiltinList, connectedIds, implicitSkills],
     );
     const disabledToolIds = useMemo(
       () => new Set([...getDisabledPluginIds(config?.plugins), ...legacyDisabledBuiltins]),
@@ -270,15 +272,18 @@ const AgentTool = memo<AgentToolProps>(
       useFetchLobehubSkillConnections,
       useFetchUninstalledBuiltinTools,
       useFetchAgentSkills,
+      useFetchProvidedSkills,
     ] = useToolStore((s) => [
       s.useFetchUserComposioConnections,
       s.useFetchLobehubSkillConnections,
       s.useFetchUninstalledBuiltinTools,
       s.useFetchAgentSkills,
+      s.useFetchProvidedSkills,
     ]);
     useFetchInstalledPlugins();
     useFetchUninstalledBuiltinTools(true);
     useFetchAgentSkills(true);
+    useFetchProvidedSkills(true);
 
     // Load user's Composio integrations via SWR (from database)
     useFetchUserComposioConnections(isComposioEnabledInEnv);
@@ -1151,7 +1156,7 @@ const AgentTool = memo<AgentToolProps>(
               tagLabel={kind === 'skills' ? skillSource.get(pluginId) : undefined}
               useAllMetaList={useAllMetaList}
               variant={'row'}
-              onOpen={onOpenDetail}
+              onOpen={privateSkillIds.has(pluginId) ? undefined : onOpenDetail}
               onRemove={handleRemovePlugin(pluginId)}
               onToggle={(next) => void setPluginEnabled(pluginId, next)}
             />

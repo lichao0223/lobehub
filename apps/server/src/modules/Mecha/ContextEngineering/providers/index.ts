@@ -14,13 +14,7 @@ import {
   reusablePinnedAgentDocumentIndex,
 } from '@lobechat/context-engine/agent-document';
 import type { ContextFactProviders, ContextFactRequest } from '@lobechat/mecha';
-import {
-  agentShareDocumentAccessScope,
-  getOptedInPluginIds,
-  isLiveAgentAccount,
-  ordinaryDocumentAccessScope,
-  type ProviderConfig,
-} from '@lobechat/types';
+import { getOptedInPluginIds, isLiveAgentAccount, type ProviderConfig } from '@lobechat/types';
 
 import { loadServerModelsWithCompanyCatalog } from '@/business/server/companyProvider';
 import { composioEnv } from '@/config/composio';
@@ -40,6 +34,7 @@ import { AiInfraRepos } from '@/database/repositories/aiInfra';
 import type { TopicItem, UserSettingsItem } from '@/database/schemas';
 import { visitorFileOwner } from '@/database/utils/visitorFile';
 import { appEnv } from '@/envs/app';
+import { isTrustedClientEnabled } from '@/libs/trusted-client';
 import { getServerGlobalConfig } from '@/server/globalConfig';
 import { loadConnectedComposioIds } from '@/server/modules/AgentRuntime/adapters/composioConnectedIds';
 import type { RuntimeExecutorContext } from '@/server/modules/AgentRuntime/context';
@@ -48,6 +43,7 @@ import { resolveModelMediaCapabilities } from '@/server/modules/AgentRuntime/res
 import { canViewTopic } from '@/server/routers/lambda/_helpers/conversationResourceGuard';
 import { applyPlatformAgentOverlay } from '@/server/services/agent/platformAgent';
 import { AgentDocumentsService } from '@/server/services/agentDocuments';
+import { resolveConversationDocumentScope } from '@/server/services/agentDocuments/conversationScope';
 import { findRevokedDocumentReads } from '@/server/services/agentDocuments/revokedReads';
 import { AgentInboxService } from '@/server/services/agentIdentity/inbox';
 import { getUserScopedAiProviderRuntimeState } from '@/server/services/aiProviderAccess';
@@ -73,7 +69,7 @@ export interface ServerContextFactSource {
 /** Which connector families this deployment offers (mirrors the global config). */
 export const resolveServerConnectorFeatures = (): ContextFactRequest['features'] => ({
   composio: !!composioEnv.COMPOSIO_API_KEY,
-  lobehubSkill: !!(appEnv.MARKET_TRUSTED_CLIENT_SECRET && appEnv.MARKET_TRUSTED_CLIENT_ID),
+  lobehubSkill: isTrustedClientEnabled(),
 });
 
 const toIsoString = (value: Date | string | null | undefined): string =>
@@ -115,7 +111,11 @@ export const createServerContextFactProviders = ({
   const readRunTopic = () => {
     if (!runTopicPromise) {
       runTopicPromise = runTopicId
-        ? new TopicModel(db, userId, ctx.workspaceId).findById(runTopicId)
+        ? // Authorized when the run started, and tagged with its asker when the run answers someone
+          // else as the agent's owner.
+          new TopicModel(db, userId, ctx.workspaceId, undefined, {
+            includeShareVisitor: true,
+          }).findById(runTopicId)
         : Promise.resolve(undefined);
     }
     return runTopicPromise;
@@ -126,13 +126,11 @@ export const createServerContextFactProviders = ({
     userSettingsPromise ??= new UserModel(db, userId).getUserSettings();
     return userSettingsPromise;
   };
-  const documentAccessScope = ctx.agentShareVisitor
-    ? agentShareDocumentAccessScope({
-        shareId: ctx.agentShareVisitor.shareId,
-        topicId: state.origin?.topicId ?? ctx.topicId ?? '',
-        visitorUserId: ctx.agentShareVisitor.visitorUserId,
-      })
-    : ordinaryDocumentAccessScope;
+  const documentAccessScope = resolveConversationDocumentScope({
+    agentShareVisitor: ctx.agentShareVisitor,
+    botContext: ctx.botContext ?? state.principal?.actor?.bot,
+    topicId: runTopicId,
+  });
 
   // `listAgentDocuments` and `listAgentDocumentChanges` must render from the
   // same snapshot, and resolving one may write it, so resolve once per agent.
@@ -225,6 +223,7 @@ export const createServerContextFactProviders = ({
         historySummary: topic.historySummary,
         id: topic.id,
         senderId: topic.senderId,
+        summarizedAt: topic.metadata?.autoSummary?.summarizedAt,
         title: topic.title,
       };
     },
@@ -559,6 +558,7 @@ export const createServerContextFactProviders = ({
       );
       return messages.map((message) => ({
         content: typeof message.content === 'string' ? message.content : '',
+        createdAt: message.createdAt,
         role: message.role,
       }));
     },
