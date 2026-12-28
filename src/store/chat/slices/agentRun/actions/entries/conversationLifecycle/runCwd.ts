@@ -100,8 +100,16 @@ const resolveProjectRun = async <T extends { boundDeviceId?: string }>(params: {
       projectWorkingDirectoryId: boundTopic.projectWorkingDirectoryId,
     },
     isGatewayMode: params.isGatewayMode,
+    // A staged draft keeps its project binding across a direct @mention: the
+    // mention only routes this run, while the topic still belongs to the owner
+    // agent — dropping the binding here orphaned it outside the project list
+    // (the route then read "this topic does not belong to this project").
+    // Group and isolated sends have no draft binding to keep.
     staged:
-      createsTopic && !context.isolatedTopic && pendingDirectory?.agentId === ownerAgentId
+      !context.topicId &&
+      !context.groupId &&
+      !context.isolatedTopic &&
+      pendingDirectory?.agentId === ownerAgentId
         ? pendingDirectory
         : undefined,
   };
