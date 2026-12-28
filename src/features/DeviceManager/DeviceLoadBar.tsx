@@ -27,7 +27,9 @@ import { formatManagedDeviceSpec } from './managedDeviceSpec';
 export interface DeviceLoadBarProps {
   /** The device whose metrics feed the bar; scope picks a shared deviceId's row. */
   device: {
-    channels?: { connectedAt: string }[];
+    // Only `length` is read, so a console detail row (Date) and a list row
+    // (ISO string) both satisfy it without a conversion at the call site.
+    channels?: { connectedAt: Date | string }[];
     deviceId: string;
     scope: DeviceScope;
   };
