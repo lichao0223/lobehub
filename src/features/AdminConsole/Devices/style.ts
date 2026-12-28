@@ -11,7 +11,7 @@ import * as stylex from '@stylexjs/stylex';
  * expanding a group keeps the columns aligned.
  */
 export const DEVICE_LIST_COLUMNS =
-  'minmax(240px, 2.4fr) minmax(220px, 1.8fr) 112px 96px 144px 44px';
+  'minmax(240px, 2.2fr) minmax(220px, 1.7fr) 112px 72px 96px 144px 44px';
 
 export const styles = stylex.create({
   deviceCell: {

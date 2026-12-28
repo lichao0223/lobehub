@@ -19,7 +19,6 @@ import { useInViewport } from 'ahooks';
 import {
   CloudIcon,
   EyeOffIcon,
-  GaugeIcon,
   GlobeIcon,
   MoreVerticalIcon,
   ScreenShareIcon,
@@ -44,17 +43,11 @@ import {
   getDeviceCardViewState,
   removeConfirmDescKey,
 } from './deviceCardActions';
-import { formatPercent } from './DeviceHealth/format';
-import { USAGE_COLOR, useDeviceMetricSeries } from './DeviceHealth/shared';
-import { litSegments } from './DeviceHealth/UsageMeter';
-import { currentUsage } from './DeviceHealth/viewState';
-import { type LoadHint, loadHint } from './deviceLoadHint';
-import { formatLoadReadings } from './DeviceLoadMeter';
+import { DeviceLoadBar } from './DeviceLoadBar';
 import { deviceShareSourceNames } from './deviceShareSources';
 import { runUnlessPinnedByFixedAgents } from './fixedAgentGuard';
 import { openFixedAgentsBlockModal } from './FixedAgentsBlockModal';
 import { getDeviceIcon, getPlatformLabel } from './getDeviceIcon';
-import { formatManagedDeviceSpec } from './managedDeviceSpec';
 import { getManagedDeviceStatus, presenceDotColor } from './managedDeviceStatus';
 import { openShareDeviceModal } from './ShareDeviceModal';
 import { unbindFixedAgent } from './unbindFixedAgent';
@@ -132,19 +125,6 @@ const styles = createStaticStyles(({ css }) => ({
 
     background: ${cssVar.colorFillTertiary};
   `,
-  loadBar: css`
-    display: inline-flex;
-    flex: none;
-    flex-direction: row;
-    gap: 2px;
-    align-items: center;
-  `,
-  loadSegment: css`
-    width: 3px;
-    height: 10px;
-    border-radius: 1.5px;
-    background: ${cssVar.colorFillSecondary};
-  `,
   // Presence dot leading the footer's status text, so "online" reads as one
   // unit in the corner rather than a badge on the icon plus a label below.
   presence: css`
@@ -154,44 +134,6 @@ const styles = createStaticStyles(({ css }) => ({
     border-radius: 50%;
   `,
 }));
-
-const CARD_LOAD_SEGMENTS = 10;
-
-const SingleLoadBar = memo<{
-  hint: LoadHint;
-  tooltip: string;
-}>(({ hint, tooltip }) => {
-  const peak = Math.max(...hint.readings.map((r) => r.value));
-  const lit = litSegments(peak, CARD_LOAD_SEGMENTS);
-  const color = USAGE_COLOR[hint.level];
-  const iconColor = hint.level === 'normal' ? cssVar.colorTextTertiary : color;
-
-  return (
-    <Tooltip title={tooltip}>
-      <Flexbox
-        horizontal
-        align={'center'}
-        aria-label={tooltip}
-        gap={6}
-        role={'img'}
-        style={{ flex: 'none' }}
-      >
-        <Icon icon={GaugeIcon} size={ICON_SIZE.xs} style={{ color: iconColor }} />
-        <span className={styles.loadBar}>
-          {Array.from({ length: CARD_LOAD_SEGMENTS }, (_, i) => (
-            <span
-              className={styles.loadSegment}
-              key={i}
-              style={i < lit ? { background: color } : undefined}
-            />
-          ))}
-        </span>
-      </Flexbox>
-    </Tooltip>
-  );
-});
-
-SingleLoadBar.displayName = 'DeviceCardSingleLoadBar';
 
 interface DeviceCardProps {
   device: DeviceListItem;
@@ -216,7 +158,6 @@ const DeviceCard = memo<DeviceCardProps>(
     const [inViewport] = useInViewport(cardRef);
     const channels = device.channels ?? [];
     const online = channels.length > 0;
-    const { data } = useDeviceMetricSeries(device.deviceId, device.scope, !!inViewport && online);
     const { t } = useTranslation('setting');
     const { t: tCommon } = useTranslation('common');
     const { t: tDevice } = useTranslation('device');
@@ -235,17 +176,6 @@ const DeviceCard = memo<DeviceCardProps>(
       usageLoading: false,
     });
 
-    const freshUsage = online && !managedStatus ? currentUsage(data) : null;
-    const freshDiskPercent = freshUsage ? (data?.points.at(-1)?.diskPercent ?? null) : null;
-    const overallLoad = loadHint(freshUsage);
-    const loadTooltip = overallLoad
-      ? [
-          formatLoadReadings(overallLoad.readings, (key) => t(key)),
-          ...(freshDiskPercent !== null
-            ? [`${t('devices.health.disk')} ${formatPercent(freshDiskPercent)}`]
-            : []),
-        ].join(' · ')
-      : undefined;
     // Rendered inline (not as a dot tooltip): "when was this machine last
     // reachable" is the answer needed to pick between rows, and hover can't
     // answer it for a whole list at once — nor at all on touch.
@@ -389,12 +319,6 @@ const DeviceCard = memo<DeviceCardProps>(
       device.enroller?.username ||
       t('workspaceSetting.devices.unknownEnroller');
     const platformLabel = getPlatformLabel(device.platform, device.architecture, device.metadata);
-    const managedSpecLabel = isManaged
-      ? formatManagedDeviceSpec(device.managedSpec, {
-          formatCores: (count) => t('devices.spec.cores', { count }),
-          formatGiB: (count) => t('devices.spec.gib', { count }),
-        })
-      : undefined;
     const shareSourceNames = deviceShareSourceNames(device);
 
     return (
@@ -448,16 +372,6 @@ const DeviceCard = memo<DeviceCardProps>(
                     {kind}
                   </Tag>
                 ))}
-                {managedSpecLabel && (
-                  <Text
-                    ellipsis
-                    fontSize={13}
-                    style={{ fontVariantNumeric: 'tabular-nums', minWidth: 0 }}
-                    type={'secondary'}
-                  >
-                    {managedSpecLabel}
-                  </Text>
-                )}
                 {!isManaged && hasDistinctHostname && device.hostname && (
                   <span className={styles.hostname} title={device.hostname}>
                     {device.hostname}
@@ -562,7 +476,7 @@ const DeviceCard = memo<DeviceCardProps>(
               className={styles.presence}
               style={{ background: presenceDotColor(managedStatus, online) }}
             />
-            {!isManaged && !managedStatus && online && overallLoad ? (
+            {!isManaged && !managedStatus && online ? (
               <Tooltip title={activityText}>
                 <Text ellipsis fontSize={13} style={{ minWidth: 0 }} type={'secondary'}>
                   {channels.length > 1
@@ -583,7 +497,11 @@ const DeviceCard = memo<DeviceCardProps>(
               </Text>
             )}
           </Flexbox>
-          {overallLoad && loadTooltip && <SingleLoadBar hint={overallLoad} tooltip={loadTooltip} />}
+          {/* The shared load readout (GaugeIcon + ten segments + spec label);
+              hides itself while the device is offline or its reading is stale. */}
+          {!isManaged && !managedStatus && (
+            <DeviceLoadBar device={device} enabled={!!inViewport && online} />
+          )}
         </Flexbox>
       </div>
     );
