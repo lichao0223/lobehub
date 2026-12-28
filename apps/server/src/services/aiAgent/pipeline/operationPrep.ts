@@ -761,7 +761,6 @@ export const prepareOperation = async (
           topicId,
         }),
   );
-  );
 
   // Resolve learned expertise once so every step in this operation uses the exact same snapshot.
   // ContextEngine owns the Lab-controlled injection decision via enableExpertise.
