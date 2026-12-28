@@ -46,6 +46,7 @@ function expected(): Array<
     ['getShareInfo', 'query', 13],
     ['getTopicContext', 'query', 13],
     ['getTopicDetail', 'query', 13],
+    ['getTopicPreview', 'query', 13],
     ['getTopicTranscript', 'query', 13],
     ['getTopicTranscriptOperation', 'query', 9],
     ['getTopics', 'query', 13],
