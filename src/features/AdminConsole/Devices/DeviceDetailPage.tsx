@@ -1,5 +1,6 @@
 'use client';
 
+import { ICON_SIZE } from '@lobechat/const/iconSize';
 import type { AdminDeviceDetail, AdminDeviceTarget } from '@lobechat/types';
 import {
   Button,
@@ -22,6 +23,7 @@ import { useTranslation } from 'react-i18next';
 import { useNavigate, useParams, useSearchParams } from 'react-router';
 
 import { AgentRuntimesView } from '@/features/DeviceManager/AgentRuntimes';
+import { DeviceLoadBar } from '@/features/DeviceManager/DeviceLoadBar';
 import { DeviceTerminalPanel } from '@/features/DeviceManager/DeviceTerminal';
 import NavHeader from '@/features/NavHeader';
 import SettingContainer from '@/features/Setting/SettingContainer';
@@ -160,7 +162,7 @@ const FilesTab = memo<{ device: AdminDeviceDetail; target: AdminDeviceTarget }>(
                   if (entry.isDirectory) setRelativePath(entry.relativePath);
                 }}
               >
-                <Icon icon={entry.isDirectory ? FolderIcon : InfoIcon} size={16} />
+                <Icon icon={entry.isDirectory ? FolderIcon : InfoIcon} size={ICON_SIZE.md} />
                 <Text>{entry.name}</Text>
               </div>
             ))}
@@ -308,6 +310,15 @@ const DeviceDetailPage = memo(() => {
               <PresenceBadge state={device.online ?? 'unknown'} />
               <Tag size={'small'}>{t(`devices.scope.${device.scope}`)}</Tag>
               {device.owner?.username && <Tag size={'small'}>{device.owner.username}</Tag>}
+              {/* The owner card's load readout, beside the badges — the same
+                  bar (and spec label) the owner sees on /settings/devices. */}
+              <DeviceLoadBar
+                device={{
+                  channels: device.channels.map((c) => ({ connectedAt: c.connectedAt })),
+                  deviceId: device.deviceId,
+                  scope: device.scope,
+                }}
+              />
             </Flexbox>
           </Flexbox>
         </Flexbox>

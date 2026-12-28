@@ -1,3 +1,4 @@
+import { ICON_SIZE } from '@lobechat/const/iconSize';
 import type { AdminDeviceGroup, AdminDeviceGroupMember } from '@lobechat/types';
 import { ActionIcon, Icon, Tag, Text, Tooltip } from '@lobehub/ui';
 import * as stylex from '@stylexjs/stylex';
@@ -6,6 +7,7 @@ import { memo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import Avatar from '@/components/Avatar';
+import { DeviceLoadBar } from '@/features/DeviceManager/DeviceLoadBar';
 import { useDensityTokens } from '@/styles/density';
 import { sx } from '@/styles/sx';
 
@@ -31,6 +33,30 @@ interface DeviceGroupRowProps {
   onOpenMember: (member: AdminDeviceGroupMember) => void;
   onRemoveMember: (member: AdminDeviceGroupMember) => void;
 }
+
+/**
+ * The shared device-card load bar, fed by the group's most recently seen
+ * online member (the one whose readings describe the machine now). The
+ * component hides itself while that device is offline or stale, so an
+ * offline row shows no bar rather than a stale one.
+ */
+const GroupLoadBar = ({ group }: { group: AdminDeviceGroup }) => {
+  const member =
+    group.members.find((m) => m.online === 'online') ??
+    (group.online === 'online' ? group.members[0] : undefined);
+
+  if (!member) return null;
+
+  return (
+    <DeviceLoadBar
+      device={{
+        channels: Array.from({ length: member.channelCount }, () => ({ connectedAt: '' })),
+        deviceId: member.deviceId,
+        scope: member.scope,
+      }}
+    />
+  );
+};
 
 /**
  * One row = one machine as its owner sees it.
@@ -148,6 +174,10 @@ const DeviceGroupRow = memo<DeviceGroupRowProps>(({ group, onOpenMember, onRemov
           </div>
         </div>
 
+        {/* The same load readout the owner's card shows, for the group's
+            online principal; empty while the machine is offline or stale. */}
+        <GroupLoadBar group={group} />
+
         <PresenceBadge state={group.online} />
 
         <Tooltip title={formatAbsolute(group.lastSeenAt)}>
@@ -158,7 +188,7 @@ const DeviceGroupRow = memo<DeviceGroupRowProps>(({ group, onOpenMember, onRemov
 
         <Icon
           icon={ChevronRight}
-          size={16}
+          size={ICON_SIZE.md}
           {...stylex.props(styles.chevron, expanded && styles.chevronOpen)}
         />
       </div>
@@ -200,10 +230,9 @@ const DeviceGroupRow = memo<DeviceGroupRowProps>(({ group, onOpenMember, onRemov
                         .join(' · ')}
                     </Text>
                   </div>
-                  <Icon icon={ExternalLink} size={14} />
+                  <Icon icon={ExternalLink} size={ICON_SIZE.sm} />
                 </button>
               </div>
-
               <div {...stylex.props(styles.ownership)}>
                 <Text ellipsis fontSize={12}>
                   {target}

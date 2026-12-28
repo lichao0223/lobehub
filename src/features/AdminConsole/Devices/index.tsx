@@ -53,6 +53,7 @@ StatItem.displayName = 'AdminDeviceStatItem';
 
 const Devices = memo(() => {
   const { t } = useTranslation('adminConsole');
+  const { t: tSetting } = useTranslation('setting');
   const tokens = useDensityTokens();
   const navigate = useNavigate();
 
@@ -234,6 +235,7 @@ const Devices = memo(() => {
               <span>{t('devices.column.device')}</span>
               <span>{t('devices.column.owner')}</span>
               <span>{t('devices.column.scope')}</span>
+              <span>{tSetting('devices.health.loadShort')}</span>
               <span>{t('devices.column.online')}</span>
               <span>{t('devices.column.lastSeen')}</span>
               <span />
