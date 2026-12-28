@@ -76,6 +76,7 @@ interface OverviewTabProps {
  */
 const OverviewTab = memo<OverviewTabProps>(({ device, target }) => {
   const { t } = useTranslation(['adminConsole', 'setting']);
+  const { t: tSetting } = useTranslation('setting');
   const { data: overview, error, isLoading } = useAdminDeviceOverview(target);
   const { data: activity } = useAdminDeviceActivity(target);
 
@@ -98,7 +99,7 @@ const OverviewTab = memo<OverviewTabProps>(({ device, target }) => {
   const agents = activity?.agents ?? [];
   const workingDirs = device.workingDirs ?? [];
 
-  const coresLabel = cores ? t('devices.detail.cores', { count: cores, ns: 'setting' }) : undefined;
+  const coresLabel = cores ? tSetting('devices.spec.cores', { count: cores }) : undefined;
 
   return (
     <Flexbox gap={16}>
