@@ -4,7 +4,9 @@ import { type LobeChatDatabase } from '@lobechat/database';
 import {
   agents,
   chatGroups,
+  files,
   messages,
+  messagesFiles,
   sessions,
   threads,
   topics,
@@ -516,6 +518,38 @@ describe('createClientTaskThread Integration', () => {
         .where(eq(messages.id, result.userMessageId));
 
       expect(userMessage.role).toBe('user');
+    });
+  });
+
+  describe('attached files', () => {
+    it('should link the attached file ids to the created user message', async () => {
+      const [file] = await serverDB
+        .insert(files)
+        .values({
+          userId,
+          fileType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+          name: 'brief.docx',
+          size: 1024,
+          url: 'https://example.com/brief.docx',
+        })
+        .returning();
+
+      const caller = aiAgentRouter.createCaller(createTestContext());
+
+      const result = await caller.createClientTaskThread({
+        agentId: testAgentId,
+        fileIds: [file.id],
+        instruction: 'Please read the attached brief',
+        parentMessageId,
+        topicId: testTopicId,
+      });
+
+      const links = await serverDB
+        .select()
+        .from(messagesFiles)
+        .where(eq(messagesFiles.messageId, result.userMessageId));
+
+      expect(links.map((link) => link.fileId)).toEqual([file.id]);
     });
   });
 

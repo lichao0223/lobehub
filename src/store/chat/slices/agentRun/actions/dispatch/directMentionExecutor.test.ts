@@ -179,14 +179,63 @@ describe('executeDirectMention', () => {
     );
   });
 
+  describe('attached files', () => {
+    const runGateway = async (fileIds?: string[]) => {
+      const { ClientSubAgentTransport } =
+        await import('@/store/chat/agents/transports/ClientSubAgentTransport');
+      const execSubAgent = vi
+        .spyOn(ClientSubAgentTransport.prototype, 'execSubAgent')
+        .mockResolvedValue({ result: 'reply', success: true, threadId: 'thd_1' } as any);
+      execSubAgent.mockClear();
+      const store = {
+        associateMessageWithOperation: vi.fn(),
+        completeOperation: vi.fn(),
+        optimisticUpdateMessageContent: vi.fn().mockResolvedValue(undefined),
+        refreshMessages: vi.fn().mockResolvedValue(undefined),
+        refreshThreads: vi.fn().mockResolvedValue(undefined),
+        startOperation: vi.fn(() => ({ operationId: 'op_client' })),
+      };
+
+      await executeDirectMention(
+        {
+          context: { agentId: 'agt_lobe', topicId: 'tpc_1' },
+          fileIds,
+          instruction: 'read the attachment',
+          parentOperationId: 'op_send',
+          runtimeType: 'gateway',
+          sourceMessageId: 'msg_src',
+          targetAgentId: 'agt_xw',
+        },
+        () => store as any,
+      );
+
+      return execSubAgent;
+    };
+
+    it('forwards the attached fileIds to the sub-agent dispatch', async () => {
+      const execSubAgent = await runGateway(['file_1']);
+
+      expect(execSubAgent).toHaveBeenCalledWith(expect.objectContaining({ fileIds: ['file_1'] }));
+    });
+
+    it('leaves fileIds out when the send has no attachments', async () => {
+      const execSubAgent = await runGateway();
+
+      expect(execSubAgent.mock.calls[0][0]).not.toHaveProperty('fileIds');
+    });
+  });
+
   describe('without a Gateway (the tab runs the agent itself)', () => {
-    const run = async () => {
+    const run = async (fileIds?: string[]) => {
       const { aiAgentService } = await import('@/services/aiAgent');
-      vi.spyOn(aiAgentService, 'createClientTaskThread').mockResolvedValue({
-        threadId: 'thd_1',
-        threadMessages: [],
-        userMessageId: 'msg_task',
-      } as any);
+      const createClientTaskThread = vi
+        .spyOn(aiAgentService, 'createClientTaskThread')
+        .mockResolvedValue({
+          threadId: 'thd_1',
+          threadMessages: [],
+          userMessageId: 'msg_task',
+        } as any);
+      createClientTaskThread.mockClear();
       vi.spyOn(aiAgentService, 'updateClientTaskThreadStatus').mockResolvedValue({} as any);
       const store = {
         associateMessageWithOperation: vi.fn(),
@@ -204,6 +253,7 @@ describe('executeDirectMention', () => {
       await executeDirectMention(
         {
           context: { agentId: 'agt_lobe', topicId: 'tpc_1' },
+          fileIds,
           instruction: '<mention name="小雯" id="agt_xw" />帮我查一下天气',
           parentOperationId: 'op_send',
           runtimeType: 'client',
@@ -213,7 +263,7 @@ describe('executeDirectMention', () => {
         () => store as any,
       );
 
-      return { store };
+      return { createClientTaskThread, store };
     };
 
     it('shows the running thread on the reply at once', async () => {
@@ -232,6 +282,20 @@ describe('executeDirectMention', () => {
         }),
         { operationId: 'op_client' },
       );
+    });
+
+    it('forwards the attached fileIds to the thread it creates', async () => {
+      const { createClientTaskThread } = await run(['file_1']);
+
+      expect(createClientTaskThread).toHaveBeenCalledWith(
+        expect.objectContaining({ fileIds: ['file_1'] }),
+      );
+    });
+
+    it('leaves fileIds out when the send has no attachments', async () => {
+      const { createClientTaskThread } = await run();
+
+      expect(createClientTaskThread.mock.calls[0][0]).not.toHaveProperty('fileIds');
     });
   });
 });

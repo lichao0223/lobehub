@@ -245,6 +245,8 @@ export interface QueuedFollowUpSurface {
  */
 export interface ExecSubAgentTaskParams {
   agentId: string;
+  /** Attached file ids to seed on the task's first user message */
+  fileIds?: string[];
   /** Optional for Single Agent mode, required for Group mode */
   groupId?: string;
   instruction: string;
@@ -282,6 +284,8 @@ export interface CreateClientTaskThreadParams {
    * message (for example a local heterogeneous CLI).
    */
   assistantMessage?: { provider: string };
+  /** Attached file ids to seed on the task's first user message */
+  fileIds?: string[];
   groupId?: string;
   /** Initial user message content (task instruction) */
   instruction: string;

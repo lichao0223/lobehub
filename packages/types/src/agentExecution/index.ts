@@ -693,6 +693,8 @@ export interface ExecSubAgentParams {
    * from the same context as its parent. Unset for first-party parents.
    */
   botContext?: ChatTopicBotContext;
+  /** Attached file ids to seed on the task's first user message */
+  fileIds?: string[];
   /** The Group ID (optional, only for Group mode) */
   groupId?: string;
   /** Instruction/prompt for the agent */

@@ -24,6 +24,8 @@ const CreateClientTaskThreadSchema = z.object({
   agentId: z.string(),
   /** Optional assistant placeholder for transports that stream into an existing row. */
   assistantMessage: z.object({ provider: z.string() }).optional(),
+  /** Attached file ids to seed on the task's first user message */
+  fileIds: z.array(z.string()).optional(),
   /** The Group ID (optional, only for Group mode) */
   groupId: z.string().optional(),
   /** Initial user message content (task instruction) */
@@ -207,8 +209,16 @@ export const clientTaskThreadRouter = router({
   createClientTaskThread: aiAgentWriteProcedure
     .input(CreateClientTaskThreadSchema)
     .mutation(async ({ input, ctx }) => {
-      const { agentId, assistantMessage, groupId, instruction, parentMessageId, title, topicId } =
-        input;
+      const {
+        agentId,
+        assistantMessage,
+        fileIds,
+        groupId,
+        instruction,
+        parentMessageId,
+        title,
+        topicId,
+      } = input;
 
       log('createClientTaskThread: agentId=%s, groupId=%s', agentId, groupId);
 
@@ -261,6 +271,7 @@ export const clientTaskThreadRouter = router({
         const userMessage = await ctx.messageModel.create({
           agentId,
           content: instruction,
+          files: fileIds,
           groupId,
           parentId: parentMessageId,
           role: 'user',
