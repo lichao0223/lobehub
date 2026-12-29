@@ -171,13 +171,13 @@ LobeHub 是纯 webhook 模式，**不会来轮询**御风。一期无媒体上�
 
 ```json
 {
-  "events": ["message.created", "callback.pressed"],
+  "events": ["message.created"],
   "secret_token": "xK9dMq2L...共43位base64url",
   "webhook_url": "https://<LobeHub域名>/api/agent/webhooks/yufeng/10001"
 }
 ```
 
-**要回**：回显生效配置即可，`200 + {}` 也行（LobeHub 不挑）。**幂等**：同一 bot\_token 重复调用以最后一次为准，都要返回成功。
+**要回**：回显生效配置即可，`200 + {}` 也行（LobeHub 不挑）。**幂等**：同一 bot\_token 重复调用以最后一次为准，都要返回成功。一期 `events` 仅含 `message.created`；二期启用按钮回调（§2.3 A3）时再加入 `callback.pressed`。
 
 **出错**：url 不合法 → 400 + `invalid_webhook_url`，启动报错。
 

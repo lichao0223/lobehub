@@ -91,7 +91,8 @@ export class YufengApi {
   async setWebhook(url: string, secretToken: string): Promise<void> {
     log('setWebhook: url=%s', url);
     await this.request('PUT', '/v1/bots/me/webhook', {
-      events: ['message.created', 'callback.pressed'],
+      // 一期仅订阅收件事件；按钮回调（callback.pressed）二期启用时再加。
+      events: ['message.created'],
       secret_token: secretToken,
       webhook_url: url,
     });

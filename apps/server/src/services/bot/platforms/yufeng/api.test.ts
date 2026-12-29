@@ -42,7 +42,7 @@ describe('B2 setWebhook registration body', () => {
     expect((init.headers as Record<string, string>).Authorization).toBe('Bearer tok-123');
     const body = JSON.parse(init.body as string);
     expect(body).toEqual({
-      events: ['message.created', 'callback.pressed'],
+      events: ['message.created'],
       secret_token: 'sec',
       webhook_url: 'https://lobe.test/api/agent/webhooks/yufeng/b1',
     });
