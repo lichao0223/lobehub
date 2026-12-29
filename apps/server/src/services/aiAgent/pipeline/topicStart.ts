@@ -1,10 +1,11 @@
 import { isGoOperation } from '@lobechat/const/operationId';
-import type { ExecAgentResult } from '@lobechat/types';
+import { type ExecAgentResult, ThreadStatus, ThreadType } from '@lobechat/types';
 import { nanoid } from '@lobechat/utils';
 import debug from 'debug';
 
 import { deriveAgentInterventionContinuationOperationId } from '@/business/server/agent-run/agentInterventionIdentity';
 import type { AgentOperationModel } from '@/database/models/agentOperation';
+import type { ThreadModel } from '@/database/models/thread';
 import type { TopicModel } from '@/database/models/topic';
 import { readLoopDeployment } from '@/server/modules/AgentLoop/configuration';
 import type { AgentRuntimeService } from '@/server/services/agentRuntime';
@@ -54,11 +55,12 @@ export interface TopicStartDeps {
    * start, and answers false to leave the run alone.
    */
   mayStop?: MayStopRun;
+  readBranchTurn: (surface: { threadId?: string; topicId: string }) => Promise<string | undefined>;
   /**
    * The Go turn that holds a thread, or the topic itself. The one of a thread never claims the
    * topic marker.
    */
-  readBranchTurn: (surface: { threadId?: string; topicId: string }) => Promise<string | undefined>;
+  readThread?: ThreadModel['findById'];
   /** The turn's shared facts, when the caller runs inside one; the topic read joins it. */
   runFacts?: RunFacts;
   topicModel: TopicModel;
@@ -373,7 +375,7 @@ const THREAD_START_WAIT_MS = 3000;
  * hold the fence and finds no other live run of the user's on the thread, as
  * one step — otherwise it fails and its follow-ups go back to the queue,
  * instead of starting next to a run the user just sent. A person at the
- * composer only waits briefly for the fence and is never refused.
+ * composer can still start ordinary threads while the fence is busy.
  */
 const startOnThread = async (
   deps: TopicStartDeps,
@@ -390,6 +392,24 @@ const startOnThread = async (
   );
 
   try {
+    // A Portal send can outlive the browser subscription to the original @mention.
+    // Do not launch a second writer while that user's delegated turn is live.
+    if (params.interactiveStart && !isAnswer(params) && !params.appContext?.isolationThread) {
+      const thread = await deps.readThread?.(surface.threadId);
+      if (
+        thread?.type === ThreadType.Isolation &&
+        thread.topicId === surface.topicId &&
+        thread.sourceMessageId &&
+        thread.status === ThreadStatus.Processing &&
+        !thread.metadata?.sourceToolCallId &&
+        thread.metadata?.operationId
+      ) {
+        const delegated = thread.metadata.operationId;
+        const live = await deps.findOwnLiveRuns?.({ ...surface, userId: deps.userId });
+        if (live?.includes(delegated))
+          conversationBusy(params, 'The mentioned agent is still running in this thread.');
+      }
+    }
     if (queuedSuccessor) {
       if (fence !== 'held') {
         throw new TopicStartReservationError(

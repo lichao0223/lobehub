@@ -30,6 +30,28 @@ afterEach(async () => {
   await serverDB.delete(users).where(eq(users.id, otherUserId));
 });
 
+it('recovers a completed direct mention placeholder on read without exposing the follow-up', async () => {
+  await serverDB
+    .insert(messages)
+    .values({ id: 'parent', role: 'assistant', topicId, userId, content: '...' });
+  await serverDB.insert(threads).values({
+    id: 'direct',
+    topicId,
+    userId,
+    type: 'isolation',
+    status: 'completed',
+    sourceMessageId: 'parent',
+    metadata: { operationId: 'op-1' },
+  });
+  const base = { role: 'assistant', topicId, userId, threadId: 'direct' };
+  await serverDB.insert(messages).values([
+    { ...base, content: 'answer', metadata: { operationId: 'op-1' }, createdAt: new Date(1000) },
+    { ...base, content: 'other', metadata: { operationId: 'op-2' }, createdAt: new Date(2000) },
+  ]);
+  const rows = await messageModel.query({ topicId });
+  expect(rows.find((row) => row.id === 'parent')?.content).toBe('answer');
+});
+
 describe('MessageModel.findLatestAssistantByOperationId', () => {
   it('resolves the newest assistant row stamped with the operation provenance', async () => {
     await messageModel.create({

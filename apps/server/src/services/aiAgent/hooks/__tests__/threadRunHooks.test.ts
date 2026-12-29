@@ -35,8 +35,14 @@ describe('createThreadHooks thread-completion', () => {
   const runCompletion = async (
     options?: { updateSourceMessage?: boolean },
     liveMetadata?: Record<string, unknown>,
+    state = finalState,
   ) => {
-    const messageModel = { update: vi.fn().mockResolvedValue(undefined) };
+    const messageModel = {
+      findLatestAssistantByOperationId: vi
+        .fn()
+        .mockResolvedValue({ threadId: 'thread-1', content: 'stored reply' }),
+      update: vi.fn().mockResolvedValue(undefined),
+    };
     const threadModel = {
       findById: vi.fn().mockResolvedValue(liveMetadata ? { metadata: liveMetadata } : undefined),
       update: vi.fn().mockResolvedValue(undefined),
@@ -53,9 +59,27 @@ describe('createThreadHooks thread-completion', () => {
       options,
     );
     const completion = hooks.find((hook) => hook.id === 'thread-completion')!;
-    await completion.handler!({ finalState, operationId: 'child-op', reason: 'done' } as any);
+    await completion.handler!({
+      finalState: state,
+      operationId: 'child-op',
+      reason: 'done',
+    } as any);
     return { messageModel, threadModel };
   };
+
+  it('recovers the completed run when a concurrent tool call trails its reply', async () => {
+    const state = {
+      ...finalState,
+      origin: { topicId: 'topic-1' },
+      messages: [...finalState.messages, { role: 'assistant', content: '' }],
+    };
+    const { messageModel } = await runCompletion(undefined, undefined, state);
+    expect(messageModel.findLatestAssistantByOperationId).toHaveBeenCalledWith({
+      operationId: 'child-op',
+      topicId: 'topic-1',
+    });
+    expect(messageModel.update).toHaveBeenCalledWith('placeholder-1', { content: 'stored reply' });
+  });
 
   it('copies the answer into the source message by default', async () => {
     const { messageModel } = await runCompletion();

@@ -309,6 +309,7 @@ export class AiAgentService {
       endLeftTurn: async (turnId, how) => {
         await (how === 'answered' ? handOverLeftTurn : endLeftTurn)(this.db, turnId);
       },
+      readThread: (threadId) => this.threadModel.findById(threadId),
       readBranchTurn: async ({ threadId, topicId }) => {
         const owner = { userId: this.userId, workspaceId: this.workspaceId };
         return (await branchHead(this.db, owner, topicId, threadId))?.activeTurnId ?? undefined;

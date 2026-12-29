@@ -367,8 +367,15 @@ export const operationStatusRouter = router({
       // 7. Get result content when task is completed or failed
       let resultContent: string | undefined;
       if (updatedTaskStatus === 'completed' || updatedTaskStatus === 'failed') {
-        const lastAssistantMessage = sortedMessages.find((m) => m.role === 'assistant');
-        resultContent = lastAssistantMessage?.content;
+        const operationId = updatedMetadata?.operationId;
+        const replies = sortedMessages.filter((m) => m.role === 'assistant');
+        // Legacy transcripts have no operation stamps. Never borrow another
+        // run's answer once the thread has stamped messages.
+        const reply =
+          operationId && replies.some((m) => m.metadata?.operationId)
+            ? replies.find((m) => m.metadata?.operationId === operationId)
+            : replies[0];
+        resultContent = reply?.content;
       }
 
       // 8. Build currentActivity when task is processing

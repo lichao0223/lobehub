@@ -1,5 +1,6 @@
 import type { AgentHookEvent, AgentState } from '@lobechat/agent-runtime';
 import { getLlmCallCount } from '@lobechat/agent-runtime';
+import { LOADING_FLAT } from '@lobechat/const';
 import type { ThreadMetadata } from '@lobechat/types';
 import { ThreadStatus } from '@lobechat/types';
 import debug from 'debug';
@@ -76,6 +77,35 @@ const readLiveHeteroSessionId = async (
 
 const addUsage = (baseline?: number, run?: number): number | undefined =>
   baseline === undefined ? run : baseline + (run ?? 0);
+
+// The runtime snapshot can end in a different turn's tool call. Only a
+// persisted row from this operation and thread may repair an ambiguous tail.
+async function projectThreadAnswer(
+  model: MessageModel,
+  threadId: string,
+  sourceId: string,
+  state: AgentState,
+) {
+  const last = state.messages?.findLast((message) => message.role === 'assistant');
+  const topicId = state.origin?.topicId;
+  let content = last?.content;
+  const stamped = last?.metadata?.operationId;
+  const ambiguous =
+    stamped !== state.operationId || !content || content === LOADING_FLAT || last?.tools?.length;
+  if (topicId && state.operationId && ambiguous) {
+    const row = await model.findLatestAssistantByOperationId({
+      operationId: state.operationId,
+      topicId,
+    });
+    if (row) {
+      if (row.threadId !== threadId || (Array.isArray(row.tools) && row.tools.length)) return;
+      content = row.content;
+    } else if (last?.metadata?.operationId || last?.tools?.length) return;
+  } else if ((stamped && stamped !== state.operationId) || last?.tools?.length) return;
+  if (typeof content === 'string' && content.trim() && content !== LOADING_FLAT) {
+    await model.update(sourceId, { content });
+  }
+}
 
 /**
  * Create step lifecycle callbacks for updating Thread metadata
@@ -165,18 +195,7 @@ export function createThreadMetadataCallbacks(
       }
 
       try {
-        // Extract summary from last assistant message and update source message content
-        const lastAssistantMessage = finalState.messages
-          ?.slice()
-          .reverse()
-          .find((m: { role: string }) => m.role === 'assistant');
-
-        if (lastAssistantMessage?.content) {
-          await messageModel.update(sourceMessageId, {
-            content: lastAssistantMessage.content,
-          });
-          log('%s: updated source message %s with summary', logScope, sourceMessageId);
-        }
+        await projectThreadAnswer(messageModel, threadId, sourceMessageId, finalState);
 
         // Format error for proper serialization (Error objects don't serialize with JSON.stringify)
         const formattedError = formatErrorForMetadata(finalState.error);
@@ -305,15 +324,8 @@ export function createThreadHooks(
         try {
           // Bridged runs publish through result control; only standalone thread
           // runs own a source-message summary write here.
-          const lastAssistantMessage = finalState.messages
-            ?.slice()
-            .reverse()
-            .find((m: { role: string }) => m.role === 'assistant');
-
-          if (updateSourceMessage && sourceMessageId && lastAssistantMessage?.content) {
-            await messageModel.update(sourceMessageId, {
-              content: lastAssistantMessage.content,
-            });
+          if (updateSourceMessage && sourceMessageId) {
+            await projectThreadAnswer(messageModel, threadId, sourceMessageId, finalState);
           }
 
           const formattedError = formatErrorForMetadata(finalState.error);

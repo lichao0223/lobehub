@@ -152,7 +152,10 @@ const AssistantMessage = memo<AssistantMessageProps>(
         aboveMessage={
           runningThreadId ? undefined : (
             <>
-              <ThreadExecutionSummary messageId={id} />
+              <ThreadExecutionSummary
+                messageId={id}
+                missingReply={!error && !interrupted && (!content || content === LOADING_FLAT)}
+              />
               {shouldShowReasoningAboveError({ hasEmptyErrorMessage, reasoning }) && (
                 <Reasoning {...reasoning} id={id} />
               )}

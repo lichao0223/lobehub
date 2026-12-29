@@ -1,3 +1,4 @@
+import { LOADING_FLAT } from '@lobechat/const';
 import type {
   ChatAudioItem,
   ChatFileItem,
@@ -6,15 +7,24 @@ import type {
   UIChatMessage,
   WorkSummaryItem,
 } from '@lobechat/types';
+import { ThreadStatus, ThreadType } from '@lobechat/types';
 import {
   getDurationMs,
   logTimingSink as logTiming,
   runTimedSinkStage as runTimedStage,
 } from '@lobechat/utils';
 import type { SQL } from 'drizzle-orm';
-import { and, count, desc, eq, isNull, lt, or } from 'drizzle-orm';
+import { and, count, desc, eq, inArray, isNull, lt, or, sql } from 'drizzle-orm';
 
-import { messagePlugins, messages, messageTranslates, messageTTS, users } from '../../schemas';
+import {
+  messagePlugins,
+  messages,
+  messageTranslates,
+  messageTTS,
+  threads,
+  users,
+} from '../../schemas';
+import { buildWorkspaceWhere } from '../../utils/workspace';
 import {
   createChatImageItem,
   groupMessageFilesByKind,
@@ -272,6 +282,47 @@ export class MessagePageQueries extends MessageScope {
     if (topicId && (current === 0 || before) && result.length >= limit) {
       const firstRoundStart = result.findIndex((message) => message.role === 'user');
       if (firstRoundStart > 0) result.splice(0, firstRoundStart);
+    }
+
+    // Recover historical direct mentions without rewriting chat history.
+    // Restrict both sides to this topic and the original run, including on
+    // cursor pages. Normal pages without placeholders do no extra work.
+    const pending = result.filter(
+      (m) => !m.threadId && m.role === 'assistant' && m.content === LOADING_FLAT && !m.error,
+    );
+    if (topicId && pending.length && !this.includeShareVisitor) {
+      const rows = await this.db
+        .selectDistinctOn([threads.sourceMessageId], {
+          source: threads.sourceMessageId,
+          content: messages.content,
+          tools: messages.tools,
+        })
+        .from(threads)
+        .innerJoin(messages, eq(messages.threadId, threads.id))
+        .where(
+          and(
+            buildWorkspaceWhere({ userId: this.userId, workspaceId: this.workspaceId }, threads),
+            this.ownership(),
+            eq(threads.topicId, topicId),
+            eq(messages.topicId, topicId),
+            eq(threads.type, ThreadType.Isolation),
+            eq(threads.status, ThreadStatus.Completed),
+            inArray(
+              threads.sourceMessageId,
+              pending.map((m) => m.id as string),
+            ),
+            sql`${threads.metadata}->>'sourceToolCallId' IS NULL`,
+            sql`${messages.metadata}->>'operationId' = ${threads.metadata}->>'operationId'`,
+            eq(messages.role, 'assistant'),
+          ),
+        )
+        .orderBy(threads.sourceMessageId, desc(messages.createdAt), desc(messages.id));
+      const answers = new Map(rows.map((row) => [row.source, row]));
+      for (const item of pending) {
+        const reply = answers.get(item.id as string);
+        if (reply?.content?.trim() && !(Array.isArray(reply.tools) && reply.tools.length))
+          item.content = reply.content;
+      }
     }
 
     const messageIds = result.map((message) => message.id as string);

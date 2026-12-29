@@ -40,6 +40,38 @@ describe('toDirectMentionThreadTitle', () => {
 });
 
 describe('executeDirectMention', () => {
+  it('refetches instead of overwriting a durable reply with an empty poll', async () => {
+    const { ClientSubAgentTransport } =
+      await import('@/store/chat/agents/transports/ClientSubAgentTransport');
+    vi.spyOn(ClientSubAgentTransport.prototype, 'execSubAgent').mockResolvedValue({
+      result: '',
+      success: true,
+      threadId: 'thd_1',
+    } as never);
+    const store = {
+      associateMessageWithOperation: vi.fn(),
+      completeOperation: vi.fn(),
+      optimisticUpdateMessageContent: vi.fn(),
+      refreshMessages: vi.fn(),
+      refreshThreads: vi.fn(),
+      startOperation: () => ({ operationId: 'op_client' }),
+    };
+    const context = { agentId: 'agt_lobe', topicId: 'tpc_1' };
+    await executeDirectMention(
+      {
+        context,
+        instruction: 'go',
+        parentOperationId: 'op_send',
+        runtimeType: 'gateway',
+        sourceMessageId: 'msg_src',
+        targetAgentId: 'agt_xw',
+      },
+      () => store as never,
+    );
+    expect(store.optimisticUpdateMessageContent).not.toHaveBeenCalled();
+    expect(store.refreshMessages).toHaveBeenCalledWith(context);
+  });
+
   it('refreshes the mentioned agent transcripts so an open thread panel shows the reply', async () => {
     const { ClientSubAgentTransport } =
       await import('@/store/chat/agents/transports/ClientSubAgentTransport');

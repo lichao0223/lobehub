@@ -197,9 +197,14 @@ export const executeDirectMention = async (
       });
     }
 
-    await get().optimisticUpdateMessageContent(sourceMessageId, resultContent, undefined, {
-      operationId,
-    });
+    if (resultContent.trim()) {
+      await get().optimisticUpdateMessageContent(sourceMessageId, resultContent, undefined, {
+        operationId,
+      });
+    } else {
+      // An empty terminal poll must not erase the answer the server just persisted.
+      await get().refreshMessages(context);
+    }
     void get().refreshThreads();
     // The thread panel keys its transcript by the mentioned agent; one fetched
     // while the run was still going would otherwise keep an empty reply.

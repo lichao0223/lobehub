@@ -186,6 +186,26 @@ describe('ThreadModel', () => {
   });
 
   describe('queryByTopicId', () => {
+    it('keeps the completed direct mention count when later turns add tools', async () => {
+      await serverDB.insert(threads).values({
+        ...activeStandaloneThread(),
+        type: ThreadType.Isolation,
+        sourceMessageId: 'source',
+        status: ThreadStatus.Completed,
+        metadata: { operationId: 'op-1', totalToolCalls: 1 },
+      });
+      await serverDB.insert(messages).values(
+        ['tool-1', 'tool-2'].map((id) => ({
+          id,
+          role: 'tool',
+          threadId: 'thread-1',
+          topicId,
+          userId,
+        })),
+      );
+      const [thread] = await threadModel.queryByTopicId(topicId);
+      expect(thread.metadata?.totalToolCalls).toBe(1);
+    });
     it('should return threads for a specific topic', async () => {
       await serverDB.transaction(async (tx) => {
         await tx.insert(topics).values({ id: 'another-topic', userId, sessionId });

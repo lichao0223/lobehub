@@ -499,6 +499,37 @@ describe('aiAgentRouter.getSubAgentTaskStatus', () => {
   });
 
   describe('result content', () => {
+    it('keeps the original reply when a follow-up is newer', async () => {
+      const base = {
+        userId,
+        role: 'assistant',
+        agentId: testAgentId,
+        topicId: testTopicId,
+        threadId: testThreadId,
+      };
+      await serverDB.insert(messages).values([
+        {
+          ...base,
+          content: 'original',
+          metadata: { operationId: 'op-test-123' },
+          createdAt: new Date(1000),
+        },
+        {
+          ...base,
+          content: 'follow-up',
+          metadata: { operationId: 'op-other' },
+          createdAt: new Date(2000),
+        },
+      ]);
+      await serverDB
+        .update(threads)
+        .set(completedThreadState(ThreadStatus.Completed))
+        .where(eq(threads.id, testThreadId));
+      const result = await aiAgentRouter
+        .createCaller(createTestContext())
+        .getSubAgentTaskStatus({ threadId: testThreadId });
+      expect(result.result).toBe('original');
+    });
     it('should return result content from last assistant message when task is completed', async () => {
       // Create assistant messages in the thread with different timestamps
       const now = new Date();

@@ -173,6 +173,34 @@ describe('runWithTopicStart — existing threads', () => {
     expect(findById).toHaveBeenCalledTimes(2);
   });
 
+  it('blocks a parallel composer send during the delegated direct mention only', async () => {
+    const deps = {
+      ...createDeps(['op-live']),
+      readThread: vi.fn().mockResolvedValue({
+        type: 'isolation',
+        topicId: 'tpc-1',
+        sourceMessageId: 'source',
+        status: 'processing',
+        metadata: { operationId: 'op-live' },
+      }),
+    };
+    await expect(runWithTopicStart(deps, composerSend, run)).rejects.toMatchObject({
+      code: 'CONFLICT',
+    });
+    expect(run).not.toHaveBeenCalled();
+    expect(fence.release).toHaveBeenCalled();
+    deps.readThread.mockResolvedValue({
+      type: 'isolation',
+      topicId: 'tpc-1',
+      sourceMessageId: 'source',
+      status: 'completed',
+      metadata: { operationId: 'op-live' },
+    });
+    await expect(runWithTopicStart(deps, composerSend, run)).resolves.toEqual({
+      operationId: 'op-new',
+    });
+  });
+
   it('never refuses a person at the composer, even when the fence stays busy', async () => {
     fence.acquire.mockResolvedValue('busy');
     const deps = createDeps(['op-other']);

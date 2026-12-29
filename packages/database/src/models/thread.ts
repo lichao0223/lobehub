@@ -3,6 +3,7 @@ import {
   RequestTrigger,
   type ThreadMetadata,
   ThreadStatus,
+  ThreadType,
 } from '@lobechat/types';
 import { and, desc, eq, inArray, isNull, notExists, sql } from 'drizzle-orm';
 
@@ -42,7 +43,16 @@ type ThreadMetricRow = ThreadItem & {
 /** Fold the SQL-derived metric columns onto `metadata` and drop the temp keys. */
 const foldSubagentMetrics = (rows: ThreadMetricRow[]): ThreadItem[] =>
   rows.map(({ _model, _totalToolCalls, _totalTokens, ...thread }) => {
-    const totalToolCalls = Number(_totalToolCalls);
+    // A direct mention projects one run. Later Portal turns share the thread.
+    const settledMention =
+      thread.type === ThreadType.Isolation &&
+      thread.status === ThreadStatus.Completed &&
+      thread.sourceMessageId &&
+      !thread.metadata?.sourceToolCallId &&
+      thread.metadata?.operationId;
+    const totalToolCalls = settledMention
+      ? (thread.metadata?.totalToolCalls ?? Number(_totalToolCalls))
+      : Number(_totalToolCalls);
     const totalTokens = Number(_totalTokens);
     return {
       ...thread,
