@@ -771,6 +771,7 @@ export const execRouter = router({
     .mutation(async ({ input, ctx }) => {
       const {
         agentId,
+        fileIds,
         groupId,
         instruction,
         llmExecutor,
@@ -804,6 +805,7 @@ export const execRouter = router({
         return await ctx.aiAgentService.execSubAgent(
           {
             agentId,
+            fileIds,
             groupId,
             instruction,
             parentMessageId,

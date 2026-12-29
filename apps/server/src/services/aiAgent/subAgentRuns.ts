@@ -742,6 +742,8 @@ export const execAgentThreadRun = async (
   const attachRun = async (operationId: string) => {
     await deps.threadModel.attachRunOperation(thread.id, { ...carryOver, operationId, startedAt });
   };
+  // Files attached to the parent send seed the child's first user message.
+  const fileIds = 'fileIds' in params ? params.fileIds : undefined;
   let result: ExecAgentResult;
   try {
     result = await deps.execAgent({
@@ -755,6 +757,7 @@ export const execAgentThreadRun = async (
       deviceId: options.deviceId,
       ...(inheritedEval?.context && { evalContext: inheritedEval.context }),
       ...(inheritedEval?.runtime && { evalRuntime: inheritedEval.runtime }),
+      ...(fileIds?.length ? { fileIds } : undefined),
       hooks,
       ...(options.llmExecutor && { llmExecutor: options.llmExecutor }),
       localDeviceId: options.localDeviceId,

@@ -487,6 +487,8 @@ export const ScheduleAgentRunSchema = z
 export const ExecSubAgentTaskSchema = z.object({
   /** The SubAgent ID to execute the task */
   agentId: z.string(),
+  /** Attached file ids to seed on the task's first user message */
+  fileIds: z.array(z.string()).optional(),
   /** The Group ID (optional, only for Group mode) */
   groupId: z.string().optional(),
   /** Task instruction/prompt for the SubAgent */

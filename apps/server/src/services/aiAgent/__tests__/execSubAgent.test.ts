@@ -271,6 +271,16 @@ describe('AiAgentService.execSubAgent', () => {
       });
     });
 
+    it('forwards the parent send fileIds to execAgent', async () => {
+      const execAgentSpy = vi
+        .spyOn(service, 'execAgent')
+        .mockResolvedValue(createSuccessfulExecAgentResult());
+
+      await service.execSubAgent({ ...createSubAgentParams(), fileIds: ['file-1'] });
+
+      expect(execAgentSpy).toHaveBeenCalledWith(expect.objectContaining({ fileIds: ['file-1'] }));
+    });
+
     it('should run deferred lobe-agent children through execVirtualSubAgent', async () => {
       const execAgentSpy = vi
         .spyOn(service, 'execAgent')

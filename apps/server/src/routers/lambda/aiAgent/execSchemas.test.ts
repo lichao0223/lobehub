@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   ExecAgentSchema,
   ExecAgentsSchema,
+  ExecSubAgentTaskSchema,
   foldLegacyUserMessageFields,
   MAX_EXEC_AGENTS_TASKS,
 } from './execSchemas';
@@ -87,6 +88,20 @@ describe('ExecAgentSchema appContext', () => {
     });
 
     expect(input.appContext?.viewedGoal).toEqual({ goalId: 'goal-viewed' });
+  });
+});
+
+describe('ExecSubAgentTaskSchema', () => {
+  it('keeps the attached file ids for the child user message', () => {
+    const input = ExecSubAgentTaskSchema.parse({
+      agentId: 'agent-1',
+      fileIds: ['file-1'],
+      instruction: 'Read this document',
+      parentMessageId: 'msg-1',
+      topicId: 'topic-1',
+    });
+
+    expect(input.fileIds).toEqual(['file-1']);
   });
 });
 

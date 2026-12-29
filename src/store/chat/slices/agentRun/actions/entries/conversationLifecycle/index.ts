@@ -1337,6 +1337,7 @@ export class ConversationLifecycleActionImpl {
         const task = await aiAgentService.createClientTaskThread({
           agentId,
           assistantMessage: { provider: heterogeneousProvider.type },
+          fileIds: fileIdList,
           instruction: message,
           parentMessageId: heteroData.assistantMessageId,
           title: toDirectMentionThreadTitle(message),
@@ -2020,6 +2021,7 @@ export class ConversationLifecycleActionImpl {
           const directMentionRun = executeDirectMention(
             {
               context: execContext,
+              fileIds: fileIdList,
               instruction: message,
               parentOperationId: operationId,
               runtimeType: runtimeType === 'gateway' ? 'gateway' : 'client',

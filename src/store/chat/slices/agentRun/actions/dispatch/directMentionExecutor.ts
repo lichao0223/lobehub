@@ -16,6 +16,7 @@ import type { AgentRuntimeType } from './agentDispatcher';
 
 interface DirectMentionExecutionParams {
   context: ConversationContext;
+  fileIds?: string[];
   instruction: string;
   parentOperationId: string;
   runtimeType: Extract<AgentRuntimeType, 'client' | 'gateway'>;
@@ -62,8 +63,15 @@ export const executeDirectMention = async (
   params: DirectMentionExecutionParams,
   get: () => ChatStore,
 ): Promise<void> => {
-  const { context, instruction, parentOperationId, runtimeType, sourceMessageId, targetAgentId } =
-    params;
+  const {
+    context,
+    fileIds,
+    instruction,
+    parentOperationId,
+    runtimeType,
+    sourceMessageId,
+    targetAgentId,
+  } = params;
 
   if (!context.topicId) throw new Error('Direct mention requires a persisted topic');
 
@@ -125,6 +133,7 @@ export const executeDirectMention = async (
       });
       const result = await transport.execSubAgent({
         agentId: targetAgentId,
+        ...(fileIds?.length ? { fileIds } : undefined),
         instruction,
         parentMessageId: sourceMessageId,
         parentOperationId: operationId,
@@ -138,6 +147,7 @@ export const executeDirectMention = async (
     } else {
       const task = await aiAgentService.createClientTaskThread({
         agentId: targetAgentId,
+        ...(fileIds?.length ? { fileIds } : undefined),
         instruction,
         parentMessageId: sourceMessageId,
         title: toDirectMentionThreadTitle(instruction),
