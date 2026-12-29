@@ -1,9 +1,18 @@
+import { generateWorktreeBranchName } from '@lobechat/const';
 import type { LobeChatDatabase } from '@lobechat/database';
 import type { WorkingDirConfig } from '@lobechat/types';
-import { isIsolatedWorktreeCheckout, requiresIsolatedWorktree } from '@lobechat/types';
+import {
+  getWorkingDirEffectivePath,
+  getWorkingDirSourcePath,
+  isIsolatedWorktreeCheckout,
+  requiresIsolatedWorktree,
+} from '@lobechat/types';
 import { TRPCError } from '@trpc/server';
 
 import { DeviceModel } from '@/database/models/device';
+import type { TopicModel } from '@/database/models/topic';
+import { createFirstSendWorktree } from '@/server/services/aiAgent/pipeline/createFirstSendWorktree';
+import { deviceGateway } from '@/server/services/deviceGateway';
 
 export { isIsolatedWorktreeCheckout, requiresIsolatedWorktree };
 
@@ -20,8 +29,9 @@ export const isGitWorkspaceDirectory = (config: WorkingDirConfig | null | undefi
   !!config?.git || !!config?.repoType;
 
 /**
- * Why a run was refused, in words the person who sent it can act on. Kept as a
- * constant so the rejection path, its tests and the UI copy stay identical.
+ * Why a run could not be isolated on a shared machine, in words the person who
+ * sent it can act on. Kept as a constant so the rejection path, its tests and
+ * the UI copy stay identical.
  */
 export const SHARED_DEVICE_WORKTREE_REQUIRED =
   'This machine is shared with your workspace, so a conversation may not run in its shared checkout. ' +
@@ -29,34 +39,49 @@ export const SHARED_DEVICE_WORKTREE_REQUIRED =
 
 export interface DeviceIsolationDeps {
   db: LobeChatDatabase;
+  /** The topic the run belongs to; a worktree this guard creates is recorded there. */
+  topicModel: Pick<TopicModel, 'updateMetadata'>;
   userId: string;
   workspaceId?: string;
 }
 
 /**
- * Fail-closed guard for a device run that resolved a git working directory.
+ * Keep a run on a machine shared with the workspace out of the shared checkout.
  *
- * On a machine shared with the workspace, several members use the same
- * physical checkout. A run there must work in its own linked worktree; falling
- * back to the shared directory defeats the isolation, so this refuses the run
- * with a readable reason instead of continuing.
+ * On such a machine several members use the same physical checkout, so every
+ * conversation must work in its own linked worktree. The composer forces one
+ * for a draft send, but a topic can be created without it — a project-directory
+ * conversation built straight on the directory (no composer git target at all),
+ * an older client, a direct API call. Instead of waiting for a client that may
+ * never ask, the server gives that topic its worktree here and records it on the
+ * topic, so the run continues in the checkout it may use. An existing topic that
+ * landed in the shared checkout is moved the same way on its next turn.
  *
- * The device row is read only for the case that can actually be wrong (a git
- * directory that is not an isolated worktree): a personal device, a private
- * workspace enrollment, or a run already in its worktree pays nothing extra.
+ * A plain folder (no git branches on the device) has no shared checkout to
+ * protect and is left alone, as is a run already in its own worktree. Only when
+ * the worktree cannot be created (device offline, git refuses) does the run
+ * fail closed with a readable reason: falling back to the shared directory
+ * would defeat the isolation.
  *
  * Device resolution is `findResolvableByDeviceId`, the same rule the gateway
  * uses, so a personal-scope run routed to a workspace-shared machine (T-240)
- * is covered too. The verdict itself is `requiresIsolatedWorktree`, which
- * reads the row's shared-pool membership (`visibility === 'public'`).
+ * is covered too. The verdict itself is `requiresIsolatedWorktree`, which reads
+ * the row's shared-pool membership (`visibility === 'public'`).
  */
 export const assertSharedDeviceIsolation = async (
   deps: DeviceIsolationDeps,
-  params: { deviceId?: string | null; workingDirectoryConfig?: WorkingDirConfig | null },
+  params: {
+    deviceId?: string | null;
+    topicId?: string;
+    workingDirectoryConfig?: WorkingDirConfig | null;
+  },
 ): Promise<void> => {
-  const { deviceId, workingDirectoryConfig } = params;
-  if (!deviceId || !isGitWorkspaceDirectory(workingDirectoryConfig)) return;
+  const { deviceId, topicId, workingDirectoryConfig } = params;
+  if (!deviceId) return;
   if (isIsolatedWorktreeCheckout(workingDirectoryConfig)) return;
+
+  const sourcePath = getWorkingDirSourcePath(workingDirectoryConfig);
+  if (!sourcePath) return;
 
   const device = await new DeviceModel(
     deps.db,
@@ -65,8 +90,45 @@ export const assertSharedDeviceIsolation = async (
   ).findResolvableByDeviceId(deviceId);
   if (!device || !requiresIsolatedWorktree(device)) return;
 
-  throw new TRPCError({
-    code: 'PRECONDITION_FAILED',
-    message: SHARED_DEVICE_WORKTREE_REQUIRED,
+  // The device, not the topic's own metadata, says whether this path is a git
+  // checkout: a project-directory topic carries only `{ path }` until a shell
+  // command happens to stamp a branch, which is exactly how one slipped into
+  // the shared checkout before. An unreachable device answers nothing — the
+  // device dispatch reports that on its own.
+  const principal = { userId: deps.userId, workspaceId: device.workspaceId ?? undefined };
+  const branches = await deviceGateway.listGitBranches({
+    ...principal,
+    deviceId,
+    path: sourcePath,
+  });
+  if (!branches?.length) return;
+
+  if (!topicId) {
+    throw new TRPCError({ code: 'PRECONDITION_FAILED', message: SHARED_DEVICE_WORKTREE_REQUIRED });
+  }
+
+  let next: WorkingDirConfig;
+  try {
+    next = await createFirstSendWorktree(
+      {
+        branch: generateWorktreeBranchName({
+          exclude: branches.map(({ name }) => name),
+          now: new Date(),
+        }),
+        deviceId,
+        path: sourcePath,
+        repoType: workingDirectoryConfig?.repoType ?? 'git',
+        sourcePath,
+      },
+      principal,
+    );
+  } catch (error) {
+    console.error('[deviceIsolation] could not create a worktree for a shared-device run', error);
+    throw new TRPCError({ code: 'PRECONDITION_FAILED', message: SHARED_DEVICE_WORKTREE_REQUIRED });
+  }
+
+  await deps.topicModel.updateMetadata(topicId, {
+    workingDirectory: getWorkingDirEffectivePath(next),
+    workingDirectoryConfig: next,
   });
 };

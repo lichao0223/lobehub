@@ -758,18 +758,23 @@ export const resolveTurnTarget = async (
 
   // A machine an administrator shared into the workspace is used by several
   // members, so a run that resolved a git directory must work in its own
-  // worktree — never in the shared checkout. This is the server-side
-  // counterpart of the composer forcing the worktree switch on: a client that
-  // skipped it (an older web build, a direct API send) is refused here, before
-  // any tool or command runs, instead of silently sharing the directory. The
-  // topic row already carries the checkout this run will use: the client's
-  // initial metadata for a new topic, the persisted pin for a reused one.
+  // worktree — never in the shared checkout. The composer forces the worktree
+  // switch for a draft send; when the topic reached this point without one (a
+  // project-directory topic, an older web build, a direct API send) the server
+  // creates the worktree here and records it on the topic, so this turn and
+  // every later one run in it. Only a creation that fails is refused.
   if (topicId) {
     const isolationTopic = await deps.topicModel.findById(topicId);
     await assertSharedDeviceIsolation(
-      { db: deps.db, userId: deps.userId, workspaceId: deps.workspaceId },
+      {
+        db: deps.db,
+        topicModel: deps.topicModel,
+        userId: deps.userId,
+        workspaceId: deps.workspaceId,
+      },
       {
         deviceId: topicBoundDeviceId,
+        topicId,
         workingDirectoryConfig: isolationTopic?.metadata?.workingDirectoryConfig,
       },
     );
