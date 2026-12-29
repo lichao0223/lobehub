@@ -37,7 +37,7 @@ const agentStore = vi.hoisted(() => ({
 
 const effectiveConfig = vi.hoisted(() => ({
   agencyConfig: undefined as
-    { boundDeviceId?: string; executionTarget?: 'device' | 'local' } | undefined,
+    { boundDeviceId?: string; executionTarget?: 'auto' | 'device' | 'local' } | undefined,
   workspaceScoped: false,
 }));
 
@@ -124,6 +124,24 @@ const browserPanes = vi.hoisted(() => ({
   }[],
 }));
 
+const overviewProps = vi.hoisted(() => ({
+  current: undefined as
+    | {
+        defaultBusinessTabs?: { key: string; label: ReactNode }[];
+        deviceId?: string;
+        environmentAvailable: boolean;
+        onOpenTab: (tab: string) => void;
+        pullRequest?: { number: number };
+        statusDeviceId?: string;
+        workingDirectory?: string;
+      }
+    | undefined,
+}));
+
+const projectDirectories = vi.hoisted(() => ({
+  current: [] as { deviceId?: string; id: string; path: string; projectId: string }[],
+}));
+
 const renderedReview = vi.hoisted(() => ({
   current: undefined as { active: boolean; composerTarget: ComposerTarget } | undefined,
 }));
@@ -148,6 +166,10 @@ const chatStore = vi.hoisted(() => ({
   // useSandboxPlacement reads the topics a first send is creating
   creatingTopicIds: [] as string[],
   openTopicComments: vi.fn(),
+  // the blank conversation's staged project directory (project "+" entry)
+  pendingNewTopicDirectory: undefined as
+    | { agentId?: string; auto?: boolean; projectId?: string; projectWorkingDirectoryId?: string }
+    | undefined,
   // useSandboxPlacement reads an unlisted topic by id and reads it back after a pick
   refreshTopicDetail: vi.fn(),
   useFetchTopicDetail: vi.fn(),
@@ -238,37 +260,30 @@ vi.mock('../Browser', () => ({
   },
 }));
 vi.mock('../Overview', () => ({
-  default: ({
-    defaultBusinessTabs,
-    environmentAvailable,
-    onOpenTab,
-    pullRequest,
-    workingDirectory,
-  }: {
-    defaultBusinessTabs?: { key: string; label: ReactNode }[];
-    environmentAvailable: boolean;
-    onOpenTab: (tab: string) => void;
-    pullRequest?: { number: number };
-    workingDirectory?: string;
-  }) => (
-    <>
-      <button type="button" onClick={() => onOpenTab('review')}>
-        Open Review from Overview
-      </button>
-      {pullRequest && (
-        <button type="button" onClick={() => onOpenTab('pr')}>
-          Open Pull Request from Overview
+  default: (props: NonNullable<(typeof overviewProps)['current']>) => {
+    overviewProps.current = props;
+    const { defaultBusinessTabs, environmentAvailable, onOpenTab, pullRequest, workingDirectory } =
+      props;
+    return (
+      <>
+        <button type="button" onClick={() => onOpenTab('review')}>
+          Open Review from Overview
         </button>
-      )}
-      {defaultBusinessTabs?.map(({ key, label }) => (
-        <button key={key} type="button" onClick={() => onOpenTab(key)}>
-          Open {label} from Overview
-        </button>
-      ))}
-      {environmentAvailable && <span>Workspace environment</span>}
-      {workingDirectory && <span>{workingDirectory}</span>}
-    </>
-  ),
+        {pullRequest && (
+          <button type="button" onClick={() => onOpenTab('pr')}>
+            Open Pull Request from Overview
+          </button>
+        )}
+        {defaultBusinessTabs?.map(({ key, label }) => (
+          <button key={key} type="button" onClick={() => onOpenTab(key)}>
+            Open {label} from Overview
+          </button>
+        ))}
+        {environmentAvailable && <span>Workspace environment</span>}
+        {workingDirectory && <span>{workingDirectory}</span>}
+      </>
+    );
+  },
 }));
 vi.mock('@/features/Portal/TopicComments/Sidebar', () => ({
   default: () => <div data-testid="comments" />,
@@ -307,6 +322,16 @@ vi.mock('@/store/electron', () => ({ useElectronStore: () => undefined }));
 vi.mock('@/store/chat', () => ({
   useChatStore: (selector: (state: typeof chatStore) => unknown) => selector(chatStore),
 }));
+vi.mock('@/store/projectWorkingDirectory', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/store/projectWorkingDirectory')>();
+
+  return {
+    ...actual,
+    useProjectDirectories: () => projectDirectories.current,
+    useProjectDirectoryStore: (selector: (state: any) => unknown) =>
+      selector({ ...actual.useProjectDirectoryStore.getState(), useFetchDirectories: () => ({}) }),
+  };
+});
 
 vi.mock('@/business/client/hooks/useActiveWorkspaceId', () => ({
   getActiveWorkspaceId: () => workspace.id,
@@ -361,17 +386,22 @@ vi.mock('@/hooks/useLocalStorageState', async () => {
   };
 });
 vi.mock('@/helpers/agentWorkingDirectory', () => ({ resolveTargetDeviceId: () => undefined }));
-vi.mock('@/helpers/executionTarget', () => ({
-  resolveExecutionTarget: (
-    agencyConfig: { executionTarget?: 'device' | 'local' } | undefined,
-    options: { clientExecutionAvailable: boolean; workspaceScoped?: boolean },
-  ) => {
-    if (options.workspaceScoped) return 'device';
-    const target = agencyConfig?.executionTarget;
-    if (!options.clientExecutionAvailable && target === 'local') return 'sandbox';
-    return target ?? (options.clientExecutionAvailable ? 'local' : 'none');
-  },
-}));
+vi.mock('@/helpers/executionTarget', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/helpers/executionTarget')>();
+
+  return {
+    ...actual,
+    resolveExecutionTarget: (
+      agencyConfig: { executionTarget?: 'auto' | 'device' | 'local' } | undefined,
+      options: { clientExecutionAvailable: boolean; workspaceScoped?: boolean },
+    ) => {
+      if (options.workspaceScoped) return 'device';
+      const target = agencyConfig?.executionTarget;
+      if (!options.clientExecutionAvailable && target === 'local') return 'sandbox';
+      return target ?? (options.clientExecutionAvailable ? 'local' : 'none');
+    },
+  };
+});
 vi.mock('@/helpers/gatewayMode', () => ({ useIsGatewayModeEnabled: () => false }));
 // Every suite renders the sidebar with MCP Apps off: the flag lives in the
 // server-config store, which needs its provider, and app discovery is covered
@@ -502,6 +532,7 @@ beforeEach(() => {
   chatStore.portalStack = [];
   chatStore.showPortal = false;
   chatStore.threadMaps = {};
+  chatStore.pendingNewTopicDirectory = undefined;
   chatStore.openTopicComments.mockReset();
   agentStore.activeAgentId = undefined;
   agentStore.heterogeneousType = undefined;
@@ -517,6 +548,8 @@ beforeEach(() => {
   chatStore.topicDetailMap = {};
   filesProps.current = undefined;
   filesPrefetchProps.current = undefined;
+  overviewProps.current = undefined;
+  projectDirectories.current = [];
   localStorage.clear();
   useDeviceStore.setState({ deviceListMap: {} });
   renderedReview.current = undefined;
@@ -557,8 +590,10 @@ export {
   globalStore,
   linkedPR,
   localStorageState,
+  overviewProps,
   paramsSectionState,
   platform,
+  projectDirectories,
   renderedReview,
   reviewState,
   rightPanel,

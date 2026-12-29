@@ -17,8 +17,10 @@ import {
   globalStore,
   linkedPR,
   localStorageState,
+  overviewProps,
   paramsSectionState,
   platform,
+  projectDirectories,
   renderedReview,
   reviewState,
   rightPanel,
@@ -307,6 +309,60 @@ describe('AgentWorkingSidebar — controlled panel width', () => {
     render(<AgentWorkingSidebar />);
 
     expect(screen.getByRole('button', { name: 'workingPanel.review.title' })).toBeInTheDocument();
+  });
+});
+
+describe('AgentWorkingSidebar — project directory overview', () => {
+  it('shows the staged shared-device directory and device in the Overview before the first send', () => {
+    platform.isDesktop = false;
+    agentStore.activeAgentId = 'agent';
+    // The agent's own default target must not hide the directory it is staged in.
+    effectiveConfig.agencyConfig = { executionTarget: 'auto' };
+    chatStore.pendingNewTopicDirectory = {
+      agentId: 'agent',
+      projectWorkingDirectoryId: 'dir-shared',
+    };
+    projectDirectories.current = [
+      {
+        deviceId: 'shared-device',
+        id: 'dir-shared',
+        path: '/root/auto-line/Auto-Line',
+        projectId: 'prj_1',
+      },
+    ];
+    globalStore.status.workingSidebarTab = 'files';
+
+    render(<AgentWorkingSidebar />);
+
+    expect(overviewProps.current).toMatchObject({
+      deviceId: 'shared-device',
+      environmentAvailable: true,
+      statusDeviceId: 'shared-device',
+      workingDirectory: '/root/auto-line/Auto-Line',
+    });
+    expect(screen.getByText('/root/auto-line/Auto-Line')).toBeInTheDocument();
+    expect(filesProps.current).toEqual({
+      deviceId: 'shared-device',
+      sandboxEphemeral: false,
+      workingDirectory: '/root/auto-line/Auto-Line',
+    });
+  });
+
+  it('shows the shared device card for an existing project topic', () => {
+    platform.isDesktop = false;
+    agentStore.activeAgentId = 'agent';
+    chatStore.activeTopicId = 'topic-1';
+    reviewState.workingDirectory = '/root/auto-line/Auto-Line';
+    effectiveConfig.agencyConfig = { boundDeviceId: 'shared-device', executionTarget: 'device' };
+
+    render(<AgentWorkingSidebar />);
+
+    expect(overviewProps.current).toMatchObject({
+      deviceId: 'shared-device',
+      environmentAvailable: true,
+      statusDeviceId: 'shared-device',
+      workingDirectory: '/root/auto-line/Auto-Line',
+    });
   });
 });
 

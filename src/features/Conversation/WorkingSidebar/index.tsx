@@ -39,13 +39,14 @@ import {
   getPullRequestState,
   PR_STATE_VISUAL,
 } from '@/features/AgentSidebar/Topic/List/Item/metaCardData';
+import { stagedProjectDirectoryIdSelector } from '@/features/ChatInput/ControlBar/useProjectTopicDirectory';
 import { useRepoType } from '@/features/ChatInput/ControlBar/useRepoType';
 import { getPortalViewWidth } from '@/features/Portal/portalWidth';
 import TopicCommentsSidebar from '@/features/Portal/TopicComments/Sidebar';
 import RightPanel from '@/features/RightPanel';
 import TopicPullRequestProbes from '@/features/TopicPullRequests/TopicPullRequestProbes';
 import { resolveTargetDeviceId } from '@/helpers/agentWorkingDirectory';
-import { resolveExecutionTarget } from '@/helpers/executionTarget';
+import { applyTopicDeviceBinding, resolveExecutionTarget } from '@/helpers/executionTarget';
 import { useIsGatewayModeEnabled } from '@/helpers/gatewayMode';
 import { getWorkingDirectoryPathString } from '@/helpers/workingDirectoryPath';
 import { useDeferredMount } from '@/hooks/useDeferredMount';
@@ -63,6 +64,7 @@ import { deviceSelectors, useDeviceStore } from '@/store/device';
 import { useElectronStore } from '@/store/electron';
 import { useGlobalStore } from '@/store/global';
 import { systemStatusSelectors } from '@/store/global/selectors';
+import { useProjectDirectories, useProjectDirectoryStore } from '@/store/projectWorkingDirectory';
 import { serverConfigSelectors, useServerConfigStore } from '@/store/serverConfig';
 import {
   PanelDensityContext,
@@ -286,11 +288,35 @@ const AgentWorkingSidebar = memo<AgentWorkingSidebarProps>(({ availableWidth }) 
   );
   const isHetero = useAgentStore(agentSelectors.isCurrentAgentHeterogeneous);
   // Match the folder picker: the runtime's implicit desktop/home cwd isn't a selected workspace.
-  const workingDirectory = useEffectiveWorkingDirectory(activeAgentId, { homeFallback: false });
+  const agentWorkingDirectory = useEffectiveWorkingDirectory(activeAgentId, {
+    homeFallback: false,
+  });
+  // A blank conversation a project's "+" staged in a folder pins that folder's
+  // device on first send (`resolveProjectDirectoryRun`), the same binding
+  // `applyTopicDeviceBinding` gives a topic; Overview reads its cwd and device now.
+  const stagedDirectoryId = useChatStore(stagedProjectDirectoryIdSelector(activeAgentId, topicId));
+  useProjectDirectoryStore((s) => s.useFetchDirectories)(undefined, !!stagedDirectoryId);
+  const stagedDirectory = useProjectDirectories().find((d) => d.id === stagedDirectoryId);
+  const stagedDeviceId = stagedDirectory?.deviceId ?? undefined;
+  const workingDirectory = stagedDirectory?.path || agentWorkingDirectory;
   // Effective target device for git ops — bound device for remote agents, this
   // machine otherwise. Resolved the same way WorkingDirectoryPicker / GitStatus do.
-  const { agencyConfig, workspaceScoped } = useEffectiveAgencyConfig(activeAgentId);
+  const { agencyConfig: baseAgencyConfig, workspaceScoped: baseWorkspaceScoped } =
+    useEffectiveAgencyConfig(activeAgentId);
   const currentDeviceId = useElectronStore((s) => s.gatewayDeviceInfo?.deviceId);
+  // A directory folder runs wherever the folder lives even when the agent's own
+  // default is `auto` (which `applyTopicDeviceBinding` would leave alone).
+  const stagedConfig =
+    stagedDeviceId && baseAgencyConfig?.executionTarget === 'auto'
+      ? { ...baseAgencyConfig, executionTarget: undefined }
+      : baseAgencyConfig;
+  const { agencyConfig, workspaceScoped } = stagedDeviceId
+    ? applyTopicDeviceBinding(
+        { agencyConfig: stagedConfig, workspaceScoped: baseWorkspaceScoped },
+        stagedDeviceId,
+        currentDeviceId,
+      )
+    : { agencyConfig: baseAgencyConfig, workspaceScoped: baseWorkspaceScoped };
   const targetDeviceId = resolveTargetDeviceId(agencyConfig, currentDeviceId, {
     workspaceScoped,
   });
