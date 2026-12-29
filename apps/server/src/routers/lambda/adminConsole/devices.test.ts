@@ -4,7 +4,14 @@ import { MANAGED_CLOUD_DEVICE_IDENTITY_SOURCE } from '@lobechat/types';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { getTestDB } from '@/database/core/getTestDB';
-import { agents, devices, users, workspaces } from '@/database/schemas';
+import {
+  agents,
+  devices,
+  environmentInstances,
+  environments,
+  users,
+  workspaces,
+} from '@/database/schemas';
 import type { LobeChatDatabase } from '@/database/type';
 
 import { collectPrincipals, probePrincipals, resolveOnlineStates, tallyOnline } from './devices';
@@ -147,6 +154,10 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  // Environments keep their owner with ON DELETE RESTRICT, and their instances
+  // keep the device row the same way — clear both before the users.
+  await serverDB.delete(environmentInstances);
+  await serverDB.delete(environments);
   await serverDB.delete(users);
 });
 
@@ -637,6 +648,52 @@ describe('admin device removal', () => {
     const result = await admin().listDevices();
     expect(result.memberTotal).toBe(3);
     expect(groupOf(result.items, 'bob-desktop').members).toHaveLength(1);
+  });
+
+  it('removes a workspace registration whose environment instances are pinned on it', async () => {
+    const row = await serverDB.query.devices.findFirst({
+      where: (table, { eq }) => eq(table.deviceId, 'ws-shared'),
+    });
+    const [environment] = await serverDB
+      .insert(environments)
+      .values({ configuration: {}, name: 'Shared box', userId: ids.bob, workspaceId: ws })
+      .returning();
+    await serverDB.insert(environmentInstances).values({
+      configurationSnapshot: {},
+      deviceId: row!.id,
+      environmentId: environment.id,
+      kind: 'device',
+      name: 'Folder',
+      workingDirectory: '/srv/project',
+    });
+
+    await expect(admin().removeDevice({ deviceId: 'ws-shared', workspaceId: ws })).resolves.toEqual(
+      { success: true },
+    );
+    expect(await serverDB.select().from(environmentInstances)).toEqual([]);
+  });
+
+  it('removes a personal registration whose environment instances are pinned on it', async () => {
+    const row = await serverDB.query.devices.findFirst({
+      where: (table, { eq }) => eq(table.deviceId, 'bob-desktop'),
+    });
+    const [environment] = await serverDB
+      .insert(environments)
+      .values({ configuration: {}, name: 'Bob box', userId: ids.bob })
+      .returning();
+    await serverDB.insert(environmentInstances).values({
+      configurationSnapshot: {},
+      deviceId: row!.id,
+      environmentId: environment.id,
+      kind: 'device',
+      name: 'Folder',
+      workingDirectory: '/home/bob/project',
+    });
+
+    await expect(
+      admin().removeDevice({ deviceId: 'bob-desktop', ownerId: ids.bob }),
+    ).resolves.toEqual({ success: true });
+    expect(await serverDB.select().from(environmentInstances)).toEqual([]);
   });
 
   it('does not disconnect or remove a device bound to a fixed agent', async () => {

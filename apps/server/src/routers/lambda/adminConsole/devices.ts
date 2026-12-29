@@ -18,6 +18,7 @@ import { z } from 'zod';
 
 import { adminProcedure } from '@/business/server/adminConsole/permissions';
 import { DeviceModel } from '@/database/models/device';
+import { DeviceDeletionRepository } from '@/database/repositories/deviceDeletion';
 import {
   type DeviceAttachment,
   deviceGateway,
@@ -366,8 +367,13 @@ export const adminDeviceProcedures = {
     }
 
     if (!workspaceId) {
-      const model = new DeviceModel(ctx.serverDB, ownerId!);
-      const removed = await model.delete(deviceId);
+      // The deletion repository clears the environment instances bound to the
+      // device first: their FK is ON DELETE RESTRICT, so a plain delete fails
+      // whenever someone pinned a project folder on this machine.
+      const removed = await new DeviceDeletionRepository(
+        ctx.serverDB,
+        ownerId!,
+      ).deletePersonalDevice(deviceId);
       if (!removed.length) throw new TRPCError({ code: 'NOT_FOUND', message: 'DEVICE_NOT_FOUND' });
       await reportManagedDevicesRemoved(removed);
       return { success: true as const };
@@ -403,7 +409,11 @@ export const adminDeviceProcedures = {
         }
       }
     }
-    const removed = await model.deleteWorkspaceDevice(deviceId);
+    const removed = await new DeviceDeletionRepository(
+      ctx.serverDB,
+      row.userId,
+      workspaceId,
+    ).deleteWorkspaceDevice(deviceId);
     if (!removed?.length) throw new TRPCError({ code: 'NOT_FOUND', message: 'DEVICE_NOT_FOUND' });
     await reportManagedDevicesRemoved(removed);
     return { success: true as const };

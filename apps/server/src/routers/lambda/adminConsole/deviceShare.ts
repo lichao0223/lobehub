@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { adminProcedure } from '@/business/server/adminConsole/permissions';
 import { DeviceModel } from '@/database/models/device';
 import { WorkspaceModel } from '@/database/models/workspace';
+import { DeviceDeletionRepository } from '@/database/repositories/deviceDeletion';
 import { signWorkspaceDeviceToken } from '@/libs/trpc/utils/internalJwt';
 import { deviceGateway } from '@/server/services/deviceGateway';
 
@@ -159,7 +160,13 @@ export const adminDeviceShareProcedures = {
       userId: input.ownerId,
       workspaceId: input.workspaceId,
     });
-    await ctx.adminModel.deleteWorkspaceDeviceRow(input.workspaceId, share.deviceId);
+    // Clears the environment instances bound to the share row first — their
+    // FK is ON DELETE RESTRICT and a plain row delete would fail on it.
+    await new DeviceDeletionRepository(
+      ctx.serverDB,
+      input.ownerId,
+      input.workspaceId,
+    ).deleteWorkspaceDevice(share.deviceId);
 
     return { success: true as const };
   }),

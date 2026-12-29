@@ -3,7 +3,7 @@ import { eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { getTestDB } from '@/database/core/getTestDB';
-import { devices, users, workspaces } from '@/database/schemas';
+import { devices, environmentInstances, environments, users, workspaces } from '@/database/schemas';
 import type { LobeChatDatabase } from '@/database/type';
 
 import { adminConsoleRouter } from './index';
@@ -74,6 +74,8 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  await serverDB.delete(environmentInstances);
+  await serverDB.delete(environments);
   await serverDB.delete(users);
   await serverDB.delete(workspaces);
 });
@@ -145,6 +147,32 @@ describe('admin device shares', () => {
       expect.objectContaining({ deviceId: 'workspace-hash', workspaceId: ids.workspace }),
     );
     expect(await shareRow()).toBeUndefined();
+  });
+
+  it('revokes a console share whose environment instances are pinned on it', async () => {
+    await caller().shareDeviceToWorkspace(target);
+    const row = await shareRow();
+    const [environment] = await serverDB
+      .insert(environments)
+      .values({
+        configuration: {},
+        name: 'Shared box',
+        userId: ids.alice,
+        workspaceId: ids.workspace,
+      })
+      .returning();
+    await serverDB.insert(environmentInstances).values({
+      configurationSnapshot: {},
+      deviceId: row!.id,
+      environmentId: environment.id,
+      kind: 'device',
+      name: 'Folder',
+      workingDirectory: '/srv/project',
+    });
+
+    await expect(caller().revokeDeviceShare(target)).resolves.toEqual({ success: true });
+    expect(await shareRow()).toBeUndefined();
+    expect(await serverDB.select().from(environmentInstances)).toEqual([]);
   });
 
   it('never revokes a share it does not own', async () => {
