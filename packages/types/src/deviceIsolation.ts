@@ -46,6 +46,14 @@ export const requiresIsolatedWorktree = (
  * repository: a linked worktree the app (or the user) selected. Only such a
  * checkout may back a run on a machine {@link requiresIsolatedWorktree}
  * covers.
+ *
+ * `isWorktree` is only stamped by the newer writers (the first-send worktree,
+ * the shell side-effect hooks). A worktree picked by hand from the branch menu
+ * records just `activeWorktree`, so a distinct `activeWorktree` is evidence
+ * enough — the same fallback the client's `isWorktreeCheckout` applies.
  */
-export const isIsolatedWorktreeCheckout = (config: WorkingDirConfig | null | undefined): boolean =>
-  !!config?.git?.isWorktree && !!config.git.activeWorktree;
+export const isIsolatedWorktreeCheckout = (config: WorkingDirConfig | null | undefined): boolean => {
+  const git = config?.git;
+  if (!git?.activeWorktree) return false;
+  return git.isWorktree === true || git.activeWorktree !== config?.path;
+};

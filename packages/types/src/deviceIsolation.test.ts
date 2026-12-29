@@ -45,9 +45,23 @@ describe('isIsolatedWorktreeCheckout', () => {
     ).toBe(true);
   });
 
+  it('accepts a worktree picked by hand, which records no isWorktree flag', () => {
+    // The branch menu's "new worktree" writes `activeWorktree` only; a distinct
+    // path is the same evidence the client's `isWorktreeCheckout` reads.
+    expect(
+      isIsolatedWorktreeCheckout({
+        git: { activeWorktree: '/home/me/.lobehub/worktrees/repo-1/fix', branch: 'lobehub/fix' },
+        path: '/repo',
+      }),
+    ).toBe(true);
+  });
+
   it('rejects the source checkout, a bare branch and a missing config', () => {
     expect(isIsolatedWorktreeCheckout({ git: { isWorktree: false }, path: '/repo' })).toBe(false);
     expect(isIsolatedWorktreeCheckout({ git: { branch: 'main' }, path: '/repo' })).toBe(false);
+    expect(
+      isIsolatedWorktreeCheckout({ git: { activeWorktree: '/repo' }, path: '/repo' }),
+    ).toBe(false);
     expect(isIsolatedWorktreeCheckout({ path: '/repo' })).toBe(false);
     expect(isIsolatedWorktreeCheckout(undefined)).toBe(false);
   });

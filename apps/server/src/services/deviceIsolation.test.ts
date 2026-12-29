@@ -79,6 +79,22 @@ describe('assertSharedDeviceIsolation', () => {
     expect(mocks.findResolvableByDeviceId).not.toHaveBeenCalled();
   });
 
+  it('lets a worktree picked by hand through, which records no isWorktree flag', async () => {
+    // Switching an existing conversation into a worktree from the branch menu
+    // writes `activeWorktree` without `isWorktree`; without this the topic would
+    // stay refused on the shared machine after the switch.
+    await expect(
+      assertSharedDeviceIsolation(deps, {
+        deviceId: 'dev-shared',
+        workingDirectoryConfig: {
+          git: { activeWorktree: '/home/me/.lobehub/worktrees/repo-1/fix', branch: 'lobehub/fix' },
+          path: '/repo',
+        },
+      }),
+    ).resolves.toBeUndefined();
+    expect(mocks.findResolvableByDeviceId).not.toHaveBeenCalled();
+  });
+
   it('leaves a personal or private-enrollment device on the member preference', async () => {
     mocks.findResolvableByDeviceId.mockResolvedValue({ shareOrigin: null, workspaceId: null });
     await expect(
