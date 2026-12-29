@@ -25,7 +25,7 @@ import { useTranslation } from 'react-i18next';
 
 import MaxTokenSlider from '@/components/MaxTokenSlider';
 import ReasoningEffortSettingsField from '@/components/ReasoningEffortSettingsField';
-import ExtendParamsField from './ExtendParamsField';
+import ExtendParamsSelect from '@/features/Settings/provider/features/ModelList/CreateNewModelModal/ExtendParamsSelect';
 
 import { KNOWN_MODEL_FAMILIES } from './modelFamilies';
 import {
@@ -289,10 +289,8 @@ export const ModelForm = ({ model, existingIds, onSave, onRemove }: ModelFormOpt
               />
             </Form.Field>
 
-            <Form.Field
-              extra={t('modelService.edit.reasoningEffortDesc')}
-              label={t('modelService.edit.reasoningEffort')}
-            >
+            {/* The shared block renders its own heading and note, so mount it bare. */}
+            <Form.Field bare>
               <ReasoningEffortSettingsField value={reasoningEffort} onChange={setReasoningEffort} />
             </Form.Field>
           </>
@@ -307,7 +305,8 @@ export const ModelForm = ({ model, existingIds, onSave, onRemove }: ModelFormOpt
               ns: 'modelProvider',
             })}
           >
-            <ExtendParamsField
+            <ExtendParamsSelect
+              model={id}
               value={extendParams}
               onChange={(value) => setExtendParams(value.length > 0 ? value : undefined)}
             />

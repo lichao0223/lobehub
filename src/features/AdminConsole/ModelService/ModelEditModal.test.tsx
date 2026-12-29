@@ -142,6 +142,26 @@ describe('ModelEditModal', () => {
     );
   });
 
+  it('mounts the shared reasoning-effort block once instead of adding its own heading', () => {
+    renderForm(chatModel);
+
+    expect(
+      screen.getAllByText('providerModels.item.modelConfig.reasoningEffort.title'),
+    ).toHaveLength(1);
+    expect(screen.queryByText('modelService.edit.reasoningEffort')).not.toBeInTheDocument();
+  });
+
+  it('labels the stored extend-param default with the shared preview metadata', () => {
+    renderForm({
+      ...chatModel,
+      settings: { extendParams: ['disableContextCaching'] },
+    });
+
+    // The 「(Claude)」 suffix comes from ExtendParamsSelect's preview metadata,
+    // the same label the personal custom-model dialog renders.
+    expect(screen.getAllByText('disableContextCaching (Claude)').length).toBeGreaterThan(0);
+  });
+
   it('offers the extend-param default on a chat row, but not on a generation row', () => {
     const chat = renderForm(chatModel);
     expect(

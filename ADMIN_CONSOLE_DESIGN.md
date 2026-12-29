@@ -853,6 +853,12 @@ P1 只交付用户管理：`/admin` 用户列表、搜索、详情、禁用 / �
 - **删掉的文案**：`modelService.edit.{context,contextPlaceholder,capabilities}` 三项不再使用，从 default /en-US/zh-CN 三处同步移除。
 - **测试**：`ModelService/ModelEditModal.test.tsx` 4 项（滑块、逐条能力 + 说明、生成类不显示聊天控件、勾选后保存带上能力）。
 
+#### 编辑模型弹窗扩展参数对齐 + 推理强度标题去重（2026-12-29）
+
+- **扩展参数**：编辑弹窗原先用本地 `ExtendParamsField`（只有标题的普通多选），与个人端「自定义模型配置」的 `ExtendParamsSelect`（标题 / 说明 / 参数标签 / 只读控件预览浮层，且按 `model` 过滤不适用的参数）观感不一致。改为直接复用 `ExtendParamsSelect` 并传 `model={id}`，删除 `ExtendParamsField.tsx`；`extendParamsOptions.ts` 的注释同步说明两处共用。
+- **推理强度**：`ReasoningEffortSettingsField` 自带标题与说明，管理台再包一层带 `label` / `extra` 的 `Form.Field` 会出现两个「推理强度」。改为 `Form.Field bare` 裸挂载，删除不再使用的 `modelService.edit.reasoningEffort`、`modelService.edit.reasoningEffortDesc`（default / en-US / zh-CN 三处同步）。
+- **测试**：`ModelEditModal.test.tsx` 补 2 项回归（共享推理强度块标题只渲染一次且无管理台旧标题；已存扩展参数按共享预览元数据渲染标签），12/12 通过；`ExtendParamsSelect.test.tsx` 5/5 通过。
+
 #### P2-6 用户侧联调与真实验收（2026-11-24）
 
 环境：本地真实运行分支 `feat/admin-console-p2`（Next 16 + Vite SPA + Postgres/Redis + 本地 QStash），测试用户为新注册普通账号，Tellhow 上游是本地 OpenAI 兼容网关（`/v1/models` + `/v1/chat/completions`）。

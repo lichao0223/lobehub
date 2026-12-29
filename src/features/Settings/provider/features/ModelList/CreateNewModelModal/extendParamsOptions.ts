@@ -1,9 +1,8 @@
 import { type ExtendParamsType } from 'model-bank';
 
-// Shared by the personal custom-model dialog (with preview popovers) and the
-// admin console's model-service form (a plain multi-select). Kept in a
-// dependency-free module so the console does not load the preview controls'
-// ModelSwitchPanel / chat-store imports just for the key list.
+// Shared by the personal custom-model dialog and the admin console's
+// model-service form: both render the list through ExtendParamsSelect, so the
+// keys, hints and preview metadata live in one place.
 export type ExtendParamsOption = {
   hintKey: string;
   key: ExtendParamsType;

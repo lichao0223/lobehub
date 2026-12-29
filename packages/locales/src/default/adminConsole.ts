@@ -457,9 +457,6 @@ export default {
   'modelService.edit.familyDesc':
     'Tag a DeepSeek-family model served by a non-official provider: filling deepseek unlocks DeepSeek-specific optimizations such as thinking replay, tool anchoring and prompt caching. Leave blank to infer from the model id.',
   'modelService.edit.familyPlaceholder': 'e.g. deepseek',
-  'modelService.edit.reasoningEffort': 'Reasoning effort',
-  'modelService.edit.reasoningEffortDesc':
-    'Declare the effort levels this model accepts; users pick one in chat. Leave every level unchecked to hide the control.',
   'modelService.edit.open': 'Open to everyone',
   'modelService.edit.openDesc':
     'Only affects user-side visibility; writes nothing into user settings.',
