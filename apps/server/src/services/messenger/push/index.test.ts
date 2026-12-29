@@ -36,7 +36,10 @@ vi.mock('@/server/services/messenger/wechatPush', () => ({
 
 const serverDB = { kind: 'db' } as unknown as LobeChatDatabase;
 
-const buildLink = (platform: 'discord' | 'linq' | 'slack' | 'telegram', tenantId = '') => ({
+const buildLink = (
+  platform: 'discord' | 'linq' | 'slack' | 'telegram' | 'yufeng',
+  tenantId = '',
+) => ({
   id: `link-${platform}-${tenantId}`,
   platform,
   platformUserId: `${platform}-user`,
@@ -71,7 +74,14 @@ afterEach(() => {
 
 describe('messenger proactive push', () => {
   it('exposes every currently supported System Bot platform', () => {
-    expect(MESSENGER_PUSH_PLATFORMS).toEqual(['telegram', 'slack', 'discord', 'wechat', 'linq']);
+    expect(MESSENGER_PUSH_PLATFORMS).toEqual([
+      'telegram',
+      'slack',
+      'discord',
+      'wechat',
+      'linq',
+      'yufeng',
+    ]);
   });
 
   it.each([
@@ -79,6 +89,7 @@ describe('messenger proactive push', () => {
     ['discord', 'discord:singleton'],
     ['slack', 'slack:T_ACME'],
     ['linq', 'linq:singleton'],
+    ['yufeng', 'yufeng:singleton'],
   ] as const)(
     'sends an always-available %s DM with the resolved installation',
     async (platform, key) => {

@@ -32,6 +32,7 @@ const mocks = vi.hoisted(() => ({
   sendSlackAttachments: vi.fn(),
   sendTelegramAttachments: vi.fn(),
   sendTelegramMessage: vi.fn(),
+  sendYufengMessage: vi.fn(),
 }));
 
 vi.mock('@/server/services/bot/platforms/telegram/api', () => ({
@@ -65,6 +66,12 @@ vi.mock('@/server/services/bot/platforms/slack/api', () => ({
 
 vi.mock('@/server/services/bot/platforms/slack/sendAttachments', () => ({
   sendSlackAttachments: mocks.sendSlackAttachments,
+}));
+
+vi.mock('@/server/services/bot/platforms/yufeng/api', () => ({
+  YufengApi: class {
+    sendMessage = mocks.sendYufengMessage;
+  },
 }));
 
 const { sendOutboundDirectMessage } = await import('./outbound');
@@ -121,6 +128,49 @@ describe('sendOutboundDirectMessage', () => {
     });
 
     expect(mocks.postMessage).toHaveBeenCalledWith('U-slack', 'hello');
+  });
+
+  it('sends a Yufeng B4 text message with HTML escaped', async () => {
+    await sendOutboundDirectMessage({
+      content: 'Deploy <done> & ready',
+      credentials: creds('yufeng'),
+      platformUserId: '20001',
+    });
+
+    expect(mocks.sendYufengMessage).toHaveBeenCalledWith(
+      '20001',
+      'Deploy &lt;done&gt; &amp; ready',
+    );
+  });
+
+  it('warns and ignores Yufeng attachments, still sending the text leg', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+    await sendOutboundDirectMessage({
+      attachments: [fileAttachment],
+      content: 'see attached',
+      credentials: creds('yufeng'),
+      platformUserId: '20001',
+    });
+
+    expect(mocks.sendYufengMessage).toHaveBeenCalledWith('20001', 'see attached');
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('yufeng: ignoring 1 attachment'));
+    warn.mockRestore();
+  });
+
+  // v6 phase 1 has no media surface, so an attachment-only push cannot land.
+  it('throws for a Yufeng push with attachments and no text', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+    await expect(
+      sendOutboundDirectMessage({
+        attachments: [fileAttachment],
+        credentials: creds('yufeng'),
+        platformUserId: '20001',
+      }),
+    ).rejects.toThrow('requires text content');
+    expect(mocks.sendYufengMessage).not.toHaveBeenCalled();
+    warn.mockRestore();
   });
 
   // WeChat is windowed and never reaches this module — `sendMessengerPush`

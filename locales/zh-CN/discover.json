@@ -37,6 +37,7 @@
   "apps.summary.channel.slack": "在私信或频道中与 Agent 对话",
   "apps.summary.channel.telegram": "选择回复消息的 Agent",
   "apps.summary.channel.wechat": "扫码开始私聊",
+  "apps.summary.channel.yufeng": "在御风 IM 中与 Agent 对话",
   "apps.summary.tool.airtable": "查找和更新记录",
   "apps.summary.tool.cal-com": "查看空闲时段，预约会议",
   "apps.summary.tool.clickup": "创建任务，跟踪项目进度",

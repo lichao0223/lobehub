@@ -11,6 +11,7 @@ export { MessengerDiscordBinder } from './platforms/discord';
 export { MessengerSlackBinder } from './platforms/slack';
 export { MessengerTelegramBinder } from './platforms/telegram';
 export { MessengerWechatBinder } from './platforms/wechat';
+export { MessengerYufengBinder } from './platforms/yufeng';
 export type { MessengerPlatformBinder } from './types';
 export {
   acquireWechatQrFinalizeLock,

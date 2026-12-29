@@ -7,9 +7,12 @@ import {
   type DecryptedSystemBotProvider,
   SystemBotProviderModel,
 } from '@/database/models/systemBotProvider';
+import { appEnv } from '@/envs/app';
 import { gatewayEnv } from '@/envs/gateway';
 import { redisEnv } from '@/envs/redis';
 import { KeyVaultsGateKeeper } from '@/server/modules/KeyVaultsEncrypt';
+import { YufengApi } from '@/server/services/bot/platforms/yufeng/api';
+import { resolveYufengSecretToken } from '@/server/services/bot/platforms/yufeng/helpers';
 import {
   isAnyMessageGatewayEnabled,
   isMessageGatewayHostConfigured,
@@ -50,7 +53,7 @@ export const getMessengerConfig = () => {
 
 export const messengerEnv = getMessengerConfig();
 
-export type MessengerPlatform = 'telegram' | 'slack' | 'discord' | 'wechat' | 'linq';
+export type MessengerPlatform = 'telegram' | 'slack' | 'discord' | 'wechat' | 'linq' | 'yufeng';
 
 export interface MessengerTelegramConfig {
   botToken: string;
@@ -100,6 +103,12 @@ export interface MessengerLinqConfig {
   numbers: string[];
   /** Standard Webhooks signing secret (`whsec_…`) of the account-level webhook. */
   webhookSecret: string;
+}
+
+/** Yufeng IM System Bot — one deployment-level bot over the native v6 protocol. */
+export interface MessengerYufengConfig {
+  botId: string;
+  botToken: string;
 }
 
 /** Accept the pool as a JSON array or a comma / whitespace separated string. */
@@ -249,6 +258,58 @@ export const getMessengerLinqConfig = async (): Promise<MessengerLinqConfig | nu
   });
 };
 
+const YUFENG_WEBHOOK_PATH = '/api/agent/messenger/webhooks/yufeng';
+/** Failed B2 registrations retry at most once per minute per process. */
+const YUFENG_WEBHOOK_RETRY_MS = 60_000;
+
+const yufengWebhookState = new Map<string, { attemptedAt: number; registered: boolean }>();
+
+/**
+ * Register (B2) the Messenger webhook with the Yufeng gateway the first time
+ * its credentials resolve in this process. Fire-and-forget: a gateway hiccup
+ * must never block a config read. Successful registrations are final (B2 is
+ * idempotent); failures are throttled to one attempt per minute.
+ */
+const triggerYufengWebhookRegistration = (config: MessengerYufengConfig): void => {
+  const appUrl = appEnv.APP_URL?.trim().replace(/\/$/, '');
+  if (!appUrl) {
+    log('yufeng webhook registration skipped: APP_URL not set');
+    return;
+  }
+
+  const stateKey = `${config.botId}:${config.botToken}`;
+  const now = Date.now();
+  const state = yufengWebhookState.get(stateKey);
+  if (state && (state.registered || now - state.attemptedAt < YUFENG_WEBHOOK_RETRY_MS)) return;
+
+  yufengWebhookState.set(stateKey, { attemptedAt: now, registered: false });
+  void new YufengApi(config.botToken)
+    .setWebhook(`${appUrl}${YUFENG_WEBHOOK_PATH}`, resolveYufengSecretToken(config.botToken))
+    .then(() => {
+      yufengWebhookState.set(stateKey, { attemptedAt: Date.now(), registered: true });
+      log('yufeng webhook registered: %s%s', appUrl, YUFENG_WEBHOOK_PATH);
+    })
+    .catch((error: unknown) => {
+      log(
+        'yufeng webhook registration failed, retry after %dms: %O',
+        YUFENG_WEBHOOK_RETRY_MS,
+        error,
+      );
+    });
+};
+
+export const getMessengerYufengConfig = async (): Promise<MessengerYufengConfig | null> => {
+  const config = await fetchAndCache<MessengerYufengConfig>('yufeng', (row) => {
+    const c = row.credentials as Partial<Record<'botId' | 'botToken', string>>;
+    const botId = row.applicationId || c.botId;
+    if (!botId || !c.botToken) return null;
+    return { botId, botToken: c.botToken };
+  });
+
+  if (config) triggerYufengWebhookRegistration(config);
+  return config;
+};
+
 export const isMessengerPlatformEnabled = async (platform: MessengerPlatform): Promise<boolean> => {
   switch (platform) {
     case 'telegram': {
@@ -266,6 +327,9 @@ export const isMessengerPlatformEnabled = async (platform: MessengerPlatform): P
     case 'linq': {
       return !!(await getMessengerLinqConfig());
     }
+    case 'yufeng': {
+      return !!(await getMessengerYufengConfig());
+    }
     default: {
       return false;
     }
@@ -273,7 +337,7 @@ export const isMessengerPlatformEnabled = async (platform: MessengerPlatform): P
 };
 
 export const getEnabledMessengerPlatforms = async (): Promise<MessengerPlatform[]> => {
-  const platforms = ['telegram', 'slack', 'discord', 'wechat', 'linq'] as const;
+  const platforms = ['telegram', 'slack', 'discord', 'wechat', 'linq', 'yufeng'] as const;
   const checks = await Promise.all(
     platforms.map(async (p) => ((await isMessengerPlatformEnabled(p)) ? p : null)),
   );

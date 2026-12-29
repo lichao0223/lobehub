@@ -33,11 +33,13 @@ const {
   mockInitWithEnvKey,
   mockInvalidateMessengerBot,
   mockIsMessengerPlatformEnabled,
+  mockIssueLinkToken,
   mockListAccountLinks,
   mockListUserWorkspaces,
   mockListByInstallerUserId,
   mockMarkRevoked,
   mockNotifyTelegramLinkSuccess,
+  mockNotifyYufengLinkSuccess,
   mockPeekWechatQrSession,
   mockPeekConsumedLinkToken,
   mockPeekLinkToken,
@@ -71,11 +73,13 @@ const {
   mockInitWithEnvKey: vi.fn(),
   mockInvalidateMessengerBot: vi.fn(),
   mockIsMessengerPlatformEnabled: vi.fn(),
+  mockIssueLinkToken: vi.fn(),
   mockListAccountLinks: vi.fn(),
   mockListUserWorkspaces: vi.fn(),
   mockListByInstallerUserId: vi.fn(),
   mockMarkRevoked: vi.fn(),
   mockNotifyTelegramLinkSuccess: vi.fn(),
+  mockNotifyYufengLinkSuccess: vi.fn(),
   mockPeekWechatQrSession: vi.fn(),
   mockPeekConsumedLinkToken: vi.fn(),
   mockPeekLinkToken: vi.fn(),
@@ -180,6 +184,7 @@ vi.mock('@/server/services/messenger', () => ({
   consumeLinkToken: mockConsumeLinkToken,
   consumeWechatQrSession: mockConsumeWechatQrSession,
   getMessengerRouter: () => ({ invalidateBot: mockInvalidateMessengerBot }),
+  issueLinkToken: mockIssueLinkToken,
   MessengerDiscordBinder: vi.fn(),
   messengerPlatformRegistry: {
     listSerializedPlatforms: vi.fn().mockReturnValue([]),
@@ -188,6 +193,11 @@ vi.mock('@/server/services/messenger', () => ({
   MessengerTelegramBinder: vi.fn().mockImplementation(function () {
     return {
       notifyLinkSuccess: mockNotifyTelegramLinkSuccess,
+    };
+  }),
+  MessengerYufengBinder: vi.fn().mockImplementation(function () {
+    return {
+      notifyLinkSuccess: mockNotifyYufengLinkSuccess,
     };
   }),
   peekWechatQrSession: mockPeekWechatQrSession,
@@ -854,6 +864,50 @@ describe('messengerRouter.confirmLink', () => {
     });
   });
 
+  it('notifies the Yufeng binder after a successful link', async () => {
+    const selectBuilder = createSelectBuilder([
+      { id: 'agent-1', title: 'Agent 1', userId: 'user-1', workspaceId: null },
+    ]);
+    const serverDB = {
+      select: vi.fn(function () {
+        return selectBuilder;
+      }),
+    };
+    const linkPayload = {
+      platform: 'yufeng',
+      platformUserId: '20001',
+      platformUsername: 'lichao',
+      tenantId: '',
+    };
+
+    mockGetServerDB.mockResolvedValue(serverDB);
+    mockPeekLinkToken.mockResolvedValue(linkPayload);
+    mockFindByPlatformUser.mockResolvedValue(undefined);
+    mockFindByPlatform.mockResolvedValue(undefined);
+    mockConsumeLinkToken.mockResolvedValue(linkPayload);
+    mockUpsertForPlatform.mockResolvedValue({ id: 'link-yufeng' });
+
+    const caller = createCaller(await createContextInner({ userId: 'user-1' }));
+    const result = await caller.confirmLink({ initialAgentId: 'agent-1', randomId: 'rand-1234' });
+
+    expect(result).toEqual({ data: { id: 'link-yufeng' }, success: true });
+    expect(mockUpsertForPlatform).toHaveBeenCalledWith({
+      activeAgentId: 'agent-1',
+      platform: 'yufeng',
+      platformUserId: '20001',
+      platformUsername: 'lichao',
+      tenantId: '',
+      workspaceId: null,
+    });
+    await vi.waitFor(() =>
+      expect(mockNotifyYufengLinkSuccess).toHaveBeenCalledWith({
+        activeAgentName: 'Agent 1',
+        platformUserId: '20001',
+        tenantId: '',
+      }),
+    );
+  });
+
   it('blocks binding a workspace agent when workspace feature is disabled', async () => {
     const selectBuilder = createSelectBuilder([
       {
@@ -1034,5 +1088,35 @@ describe('messengerRouter.sendMessengerPush', () => {
   it('requires either content or attachments', async () => {
     await expect((await caller()).sendMessengerPush({ platform: 'telegram' })).rejects.toThrow();
     expect(mockSendMessengerPush).not.toHaveBeenCalled();
+  });
+});
+
+describe('messengerRouter.yufeng platform enum', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockGetServerDB.mockResolvedValue({ kind: 'server-db' });
+    mockIsMessengerPlatformEnabled.mockResolvedValue(true);
+  });
+
+  const caller = async () => createCaller(await createContextInner({ userId: 'user-1' }));
+
+  it('accepts yufeng in createLinkToken', async () => {
+    mockIssueLinkToken.mockResolvedValue('rand-yf-1234');
+
+    const result = await (await caller()).createLinkToken({ platform: 'yufeng' });
+
+    expect(result).toEqual({ platform: 'yufeng', randomId: 'rand-yf-1234' });
+    expect(mockIssueLinkToken).toHaveBeenCalledWith({
+      platform: 'yufeng',
+      platformUserId: 'web-pending:user-1',
+      platformUsername: undefined,
+    });
+  });
+
+  it('accepts yufeng in getMyLink', async () => {
+    mockFindByPlatform.mockResolvedValue(undefined);
+
+    await expect((await caller()).getMyLink({ platform: 'yufeng' })).resolves.toBeNull();
+    expect(mockFindByPlatform).toHaveBeenCalledWith('yufeng', undefined);
   });
 });

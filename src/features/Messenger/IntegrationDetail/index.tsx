@@ -8,6 +8,7 @@ import LinqDetail from './Linq';
 import SlackDetail from './Slack';
 import TelegramDetail from './Telegram';
 import WechatDetail from './Wechat';
+import YufengDetail from './Yufeng';
 
 interface IntegrationDetailProps {
   access?: {
@@ -39,6 +40,9 @@ const IntegrationDetail = memo<IntegrationDetailProps>(({ platform, ...rest }) =
     }
     case 'linq': {
       return <LinqDetail {...rest} />;
+    }
+    case 'yufeng': {
+      return <YufengDetail {...rest} />;
     }
   }
 });

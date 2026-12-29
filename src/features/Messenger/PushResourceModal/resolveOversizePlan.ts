@@ -1,3 +1,4 @@
+import type { MessengerAttachmentBudget } from '@lobechat/const';
 import {
   MESSENGER_ATTACHMENT_BUDGETS,
   MESSENGER_MAX_COMPRESSION_SOURCE_BYTES,
@@ -5,6 +6,10 @@ import {
 
 import type { MessengerPlatform } from '../constants';
 import type { MessengerAttachmentType } from './resolveAttachmentType';
+
+/** Yufeng v6 phase 1 has no media surface, so it is absent from the budget table. */
+const BUDGETS: Partial<Record<MessengerPlatform, MessengerAttachmentBudget>> =
+  MESSENGER_ATTACHMENT_BUDGETS;
 
 export interface OversizePlan {
   /** The byte cap this attachment is measured against, for the copy. */
@@ -21,6 +26,12 @@ export interface OversizePlan {
   offersChoice: boolean;
   /** Whether the attachment is over its platform budget at all. */
   oversize: boolean;
+  /**
+   * The platform accepts no attachments at all (no budget entry — e.g. Yufeng
+   * v6 phase 1). The server drops the file, so the modal must say so instead
+   * of quoting a 0-byte limit or a download-link fallback.
+   */
+  unsupported: boolean;
 }
 
 /**
@@ -38,12 +49,13 @@ export const resolveOversizePlan = ({
   platform: MessengerPlatform;
   size?: number;
 }): OversizePlan => {
-  const budget = MESSENGER_ATTACHMENT_BUDGETS[platform];
+  const budget = BUDGETS[platform];
+  if (!budget) return { limit: 0, offersChoice: false, oversize: true, unsupported: true };
   const limit = attachmentType === 'image' ? budget.imageMaxBytes : budget.fileMaxBytes;
 
   // An unmeasured attachment promises nothing: the server applies the same
   // budget on send, but there is no size here to state a consequence from.
-  if (!size) return { limit, offersChoice: false, oversize: false };
+  if (!size) return { limit, offersChoice: false, oversize: false, unsupported: false };
 
   const oversize = size > limit;
   return {
@@ -51,5 +63,6 @@ export const resolveOversizePlan = ({
     offersChoice:
       oversize && attachmentType === 'image' && size <= MESSENGER_MAX_COMPRESSION_SOURCE_BYTES,
     oversize,
+    unsupported: false,
   };
 };

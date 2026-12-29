@@ -20,6 +20,8 @@ import { sendSlackAttachments } from '@/server/services/bot/platforms/slack/send
 import { TelegramApi } from '@/server/services/bot/platforms/telegram/api';
 import { sendTelegramAttachments } from '@/server/services/bot/platforms/telegram/sendAttachments';
 import type { BotMessageAttachment } from '@/server/services/bot/platforms/types';
+import { YufengApi } from '@/server/services/bot/platforms/yufeng/api';
+import { escapeHTML as escapeYufengHtml } from '@/server/services/bot/platforms/yufeng/markdownToHTML';
 
 import type { InstallationCredentials } from './installations/types';
 import { createLinqApi } from './platforms/linq/client';
@@ -192,6 +194,19 @@ export const sendOutboundDirectMessage = async (params: {
       }
       for (const message of linkMessages)
         await api.sendToHandle({ handle: platformUserId, text: message });
+      return;
+    }
+    case 'yufeng': {
+      // v6 phase 1 exposes B4 text only — no media surface in the protocol.
+      // Drop attachments with one warning instead of failing the text leg.
+      if (files?.length)
+        console.warn(
+          `[messenger:outbound] yufeng: ignoring ${files.length} attachment(s) — Yufeng v6 phase 1 has no media support`,
+        );
+      if (!text) throw new Error('Yufeng outbound direct message requires text content');
+      // ponytail: v6 phase-1 private chats use the user id as the chat id
+      // (protocol-spec A2 example), same assumption as the binder.
+      await new YufengApi(botToken).sendMessage(platformUserId, escapeYufengHtml(text));
       return;
     }
     default: {

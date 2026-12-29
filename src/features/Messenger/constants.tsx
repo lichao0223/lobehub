@@ -1,4 +1,4 @@
-import { Discord, IMessage, Slack, Telegram, WeChat } from '@lobehub/ui/icons';
+import { CreateBotIcon, Discord, IMessage, Slack, Telegram, WeChat } from '@lobehub/ui/icons';
 import type { ReactNode } from 'react';
 
 import type { MessengerPlatform } from './platforms';
@@ -11,6 +11,7 @@ export const PLATFORM_TAB_ICONS: Record<MessengerPlatform, ReactNode> = {
   slack: <Slack.Color size="1em" />,
   telegram: <Telegram.Color size="1em" />,
   wechat: <WeChat.Color size="1em" />,
+  yufeng: <CreateBotIcon size="1em" />,
 };
 
 export const PlatformAvatar = ({
@@ -24,6 +25,7 @@ export const PlatformAvatar = ({
   if (platform === 'discord') return <Discord.Avatar size={size} />;
   if (platform === 'wechat') return <WeChat.Avatar size={size} />;
   if (platform === 'linq') return <IMessage.Avatar size={size} />;
+  if (platform === 'yufeng') return <CreateBotIcon size={size} />;
   return <Slack.Avatar size={size} />;
 };
 
@@ -38,6 +40,7 @@ export const PlatformBrandIcon = ({
   if (platform === 'discord') return <Discord.Color size={size} />;
   if (platform === 'wechat') return <WeChat.Color size={size} />;
   if (platform === 'linq') return <IMessage.Color size={size} />;
+  if (platform === 'yufeng') return <CreateBotIcon size={size} />;
   return <Slack.Color size={size} />;
 };
 

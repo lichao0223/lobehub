@@ -18,6 +18,7 @@ import {
   MessengerDiscordBinder,
   MessengerSlackBinder,
   MessengerTelegramBinder,
+  MessengerYufengBinder,
   peekConsumedLinkToken,
   peekLinkToken,
 } from '@/server/services/messenger';
@@ -25,7 +26,14 @@ import {
 import { resolveAuthorizedAgentScope } from './agentScope';
 import { messengerProcedure } from './procedures';
 
-const platformEnum = z.enum(['telegram', 'slack', 'discord', 'wechat', 'linq']);
+const platformEnum = z.enum([
+  'telegram',
+  'slack',
+  'discord',
+  'wechat',
+  'linq',
+  'yufeng',
+]) satisfies z.ZodType<MessengerPlatform>;
 /**
  * Reveal enough of the email so a legitimate owner recognizes the account
  * without exposing the full address to anyone with Slack-side access to
@@ -62,6 +70,10 @@ const notifyLinkSuccess = async (
       }
       case 'discord': {
         await new MessengerDiscordBinder().notifyLinkSuccess(params);
+        break;
+      }
+      case 'yufeng': {
+        await new MessengerYufengBinder().notifyLinkSuccess(params);
         break;
       }
     }

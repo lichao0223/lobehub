@@ -38,6 +38,7 @@ export const MESSENGER_PUSH_PLATFORMS = [
   'discord',
   'wechat',
   'linq',
+  'yufeng',
 ] as const satisfies readonly MessengerPlatform[];
 
 export type MessengerPushPlatform = (typeof MESSENGER_PUSH_PLATFORMS)[number];

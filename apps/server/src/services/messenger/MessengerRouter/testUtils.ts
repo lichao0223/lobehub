@@ -108,6 +108,7 @@ export const mockChatBot = {
     slack: mockWebhookHandler,
     telegram: mockWebhookHandler,
     wechat: mockWebhookHandler,
+    yufeng: mockWebhookHandler,
   },
 };
 /** Factory for `vi.mock('chat')`. */
@@ -284,6 +285,28 @@ export const wechatBinderModule = () => ({
   }),
 });
 
+/**
+ * Mirrors the real Yufeng binder: no `sendAgentPicker` and no `replyPrivately`.
+ * Both omissions are what keeps `/agents` and the other commands on the text
+ * fallback path (`sendDmText`), so the stub must not define them either.
+ */
+export const mockYufengBinder = {
+  createClient: () => ({
+    createAdapter: () => ({}),
+    // Yufeng thread ids are `yufeng:<botId>:<chatId>`.
+    extractChatId: (id: string) => decodeURIComponent(id.split(':').at(-1) ?? id),
+  }),
+  handleUnlinkedMessage: vi.fn(),
+  notifyLinkSuccess: vi.fn(),
+  sendDmText: vi.fn(),
+};
+/** Factory for `vi.mock('../platforms/yufeng/binder')`. */
+export const yufengBinderModule = () => ({
+  MessengerYufengBinder: vi.fn(function () {
+    return mockYufengBinder;
+  }),
+});
+
 /** Factory for `vi.mock('../platforms/linq/binder')`. */
 export const linqBinderModule = () => ({
   MessengerLinqBinder: vi.fn(function () {
@@ -326,6 +349,16 @@ export const telegramCreds = {
   installationKey: 'telegram:singleton',
   metadata: {},
   platform: 'telegram' as const,
+  tenantId: '',
+};
+
+export const yufengCreds = {
+  applicationId: 'yufeng:singleton',
+  botId: 'bot-10001',
+  botToken: 'yf-bot-token',
+  installationKey: 'yufeng:singleton',
+  metadata: { botId: 'bot-10001' },
+  platform: 'yufeng' as const,
   tenantId: '',
 };
 
@@ -392,6 +425,18 @@ export const loadWechatBot = async (): Promise<void> => {
   );
 };
 
+export const loadYufengBot = async (): Promise<void> => {
+  mockResolveByPayload.mockResolvedValue(yufengCreds);
+  const { MessengerRouter } = await import('./index');
+  const router = new MessengerRouter();
+  await router.getWebhookHandler('yufeng')(
+    new Request('https://app.example.com/api/agent/messenger/webhooks/yufeng', {
+      body: '{}',
+      method: 'POST',
+    }),
+  );
+};
+
 export const fakeMessage = (overrides: Partial<any> = {}): any => ({
   author: { isBot: false, userId: 'U_ALICE', userName: 'alice' },
   id: 'm1',
@@ -421,6 +466,14 @@ export const fakeWechatDmThread = (): any => ({
   subscribe: vi.fn(),
 });
 
+export const fakeYufengDmThread = (chatId = 'chat-10001'): any => ({
+  id: `yufeng:bot-10001:${chatId}`,
+  isDM: true,
+  post: vi.fn(),
+  setState: vi.fn(),
+  subscribe: vi.fn(),
+});
+
 /** Restore the per-test defaults shared by every suite. */
 export function resetMessengerRouterMocks() {
   mockChatBot.dispatchToHandlers = vi.fn();
@@ -429,6 +482,7 @@ export function resetMessengerRouterMocks() {
     slack: mockWebhookHandler,
     telegram: mockWebhookHandler,
     wechat: mockWebhookHandler,
+    yufeng: mockWebhookHandler,
   };
   mockFindLink.mockReset();
   mockSetActiveAgentById.mockReset();
@@ -468,4 +522,7 @@ export function resetMessengerRouterMocks() {
   mockTelegramBinder.sendDmText.mockReset();
   mockWechatBinder.handleUnlinkedMessage.mockReset();
   mockWechatBinder.sendDmText.mockReset();
+  mockYufengBinder.handleUnlinkedMessage.mockReset();
+  mockYufengBinder.notifyLinkSuccess.mockReset();
+  mockYufengBinder.sendDmText.mockReset();
 }

@@ -347,47 +347,51 @@ export interface SuccessCardProps {
   openBotUrl?: string | null;
   platform: MessengerPlatform;
   platformLabel: string;
+  /** Platforms without a Marketplace app page (e.g. Yufeng) hide that CTA. */
+  showMarketplace?: boolean;
 }
 
-export const SuccessCard = memo<SuccessCardProps>(({ openBotUrl, platform, platformLabel }) => {
-  const { t } = useTranslation('messenger');
-  // The secondary CTA lands on the bot's marketplace app page; a closed
-  // `marketplace` gate keeps the success state and any bot deep link (CUST-030).
-  const marketplaceEnabled = useFeatureGateEnabled('marketplace');
+export const SuccessCard = memo<SuccessCardProps>(
+  ({ openBotUrl, platform, platformLabel, showMarketplace = true }) => {
+    const { t } = useTranslation('messenger');
+    // The secondary CTA lands on the bot's marketplace app page; a closed
+    // `marketplace` gate keeps the success state and any bot deep link (CUST-030).
+    const marketplaceEnabled = useFeatureGateEnabled('marketplace');
 
-  return (
-    <Flexbox align="center" className={styles.card} gap={24}>
-      <div className={styles.iconRow}>
-        <div className={`${styles.bubble} ${styles.successBubble}`}>
-          <Icon icon={CheckCircle2Icon} size={ICON_DISPLAY_SIZE.sm} />
+    return (
+      <Flexbox align="center" className={styles.card} gap={24}>
+        <div className={styles.iconRow}>
+          <div className={`${styles.bubble} ${styles.successBubble}`}>
+            <Icon icon={CheckCircle2Icon} size={ICON_DISPLAY_SIZE.sm} />
+          </div>
         </div>
-      </div>
-      <Heading
-        subtitle={t('verify.success.description', { platform: platformLabel })}
-        title={t('verify.success.title')}
-      />
-      <Flexbox gap={12} style={{ width: '100%' }}>
-        {openBotUrl && (
-          <Button block href={openBotUrl} size="large" target="_blank" variant="primary">
-            {t('verify.success.openBot', { platform: platformLabel })}
-          </Button>
-        )}
-        {/* Mirror the Slack/Discord install callback's landing page so every
-            platform's flow ends back on its Marketplace app. */}
-        {marketplaceEnabled && (
-          <Button
-            block
-            href={marketplaceAppPath(platform)}
-            size="large"
-            variant={openBotUrl ? 'outline' : 'primary'}
-          >
-            {t('verify.success.backToLobeHub')}
-          </Button>
-        )}
+        <Heading
+          subtitle={t('verify.success.description', { platform: platformLabel })}
+          title={t('verify.success.title')}
+        />
+        <Flexbox gap={12} style={{ width: '100%' }}>
+          {openBotUrl && (
+            <Button block href={openBotUrl} size="large" target="_blank" variant="primary">
+              {t('verify.success.openBot', { platform: platformLabel })}
+            </Button>
+          )}
+          {/* Mirror the Slack/Discord install callback's landing page so every
+              platform's flow ends back on its Marketplace app. */}
+          {showMarketplace && marketplaceEnabled && (
+            <Button
+              block
+              href={marketplaceAppPath(platform)}
+              size="large"
+              variant={openBotUrl ? 'outline' : 'primary'}
+            >
+              {t('verify.success.backToLobeHub')}
+            </Button>
+          )}
+        </Flexbox>
       </Flexbox>
-    </Flexbox>
-  );
-});
+    );
+  },
+);
 SuccessCard.displayName = 'MessengerVerifySuccessCard';
 
 export interface PeekedToken {

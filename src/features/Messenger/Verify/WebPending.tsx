@@ -52,15 +52,18 @@ const WebPendingGuide = memo<WebPendingGuideProps>(({ platform, randomId }) => {
   // Telegram pipeline only in this fork (see the settings channel card).
   messengerActions.useFetchPlatforms();
   const platforms = useMessengerStore(messengerSelectors.platforms);
-  const botUsername =
-    platform === 'telegram' ? platforms?.find((p) => p.id === platform)?.botUsername : undefined;
+  const platformMeta = platforms?.find((p) => p.id === platform);
+  const botUsername = platform === 'telegram' ? platformMeta?.botUsername : undefined;
 
   const deepLink = botUsername ? buildTelegramBotUrl(botUsername) : undefined;
 
   return (
     <>
       <Text style={{ textAlign: 'center', whiteSpace: 'pre-line' }}>
-        {t('verify.webPending.guide')}
+        {platform === 'yufeng'
+          ? // Yufeng has no QR/deep link: only tell the user to /start the bot.
+            t('verify.webPending.guideBotOnly', { platform: platformMeta?.name ?? 'Yufeng' })
+          : t('verify.webPending.guide')}
       </Text>
       {deepLink ? (
         <div {...stylex.props(styles.qrWrap)}>

@@ -830,6 +830,7 @@ export const MessengerPushPlatform = {
   slack: 'slack',
   telegram: 'telegram',
   wechat: 'wechat',
+  yufeng: 'yufeng',
 } as const;
 
 export type MessengerPushPlatformType =

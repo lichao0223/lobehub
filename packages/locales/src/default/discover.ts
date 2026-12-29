@@ -126,6 +126,7 @@ export default {
   'apps.summary.channel.slack': 'Chat with your agent in DMs or channels',
   'apps.summary.channel.telegram': 'Choose which agent replies to your messages',
   'apps.summary.channel.wechat': 'Scan to start a private chat',
+  'apps.summary.channel.yufeng': 'Chat with your agent on Yufeng IM',
   'apps.summary.tool.airtable': 'Find and update records',
   'apps.summary.tool.cal-com': 'Check availability and book meetings',
   'apps.summary.tool.clickup': 'Create tasks and track project progress',

@@ -92,6 +92,7 @@ export const PushResourceContent = memo<PushResourceModalProps>(
       limit: budgetLimit,
       offersChoice: oversizeImage,
       oversize: isOversize,
+      unsupported: attachmentsUnsupported,
     } = resolveOversizePlan({ attachmentType, platform, size: file.size });
     const limit = formatSize(budgetLimit, 0);
 
@@ -103,7 +104,7 @@ export const PushResourceContent = memo<PushResourceModalProps>(
     const sizeLabel = file.size ? formatSize(file.size) : undefined;
     const fileMeta = [
       sizeLabel,
-      isOversize
+      isOversize && !attachmentsUnsupported
         ? t('messenger.push.resource.oversizeMeta', { limit, platform: platformName })
         : undefined,
     ]
@@ -122,8 +123,15 @@ export const PushResourceContent = memo<PushResourceModalProps>(
           )
         : t('messenger.push.resource.oversizeFileConsequence');
 
+    // A platform without a budget entry (Yufeng v6 phase 1) sends text only, so
+    // an empty covering message leaves nothing to deliver.
+    const canSend = canPush && (!attachmentsUnsupported || !!content.trim());
+    const placeholderKey = attachmentsUnsupported
+      ? 'messenger.push.resource.placeholderUnsupported'
+      : 'messenger.push.resource.placeholder';
+
     const handleSend = async () => {
-      if (sending || !canPush) return;
+      if (sending || !canSend) return;
 
       setSending(true);
       setSendError(null);
@@ -189,7 +197,9 @@ export const PushResourceContent = memo<PushResourceModalProps>(
             oversize control read as unrelated to the file it belongs to. */}
         <Flexbox gap={24} padding={16}>
           <Text style={{ fontSize: 13 }} type="secondary">
-            {t('messenger.push.resource.description', { platform: platformName })}
+            {attachmentsUnsupported
+              ? t('messenger.push.resource.unsupportedConsequence', { platform: platformName })
+              : t('messenger.push.resource.description', { platform: platformName })}
           </Text>
 
           {/* One region for the attachment: the name, the facts about it, and
@@ -211,7 +221,7 @@ export const PushResourceContent = memo<PushResourceModalProps>(
               </Flexbox>
             </Flexbox>
 
-            {isOversize && (
+            {isOversize && !attachmentsUnsupported && (
               <>
                 {/* Splits the region without breaking it: the decision is a
                     second part of the same card, not a second card. */}
@@ -290,7 +300,7 @@ export const PushResourceContent = memo<PushResourceModalProps>(
 
             <Input
               disabled={sending}
-              placeholder={t('messenger.push.resource.placeholder')}
+              placeholder={t(placeholderKey)}
               value={content}
               onPressEnter={handleSend}
               onChange={(e) => {
@@ -304,7 +314,7 @@ export const PushResourceContent = memo<PushResourceModalProps>(
 
         <ModalFooter>
           <Button onClick={() => close()}>{t('cancel', { ns: 'common' })}</Button>
-          <Button disabled={!canPush} loading={sending} variant="primary" onClick={handleSend}>
+          <Button disabled={!canSend} loading={sending} variant="primary" onClick={handleSend}>
             {t('messenger.push.send', { platform: platformName })}
           </Button>
         </ModalFooter>

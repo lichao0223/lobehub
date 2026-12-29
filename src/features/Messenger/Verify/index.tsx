@@ -19,7 +19,7 @@ import { Heading, IconRow, styles } from './Body/shared';
 import WebPendingGuide from './WebPending';
 
 const isSupportedPlatform = (value: string): value is MessengerPlatform =>
-  value === 'telegram' || value === 'slack' || value === 'discord';
+  value === 'telegram' || value === 'slack' || value === 'discord' || value === 'yufeng';
 
 /** The web-side bind entry mints its token with this placeholder identity. */
 const isWebPendingIdentity = (platformUserId: string | undefined): boolean =>

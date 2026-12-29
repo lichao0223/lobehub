@@ -4,6 +4,7 @@ import { MessengerPlatformRegistry } from './registry';
 import { slack } from './slack';
 import { telegram } from './telegram';
 import { wechat } from './wechat';
+import { yufeng } from './yufeng';
 
 export { MessengerDiscordBinder } from './discord';
 export { linqWebhookGate, MessengerLinqBinder } from './linq';
@@ -17,6 +18,7 @@ export type {
   SerializedMessengerPlatformDefinition,
 } from './types';
 export { MessengerWechatBinder, wechatWebhookGate } from './wechat';
+export { MessengerYufengBinder } from './yufeng';
 
 /**
  * Singleton registry — one per process. Each platform definition lives
@@ -27,4 +29,5 @@ export const messengerPlatformRegistry = new MessengerPlatformRegistry()
   .register(telegram)
   .register(discord)
   .register(wechat)
-  .register(linq);
+  .register(linq)
+  .register(yufeng);

@@ -7,6 +7,7 @@ import DiscordBody from './Discord';
 import type { ExistingLink, PeekedToken, PlatformMeta } from './shared';
 import SlackBody from './Slack';
 import TelegramBody from './Telegram';
+import YufengBody from './Yufeng';
 
 interface BodyProps {
   existingLink?: ExistingLink | null;
@@ -29,6 +30,9 @@ const Body = memo<BodyProps>(({ platform, ...rest }) => {
     }
     case 'telegram': {
       return <TelegramBody {...rest} />;
+    }
+    case 'yufeng': {
+      return <YufengBody {...rest} />;
     }
   }
 });

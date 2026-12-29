@@ -1156,7 +1156,7 @@ export const MessageManifest: BuiltinToolManifest = {
           platform: {
             description:
               "Platform to push to — must be one the user has linked. `linq` is iMessage / SMS to the user's linked phone number.",
-            enum: ['telegram', 'slack', 'discord', 'wechat', 'linq'],
+            enum: ['telegram', 'slack', 'discord', 'wechat', 'linq', 'yufeng'],
             type: 'string',
           },
           tenantId: {

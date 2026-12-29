@@ -8,6 +8,7 @@ import type { MessengerPlatform } from '../../constants';
 import DiscordBody from './Discord';
 import SlackBody from './Slack';
 import TelegramBody from './Telegram';
+import YufengBody from './Yufeng';
 
 const featureGatesMock = vi.hoisted(() => ({ marketplace: true }));
 
@@ -37,10 +38,12 @@ vi.mock('./singleAccountState', () => ({
 }));
 
 /** Every platform offers the same "disconnect the old account in the marketplace" remedy. */
-const BODIES: [MessengerPlatform, typeof TelegramBody, string][] = [
+const BODIES: [MessengerPlatform, typeof TelegramBody, string | undefined][] = [
   ['telegram', TelegramBody, '/marketplace/app/telegram'],
   ['discord', DiscordBody, '/marketplace/app/discord'],
   ['slack', SlackBody, '/marketplace/app/slack'],
+  // Yufeng has no Marketplace app page, so its notice never carries a CTA.
+  ['yufeng', YufengBody, undefined],
 ];
 
 const renderBlockedRebind = (Body: typeof TelegramBody, platform: MessengerPlatform) =>

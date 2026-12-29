@@ -18,6 +18,7 @@ const platformEnum = z.enum([
   'discord',
   'wechat',
   'linq',
+  'yufeng',
 ]) satisfies z.ZodType<MessengerPlatform>;
 
 export const linksRouter = router({

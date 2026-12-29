@@ -40,6 +40,14 @@ describe('resolveOversizePlan', () => {
     expect(plan).toMatchObject({ limit: 20 * MB, offersChoice: false, oversize: true });
   });
 
+  it('treats a platform without an attachment budget as attachment-unsupported', () => {
+    // Yufeng v6 phase 1 has no media surface: the server drops the file, so the
+    // modal must not quote a 0-byte limit or promise a download link.
+    const plan = resolveOversizePlan({ attachmentType: 'image', platform: 'yufeng', size: 1 * MB });
+
+    expect(plan).toEqual({ limit: 0, offersChoice: false, oversize: true, unsupported: true });
+  });
+
   it('promises nothing when the size is unknown', () => {
     const plan = resolveOversizePlan({ attachmentType: 'image', platform: 'wechat' });
 

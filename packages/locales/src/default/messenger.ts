@@ -123,6 +123,8 @@ export default {
     'Chat with your LobeHub agents on Telegram, and choose which agent replies.',
   'messenger.list.wechat.description':
     'Scan with WeChat to chat privately with your LobeHub agents and switch agents with /agents.',
+  'messenger.list.yufeng.description':
+    'Chat with your LobeHub agents on Yufeng IM — send /start to the bot and switch agents with /agents.',
   'messenger.paidBadge': 'Pro',
   'messenger.push.alwaysAvailable': 'Ready to send',
   'messenger.push.alwaysAvailableHint':
@@ -153,6 +155,9 @@ export default {
     'The original file is sent as a download link — full quality, but not shown inline in the chat.',
   'messenger.push.resource.oversizeMeta': 'over the {{limit}} {{platform}} limit',
   'messenger.push.resource.placeholder': 'Add a message (optional)…',
+  'messenger.push.resource.placeholderUnsupported': 'Add a message (required)…',
+  'messenger.push.resource.unsupportedConsequence':
+    "{{platform}} doesn't support attachments — only your message text will be sent.",
   'messenger.push.retry': 'Try again',
   'messenger.push.sectionTitle': 'Message push',
   'messenger.push.send': 'Send to {{platform}}',
@@ -280,6 +285,8 @@ export default {
   'verify.success.title': 'Linked successfully!',
   'verify.webPending.guide':
     'Scan the QR code below with your IM app (or open the bot), then send /start — this page will continue automatically.',
+  'verify.webPending.guideBotOnly':
+    'Open the {{platform}} bot and send /start — this page will continue automatically.',
   'verify.webPending.openBot': 'Open the bot',
   'messenger.linq.accountLabel': 'Phone',
   'messenger.linq.code.expired': 'This link code expired. Generate a new one to continue.',

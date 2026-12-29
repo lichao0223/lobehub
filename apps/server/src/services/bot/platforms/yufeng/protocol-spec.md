@@ -4,14 +4,16 @@
 >
 > 适用对象：① 御风 IM 网关团队 —— 实现本文第二、三部分即完成接入；② LobeHub 维护者 —— 本目录的协议事实源。
 >
-> 实现位置：`apps/server/src/services/bot/platforms/yufeng/`（本目录，自包含）。登记于 `CUSTOMIZATIONS.md` §CUST-034。
+> 实现位置：`apps/server/src/services/bot/platforms/yufeng/`（本目录，自包含）。登记于 `CUSTOMIZATIONS.md` §CUST-034（原生渠道 per-agent bot）与 §CUST-035（接入共享 Messenger：`/agents` 文字版 + `/start` `/switch` `/new` `/stop` `/feedback` `/help`）。
 
 ## 1. 概述
 
 双向各一条通道，其余全是 LobeHub 自己的事：
 
-- **入站**（御风 → LobeHub，§2）：用户事件 POST 到收件口 `POST /api/agent/webhooks/yufeng/<bot_id>`，统一事件信封（1 个口令头 + 2 种事件）。
-- **出站**（LobeHub → 御风，§3）：REST 指令 B1–B8，`Authorization: Bearer <bot_token>`，成败只看 HTTP 状态码。
+- **入站**（御风 → LobeHub，§2）：用户事件 POST 到收件口，统一事件信封（1 个口令头 + 2 种事件）。收件口有两种部署形态（同一套信封、口令校验与去重，只是 URL 与凭据来源不同）：
+  - **原生渠道**（CUST-034，per-agent bot）：`POST /api/agent/webhooks/yufeng/<bot_id>`，凭据来自该 bot 的渠道配置；
+  - **共享 Messenger**（CUST-035，系统 Bot）：`POST /api/agent/messenger/webhooks/yufeng`（路径不带 bot_id），凭据来自 `system_bot_providers` 中 `platform='yufeng'` 的系统 Bot；B2 下发的 `webhook_url` 就是该地址。
+- **出站**（LobeHub → 御风，§3）：REST 指令 B1–B8，`Authorization: Bearer <bot_token>`，成败只看 HTTP 状态码。共享 Messenger 形态复用同一 `YufengApi`（B4 文本发送 / B6 typing / B7 命令菜单），入站复用同一 `YufengAdapter`；一期仍不下发按钮、不产生 A3、不调 B8。
 
 LobeHub 是纯 webhook 模式，**不会来轮询**御风。一期无媒体上传 / 文件下发（§7）。
 
@@ -24,10 +26,15 @@ LobeHub 是纯 webhook 模式，**不会来轮询**御风。一期无媒体上�
 
 ### 2.1 A1 收件口
 
-**地址**：`POST {LobeHub域名}/api/agent/webhooks/yufeng/<bot_id>`
+**地址**（以 B2 下发的 `webhook_url` 为准）：两种部署形态二选一
 
-- 完整地址不用御风自己拼：LobeHub 启动时通过 B2 `PUT /v1/bots/me/webhook` 下发，存下 `webhook_url` 用它即可。
-- `<bot_id>` 不可省略：推到不带 bot\_id 的 `/api/agent/webhooks/yufeng` 会被拒（**400 纯文本** `Missing appId for yufeng webhook`，由 `BotMessageRouter` 直接返回，不套 JSON 信封）。
+| 形态                                 | 收件口 URL                                               | 说明                                                                                                                                                                              |
+| ------------------------------------ | -------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 原生渠道（CUST-034，per-agent bot）  | `POST {LobeHub域名}/api/agent/webhooks/yufeng/<bot_id>`  | `<bot_id>` 不可省略：推到不带 bot\_id 的 `/api/agent/webhooks/yufeng` 会被拒（**400 纯文本** `Missing appId for yufeng webhook`，由 `BotMessageRouter` 直接返回，不套 JSON 信封） |
+| 共享 Messenger（CUST-035，系统 Bot） | `POST {LobeHub域名}/api/agent/messenger/webhooks/yufeng` | 路径不含 bot\_id；由 `MessengerRouter` 现有动态路由承接，凭据是 `system_bot_providers` platform='yufeng' 的系统 Bot；口令校验 / 信封 / 去重仍由同一 `YufengAdapter` 实现          |
+
+- 完整地址不用御风自己拼：LobeHub 通过 B2 `PUT /v1/bots/me/webhook` 下发（原生渠道在启动 / 401 自愈时注册；共享 Messenger 在配置首次解析成功时幂等注册、失败按 60s 节流重试），存下 `webhook_url` 用它即可。
+- 共享 Messenger 形态的路由层纯文本响应：未注册平台 404 `Unknown messenger platform: yufeng`、系统 Bot 未配置 404 `install not found`、Bot 未就绪 503；其余（口令 401 / 信封 400 / 405 等）与下表一致。一次性 `event_id` 去重与「先回再干」不变。
 
 **请求头**
 
@@ -66,7 +73,7 @@ LobeHub 是纯 webhook 模式，**不会来轮询**御风。一期无媒体上�
 
 ### 2.2 A2 事件一：用户消息（type = `message.created`）
 
-**什么时候推**：御风用户给 bot 发了任何消息 —— 内置命令（`/new`、`/stop`、`/approve`、`/feedback`、`/whoami`）、普通聊天（含未准入用户的配对交互）。**只管转寄，不用理解内容**。
+**什么时候推**：御风用户给 bot 发了任何消息 —— 内置命令（原生渠道 per-agent bot：`/new`、`/stop`、`/approve`、`/feedback`、`/whoami`；共享 Messenger：`/start`、`/agents`、`/switch`、`/new`、`/stop`、`/feedback`、`/help`）、普通聊天（含未准入用户的配对交互）。**只管转寄，不用理解内容**。
 
 ```json
 {
@@ -221,24 +228,30 @@ AI 生成期间周期调用。请求体 `{}`，要回 `204`。客户端没这个
 
 ### 3.8 B7 `PUT /v1/bots/me/commands` — 「命令菜单」
 
-LobeHub 启动时注册内置命令菜单（实际下发的列表，`BotMessageRouter/commands.ts`）：
+LobeHub 启动（或 Messenger 首次加载 bot）时注册内置命令菜单，下发的列表取决于接入形态：
+
+**共享 Messenger（CUST-035，`MessengerRouter/commands.ts`，7 个命令）** —— 也是 `yufeng` 系统 Bot 的菜单：
 
 ```json
 {
   "commands": [
+    { "command": "start", "description": "Bind your account to LobeHub" },
+    { "command": "agents", "description": "List agents and switch the active one" },
+    { "command": "switch", "description": "Switch the active scope (personal or a workspace)" },
     { "command": "new", "description": "Start a new conversation" },
     { "command": "stop", "description": "Stop the current execution" },
-    { "command": "approve", "description": "Approve a pairing request: /approve <code>" },
     {
       "command": "feedback",
       "description": "Send feedback directly to the LobeHub team (no AI reply)"
     },
-    { "command": "whoami", "description": "Show your platform user ID for the bot settings" }
+    { "command": "help", "description": "Show usage" }
   ]
 }
 ```
 
-`command` 不带 `/`（1–32 字符小写字母数字下划线），`description` 1–256 字；`hidden` 的 `/mode` 不注册。**要回**：`204`。接口失败（如 `command_invalid`）LobeHub **只记日志，不打断启动**；菜单缺失不影响对话（用户手打 `/new` 等命令文字照常走 A2）。注意一期没有 `/agents`、`/switch`、`/help`。
+**原生渠道（CUST-034，per-agent bot，`BotMessageRouter/commands.ts`，5 个命令）** —— `/new` `/stop` `/approve` `/feedback` `/whoami`。
+
+`command` 不带 `/`（1–32 字符小写字母数字下划线），`description` 1–256 字；`hidden` 的 `/mode` 不注册。**要回**：`204`。接口失败（如 `command_invalid`）LobeHub **只记日志，不打断启动**；菜单缺失不影响对话（用户手打 `/new` 等命令文字照常走 A2）。共享 Messenger 下 `/agents` 为**文字版**（编号列表 + `/agents <n>` 切换）：`yufeng` binder 未实现 `sendAgentPicker`（一期无按钮卡片），自动走文本 fallback；命令本身仍由 MessengerRouter 统一处理。
 
 ### 3.9 B8 `POST /v1/callbacks/{callback_id}/answer` — 「按钮点过了，别转圈了」（二期能力）
 
@@ -257,30 +270,30 @@ LobeHub 启动时注册内置命令菜单（实际下发的列表，`BotMessageR
 
 ## 5. 分步集成（C2）
 
-| 步骤                 | 干什么                         | 涉及         | 算过的标准                                                        |
-| -------------------- | ------------------------------ | ------------ | ----------------------------------------------------------------- |
-| ① 通道打通           | 实现 B1/B2/B3 + A1 收件口      | B1 B2 B3、A1 | 口令存下；无口令 401 / 对口令 200；bot\_id 对得上；B2 幂等        |
-| ② 用户准入（按需）   | 转寄用户消息；准入在 LobeHub 侧配置 | A2、B4        | DM 策略=「配对」时未准入用户收到 8 位配对码，管理员 `/approve <码>` 后可用并收到 B4 通知；策略=「开放」时私聊直接可用                               |
-| ③ 对话全链路         | 实现 B4/B5/B6                  | B4 B5 B6     | 通知送达、富文本渲染、流式打字机                                  |
-| ④ 命令菜单（可选）   | 实现 B7（返回 204 即可）       | B7           | 启动注册 5 个内置命令不报错；`command_invalid` 只记日志不打断启动 |
-| ⑤ 按钮与应答（二期） | A3 转寄 + B8（一期不下发按钮） | A3 B8        | 二期验收：卡片按钮可点、30 秒应答（一期无需实现）                 |
+| 步骤                 | 干什么                              | 涉及         | 算过的标准                                                                                                                                                                                                      |
+| -------------------- | ----------------------------------- | ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| ① 通道打通           | 实现 B1/B2/B3 + A1 收件口           | B1 B2 B3、A1 | 口令存下；无口令 401 / 对口令 200；bot\_id 对得上；B2 幂等                                                                                                                                                      |
+| ② 用户准入（按需）   | 转寄用户消息；准入在 LobeHub 侧配置 | A2、B4       | DM 策略=「配对」时未准入用户收到 8 位配对码，管理员 `/approve <码>` 后可用并收到 B4 通知；策略=「开放」时私聊直接可用                                                                                           |
+| ③ 对话全链路         | 实现 B4/B5/B6                       | B4 B5 B6     | 通知送达、富文本渲染、流式打字机                                                                                                                                                                                |
+| ④ 命令菜单（可选）   | 实现 B7（返回 204 即可）            | B7           | 共享 Messenger 形态注册 `/start` `/agents` `/switch` `/new` `/stop` `/feedback` `/help`（7 个）；原生渠道形态注册 `/new` `/stop` `/approve` `/feedback` `/whoami`（5 个）；`command_invalid` 只记日志不打断启动 |
+| ⑤ 按钮与应答（二期） | A3 转寄 + B8（一期不下发按钮）      | A3 B8        | 二期验收：卡片按钮可点、30 秒应答（一期无需实现）                                                                                                                                                               |
 
 ①完成即可打通收发；「配对」策略按②准入；③之后全链路聊天；④锦上添花。每步可独立联调。一期不验收按钮/A3/B8（二期 §7）。
 
 ## 6. 联调自测清单（C3）
 
-| #   | 你做什么                                       | 算过                                                                         |
-| --- | ---------------------------------------------- | ---------------------------------------------------------------------------- |
-| 1   | LobeHub 启动（或触发 B2）                      | 存下 webhook\_url + 口令，回 200；再调一次也成功（幂等）                     |
-| 2   | 不带口令头往收件口推一个事件                   | 回 **401**                                                                   |
-| 3   | 带对口令再推                                   | 回 **200**                                                                   |
-| 4   | 未准入用户发一条消息（DM 策略=「配对」）       | 回复 8 位配对码                                            |
-| 5   | 管理员发 `/approve <配对码>`                   | 该用户入允许名单并收到 B4 通知；之后正常对话                                               |
-| 6   | 用户随便聊一句                                 | 「正在输入」→ 消息流式增长；重复编辑一次流程不断                             |
-| 7   | 用户发 `/whoami`                               | 收到平台用户 ID 回复（内置命令可用，不依赖菜单）                             |
-| 8   | 触发一次 B7 失败（返回 400 `command_invalid`） | LobeHub 日志有记录，启动与对话不受影响                                       |
-| 9   | 看命令菜单（可选实现）                         | 启动时 B7 注册 `/new` `/stop` `/approve` `/feedback` `/whoami`；`/` 弹出菜单 |
-| 10  | 对一遍 bot\_id                                 | B1 回的 `bot_id` == 渠道配置的 bot\_id                                       |
+| #   | 你做什么                                       | 算过                                                                                                                                                                              |
+| --- | ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | LobeHub 启动（或触发 B2）                      | 存下 webhook\_url + 口令，回 200；再调一次也成功（幂等）                                                                                                                          |
+| 2   | 不带口令头往收件口推一个事件                   | 回 **401**                                                                                                                                                                        |
+| 3   | 带对口令再推                                   | 回 **200**                                                                                                                                                                        |
+| 4   | 未准入用户发一条消息（DM 策略=「配对」）       | 回复 8 位配对码                                                                                                                                                                   |
+| 5   | 管理员发 `/approve <配对码>`                   | 该用户入允许名单并收到 B4 通知；之后正常对话                                                                                                                                      |
+| 6   | 用户随便聊一句                                 | 「正在输入」→ 消息流式增长；重复编辑一次流程不断                                                                                                                                  |
+| 7   | 用户发 `/whoami`                               | 收到平台用户 ID 回复（内置命令可用，不依赖菜单）                                                                                                                                  |
+| 8   | 触发一次 B7 失败（返回 400 `command_invalid`） | LobeHub 日志有记录，启动与对话不受影响                                                                                                                                            |
+| 9   | 看命令菜单（可选实现）                         | 共享 Messenger 形态启动时 B7 注册 `/start` `/agents` `/switch` `/new` `/stop` `/feedback` `/help`；原生渠道形态注册 `/new` `/stop` `/approve` `/feedback` `/whoami`；`/` 弹出菜单 |
+| 10  | 对一遍 bot\_id                                 | B1 回的 `bot_id` == 渠道配置的 bot\_id                                                                                                                                            |
 
 > 按钮卡片、A3 转寄与 B8 应答是二期能力（§7），一期 LobeHub 不会下发按钮，不在这份自测清单的一期验收项内。
 
@@ -317,7 +330,7 @@ curl -i -X POST 'https://<LobeHub域名>/api/agent/webhooks/yufeng/10001' \
 
 | 能力                                    | 说明                                                                                                                                                                                                                                                |
 | --------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 按钮与回调（B4/B5 `buttons` + A3 + B8） | 一期 LobeHub 不下发按钮、不产生 A3、不调 B8；契约保留字段与事件形状，二期启用（含 `/agents` 切换卡片）                                                                                                                                              |
+| 按钮与回调（B4/B5 `buttons` + A3 + B8） | 一期 LobeHub 不下发按钮、不产生 A3、不调 B8；契约保留字段与事件形状，二期启用（含 `/agents` 切换卡片——一期 `/agents` 已通过共享 Messenger 以**文字版**提供：编号列表 + `/agents <n>` 切换）                                                         |
 | 表情回应 / 投票 / 话题群 / 置顶         | LobeHub 侧 `PLATFORM_UNSUPPORTED_MESSAGE_APIS.yufeng`（`platforms/messageCapabilities.ts`，`definition.ts` 引用的唯一真源）把全部 `lobe-message` 渠道 API 列为 unsupported（yufeng 没有 `lobe-message` service），调了会自动跳过 / 降级，不影响一期 |
 
 媒体（图片 / 文件的上传与下发）、历史消息拉取均不在协议面，御风无需预留任何端点。
@@ -326,10 +339,11 @@ curl -i -X POST 'https://<LobeHub域名>/api/agent/webhooks/yufeng/10001' \
 
 - **环境变量**：`YUFENG_API_BASE_URL=https://<御风网关域名>`。未配置时渠道无法保存凭证（校验时报「YUFENG\_API\_BASE\_URL is not configured」），出站不可用。
 - **建渠道**：渠道配置页选 Yufeng，填 `botId` + `botToken`（密码框）。保存即走 B1 校验（token 存活 + bot\_id 归属一致 + 基址已配）。
-- **webhook URL**：`{appUrl}/api/agent/webhooks/yufeng/{botId}`，渠道页直接展示（`showWebhookUrl`），无需手填；推送口令由 LobeHub 派生并在 B2 下发，**管理员不用管**。
+- **webhook URL**：原生渠道 `{appUrl}/api/agent/webhooks/yufeng/{botId}`，渠道页直接展示（`showWebhookUrl`），无需手填；共享 Messenger（系统 Bot）由 `getMessengerYufengConfig()` 首次解析凭据时幂等调 B2 注册 `{appUrl}/api/agent/messenger/webhooks/yufeng`（失败 60s 节流重试），无需手填。推送口令由 LobeHub 派生并在 B2 下发，**管理员不用管**。
+- **共享 Messenger 凭据**：`system_bot_providers` 新增 `platform='yufeng'` 一行，`applicationId = botId`，`credentials` JSON `{ botToken }`（`getMessengerYufengConfig()` 兼容 `credentials.botId` 兜底）；未配置时 yufeng 平台在 Messenger 中视为未启用（`isMessengerPlatformEnabled('yufeng') === false`）。绑定流：用户 `/start` → B4 下发 `/verify-im?im_type=yufeng&im_user_id=…&random_id=…` → `confirmLink` 后 B4 通知绑定成功。
 - **运行状态**：启动 → B2 注册 → connected；失败态（如 `invalid_webhook_url` / 401）在运行状态与日志可见。
-- **命令菜单**：启动时 B7 注册 `/new` `/stop` `/approve` `/feedback` `/whoami`（失败只记日志，不影响启动）；无 `/agents` `/switch` `/help`（按钮与智能体切换卡片是二期能力）。
-- **与 Telegram 兼容层共存**（CUST-033）：现有 Telegram 管道经 `TELEGRAM_API_BASE_URL` 覆写指向御风兼容网关的路径**原样保留**，两渠道可并存；迁移 = 御风实现本 v6 协议 → 建 yufeng 渠道 → 旧 telegram 渠道停用，随时可回退。
+- **命令菜单**：共享 Messenger 加载 bot 时经 B7 注册 Messenger 7 命令 `/start` `/agents` `/switch` `/new` `/stop` `/feedback` `/help`；原生渠道启动时注册 `/new` `/stop` `/approve` `/feedback` `/whoami`（失败只记日志，不影响启动）。`/agents` 为文字版编号列表 + `/agents <n>` 切换（yufeng binder 未实现 `sendAgentPicker`）；按钮卡片与 A3/B8 仍是二期能力。
+- **与 Telegram 兼容层共存**（CUST-033）：现有 Telegram 管道经 `TELEGRAM_API_BASE_URL` 覆写指向御风兼容网关的路径**原样保留**，可并存；迁移 = 御风实现本 v6 协议 → 建 yufeng 渠道（per-agent 原生渠道 CUST-034 或共享 Messenger 系统 Bot CUST-035）→ 旧 telegram 渠道停用，随时可回退。共享 Messenger 与 per-agent 原生渠道也互不影响，可同时启用。
 - **多实例部署注意**：入站去重当前是进程内存窗口（单实例精确，上限 10 万条超限淘汰最旧）；多实例时重复事件仍会被下游按消息 id 幂等吸收，需要精确全局去重再把 `dedup.ts` 换 Redis `SET NX EX`（401 自愈的限频已经是 Redis SET NX EX）。
 
 ## 附录：实现文件索引（本目录）
@@ -347,5 +361,7 @@ curl -i -X POST 'https://<LobeHub域名>/api/agent/webhooks/yufeng/10001' \
 | `markdownToHTML.ts`           | markdown → 御风 HTML 富文本（自包含副本，不依赖 telegram 目录）；`stripYufengHTML` 标签正则对齐 telegram（不误删 `a < b > c`）                                            |
 
 **注册点**（对上游的最小侵入面）：`platforms/index.ts` 3 行（import /export/register）；`platforms/messageCapabilities.ts` 新增 `yufeng: [...CHANNEL_MESSAGE_APIS]` 条目（能力表唯一真源）；`BotMessageRouter/index.test.ts` 新增 2 个 yufeng 400/404 纯文本回执用例；env `YUFENG_API_BASE_URL`；locales `channel.yufeng.*`（en-US + zh-CN）。Telegram 管道行为零变化。
+
+**共享 Messenger 接入（CUST-035）**：新增自包含模块 `apps/server/src/services/messenger/platforms/yufeng/{definition.ts,binder.ts,index.ts}` 与 `apps/server/src/services/messenger/installations/yufeng.ts`（`YUFENG_INSTALLATION_KEY='yufeng:singleton'`）；上游登记点：`packages/app-config/src/messenger.ts`（`MessengerPlatform` + `'yufeng'`、`getMessengerYufengConfig()` + B2 注册）、`messenger/platforms/index.ts`、`messenger/installations/index.ts`、`messenger/index.ts`、`routers/lambda/messenger/{linkToken,links}.ts`、`messenger/outbound.ts`、`messenger/push/index.ts`、`packages/builtin-tool-message/src/{manifest,types}.ts`，前端 `src/features/Messenger/*`（`platforms.ts` / `constants.tsx` / `Verify` / `IntegrationDetail/Yufeng.tsx`）与 `src/services/messenger.ts`。入站复用 `YufengWebhookClient`（`YufengAdapter`）与 `YufengApi`，协议形状未改（仅 `markdownToHTML.ts` 导出 `escapeHTML` 供 binder/outbound 复用）；`/agents` 走 MessengerRouter 的文本 fallback（不实现 `sendAgentPicker`）。
 
 **契约修订规则**：实现中发现 v6 缺口，回写修订 v6 文档并记录，不在实现里私自扩展协议。

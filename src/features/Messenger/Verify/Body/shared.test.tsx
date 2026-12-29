@@ -72,6 +72,14 @@ describe('Messenger verify success card', () => {
     expect(ctaHref('verify.success.openBot')).toBe('https://t.me/bot');
     expect(screen.queryByText('verify.success.backToLobeHub')).toBeNull();
   });
+
+  // Yufeng has no Marketplace app page, so that CTA stays hidden even with the
+  // gate open.
+  it('hides the marketplace CTA for a platform without a marketplace app', () => {
+    render(<SuccessCard platform="yufeng" platformLabel="Yufeng" showMarketplace={false} />);
+
+    expect(screen.queryByText('verify.success.backToLobeHub')).toBeNull();
+  });
 });
 
 describe('Messenger verify confirm card', () => {

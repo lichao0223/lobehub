@@ -2,7 +2,7 @@ import type { MessengerOversizeImageStrategy } from '@lobechat/const';
 
 import { lambdaClient } from '@/libs/trpc/client';
 
-type MessengerPlatform = 'telegram' | 'slack' | 'discord' | 'wechat' | 'linq';
+type MessengerPlatform = 'telegram' | 'slack' | 'discord' | 'wechat' | 'linq' | 'yufeng';
 
 class MessengerService {
   availablePlatforms = async () => {

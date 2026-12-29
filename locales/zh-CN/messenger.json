@@ -83,6 +83,7 @@
   "messenger.list.slack.description": "在任意 Slack 工作区中通过私信或 @LobeHub 与你的 Agent 对话。",
   "messenger.list.telegram.description": "在 Telegram 中与你的 LobeHub Agent 对话，随时切换接收消息的 Agent。",
   "messenger.list.wechat.description": "使用微信扫码连接，私聊你的 LobeHub Agent，并可通过 /agents 随时切换。",
+  "messenger.list.yufeng.description": "在御风 IM 中与你的 LobeHub Agent 对话，向机器人发送 /start 开始绑定，可用 /agents 切换 Agent。",
   "messenger.noPlatformsConfigured": "暂无可用平台，敬请期待。",
   "messenger.paidBadge": "Pro",
   "messenger.push.alwaysAvailable": "可随时发送",
@@ -104,6 +105,8 @@
   "messenger.push.resource.oversizeImageLinkHint": "原文件以下载链接发送——画质无损，但不会在聊天里直接显示为图片。",
   "messenger.push.resource.oversizeMeta": "超出 {{platform}} {{limit}} 限制",
   "messenger.push.resource.placeholder": "附带一条消息（可选）…",
+  "messenger.push.resource.placeholderUnsupported": "附带一条消息（必填）…",
+  "messenger.push.resource.unsupportedConsequence": "{{platform}} 不支持附件——仅发送你填写的文字消息。",
   "messenger.push.retry": "重试",
   "messenger.push.sectionTitle": "消息推送",
   "messenger.push.send": "发送到 {{platform}}",
@@ -228,5 +231,6 @@
   "verify.success.openBot": "在 {{platform}} 中打开",
   "verify.success.title": "绑定成功！",
   "verify.webPending.guide": "用 IM 应用扫描下方二维码（或打开机器人），发送 /start 后本页会自动继续。",
+  "verify.webPending.guideBotOnly": "打开 {{platform}} 机器人并发送 /start，本页会自动继续。",
   "verify.webPending.openBot": "打开机器人"
 }

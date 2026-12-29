@@ -3,7 +3,7 @@
  * (loaded with the router on first paint) can show real names without pulling
  * `@lobehub/ui/icons` into that graph.
  */
-export type MessengerPlatform = 'telegram' | 'slack' | 'discord' | 'wechat' | 'linq';
+export type MessengerPlatform = 'telegram' | 'slack' | 'discord' | 'wechat' | 'linq' | 'yufeng';
 
 export const SUPPORTED_MESSENGER_PLATFORMS = [
   { id: 'telegram', name: 'Telegram' },
@@ -11,4 +11,5 @@ export const SUPPORTED_MESSENGER_PLATFORMS = [
   { id: 'discord', name: 'Discord' },
   { id: 'wechat', name: 'WeChat' },
   { id: 'linq', name: 'iMessage' },
+  { id: 'yufeng', name: 'Yufeng' },
 ] as const satisfies readonly { id: MessengerPlatform; name: string }[];

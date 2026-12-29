@@ -77,7 +77,7 @@ export function markdownToYufengHTML(md: string): string {
   return text;
 }
 
-function escapeHTML(text: string): string {
+export function escapeHTML(text: string): string {
   return text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
 }
 
@@ -99,7 +99,7 @@ export function stripYufengHTML(html: string): string {
       .replaceAll('&#39;', "'")
       .replaceAll('&amp;', '&')
       // Remove tags like <b>, </b>, <a href="...">, <br/> — 与 telegram 的 /<\/?[a-z][^>]*>/gi 一致
-      .replace(/<\/?[a-z][^>]*>/gi, '');
+      .replaceAll(/<\/?[a-z][^>]*>/gi, '');
   } while (sanitized !== previous);
 
   return sanitized;

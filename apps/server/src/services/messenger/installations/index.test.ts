@@ -30,6 +30,13 @@ vi.mock('./wechat', () => ({
   wechatInstallationKey: (tenantId: string) => `wechat:${tenantId}`,
 }));
 
+vi.mock('./yufeng', () => ({
+  YUFENG_INSTALLATION_KEY: 'yufeng:singleton',
+  YufengInstallationStore: vi.fn(function () {
+    return { kind: 'yufeng' };
+  }),
+}));
+
 describe('getInstallationStore', () => {
   it('returns the slack store for platform=slack', () => {
     const store = getInstallationStore('slack');
@@ -49,6 +56,11 @@ describe('getInstallationStore', () => {
   it('returns the wechat store for platform=wechat', () => {
     const store = getInstallationStore('wechat');
     expect(store).toEqual({ kind: 'wechat' });
+  });
+
+  it('returns the yufeng store for platform=yufeng', () => {
+    const store = getInstallationStore('yufeng');
+    expect(store).toEqual({ kind: 'yufeng' });
   });
 
   it('memoizes the store across calls (one instance per process)', async () => {
