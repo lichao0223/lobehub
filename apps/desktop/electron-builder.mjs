@@ -27,6 +27,16 @@ import { packBuiltinCore } from './scripts/packBuiltinCore.mjs';
 import { writeShellBranding } from './scripts/shellBranding.mjs';
 import { toSparkleBuildVersion } from './scripts/sparkleBuildVersion.mjs';
 import { resolveSparklePackaging } from './scripts/sparklePackaging.mjs';
+import {
+  assessNotarizedApp,
+  buildStreamMacApps,
+  embedStreamMacApps,
+  findSigningIdentity,
+  signStreamMacApps,
+  STREAM_MAC_SIGN_IGNORE,
+  streamMacBundleEnabled,
+  verifyStreamMacApps,
+} from './scripts/streamMacApps.mjs';
 import { verifyFontListSignature } from './scripts/verifyFontListSigning.mjs';
 
 dotenv.config();
@@ -40,6 +50,8 @@ const computerUseHelperVersion = resolveComputerUseHelperVersion(packageJSON);
 const channel = process.env.UPDATE_CHANNEL;
 const arch = os.arch();
 const hasAppleCertificate = Boolean(process.env.CSC_LINK);
+/** A release build signs the native streaming apps itself, with their own entitlements. */
+const signsStreamMacApps = hasAppleCertificate && streamMacBundleEnabled();
 
 /**
  * Distribution identity. A downstream build (private deployment, white-label)
@@ -206,6 +218,9 @@ const getIconFileName = () => {
  * @type {import('electron-builder').Configuration}
  * @see https://www.electron.build/configuration
  */
+/** Where the native streaming apps are built before they are copied into the app. */
+const streamMacBuiltDir = path.join(__dirname, 'node_modules', '.cache', 'lobehub-stream-mac');
+
 const config = {
   /**
    * BeforePack hook to resolve pnpm symlinks for native modules.
@@ -224,6 +239,16 @@ const config = {
 
     await copyNativeModulesToSource();
     await copyExternalRuntimeModulesToSource();
+
+    if (streamMacBundleEnabled() && ['darwin', 'mas'].includes(context.electronPlatformName)) {
+      console.info('📺 Building the native streaming apps...');
+      buildStreamMacApps({
+        appId,
+        outDir: streamMacBuiltDir,
+        repoRoot: path.resolve(__dirname, '../..'),
+        version: packageJSON.version,
+      });
+    }
 
     // Keep the AUV daemon version locked to @auv-js/sdk. The CLI package
     // resolves the platform-specific executable without running postinstall,
@@ -289,6 +314,24 @@ const config = {
       }
     }
 
+    if (streamMacBundleEnabled() && context.electronPlatformName === 'darwin') {
+      for (const placed of await embedStreamMacApps({ appPath, builtDir: streamMacBuiltDir })) {
+        console.info(`📺 ${path.relative(appPath, placed)}`);
+      }
+      if (signsStreamMacApps) {
+        // The keychain electron-builder imported CSC_LINK into; it signs the app with the same identity.
+        const { keychainFile } = await context.packager.codeSigningInfo.value;
+        const keychain = keychainFile || undefined;
+        signStreamMacApps({
+          appPath,
+          entitlementsDir: path.join(__dirname, 'build'),
+          identity: findSigningIdentity({ keychain }),
+          keychain,
+        });
+        console.info('🔏 Signed the native streaming apps with the hardened runtime');
+      }
+    }
+
     // The Mac App Store sandbox cannot register the helper's LaunchAgent.
     if (context.electronPlatformName === 'darwin') {
       await embedComputerUseHelper({
@@ -327,10 +370,20 @@ const config = {
       );
       console.info('✅ Computer Use helper kept its notarized signature');
 
+      const signedApp = path.join(
+        context.appOutDir,
+        `${context.packager.appInfo.productFilename}.app`,
+      );
+      if (signsStreamMacApps) {
+        verifyStreamMacApps({ appPath: signedApp });
+        console.info('✅ Native streaming apps kept their own signature');
+      }
       if (hasAppleCertificate) {
-        await notarizeMacApp(
-          path.join(context.appOutDir, `${context.packager.appInfo.productFilename}.app`),
-        );
+        const { notarized } = await notarizeMacApp(signedApp);
+        if (notarized && signsStreamMacApps) {
+          assessNotarizedApp({ appPath: signedApp });
+          console.info('✅ Gatekeeper accepts the app and its native streaming apps');
+        }
       }
     }
   },
@@ -460,7 +513,10 @@ const config = {
     gatekeeperAssess: false,
     hardenedRuntime: hasAppleCertificate,
     // Ship the notarized helper as built; re-signing drops its stapled ticket.
-    signIgnore: [COMPUTER_USE_HELPER_SIGN_IGNORE],
+    signIgnore: [
+      COMPUTER_USE_HELPER_SIGN_IGNORE,
+      ...(signsStreamMacApps ? [STREAM_MAC_SIGN_IGNORE] : []),
+    ],
     // Notarized in afterSign so a transient staple failure retries instead of failing the build.
     notarize: false,
     ...(hasAppleCertificate ? {} : { identity: null }),

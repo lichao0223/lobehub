@@ -1,3 +1,4 @@
+import { hasGoEngine } from '@/helpers/topicHarness';
 import { type ServiceModelTier } from '@/types/user/settings';
 
 import { type ServerConfigStore } from './store';
@@ -22,6 +23,8 @@ export const serverConfigSelectors = {
   enableChannels: (s: ServerConfigStore) => s.featureFlags.enableChannels === true,
   enableDashboard: (s: ServerConfigStore) => s.featureFlags.enableDashboard === true,
   enableGatewayMode: (s: ServerConfigStore) => s.serverConfig.enableGatewayMode || false,
+  /** Runtime flag `large_document`: long-page virtualization and the single-writer room fallback. */
+  enableLargeDocument: (s: ServerConfigStore) => s.featureFlags.enableLargeDocument === true,
   /** Runtime flag `next_message_suggestion`: the predicted next message in the empty input. */
   enableNextMessageSuggestion: (s: ServerConfigStore) =>
     s.featureFlags.enableNextMessageSuggestion === true,
@@ -41,6 +44,7 @@ export const serverConfigSelectors = {
   enableMultimodalUnderstanding: (s: ServerConfigStore) =>
     s.serverConfig.enableMultimodalUnderstanding || false,
   enabledTelemetryChat: (s: ServerConfigStore) => s.serverConfig.telemetry.langfuse || false,
+  hasGoEngine: (s: ServerConfigStore) => hasGoEngine(s.serverConfig),
   isMobile: (s: ServerConfigStore) => s.isMobile || false,
   oAuthSSOProviders: (s: ServerConfigStore) => s.serverConfig.oAuthSSOProviders,
   oidcIssuer: (s: ServerConfigStore) => s.serverConfig.oidcIssuer,

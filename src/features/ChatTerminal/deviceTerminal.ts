@@ -1,6 +1,7 @@
 import type { DeviceClient, DeviceScope } from '@lobechat/types';
 import debug from 'debug';
 
+import { getGatewayServerConfig } from '@/helpers/gatewayMode';
 import { deviceService } from '@/services/device';
 
 import { type TerminalSessionSink, xtermManager } from './xtermManager';
@@ -152,6 +153,18 @@ export class DeviceTerminalSession {
   private pendingInput = '';
   private sendingInput = false;
   private readonly transport: DeviceTerminalTransport;
+  private changing: Promise<unknown> = Promise.resolve();
+
+  /**
+   * Devices of an all-Go deployment hang off a gateway that refuses a second
+   * write, resize or close while one is under way, so those take turns there.
+   */
+  private change<T>(run: () => Promise<T>): Promise<T> {
+    if (getGatewayServerConfig()?.deviceGatewayEngine !== 'go-v1') return run();
+    const next = this.changing.then(run);
+    this.changing = next.catch(() => {});
+    return next;
+  }
 
   private constructor(
     readonly deviceId: string,
@@ -225,9 +238,9 @@ export class DeviceTerminalSession {
       void this.dispose();
     },
     resize: (sessionId, cols, rows) => {
-      void this.transport
-        .resize({ ...this.target, cols, id: sessionId, rows })
-        .catch((error) => log('resizeTerminal %s failed: %O', sessionId, error));
+      void this.change(() =>
+        this.transport.resize({ ...this.target, cols, id: sessionId, rows }),
+      ).catch((error) => log('resizeTerminal %s failed: %O', sessionId, error));
     },
     write: (sessionId, data) => {
       this.queueInput(sessionId, data);
@@ -236,7 +249,9 @@ export class DeviceTerminalSession {
 
   // Initial script submission needs an acknowledgement, unlike individual keystrokes.
   async writeInput(data: string) {
-    await this.transport.write({ ...this.target, data: encodeBase64(data), id: this.info.id });
+    await this.change(() =>
+      this.transport.write({ ...this.target, data: encodeBase64(data), id: this.info.id }),
+    );
   }
 
   private queueInput(sessionId: string, data: string) {
@@ -267,7 +282,7 @@ export class DeviceTerminalSession {
   async dispose(): Promise<void> {
     if (!this.stop()) return;
     try {
-      await this.transport.close({ ...this.target, id: this.info.id });
+      await this.change(() => this.transport.close({ ...this.target, id: this.info.id }));
     } catch (error) {
       log('closeTerminal %s failed: %O', this.info.id, error);
     }

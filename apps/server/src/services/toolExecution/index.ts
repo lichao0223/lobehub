@@ -460,8 +460,13 @@ export class ToolExecutionService {
       return deviceMcpBlockedForVisitor(identifier);
     }
 
+    const interaction = context.mcpInteraction;
     const elicitationService =
-      context.serverDB && context.userId && context.operationId && context.assistantMessageId
+      !interaction &&
+      context.serverDB &&
+      context.userId &&
+      context.operationId &&
+      context.assistantMessageId
         ? new McpElicitationService(
             context.serverDB,
             context.userId,
@@ -708,7 +713,8 @@ export class ToolExecutionService {
           timeoutMs: Math.max(1, deadline - Date.now()),
           continuation: context.mcpContinuation,
           host:
-            elicitationService && identity
+            interaction?.host(deadline) ??
+            (elicitationService && identity
               ? {
                   request: async (request, requestContext) => {
                     return elicitationService
@@ -716,7 +722,7 @@ export class ToolExecutionService {
                       .request(request, requestContext);
                   },
                 }
-              : undefined,
+              : undefined),
         },
       });
 
@@ -738,18 +744,31 @@ export class ToolExecutionService {
         success: result?.success !== false,
       };
     } catch (error) {
-      if (error instanceof McpInputRequiredError && elicitationService && identity) {
+      if (
+        error instanceof McpInputRequiredError &&
+        (interaction || (elicitationService && identity))
+      ) {
         const entries = Object.entries(error.checkpoint.inputRequired.inputRequests ?? {});
         const requests: Record<string, ElicitRequestParams> = Object.fromEntries(
           entries.map(([key, request]) => [key, request.params as ElicitRequestParams]),
         );
-        const pending = await elicitationService.open(identity, {
+        const question = {
           checkpoint: error.checkpoint,
           connectionBinding: mcpConnectionBinding(mcpParams, mcpConnectorAccount),
           deadline,
-          legacy: false,
           requests,
-        });
+        };
+        if (interaction) {
+          interaction.suspend(question);
+          return {
+            content: '',
+            deferred: true,
+            state: { status: 'pending', toolMessageId },
+            success: true,
+            toolMessageId,
+          };
+        }
+        const pending = await elicitationService!.open(identity!, { ...question, legacy: false });
         return {
           content: '',
           deferred: true,
@@ -1024,39 +1043,45 @@ export class ToolExecutionService {
             deadline,
           )
         : undefined;
-    const result = await deviceGateway.executeMcpCall(
-      {
-        apiName,
-        arguments: args,
-        deviceId: target.deviceId,
-        identifier,
-        // Only the token fields of the auth travel to the device
-        params: {
-          ...toGatewayMcpParams(mcpParams),
-          ...(mcpApps && { mcpCall: { mcpApps: true } }),
-          ...(identity &&
-            canRelayElicitation && {
-              elicitation: {
-                delegation,
-                identity,
-                deadline,
-                workspaceId: elicitationWorkspaceId,
-                continuation: context.mcpContinuation,
-              },
-            }),
+    const elicitation =
+      identity && canRelayElicitation
+        ? {
+            delegation,
+            identity,
+            deadline,
+            workspaceId: elicitationWorkspaceId,
+            continuation: context.mcpContinuation,
+          }
+        : undefined;
+    const work = () =>
+      deviceGateway.executeMcpCall(
+        {
+          apiName,
+          arguments: args,
+          deviceId: target.deviceId,
+          identifier,
+          // Only the token fields of the auth travel to the device
+          params: {
+            ...toGatewayMcpParams(mcpParams),
+            ...(mcpApps && { mcpCall: { mcpApps: true } }),
+            ...(elicitation && { elicitation }),
+          },
+          // Pin the client resolved for this device, so the call never lands on
+          // one of its clients that cannot run it.
+          clientKinds: target.clientKinds,
+          userId: context.userId!,
+          // Address the device's own principal pool, not the run's scope: a
+          // personal run on a shared machine has no workspace scope, and
+          // addressing `undefined` routed the call to the personal pool, where
+          // that machine has no socket at all.
+          workspaceId: deviceAddressOf(target),
         },
-        // Pin the client resolved for this device, so the call never lands on
-        // one of its clients that cannot run it.
-        clientKinds: target.clientKinds,
-        userId: context.userId!,
-        // Address the device's own principal pool, not the run's scope: a
-        // personal run on a shared machine has no workspace scope, and
-        // addressing `undefined` routed the call to the personal pool, where
-        // that machine has no socket at all.
-        workspaceId: deviceAddressOf(target),
-      },
-      context.executionTimeoutMs,
-    );
+        context.executionTimeoutMs,
+      );
+    const result =
+      elicitation && context.mcpInteraction
+        ? await context.mcpInteraction.onDevice(elicitation, work)
+        : await work();
 
     const existingToolMessageId =
       context.serverDB && context.userId && context.assistantMessageId

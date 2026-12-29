@@ -36,6 +36,7 @@ import {
   channelMessages,
   channels,
   chatGroups,
+  documents,
   goals,
   messages,
   nextauthAccounts,
@@ -46,6 +47,8 @@ import {
   userSettings,
 } from '../schemas';
 import type { LobeChatDatabase, Transaction } from '../type';
+import { listStoredBodyDocumentIds, releaseDeletedDocumentBodies } from '../utils/documentBody';
+import { prepareLoopDeletion } from '../utils/loopDeletion';
 import { notTrashed } from '../utils/softDelete';
 import { hasLiveParentTopic } from '../utils/topicVisibility';
 import { AGENT_TRANSFER_PENDING_OWNER_DELETE, AgentTransferJobModel } from './agentTransferJob';
@@ -774,7 +777,8 @@ export class UserModel {
     if (await AgentTransferJobModel.hasPendingJobTouchingUser(db, id)) {
       throw new Error(AGENT_TRANSFER_PENDING_OWNER_DELETE);
     }
-    return db.transaction(async (tx) => {
+    let bodyDocumentIds: string[] = [];
+    const deleted = await db.transaction(async (tx) => {
       const deadline =
         options.transactionTimeoutMs === undefined
           ? undefined
@@ -798,6 +802,7 @@ export class UserModel {
       // delete, where a SET NULL FK would orphan it.
       await tx.select({ id: users.id }).from(users).where(eq(users.id, id)).for('update');
       await options.assertDeletable?.(tx);
+      await prepareLoopDeletion(tx, { userId: id });
       await applyRemainingTimeout();
       // A goal decision can reference the same user that owns its parent goal.
       // Delete the graph first so its CASCADE completes before the user delete
@@ -839,11 +844,15 @@ export class UserModel {
       // otherwise hold it back through `environments.user_id`.
       await releaseProjectEnvironments(tx as unknown as LobeChatDatabase, { userId: id });
       await applyRemainingTimeout();
+      // The account cascade removes its documents; their stored bodies go after commit.
+      bodyDocumentIds = await listStoredBodyDocumentIds(tx, eq(documents.userId, id));
       const result = await tx.delete(users).where(eq(users.id, id));
       if (deadline !== undefined && Date.now() >= deadline)
         throw new Error('Account deletion transaction deadline exceeded');
       return result;
     });
+    await releaseDeletedDocumentBodies(bodyDocumentIds);
+    return deleted;
   };
 
   /**
@@ -952,6 +961,7 @@ export class UserModel {
         }
 
         const topicIds = currentTopics.map((topic) => topic.id);
+        await prepareLoopDeletion(tx, { topicIds });
         // A visitor's topic can contain messages owned by the host account.
         const rows = await tx
           .select({ id: messages.id })

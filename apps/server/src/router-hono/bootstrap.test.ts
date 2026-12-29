@@ -8,7 +8,9 @@ const mocks = vi.hoisted(() => ({
   fileLogger: vi.fn(),
   installFetchDataCache: vi.fn(),
   register: vi.fn(),
+  registerDocumentBodySweeper: vi.fn(),
   resume: vi.fn(async () => {}),
+  sweep: vi.fn(async () => {}),
 }));
 
 vi.mock('@/libs/debug-file-logger', () => {
@@ -26,6 +28,12 @@ vi.mock('@/business/server/agent-transfer/jobRunner', () => ({
 }));
 vi.mock('@/server/services/deployResume', () => ({
   resumePendingDeployResumes: mocks.deployResume,
+}));
+vi.mock('@/database/utils/documentBody', () => ({
+  registerDocumentBodySweeper: mocks.registerDocumentBodySweeper,
+}));
+vi.mock('@/server/services/document/bodyStorage', () => ({
+  sweepDeletedDocumentBodies: mocks.sweep,
 }));
 vi.mock('@lobechat/observability-otel/node', () => ({ register: mocks.register }));
 vi.mock('../utils/fetchDataCache', () => ({ installFetchDataCache: mocks.installFetchDataCache }));
@@ -65,6 +73,26 @@ describe('bootstrapServer', () => {
 
     expect(mocks.resume).toHaveBeenCalledWith('db');
     expect(mocks.deployResume).not.toHaveBeenCalled();
+  });
+
+  it('registers the sweeper that deletes the S3 bodies of hard-deleted documents', async () => {
+    mocks.registerDocumentBodySweeper.mockClear();
+
+    await bootstrapServer({ DATABASE_URL: 'postgres://db', NODE_ENV: 'production' });
+    const [sweeper] = mocks.registerDocumentBodySweeper.mock.calls[0] as [
+      (ids: string[]) => Promise<void>,
+    ];
+    await sweeper(['docs_1']);
+
+    expect(mocks.sweep).toHaveBeenCalledWith('db', ['docs_1']);
+  });
+
+  it('registers no sweeper without a database', async () => {
+    mocks.registerDocumentBodySweeper.mockClear();
+
+    await bootstrapServer({ NODE_ENV: 'production' });
+
+    expect(mocks.registerDocumentBodySweeper).not.toHaveBeenCalled();
   });
 
   it('lets the hosted build register telemetry in place of the default', async () => {

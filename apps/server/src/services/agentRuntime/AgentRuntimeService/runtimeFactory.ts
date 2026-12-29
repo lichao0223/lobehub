@@ -16,6 +16,8 @@ import {
   createRuntimeExecutors,
   type RuntimeExecutorContext,
 } from '@/server/modules/AgentRuntime/RuntimeExecutors';
+import { executorOfTurn } from '@/server/services/agentLoop/turn/executor';
+import { isTurn } from '@/server/services/agentLoop/turn/identity';
 import { LocalQueueServiceImpl } from '@/server/services/queue/impls';
 import { archiveToolResultIfNeeded } from '@/server/services/toolExecution/archiveToolResult';
 import { stateHasEntityFileEdits } from '@/server/services/workRegistration';
@@ -176,6 +178,16 @@ export async function resolveLlmExecutor(
 ): Promise<AgentRunLlmExecutor | undefined> {
   if (declared) return declared;
   if (!parentOperationId) return;
+
+  if (isTurn(parentOperationId)) {
+    const inherited = await executorOfTurn(deps.serverDB, parentOperationId, deps);
+    return (
+      inherited && {
+        ...inherited,
+        channelOperationId: inherited.channelOperationId ?? parentOperationId,
+      }
+    );
+  }
 
   let parent: AgentState | null | undefined;
   try {

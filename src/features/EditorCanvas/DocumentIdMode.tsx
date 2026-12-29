@@ -10,6 +10,7 @@ import NotFound from '@/components/404';
 import AsyncError from '@/components/AsyncError';
 import { ArticleSkeleton } from '@/components/Skeleton';
 import { useSaveDocumentHotkey } from '@/hooks/useHotkeys';
+import { normalizeAsyncError } from '@/libs/swr/normalizeError';
 import { useDocumentStore } from '@/store/document';
 import { editorSelectors } from '@/store/document/slices/editor';
 import { isTrpcErrorCode } from '@/utils/trpcError';
@@ -262,6 +263,12 @@ const DocumentIdMode = memo<DocumentIdModeProps>(
       [collab, documentId, hydrate, isAwaitingBody, onInit, remoteDocumentVersion],
     );
 
+    // A room fills the editor with its own body, so the stored body loaded before
+    // the page joined is gone: once the page leaves the room, it is loaded again.
+    useEffect(() => {
+      if (collab) initializedDocIdRef.current = null;
+    }, [collab]);
+
     // Critical fix: if the editor is already initialized, we need to manually call onEditorInit
     // because the onInit callback only fires on the first editor initialization
     useEffect(() => {
@@ -365,10 +372,15 @@ const DocumentIdMode = memo<DocumentIdModeProps>(
 
     if (!editor) return unsavedGuardNode;
 
+    // The page is on screen: a background refresh that failed (offline, a server
+    // blip) leaves it as it was and refreshes again on reconnect or focus. Only a
+    // failure retrying cannot fix, such as lost access, is worth a line above it.
+    const refreshBlocked = !!error && !normalizeAsyncError(error).retryable;
+
     return (
       <>
         {unsavedGuardNode}
-        {error && (
+        {refreshBlocked && (
           <AsyncError
             error={error}
             variant={'inline'}

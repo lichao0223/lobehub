@@ -78,6 +78,7 @@ const MainMenu = memo(() => {
             <CommandItem
               disabled={!canCreate}
               icon={<Bot />}
+              keywords={[t('cmdk.newAgentTeam')]}
               unpinned={menuContext === 'agent' || menuContext === 'page'}
               value="create new agent team"
               onSelect={handleCreateAgentTeam}
@@ -121,6 +122,7 @@ const MainMenu = memo(() => {
         <CommandItem
           disabled={!canCreate}
           icon={<LibraryBig />}
+          keywords={[t('cmdk.newLibrary')]}
           unpinned={menuContext !== 'resource'}
           value="create new library"
           onSelect={handleCreateLibrary}

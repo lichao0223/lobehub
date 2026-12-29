@@ -46,6 +46,7 @@ import { markdownToTxt } from '@/utils/markdownToTxt';
 
 import type { CommandMenuResultClick } from './analytics';
 import { CommandItem, HighlightedText } from './components';
+import { prefetchTopicMessagesTarget } from './hooks/useCommandTopicPrefetch';
 import { styles } from './styles';
 import type { TopicPreviewTarget } from './types';
 import { goalResultStatusKey } from './utils/goalResults';
@@ -614,6 +615,7 @@ const SearchResults = memo<SearchResultsProps>(
               ? agentDisplayName(item.agent, defaultName)
               : item.matchedMessage?.description || undefined,
             aroundMessageId: item.matchedMessage?.id,
+            groupId: item.groupId,
             highlightQuery: searchQuery,
             title: item.title,
             topicId: item.id,
@@ -632,6 +634,7 @@ const SearchResults = memo<SearchResultsProps>(
               agentBackground: result.agent?.backgroundColor,
               agentId: result.agentId,
               agentName: result.agent ? agentDisplayName(result.agent, defaultName) : undefined,
+              groupId: result.groupId,
               highlightQuery: searchQuery,
               title: result.title,
               topicId: result.id,
@@ -641,6 +644,7 @@ const SearchResults = memo<SearchResultsProps>(
               agentId: result.agentId,
               agentName: result.description || undefined,
               aroundMessageId: result.id,
+              groupId: result.groupId,
               highlightQuery: searchQuery,
               title: result.topicTitle || untitledTopic,
               topicId: result.topicId,
@@ -770,18 +774,35 @@ const SearchResults = memo<SearchResultsProps>(
       );
 
       const itemValue = getItemValue(result);
+      const handlePointerDown =
+        result.type === 'topic'
+          ? () =>
+              prefetchTopicMessagesTarget({
+                agentId: result.agentId,
+                groupId: result.groupId,
+                topicId: result.id,
+              })
+          : result.type === 'message' && result.topicId
+            ? () =>
+                prefetchTopicMessagesTarget({
+                  agentId: result.agentId,
+                  groupId: result.groupId,
+                  topicId: result.topicId!,
+                })
+            : undefined;
 
       return (
         <CommandItem
           forceMount
           description={subtitle}
-          icon={getIcon(result.type)}
+          icon={typeFilter ? undefined : getIcon(result.type)}
           key={result.id}
           multilineDescription={isMessage}
           title={titleWithPrefix}
           trailingLabel={isMessage ? formatSearchResultDate(result.createdAt) : undefined}
           value={itemValue}
           variant="detailed"
+          onPointerDown={handlePointerDown}
           onSelect={() => handleNavigate(result, visibleResultPositions.get(result) ?? 1)}
         />
       );
@@ -912,7 +933,6 @@ const SearchResults = memo<SearchResultsProps>(
               return (
                 <CommandItem
                   forceMount
-                  icon={<MessageSquare size={ICON_SIZE.sm} />}
                   key={item.id}
                   multilineDescription={Boolean(item.matchedMessage)}
                   title={<HighlightedText query={searchQuery} text={item.title} />}
@@ -931,6 +951,13 @@ const SearchResults = memo<SearchResultsProps>(
                     item.matchedMessage?.createdAt ?? item.updatedAt,
                   )}
                   onSelect={() => handleNavigateMergedTopic(item, localResultCount + index + 1)}
+                  onPointerDown={() =>
+                    prefetchTopicMessagesTarget({
+                      agentId: item.agentId,
+                      groupId: item.groupId,
+                      topicId: item.id,
+                    })
+                  }
                 />
               );
             })}
