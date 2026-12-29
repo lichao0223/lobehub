@@ -208,6 +208,9 @@ export const DeviceTerminalPanel = memo<DeviceTerminalPanelProps>(
 
     return (
       <Flexbox gap={8}>
+        <Text fontSize={12} type={'secondary'}>
+          {t('devices.terminal.hint')}
+        </Text>
         <TerminalWindow
           connection={connection}
           restartDisabled={!gateOpen || state.status === 'opening'}
@@ -217,9 +220,6 @@ export const DeviceTerminalPanel = memo<DeviceTerminalPanelProps>(
         >
           {showAvailability ? renderAvailability() : renderSession()}
         </TerminalWindow>
-        <Text fontSize={12} type={'secondary'}>
-          {t('devices.terminal.hint')}
-        </Text>
       </Flexbox>
     );
   },
