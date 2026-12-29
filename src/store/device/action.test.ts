@@ -1,7 +1,11 @@
-import type { DeviceListItem, WorkingDirEntry } from '@lobechat/types';
+import type {
+  AggregateDeviceListItem,
+  DeviceListItem,
+  WorkingDirEntry,
+} from '@lobechat/types';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { cacheScope } from '@/libs/replica';
+import { cacheScope, identityOnlyScope } from '@/libs/replica';
 import { mutate } from '@/libs/swr';
 import { deviceService } from '@/services/device';
 
@@ -18,6 +22,10 @@ vi.mock('@/libs/swr', () => ({
 const seedDevices = (devices: DeviceListItem[]) =>
   useDeviceStore.setState({ deviceListMap: { [DEVICE_LIST_KEY]: devices } });
 
+/** The personal-scope aggregate (`listAllDevices`), a separate partition. */
+const seedAllDevices = (devices: AggregateDeviceListItem[]) =>
+  useDeviceStore.setState({ allDevicesMap: { [DEVICE_LIST_KEY]: devices } });
+
 /** The SWR matchers the action revalidated with. */
 const revalidatedMatchers = () =>
   vi
@@ -28,6 +36,11 @@ const revalidatedMatchers = () =>
 const revalidatedDeviceListReplica = () =>
   revalidatedMatchers().some((matcher) =>
     matcher(['replica:sync', 'deviceList', 1, cacheScope.get(), DEVICE_LIST_KEY, {}]),
+  );
+
+const revalidatedAllDevicesReplica = () =>
+  revalidatedMatchers().some((matcher) =>
+    matcher(['replica:sync', 'deviceAllDevices', 1, identityOnlyScope.get(), DEVICE_LIST_KEY, {}]),
   );
 
 const buildDevice = (overrides: Partial<DeviceListItem> = {}): DeviceListItem => ({
@@ -47,6 +60,13 @@ const buildDevice = (overrides: Partial<DeviceListItem> = {}): DeviceListItem =>
   workingDirs: [],
   ...overrides,
 });
+
+const buildAggregateDevice = (
+  overrides: Partial<AggregateDeviceListItem> = {},
+): AggregateDeviceListItem => {
+  const { sharedWorkspaces = [], ...device } = overrides;
+  return { ...buildDevice(device), sharedWorkspaces };
+};
 
 describe('DeviceAction', () => {
   beforeEach(() => {
@@ -202,6 +222,7 @@ describe('DeviceAction', () => {
         deviceId: 'ws-dev',
         scope: 'workspace',
         workingDirs: [{ path: '/a' }, { path: '/b' }],
+        workspaceId: 'ws-1',
       });
 
     // Members share the list, so only the touched entry is sent — never this
@@ -211,10 +232,13 @@ describe('DeviceAction', () => {
 
       await useDeviceStore.getState().removeDeviceWorkingDir('ws-dev', '/a');
 
-      expect(deviceService.removeWorkspaceDeviceWorkingDir).toHaveBeenCalledWith({
-        deviceId: 'ws-dev',
-        path: '/a',
-      });
+      expect(deviceService.removeWorkspaceDeviceWorkingDir).toHaveBeenCalledWith(
+        {
+          deviceId: 'ws-dev',
+          path: '/a',
+        },
+        'ws-1',
+      );
       expect(deviceService.updateWorkspaceDevice).not.toHaveBeenCalled();
       expect(deviceService.updateDevice).not.toHaveBeenCalled();
       expect(deviceSelectors.getDeviceWorkingDirs('ws-dev')(useDeviceStore.getState())).toEqual([
@@ -229,10 +253,13 @@ describe('DeviceAction', () => {
         .getState()
         .updateDeviceCwd('ws-dev', { path: ' /c ' }, { setDefault: false });
 
-      expect(deviceService.addWorkspaceDeviceWorkingDir).toHaveBeenCalledWith({
-        deviceId: 'ws-dev',
-        entry: { path: '/c' },
-      });
+      expect(deviceService.addWorkspaceDeviceWorkingDir).toHaveBeenCalledWith(
+        {
+          deviceId: 'ws-dev',
+          entry: { path: '/c' },
+        },
+        'ws-1',
+      );
       expect(deviceService.updateWorkspaceDevice).not.toHaveBeenCalled();
       expect(deviceService.updateDevice).not.toHaveBeenCalled();
     });
@@ -242,14 +269,20 @@ describe('DeviceAction', () => {
 
       await useDeviceStore.getState().updateDeviceCwd('ws-dev', { path: '/c' });
 
-      expect(deviceService.addWorkspaceDeviceWorkingDir).toHaveBeenCalledWith({
-        deviceId: 'ws-dev',
-        entry: { path: '/c' },
-      });
-      expect(deviceService.updateWorkspaceDevice).toHaveBeenCalledWith({
-        defaultCwd: '/c',
-        deviceId: 'ws-dev',
-      });
+      expect(deviceService.addWorkspaceDeviceWorkingDir).toHaveBeenCalledWith(
+        {
+          deviceId: 'ws-dev',
+          entry: { path: '/c' },
+        },
+        'ws-1',
+      );
+      expect(deviceService.updateWorkspaceDevice).toHaveBeenCalledWith(
+        {
+          defaultCwd: '/c',
+          deviceId: 'ws-dev',
+        },
+        'ws-1',
+      );
     });
 
     it('keeps personal devices on the personal mutation', async () => {
@@ -262,6 +295,67 @@ describe('DeviceAction', () => {
         workingDirs: [],
       });
       expect(deviceService.updateWorkspaceDevice).not.toHaveBeenCalled();
+    });
+  });
+
+  // A personal-scope page's `listDevices` holds no workspace machines; a shared
+  // machine only appears in the cross-workspace aggregate. Writes used to look
+  // the device up in the scoped list, find nothing, and silently no-op while the
+  // UI toasted success.
+  describe('shared workspace device listed only in the personal aggregate', () => {
+    const sharedDevice = () =>
+      buildAggregateDevice({
+        deviceId: 'shared-dev',
+        scope: 'workspace',
+        workingDirs: [{ path: '/a' }, { path: '/b' }],
+        workspaceId: 'ws-9',
+      });
+    const seedShared = () => {
+      seedDevices([]);
+      seedAllDevices([sharedDevice()]);
+    };
+
+    it('removes a recent dir through the workspace mutation of the device workspace', async () => {
+      seedShared();
+
+      await useDeviceStore.getState().removeDeviceWorkingDir('shared-dev', '/a');
+
+      expect(deviceService.removeWorkspaceDeviceWorkingDir).toHaveBeenCalledWith(
+        { deviceId: 'shared-dev', path: '/a' },
+        'ws-9',
+      );
+      expect(deviceService.updateDevice).not.toHaveBeenCalled();
+      expect(deviceService.updateWorkspaceDevice).not.toHaveBeenCalled();
+      expect(revalidatedDeviceListReplica()).toBe(true);
+      expect(revalidatedAllDevicesReplica()).toBe(true);
+    });
+
+    it('adds a picked dir and sets the default on the shared device', async () => {
+      seedShared();
+
+      await useDeviceStore.getState().updateDeviceCwd('shared-dev', { path: '/c' });
+
+      expect(deviceService.addWorkspaceDeviceWorkingDir).toHaveBeenCalledWith(
+        { deviceId: 'shared-dev', entry: { path: '/c' } },
+        'ws-9',
+      );
+      expect(deviceService.updateWorkspaceDevice).toHaveBeenCalledWith(
+        { defaultCwd: '/c', deviceId: 'shared-dev' },
+        'ws-9',
+      );
+      expect(deviceService.updateDevice).not.toHaveBeenCalled();
+    });
+
+    it('clears the default through the workspace mutation', async () => {
+      seedShared();
+
+      await useDeviceStore.getState().clearDeviceDefaultCwd('shared-dev');
+
+      expect(deviceService.updateWorkspaceDevice).toHaveBeenCalledWith(
+        { defaultCwd: null, deviceId: 'shared-dev' },
+        'ws-9',
+      );
+      expect(deviceService.updateDevice).not.toHaveBeenCalled();
     });
   });
 });

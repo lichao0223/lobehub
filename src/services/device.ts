@@ -9,6 +9,7 @@ import {
   createKeepaliveLambdaClient,
   createWorkspaceLambdaClient,
   lambdaClient,
+  scopedLambdaClient,
 } from '@/libs/trpc/client';
 import { type TopicListItem } from '@/services/topic';
 
@@ -73,23 +74,33 @@ class DeviceService {
     return lambdaClient.device.getFixedAgentBindings.query({ deviceId });
   }
 
-  /** Update user-editable fields of a workspace-enrolled device (workspace-scoped write). */
-  updateWorkspaceDevice(input: Parameters<DeviceClient['updateWorkspaceDevice']['mutate']>[0]) {
-    return lambdaClient.device.updateWorkspaceDevice.mutate(input);
+  /**
+   * Update user-editable fields of a workspace-enrolled device (workspace-scoped
+   * write). Pass `workspaceId` when the caller can see the device from another
+   * scope (a personal page's aggregate list): the active scope then carries no
+   * workspace header.
+   */
+  updateWorkspaceDevice(
+    input: Parameters<DeviceClient['updateWorkspaceDevice']['mutate']>[0],
+    workspaceId?: string,
+  ) {
+    return scopedLambdaClient(workspaceId).device.updateWorkspaceDevice.mutate(input);
   }
 
   /** Add (or move to the front) one recent working dir on a workspace device. */
   addWorkspaceDeviceWorkingDir(
     input: Parameters<DeviceClient['addWorkspaceDeviceWorkingDir']['mutate']>[0],
+    workspaceId?: string,
   ) {
-    return lambdaClient.device.addWorkspaceDeviceWorkingDir.mutate(input);
+    return scopedLambdaClient(workspaceId).device.addWorkspaceDeviceWorkingDir.mutate(input);
   }
 
   /** Remove one recent working dir from a workspace device. */
   removeWorkspaceDeviceWorkingDir(
     input: Parameters<DeviceClient['removeWorkspaceDeviceWorkingDir']['mutate']>[0],
+    workspaceId?: string,
   ) {
-    return lambdaClient.device.removeWorkspaceDeviceWorkingDir.mutate(input);
+    return scopedLambdaClient(workspaceId).device.removeWorkspaceDeviceWorkingDir.mutate(input);
   }
 
   /**

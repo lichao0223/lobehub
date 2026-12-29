@@ -13,11 +13,12 @@ const database = vi.hoisted(() => ({
   personalDirs: [] as WorkingDirEntry[],
   workspaceDirs: [] as WorkingDirEntry[],
 }));
+const businessHeaders = vi.hoisted(() => ({ current: {} as Record<string, string> }));
 
 vi.mock('@/const/version', () => ({ isDesktop: false }));
 vi.mock('@/services/_auth', () => ({ createHeaderWithAuth: async () => ({}) }));
 vi.mock('@/business/client/trpc-headers', () => ({
-  getBusinessTrpcHeaders: async () => ({ 'X-Workspace-Id': 'workspace' }),
+  getBusinessTrpcHeaders: async () => businessHeaders.current,
 }));
 vi.mock('@/database/core/db-adaptor', () => ({ getServerDB: vi.fn() }));
 vi.mock('@/database/models/device', () => ({
@@ -46,6 +47,8 @@ const testRouter = router({
       { deviceId: 'personal-device', workingDirs: database.personalDirs },
       { deviceId: 'workspace-device', workingDirs: database.workspaceDirs },
     ]),
+    removeWorkspaceDeviceWorkingDir:
+      workspaceDeviceWorkingDirProcedures.removeWorkspaceDeviceWorkingDir,
     updateDevice: registryRouter._def.procedures.updateDevice,
   }),
 });
@@ -54,6 +57,7 @@ describe('device working-directory persistence while a workspace is active', () 
   beforeEach(() => {
     database.personalDirs = [{ path: '/existing' }];
     database.workspaceDirs = [{ path: '/shared' }];
+    businessHeaders.current = { 'X-Workspace-Id': 'workspace' };
     vi.stubGlobal('location', new URL('http://localhost/'));
     vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => {
       const req = new Request(new URL(String(input), 'http://localhost'), init);
@@ -99,5 +103,18 @@ describe('device working-directory persistence while a workspace is active', () 
     const devices = await deviceService.listDevices();
     expect(devices[1].workingDirs).toEqual([{ path: '/new-shared' }, { path: '/shared' }]);
     expect(devices[0].workingDirs).toEqual([{ path: '/existing' }]);
+  });
+
+  it('pins the device workspace when the page carries no workspace header', async () => {
+    // A personal-scope page has no active workspace: only the pinned header reaches the
+    // workspace-scoped mutation for a device seen in the aggregate list.
+    businessHeaders.current = {};
+
+    await deviceService.removeWorkspaceDeviceWorkingDir(
+      { deviceId: 'workspace-device', path: '/shared' },
+      'pinned-workspace',
+    );
+
+    expect(database.workspaceDirs).toEqual([]);
   });
 });

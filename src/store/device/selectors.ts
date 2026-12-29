@@ -129,12 +129,15 @@ const isDeviceKnownOffline =
   };
 
 /** A device's user-configured default working directory (per-device fallback cwd). */
+/** A device row: the active scope's list entry or its cross-workspace aggregate twin. */
+export type DeviceRow = DeviceListItem | AggregateDeviceListItem;
+
 /**
  * The row of a device: the active scope's list first, then the cross-workspace
  * aggregate. A personal-scope surface can target a machine a workspace shared
  * with the member (T-240), and only the aggregate lists that machine there.
  */
-const deviceRow = (deviceId: string | undefined, s: DeviceState) =>
+const deviceRow = (deviceId: string | undefined, s: DeviceState): DeviceRow | undefined =>
   getDeviceById(deviceId)(s) ??
   (deviceId ? allDevicesList(s).find((device) => device.deviceId === deviceId) : undefined);
 
@@ -167,6 +170,7 @@ const getMetricSeries =
 export const deviceSelectors = {
   allDevicesList,
   deviceList,
+  deviceRow,
   getDeviceById,
   getDeviceDefaultCwd,
   getDeviceWorkingDirs,

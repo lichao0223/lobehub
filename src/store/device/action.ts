@@ -23,7 +23,7 @@ import {
   type DeviceMetricSeriesParams,
   deviceMetricSeriesResource,
 } from './projection';
-import { deviceSelectors } from './selectors';
+import { deviceSelectors, type DeviceRow } from './selectors';
 import { type DeviceStore } from './store';
 
 type Setter = StoreSetter<DeviceStore>;
@@ -48,11 +48,13 @@ type UpdateDeviceInput = Parameters<typeof deviceService.updateDevice>[0];
 /**
  * Persist user-editable fields, routed by the device's own scope. Workspace
  * devices live under `workspace_id`, so the userId-scoped personal mutation
- * would match no row and the write would be silently dropped.
+ * would match no row and the write would be silently dropped. The device's
+ * `workspaceId` pins the workspace header when the row comes from the
+ * personal-scope aggregate.
  */
-const persistDevice = (device: DeviceListItem | undefined, input: UpdateDeviceInput) =>
+const persistDevice = (device: DeviceRow | undefined, input: UpdateDeviceInput) =>
   device?.scope === 'workspace'
-    ? deviceService.updateWorkspaceDevice(input)
+    ? deviceService.updateWorkspaceDevice(input, device.workspaceId)
     : deviceService.updateDevice(input);
 
 export const deviceSlice = (set: Setter, get: () => DeviceStore, _api?: unknown) =>
@@ -93,8 +95,6 @@ export class DeviceActionImpl {
     });
   }
 
-  #devices = (): DeviceListItem[] => deviceSelectors.deviceList(this.#get());
-
   /** Patch one device row optimistically; rolls back if `serverCall` rejects. */
   #patchDevice = <T>(
     deviceId: string,
@@ -107,8 +107,27 @@ export class DeviceActionImpl {
       serverCall,
     );
 
+  /**
+   * Write a device through the optimistic scoped list. A device only the
+   * cross-workspace aggregate lists (a shared workspace machine seen from a
+   * personal scope) has no row in that list, so the write runs on its own and
+   * the revalidation below paints the result.
+   */
+  #writeDevice = <T>(
+    deviceId: string,
+    patch: (device: DeviceListItem) => DeviceListItem,
+    serverCall: () => Promise<T>,
+  ): Promise<T> =>
+    deviceSelectors.getDeviceById(deviceId)(this.#get())
+      ? this.#patchDevice(deviceId, patch, serverCall)
+      : serverCall();
+
   /** Re-fetch the truth (server-normalized fields, other tabs' writes). */
-  #revalidateDeviceLists = () => this.#list.revalidate(DEVICE_LIST_KEY);
+  #revalidateDeviceLists = (): Promise<unknown> =>
+    Promise.all([
+      this.#list.revalidate(DEVICE_LIST_KEY),
+      this.#allDevices.revalidate(DEVICE_LIST_KEY),
+    ]);
 
   /**
    * Re-run the device list request of every mounted reader. Resolves once the
@@ -143,12 +162,12 @@ export class DeviceActionImpl {
     if (!trimmed) return;
     const setDefault = options.setDefault ?? true;
 
-    const device = this.#devices().find((d) => d.deviceId === deviceId);
+    const device = deviceSelectors.deviceRow(deviceId, this.#get());
     const updatedDirs = nextWorkingDirs(entry, device?.workingDirs ?? []);
 
     try {
       // Spreading widens the item out of the listDevices union, so re-assert it.
-      await this.#patchDevice(
+      await this.#writeDevice(
         deviceId,
         (d) =>
           ({
@@ -160,12 +179,15 @@ export class DeviceActionImpl {
           if (device?.scope === 'workspace') {
             // Members share this list: add the one entry server-side instead of
             // replacing the list with this client's possibly stale snapshot.
-            await deviceService.addWorkspaceDeviceWorkingDir({
-              deviceId,
-              entry: { ...entry, path: trimmed },
-            });
+            await deviceService.addWorkspaceDeviceWorkingDir(
+              { deviceId, entry: { ...entry, path: trimmed } },
+              device.workspaceId,
+            );
             if (setDefault)
-              await deviceService.updateWorkspaceDevice({ defaultCwd: trimmed, deviceId });
+              await deviceService.updateWorkspaceDevice(
+                { defaultCwd: trimmed, deviceId },
+                device.workspaceId,
+              );
           } else {
             await deviceService.updateDevice({
               deviceId,
@@ -204,12 +226,12 @@ export class DeviceActionImpl {
 
   /** Clear a device's default cwd without removing it from the recent directory list. */
   clearDeviceDefaultCwd = async (deviceId: string): Promise<void> => {
-    const device = this.#devices().find((d) => d.deviceId === deviceId);
+    const device = deviceSelectors.deviceRow(deviceId, this.#get());
     if (!device?.defaultCwd) return;
 
     try {
       // A failed write rolls back to the prior default.
-      await this.#patchDevice(
+      await this.#writeDevice(
         deviceId,
         (d) => ({ ...d, defaultCwd: null }) as DeviceListItem,
         () => persistDevice(device, { defaultCwd: null, deviceId }),
@@ -231,7 +253,7 @@ export class DeviceActionImpl {
   ): Promise<void> => {
     if (legacyEntries.length === 0) return;
 
-    const device = this.#devices().find((d) => d.deviceId === deviceId);
+    const device = deviceSelectors.deviceRow(deviceId, this.#get());
     const existing = device?.workingDirs ?? [];
     const existingPaths = new Set(existing.map((d) => d.path));
     const merged = [...existing, ...legacyEntries.filter((d) => !existingPaths.has(d.path))].slice(
@@ -240,7 +262,7 @@ export class DeviceActionImpl {
     );
 
     try {
-      await this.#patchDevice(
+      await this.#writeDevice(
         deviceId,
         (d) => ({ ...d, workingDirs: merged }) as DeviceListItem,
         () => persistDevice(device, { deviceId, workingDirs: merged }),
@@ -252,17 +274,20 @@ export class DeviceActionImpl {
 
   /** Remove a path from a device's `workingDirs` recent list (optimistic). */
   removeDeviceWorkingDir = async (deviceId: string, path: string): Promise<void> => {
-    const device = this.#devices().find((d) => d.deviceId === deviceId);
+    const device = deviceSelectors.deviceRow(deviceId, this.#get());
     if (!device) return;
     const updated = removeWorkingDir(path, device.workingDirs ?? []);
 
     try {
-      await this.#patchDevice(
+      await this.#writeDevice(
         deviceId,
         (d) => ({ ...d, workingDirs: updated }) as DeviceListItem,
         () =>
           device.scope === 'workspace'
-            ? deviceService.removeWorkspaceDeviceWorkingDir({ deviceId, path })
+            ? deviceService.removeWorkspaceDeviceWorkingDir(
+                { deviceId, path },
+                device.workspaceId,
+              )
             : deviceService.updateDevice({ deviceId, workingDirs: updated }),
       );
     } finally {
