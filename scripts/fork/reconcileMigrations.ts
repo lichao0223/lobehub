@@ -9,8 +9,9 @@ import path from 'node:path';
  * 且 `idx` 落在 9000+ 保留区。drizzle-kit 用「最后一条 idx + 1」命名新迁移，所以 fork
  * 条目保持在队尾时，fork 自己生成的迁移会自动是 9001、9002…，不会占用上游编号。
  *
- * 运行时（drizzle-orm）只按 journal 数组顺序执行，并用 `when` 与已应用的
- * `__drizzle_migrations.created_at` 比较决定是否执行，`idx` 不参与执行判定。
+ * 运行时由 `scripts/migrateServerDB/migrationReplay.js` 按 journal 数组顺序补跑缺失条目：
+ * 一条 journal 条目只要 hash 或 `when`（folderMillis）命中任一已应用行即视为已应用，
+ * 未命中的条目按序执行并写入 `__drizzle_migrations`，`idx` 不参与执行判定。
  * 因此本脚本只维护「顺序 / idx 归属 / when 单调 / 快照基准」，不改任何 SQL。
  *
  * 用法：
@@ -279,7 +280,7 @@ const main = () => {
   if (orderChanged) fixes.push('journal 顺序：上游条目在前，fork 条目排在尾部');
 
   // 4. when：fork 条目必须晚于全部上游条目，且彼此递增。
-  //    运行时按 `when > 已应用的最大 created_at` 判定，when 落后会导致迁移被永久跳过。
+  //    新执行器按「已应用集合」补跑，不再依赖高水位；保留 when 单调是为了兼容旧镜像与确定性。
   let previousWhen = upstream.reduce((max, entry) => Math.max(max, entry.when), 0);
   for (const entry of fork) {
     if (entry.when <= previousWhen) {

@@ -3,11 +3,11 @@ import path from 'node:path';
 import * as dotenv from 'dotenv';
 import dotenvExpand from 'dotenv-expand';
 import { sql } from 'drizzle-orm';
-import { migrate as neonMigrate } from 'drizzle-orm/neon-serverless/migrator';
-import { migrate as nodeMigrate } from 'drizzle-orm/node-postgres/migrator';
 
 // @ts-ignore tsrs handle esm import cjs and compatibility issues
 import { DB_FAIL_INIT_HINT, DUPLICATE_EMAIL_HINT, PGVECTOR_HINT } from './errorHint';
+// @ts-ignore tsrs handle esm import cjs and compatibility issues
+import { migrateWithAppliedSet } from './migrationReplay';
 // @ts-ignore tsrs handle esm import cjs and compatibility issues
 import { assertPgSearchReady, PgSearchNotReadyError } from './pgSearchGuard';
 import { runWithLockRetry } from './retry';
@@ -29,11 +29,7 @@ const runMigrations = async () => {
 
   const time = Date.now();
   await runWithLockRetry(async () => {
-    if (process.env.DATABASE_DRIVER === 'node') {
-      await nodeMigrate(serverDB, { migrationsFolder });
-    } else {
-      await neonMigrate(serverDB, { migrationsFolder });
-    }
+    await migrateWithAppliedSet(serverDB, { migrationsFolder });
   });
   await assertPgSearchReady((text: string) => serverDB.execute(sql.raw(text)));
 

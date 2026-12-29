@@ -1,8 +1,8 @@
 const path = require('node:path');
 const { Pool } = require('pg');
 const { drizzle } = require('drizzle-orm/node-postgres');
-const migrator = require('drizzle-orm/node-postgres/migrator');
 const { PGVECTOR_HINT } = require('./errorHint');
+const { migrateWithAppliedSet } = require('./migrationReplay');
 const { assertPgSearchReady, PgSearchNotReadyError } = require('./pgSearchGuard');
 
 if (!process.env.DATABASE_URL) {
@@ -15,7 +15,7 @@ const db = drizzle(client);
 
 const runMigrations = async () => {
   console.log('[Database] Start to migration...');
-  await migrator.migrate(db, {
+  await migrateWithAppliedSet(db, {
     migrationsFolder: path.join(__dirname, './migrations'),
   });
   await assertPgSearchReady((text) => client.query(text));
