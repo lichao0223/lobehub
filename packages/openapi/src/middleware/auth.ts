@@ -18,6 +18,8 @@ import { TokenKeysUnavailableError } from '@/libs/oidc-provider/tokenKeysError';
 import { validateApiKeyFormat } from '@/utils/apiKey';
 import { extractBearerToken } from '@/utils/server/auth';
 
+import { IM_SERVICE_AUTH_TYPE, resolveImServiceAuth } from './im-service-auth';
+
 // Create context logger namespace
 const log = debug('lobe-hono:auth-middleware');
 
@@ -75,8 +77,20 @@ export const userAuthMiddleware = async (c: Context, next: Next) => {
   // workspace a client_credentials token is bound to (`null` = personal)
   let oauthClientWorkspaceId: string | null = null;
 
+  // Yufeng IM service credential (T-505): a shared secret from the admin console
+  // plus `X-External-User-Id`, standing for one mapped local user. Resolved
+  // before the API key / OIDC branches so it never reaches them.
+  const imService = await resolveImServiceAuth(c, bearerToken ?? null);
+  if (imService.kind === 'refused') return imService.response;
+  if (imService.kind === 'user') {
+    userId = imService.userId;
+    authType = IM_SERVICE_AUTH_TYPE;
+    // Not an API key: the tail leaves `apiKeyScopes` and any workspace binding
+    // unset, and RBAC still runs against this user's own roles.
+  }
+
   // Try Bearer token authentication - check format first to determine type
-  if (bearerToken) {
+  if (bearerToken && !userId) {
     log('Bearer token received: present');
 
     // Check if bearerToken matches API Key format (prefix + 16 alphanumeric chars)
