@@ -1287,8 +1287,10 @@ export default {
     'Send again when one finishes, or upgrade to Pro for higher concurrency and automatic queueing.',
   'input.concurrencyLimit.queuedPersonal':
     'At concurrent run limit — queued to start automatically when a slot opens.',
+  'input.concurrencyLimit.queuedPersonalShort': 'Queued for a slot',
   'input.concurrencyLimit.queuedWorkspace':
     'Workspace is at capacity — queued to start automatically when a slot opens.',
+  'input.concurrencyLimit.queuedWorkspaceShort': 'Workspace full — queued',
   'input.concurrencyLimit.title': 'Too many agent tasks running at once',
   'input.concurrencyLimit.workspace.title': 'This workspace is running as many tasks as it can',
   'input.concurrencyLimit.workspace.titleWithCount_one':
@@ -1376,32 +1378,40 @@ export default {
   'turn.context.cacheRead': 'Cache reads {{amount}}',
   'turn.context.total': 'Total {{amount}}',
   'turn.context.mediaCount': 'Media items {{amount}}',
-  'turn.context.beforeCompression':
-    'Compression threshold {{threshold}} · {{remaining}} more tokens before compression',
-  'turn.context.noDraft': 'No draft included',
-  'turn.context.inputLimit': 'Input budget {{amount}}',
+  'turn.context.noDraft': 'Draft not included',
   'turn.context.missingUsage': 'The provider did not report usage for this request.',
   'turn.context.other': 'Other inputs',
   'turn.context.section.uncommitted': 'Uncommitted messages',
   'turn.context.quickUpdated': 'Updated at {{time}}',
   'turn.compact.refresh':
     'This conversation is busy or has changed. Refresh it before trying again.',
+  'turn.context.section.files': 'Attached text',
+  'turn.context.threshold': 'Compression {{amount}}',
+  'turn.context.reserved': 'Output reserve',
+  'turn.context.available': 'Input left',
+  'turn.context.toCompression': 'Before compression',
+  'turn.context.composition': 'Where it goes',
+  'turn.context.estimated': 'Estimate',
+  'turn.context.measuredTag': 'Measured',
+  'turn.context.firstEstimate':
+    'The numbers above are an estimate, and the first one can be off because each model counts tokens in its own way. After the first reply, the usage the model reports shows here.',
+  'turn.context.inputTokens': 'Input',
+  'turn.context.outputTokens': 'Output',
+  'turn.context.cachedTokens': 'Cache hits',
   'turn.context.title': 'Context usage',
-  'turn.context.last': 'Last model request',
-  'turn.context.next': 'Next request estimate',
+  'turn.context.last': 'Last request',
+  'turn.context.next': 'Next request',
   'turn.context.draft': 'Unsent draft',
   'turn.context.unknown': 'Unknown',
-  'turn.context.capacity':
-    '{{available}} more input tokens available · {{reserved}} reserved for output',
-  'turn.context.output': '{{output}} output tokens · {{remaining}} unused before output',
   'turn.context.over': 'Input exceeds the budget by {{count}} tokens.',
-  'turn.context.compression': 'The next request may compress older messages.',
+  'turn.context.compression':
+    'Near the compression threshold. Older messages will soon be summarized.',
   'turn.context.pending': '{{count}} actions are still waiting for results.',
   'turn.context.missing': 'Unverified values · {{items}}',
   'turn.context.exclusions': 'Draft attachments and selected context are excluded.',
   'turn.context.unavailable': 'Context usage is unavailable for this conversation.',
   'turn.context.reload': 'Refresh context',
-  'turn.context.empty': 'No confirmed model request for this turn yet.',
+  'turn.context.empty': 'No request has been sent in this turn yet.',
   'turn.context.section.system': 'Instructions',
   'turn.context.section.tools': 'Tool definitions',
   'turn.context.section.history': 'Messages',
@@ -1419,8 +1429,6 @@ export default {
   'turn.context.llmCall.more': 'Showing the {{count}} most recent model calls.',
   'turn.context.llmCall.counts': 'Input {{input}} · Output {{output}}',
   'turn.context.llmCall.sent': 'Sent at {{time}}',
-  'turn.context.estimate': 'Estimated token usage',
-  'turn.context.measured': 'Token usage',
   'inputQueue.steerHint': 'Joins the current run',
   'inputQueue.steerMergeHint': 'Joins the current run as one message',
   'inputQueue.steerRestartHint':
@@ -2087,6 +2095,18 @@ export default {
   'operation.execClientSubAgent': 'Running sub-agent',
   'operation.execHeterogeneousAgent': '{{name}} is running',
   'operation.heterogeneousAgentFallback': 'External agent',
+  'operation.modelWait.first_chunk_one':
+    'No reply from the model for {{count}} minute. Still waiting',
+  'operation.modelWait.first_chunk_other':
+    'No reply from the model for {{count}} minutes. Still waiting',
+  'operation.modelWait.stream_idle_one':
+    'Nothing new from the model for {{count}} minute. Still waiting',
+  'operation.modelWait.stream_idle_other':
+    'Nothing new from the model for {{count}} minutes. Still waiting',
+  'operation.modelWait.too_slow_one':
+    'The model is replying very slowly, {{count}} minute so far. Still going',
+  'operation.modelWait.too_slow_other':
+    'The model is replying very slowly, {{count}} minutes so far. Still going',
   'operation.streamRetry': '{{name}} upstream is busy ({{status}}), retrying',
   'operation.streamRetry.unknownStatus': 'unknown status',
   'operation.streamRetry.withAttempt':

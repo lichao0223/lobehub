@@ -1,8 +1,23 @@
-import { ArtifactsIdentifier, TfsIdentifier } from '@lobechat/builtin-skills/manifests';
+import { builtinSkillManifests } from '@lobechat/builtin-skills/manifests';
 import { AgentPluginEntrySchema, getBuiltinOverrides, setBuiltinPluginMode } from '@lobechat/types';
 import { describe, expect, it } from 'vitest';
 
-import { getImplicitBuiltinSkillIds, getLegacyDisabledBuiltinSkillIds } from './builtinSkillGate';
+import { getDefaultBuiltinSkillIds, getLegacyDisabledBuiltinSkillIds } from './builtinSkillGate';
+
+describe('getDefaultBuiltinSkillIds', () => {
+  it('turns every bundled skill on for an agent that made no choice', () => {
+    const all = builtinSkillManifests.map(({ identifier }) => identifier);
+    expect(all).toContain('lobehub');
+    for (const chatConfig of [undefined, null, {}, { skillActivateMode: 'auto' as const }]) {
+      expect(getDefaultBuiltinSkillIds(chatConfig)).toEqual(all);
+    }
+  });
+
+  it('leaves the choice to a manual agent and to a custom toolset', () => {
+    expect(getDefaultBuiltinSkillIds({ skillActivateMode: 'manual' })).toEqual([]);
+    expect(getDefaultBuiltinSkillIds({ toolMode: 'custom' })).toEqual([]);
+  });
+});
 
 describe('agent-scoped builtin skill choices', () => {
   const id = 'lobe-artifacts';
@@ -30,28 +45,5 @@ describe('agent-scoped builtin skill choices', () => {
       identifier: id,
       mode: 'disabled',
     });
-  });
-});
-
-describe('getImplicitBuiltinSkillIds', () => {
-  const agentMode = { toolMode: 'agent' as const };
-  const newAgent = '2026-12-01T00:00:00Z';
-  const oldAgent = '2026-11-01T00:00:00Z';
-
-  it('offers tfs without opt-in, including to agents created after the opt-in cutoff', () => {
-    expect(getImplicitBuiltinSkillIds(newAgent, agentMode)).toEqual([TfsIdentifier]);
-    expect(getImplicitBuiltinSkillIds(oldAgent, agentMode)).toContain(TfsIdentifier);
-  });
-
-  it('gives nothing implicit in manual mode or a chat-mode run', () => {
-    expect(
-      getImplicitBuiltinSkillIds(oldAgent, { ...agentMode, skillActivateMode: 'manual' }),
-    ).toEqual([]);
-    expect(getImplicitBuiltinSkillIds(newAgent, { toolMode: 'chat' })).toEqual([]);
-  });
-
-  it('keeps the legacy set to agents created before the cutoff', () => {
-    expect(getImplicitBuiltinSkillIds(newAgent, agentMode)).not.toContain(ArtifactsIdentifier);
-    expect(getImplicitBuiltinSkillIds(oldAgent, agentMode)).toContain(ArtifactsIdentifier);
   });
 });

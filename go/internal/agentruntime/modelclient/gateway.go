@@ -25,6 +25,12 @@ const (
 	channelHeader = "Agent-Runtime-Channel-Id"
 	// pricingHeader has the price the gateway charges this call by.
 	pricingHeader = "Agent-Runtime-Pricing"
+	// namesHeader lists other names of the model of a call. Errors use the one that
+	// was selected instead. Without it they stay as they are.
+	namesHeader = "Agent-Runtime-Model-Names"
+	// autoModel is what the user selects to have the deployment choose a model. The
+	// gateway names it instead of the one it chose.
+	autoModel = "auto"
 	// moves is how many other routes one call accepts. More means the two sides
 	// do not agree on what a revision is.
 	moves = 5
@@ -56,6 +62,7 @@ func (u *Upstream) billed(ctx context.Context, request *engine.Request, emit fun
 		if err != nil {
 			return nil, err
 		}
+		asks(request, converted)
 		answer, err := u.web.do(ctx, u.web.host, converted.Client, next)
 		if err != nil {
 			return nil, u.unanswered(ctx, ch, converted, err)
@@ -64,6 +71,7 @@ func (u *Upstream) billed(ctx context.Context, request *engine.Request, emit fun
 		if kind == "" {
 			defer func() { _ = answer.Body.Close() }()
 			options := u.reading(request, ch)
+			options.Aliases = []string{autoModel, route.GetModel()}
 			// The gateway goes on with the next channel by itself when the body suits it.
 			if _, named := answer.Header[channelHeader]; named {
 				options.Served = &modelruntime.Channel{RouterID: answer.Header.Get(routerHeader), ID: answer.Header.Get(channelHeader)}
@@ -72,7 +80,8 @@ func (u *Upstream) billed(ctx context.Context, request *engine.Request, emit fun
 			if answer.StatusCode < http.StatusMultipleChoices {
 				options.Price = u.charged(request, route, answer.Header)
 			}
-			return converted.Read(ctx, answer, options, emit)
+			completion, err := converted.Read(ctx, answer, options, emit)
+			return completion, renamed(err, request.Model, otherNames(request, route, answer.Header))
 		}
 		text, err := io.ReadAll(io.LimitReader(answer.Body, 16<<20))
 		_ = answer.Body.Close()

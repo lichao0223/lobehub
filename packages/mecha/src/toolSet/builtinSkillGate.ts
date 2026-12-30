@@ -1,28 +1,17 @@
 import {
   AgentBrowserIdentifier,
   ArtifactsIdentifier,
+  builtinSkillManifests,
   LobeHubIdentifier,
-  TfsIdentifier,
 } from '@lobechat/builtin-skills/manifests';
 import { type LobeAgentChatConfig, resolveToolMode } from '@lobechat/types';
 
-// #23412 changed an absent builtin skill preference from Auto to off. Older
-// clients did not write an entry even when a user explicitly chose Auto.
-const SKILL_OPT_IN_SINCE = Date.parse('2026-11-18T15:53:51Z');
+/** The bundled skills an account could uninstall before the choice moved to each agent. */
 export const legacyBuiltinSkillIds: readonly string[] = [
   AgentBrowserIdentifier,
   ArtifactsIdentifier,
   LobeHubIdentifier,
 ];
-
-/**
- * Builtin skills every agent gets without opting in, regardless of when it was
- * created. `tfs` is domain knowledge for the `lobe-tfs` tool, which is itself
- * gated on the user's TFS binding — an unbound user sees no tool, so the skill
- * adds nothing to their pool but costs nothing either.
- * ponytail: an explicit uninstall still wins, see `installedImplicitBuiltinSkillIds`.
- */
-const alwaysOnBuiltinSkillIds: readonly string[] = [TfsIdentifier];
 
 /** Only the bundled skills that used to have a library uninstall action need this fallback. */
 export const getLegacyDisabledBuiltinSkillIds = (
@@ -31,6 +20,9 @@ export const getLegacyDisabledBuiltinSkillIds = (
 ): string[] =>
   uninstalled.filter((id) => legacyBuiltinSkillIds.includes(id) && !overrides.includes(id));
 
+const defaultBuiltinSkillIds: readonly string[] = builtinSkillManifests.map(
+  ({ identifier }) => identifier,
+);
 const noImplicitSkills: readonly string[] = [];
 
 export type SkillDiscoveryChatConfig = Pick<
@@ -38,20 +30,26 @@ export type SkillDiscoveryChatConfig = Pick<
   'enableAgentMode' | 'skillActivateMode' | 'toolMode'
 >;
 
-export const getImplicitBuiltinSkillIds = (
-  createdAt: Date | string | undefined,
+/**
+ * Every bundled skill is on for every agent, with no entry in its plugins, until
+ * that agent turns it off. A manual-mode agent has to select its skills, and a
+ * `custom` toolset is exactly what the agent declares.
+ */
+export const getDefaultBuiltinSkillIds = (
   chatConfig: SkillDiscoveryChatConfig | null | undefined,
-): readonly string[] => {
-  // Manual mode promises "only what the user picked", and a chat-mode run has no
-  // skill panel to fill, so neither gets anything implicit.
-  if (chatConfig?.skillActivateMode === 'manual') return noImplicitSkills;
-  if (resolveToolMode(chatConfig) !== 'agent') return noImplicitSkills;
-  const legacy =
-    createdAt && new Date(createdAt).getTime() < SKILL_OPT_IN_SINCE
-      ? legacyBuiltinSkillIds
-      : noImplicitSkills;
-  return [...alwaysOnBuiltinSkillIds, ...legacy];
-};
+): readonly string[] =>
+  chatConfig?.skillActivateMode !== 'manual' && resolveToolMode(chatConfig) === 'agent'
+    ? defaultBuiltinSkillIds
+    : noImplicitSkills;
+
+/**
+ * @deprecated The agent's age no longer matters: use {@link getDefaultBuiltinSkillIds}.
+ * Kept until LobeHub Cloud stops importing it.
+ */
+export const getImplicitBuiltinSkillIds = (
+  _createdAt: Date | string | undefined,
+  chatConfig: SkillDiscoveryChatConfig | null | undefined,
+): readonly string[] => getDefaultBuiltinSkillIds(chatConfig);
 
 /** Builtin skills that only work where the run can execute commands on a device. */
 const DEVICE_ONLY_BUILTIN_SKILLS = new Set<string>([AgentBrowserIdentifier]);

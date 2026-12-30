@@ -27,6 +27,7 @@ import {
   ownCredentialRun,
 } from './managedCredentialCommand';
 import { mcpDeviceRelay } from './mcpDeviceRelay';
+import { modelWait } from './modelWait';
 import { nasSweep } from './nasSweep';
 import { openapi } from './openapi';
 import { pageCollab } from './pageCollab';
@@ -71,6 +72,7 @@ export const redisService = {
   managedCredentialCommand,
   managedCredentialRun,
   mcpDeviceRelay,
+  modelWait,
   openapi,
   ownCredentialRun,
   pageCollab,
