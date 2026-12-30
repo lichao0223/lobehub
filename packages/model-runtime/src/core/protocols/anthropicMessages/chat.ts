@@ -12,6 +12,7 @@ import { getModelPricing } from '../../../utils/getModelPricing';
 import { StreamingResponse } from '../../../utils/response';
 import type { AnthropicCompatibleFactoryOptions } from '../../anthropicCompatible';
 import type { AnthropicCompatibleRuntimeContext } from '../../anthropicCompatible/context';
+import { withProviderEvents } from '../../providerEvents';
 import { readableFromAsyncIterable } from '../../streams/protocol';
 import {
   anchorToolsInToolResults,
@@ -125,6 +126,9 @@ export const chatViaMessages = async (
   const responsePromise = runtime.client.messages.create(providerRequestPayload, {
     headers,
     signal: options?.signal,
+    // Only the default gives way, not a time that was configured.
+    ...(options?.requestTimeout &&
+      !runtime.hasConfiguredTimeout && { timeout: options.requestTimeout }),
   });
   /**
    * Custom Anthropic-compatible clients may return a plain Promise instead
@@ -135,11 +139,18 @@ export const chatViaMessages = async (
     typeof responsePromise.withResponse === 'function'
       ? await responsePromise.withResponse()
       : { data: await responsePromise };
-  const response = responseWithMetadata.data;
+  const httpResponse =
+    'response' in responseWithMetadata ? responseWithMetadata.response : undefined;
   recordAnthropicResponseMetadata(providerResponseDiagnostics, {
     requestId: 'request_id' in responseWithMetadata ? responseWithMetadata.request_id : undefined,
-    response: 'response' in responseWithMetadata ? responseWithMetadata.response : undefined,
+    response: httpResponse,
   });
+  // After the diagnostics, which clone the body.
+  const response = withProviderEvents(
+    responseWithMetadata.data,
+    httpResponse,
+    options?.onProviderEvent,
+  );
 
   const pricing = await getModelPricing(payload.model, runtime.id, options?.pricingContext);
   const pricingOptions = await factory.chatCompletion?.getPricingOptions?.(payload, postPayload);

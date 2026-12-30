@@ -26,6 +26,8 @@ import { router } from '@/libs/trpc/lambda';
 import { unwrapPgError } from '@/server/modules/AgentRuntime/pgError';
 import { toClientExecAgentResult } from '@/server/routers/lambda/_helpers/groupMemberContinuationResult';
 import { assertCanUseWorkspaceAgent } from '@/server/routers/lambda/_helpers/workspaceAgentGuard';
+import { cancelRunSlotWaiter } from '@/server/services/agentRuntime/runSlots';
+import { topicQueueSlotHolder } from '@/server/services/agentRuntime/runSlotWake';
 import { startComposerRun } from '@/server/services/aiAgent/composerRun';
 import { createAgentConfigResolver } from '@/server/services/aiAgent/pipeline/precreatedTopic';
 import { wakeWorktreeTurn } from '@/server/services/aiAgent/pipeline/scheduledTopicDispatch';
@@ -434,8 +436,6 @@ export const execRouter = router({
         });
         return await ctx.aiAgentService.scheduleAgentRun({
           ...input,
-          clientCapabilities: ctx.clientCapabilities,
-          interactiveStart: true,
         });
       } catch (error: any) {
         if (error instanceof TRPCError) throw error;
@@ -480,7 +480,7 @@ export const execRouter = router({
             userId: ctx.userId,
             workspaceId,
           },
-          { ...input, clientCapabilities: ctx.clientCapabilities },
+          input,
         );
       } catch (error) {
         // An agent → agent send past the relay bound; nothing was written.
@@ -508,6 +508,19 @@ export const execRouter = router({
         ctx.workspaceId ?? undefined,
       ).cancelWorktreeStart(input.topicId),
     ),
+
+  cancelQueuedRun: aiAgentWriteProcedure
+    .input(z.object({ topicId: z.string() }))
+    .mutation(async ({ ctx, input }) => {
+      const outcome = await ctx.topicModel.cancelWaitingRunSlot(input.topicId);
+      if (outcome.status === 'cancelled') {
+        await cancelRunSlotWaiter(
+          { userId: ctx.userId, workspaceId: ctx.workspaceId ?? undefined },
+          topicQueueSlotHolder(input.topicId),
+        );
+      }
+      return outcome;
+    }),
 
   retryWorktreeTurn: aiAgentWriteProcedure
     .input(z.object({ topicId: z.string() }))
@@ -615,7 +628,6 @@ export const execRouter = router({
           // Preserve the per-task identity. A batch may contain independent engines.
           batchStart: true,
           ...(task.commandId && { commandId: task.commandId }),
-          ...(task.clientCapabilities && { clientCapabilities: task.clientCapabilities }),
           ...(task.clientIds && !parentMessageId && { clientIds: task.clientIds }),
           clientProtocol: task.clientProtocol,
           includeFinalState: task.includeFinalState,
@@ -628,6 +640,8 @@ export const execRouter = router({
           // A task that opens a topic carries its deployment parameters too.
           extensions: task.extensions,
           historyRev: task.historyRev,
+          maxLlmCalls: task.maxLlmCalls,
+          maxSteps: task.maxSteps,
           parentMessageId,
           prompt,
           // When parentMessageId is provided, this is a regeneration/continue — skip user message creation

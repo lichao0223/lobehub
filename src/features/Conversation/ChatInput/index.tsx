@@ -16,7 +16,7 @@ import {
 } from '@/business/client/hooks/useBusinessChatInputSendAreaPrefix';
 import type { ActionKeys, ChatInputFeature } from '@/features/ChatInput';
 import { ChatInputProvider, DesktopChatInput } from '@/features/ChatInput';
-import { LoopContextTrigger } from '@/features/ChatInput/ActionBar/Token/loopContextTrigger';
+import { TurnContextTrigger } from '@/features/ChatInput/ActionBar/Token/turnContextTrigger';
 import {
   needsSendTimeGit,
   prepareComposerGitSend,
@@ -50,19 +50,19 @@ import TodoProgress from '../TodoProgress';
 import IdleCacheNotice from './IdleCacheNotice';
 import InputCompletionErrorAlert from './InputCompletionErrorAlert';
 import LinkedGoalTray from './LinkedGoalTray';
-import LoopControls from './LoopControls';
 import { registerConversationInput } from './mountedInputs';
 import OpStatusTray from './OpStatusTray';
 import { isOpStatusVisible } from './OpStatusTray/visibility';
 import QueueTray from './QueueTray';
+import RunSlotQueueActivity from './RunSlotQueueActivity';
 import { sendComposerDraft } from './sendComposerDraft';
 import SendErrorAlert from './SendErrorAlert';
 import { sendVoiceMessage } from './sendVoiceMessage';
 import { transcribeVoiceMessage } from './transcribeVoiceMessage';
 import { useConversationChatInputUiState } from './useConversationChatInputUiState';
-import { useLoopContextCommand } from './useLoopContextCommand';
 import { useRestoreServerQueue } from './useRestoreServerQueue';
 import { useThreadRun } from './useThreadRun';
+import { useTurnContextCommand } from './useTurnContextCommand';
 import {
   createSendPreflightGate,
   getContextWindow,
@@ -286,8 +286,9 @@ const ChatInput = memo<ChatInputProps>(
     );
     const isWorktreePending = useChatStore((s) => {
       const topic = topicId ? topicSelectors.getTopicById(topicId)(s) : undefined;
+      const kind = topic?.metadata?.scheduledRun?.kind;
       return (
-        topic?.status === 'scheduled' && topic.metadata?.scheduledRun?.kind === 'worktree_start'
+        topic?.status === 'scheduled' && (kind === 'worktree_start' || kind === 'waiting_run_slot')
       );
     });
 
@@ -390,7 +391,7 @@ const ChatInput = memo<ChatInputProps>(
       intercept: inspectContext,
       open: openBudget,
       visible: showBudget,
-    } = useLoopContextCommand(context, contextKey);
+    } = useTurnContextCommand(context, contextKey);
     useThreadRun(context);
 
     // Send handler - the composer's draft as it was when Send was pressed
@@ -491,6 +492,7 @@ const ChatInput = memo<ChatInputProps>(
           {/* About the next reply's cost, so it sits closest to the input. A send-area
               cost estimate should step aside while it shows: both would price the same send. */}
           {!sendMessageErrorMsg && <IdleCacheNotice />}
+          <RunSlotQueueActivity />
           <Flexbox
             paddingInline={12}
             ref={overlayRef}
@@ -507,7 +509,6 @@ const ChatInput = memo<ChatInputProps>(
                 so the whole floating column shares one pair of edges. */}
             {notices}
             <InputCompletionErrorAlert />
-            <LoopControls threadId={context.threadId} topicId={context.topicId} />
             {!disableQueue && hasQueuedMessages && <QueueTray />}
             <TodoProgress topAttached={!disableQueue && hasQueuedMessages} />
             <OpStatusTray topAttached={(!disableQueue && hasQueuedMessages) || hasTodos} />
@@ -566,16 +567,16 @@ const ChatInput = memo<ChatInputProps>(
         onSend={handleSend}
         onVoiceMessageSend={handleVoiceMessageSend}
       >
-        <LoopContextTrigger.Provider value={openBudget}>
+        <TurnContextTrigger.Provider value={openBudget}>
           {children ?? defaultContent}
-          {showBudget && <LoopContextModal context={context} onClose={closeBudget} />}
-        </LoopContextTrigger.Provider>
+          {showBudget && <ContextModal context={context} onClose={closeBudget} />}
+        </TurnContextTrigger.Provider>
       </ChatInputProvider>
     );
   },
 );
 
-const LoopContextModal = dynamic(() => import('./LoopContextModal'), { ssr: false });
+const ContextModal = dynamic(() => import('./ContextModal'), { ssr: false });
 
 ChatInput.displayName = 'ConversationChatInput';
 

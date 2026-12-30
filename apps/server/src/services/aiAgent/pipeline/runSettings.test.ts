@@ -13,6 +13,7 @@ vi.mock('@/business/server/adminConsole/labs', () => ({
 const db = {} as RunFacts['db'];
 
 const createFacts = (lab: Record<string, boolean> | undefined): RunFacts => ({
+  anonymousId: () => 'test-run',
   db,
   deviceSystemInfo: vi.fn(),
   invalidateTopic: vi.fn(),

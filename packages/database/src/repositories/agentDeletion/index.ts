@@ -10,7 +10,7 @@ import { AGENT_TRANSFER_IN_PROGRESS, AgentTransferJobModel } from '../../models/
 import type { FileItem } from '../../schemas';
 import { agents, agentsToSessions, sessions } from '../../schemas';
 import type { LobeChatDatabase } from '../../type';
-import { loopDeleteFilter } from '../../utils/loopDeletion';
+import { turnDeleteFilter } from '../../utils/turnDeletion';
 import {
   type AgentStorageReleaseOptions,
   AgentStorageReleaseRepository,
@@ -106,7 +106,7 @@ const deleteAgent = async (
           await trx
             .delete(sessions)
             .where(
-              await loopDeleteFilter(
+              await turnDeleteFilter(
                 trx,
                 sessions,
                 and(inArray(sessions.id, sessionIds), ctx.sessionsOwnership()),
@@ -118,7 +118,7 @@ const deleteAgent = async (
         await detachFromSurvivingTopics({ db }, [agentId]);
         await trx
           .delete(agents)
-          .where(await loopDeleteFilter(trx, agents, and(eq(agents.id, agentId), ctx.ownership())));
+          .where(await turnDeleteFilter(trx, agents, and(eq(agents.id, agentId), ctx.ownership())));
       },
       { ...options, extraScope: { sessionIds } },
     );
@@ -158,7 +158,7 @@ const batchDelete = async (
         trx
           .delete(agents)
           .where(
-            await loopDeleteFilter(trx, agents, and(ctx.ownership(), inArray(agents.id, ownedIds))),
+            await turnDeleteFilter(trx, agents, and(ctx.ownership(), inArray(agents.id, ownedIds))),
           ),
       options,
     );

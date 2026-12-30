@@ -1,5 +1,5 @@
 import type { LobeChatDatabase } from '@lobechat/database';
-import { isManagedCloudDevice, workingDirConfigSchema } from '@lobechat/types';
+import { isHiddenBrainDevice, isManagedCloudDevice, workingDirConfigSchema } from '@lobechat/types';
 import { TRPCError } from '@trpc/server';
 import { z } from 'zod';
 
@@ -23,6 +23,7 @@ import { assertWorkspaceDeviceEditable, canEditWorkspaceDevice } from '../device
 import {
   assertNotManagedDevice,
   clientIdentitySourceSchema,
+  HIDDEN_BRAIN_OPERABLE_REFUSAL,
   ownerPersonalDeviceIdSchema,
   parseReportedIdentitySource,
   toRegistrationError,
@@ -393,8 +394,10 @@ export const workspaceRouter = router({
       if (!row) {
         throw new TRPCError({ code: 'NOT_FOUND', message: 'Workspace device not found.' });
       }
-      assertNotAdminShare(row, 'hidden');
-      if (row.visibility === input.visibility) return { success: true };
+      if (isHiddenBrainDevice(row)) {
+        throw new TRPCError({ code: 'FORBIDDEN', message: HIDDEN_BRAIN_OPERABLE_REFUSAL });
+      }
+      assertNotAdminShare(row, 'hidden');      if (row.visibility === input.visibility) return { success: true };
       const role = (ctx as { workspaceRole?: WorkspaceRole }).workspaceRole;
       if (!canEditWorkspaceDevice(role, ctx.userId, row.userId, row)) {
         throw new TRPCError({
@@ -463,12 +466,14 @@ export const workspaceRouter = router({
       if (!row) {
         throw new TRPCError({ code: 'NOT_FOUND', message: 'Workspace device not found.' });
       }
+      if (isHiddenBrainDevice(row)) {
+        throw new TRPCError({ code: 'FORBIDDEN', message: HIDDEN_BRAIN_OPERABLE_REFUSAL });
+      }
       // Console-created shares are managed from the admin console, so the member
       // side is read-only for them — the same boundary remove / visibility
       // enforce below. Checked before the role gate so the refusal names the
       // real reason instead of "not the enroller".
-      assertNotAdminShare(row, 'edited');
-      const role = (ctx as { workspaceRole?: WorkspaceRole }).workspaceRole;
+      assertNotAdminShare(row, 'edited');      const role = (ctx as { workspaceRole?: WorkspaceRole }).workspaceRole;
       assertWorkspaceDeviceEditable(role, ctx.userId, row.userId, row);
       const nextWorkingDirs = workingDirs
         ? preserveWorkspaceCache(workingDirs, row.workingDirs ?? [])
@@ -504,8 +509,10 @@ export const workspaceRouter = router({
       if (!row) {
         throw new TRPCError({ code: 'NOT_FOUND', message: 'Workspace device not found.' });
       }
-      assertNotAdminShare(row, 'removed');
-      const role = (ctx as { workspaceRole?: WorkspaceRole }).workspaceRole;
+      if (isHiddenBrainDevice(row)) {
+        throw new TRPCError({ code: 'FORBIDDEN', message: HIDDEN_BRAIN_OPERABLE_REFUSAL });
+      }
+      assertNotAdminShare(row, 'removed');      const role = (ctx as { workspaceRole?: WorkspaceRole }).workspaceRole;
       if (!canEditWorkspaceDevice(role, ctx.userId, row.userId, row)) {
         throw new TRPCError({
           code: 'FORBIDDEN',

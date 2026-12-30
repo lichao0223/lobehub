@@ -22,9 +22,6 @@ import debug from 'debug';
 import type { AgentOperationModel } from '@/database/models/agentOperation';
 import type { MessageModel } from '@/database/models/message';
 import type { ThreadModel } from '@/database/models/thread';
-import type { ChildSource } from '@/server/services/agentLoop/childTypes';
-import { sha256 } from '@/server/services/agentLoop/host/seal';
-import { isTurn } from '@/server/services/agentLoop/turn/identity';
 import type { AgentRuntimeService } from '@/server/services/agentRuntime';
 import { hookDispatcher } from '@/server/services/agentRuntime/hooks';
 import type { AgentHook } from '@/server/services/agentRuntime/hooks/types';
@@ -32,6 +29,9 @@ import type {
   ExecGroupMemberParams,
   ExecGroupMemberResult,
 } from '@/server/services/agentRuntime/types';
+import type { ChildSource } from '@/server/services/goAgentRuntime/childTypes';
+import { sha256 } from '@/server/services/goAgentRuntime/host/seal';
+import { isTurn } from '@/server/services/goAgentRuntime/turn/identity';
 
 import {
   createGroupActionMemberBridgeHook,
@@ -762,7 +762,7 @@ export const execAgentThreadRun = async (
       ...(options.llmExecutor && { llmExecutor: options.llmExecutor }),
       localDeviceId: options.localDeviceId,
       ...(options.child && {
-        loopSource: {
+        turnSource: {
           ...options.child,
           stopAtMs: options.stopAfterMs ? Date.now() + options.stopAfterMs : undefined,
         },
@@ -812,7 +812,13 @@ export const execAgentThreadRun = async (
   );
 
   // 5. Store operationId in Thread metadata
-  if (!options.child) await attachRun(result.operationId);
+  if (!options.child)
+    await attachRun(result.operationId).catch((error) => {
+      if (!result.success) throw error;
+      // The child runs, so this is no failed start. It writes the id again after
+      // each of its steps.
+      log('%s: failed to save the run of thread %s: %O', options.logScope, thread.id, error);
+    });
 
   // 6. If operation failed to start, update thread status
   if (!result.success) {
@@ -1006,7 +1012,7 @@ export const execAgentMember = async (
         child,
       ),
     ],
-    ...(child && { loopSource: child }),
+    ...(child && { turnSource: child }),
     maxSteps: DEFAULT_SUB_AGENT_MAX_STEPS,
     parentMessageId: supervisorMessageId ?? groupToolMessageId,
     parentOperationId,

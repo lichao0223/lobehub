@@ -34,9 +34,6 @@ import { visitorFileOwner } from '@/database/utils/visitorFile';
 import { resolveToolMode } from '@/helpers/executionTarget';
 import { resolveModelExtendParamsForUser } from '@/server/modules/AgentRuntime/adapters/serverCallLlmContextHints';
 import type { AgentConfigWithId } from '@/server/services/agent';
-import { enqueueAgentSignalSourceEvent } from '@/server/services/agentSignal';
-import { isDirectUserTurn } from '@/server/services/agentSignal/directUserTurn';
-import { shouldSuppressSignal } from '@/server/services/agentSignal/suppressSignal';
 import { getScopedOnlineDevices } from '@/server/services/deviceGateway/scopedDevices';
 import { assertSharedDeviceIsolation } from '@/server/services/deviceIsolation';
 import { toTitleText } from '@/utils/markdownToTxt';
@@ -57,6 +54,7 @@ import { assertShareHeteroAllowed } from './shareHeteroGate';
 import { resolveSourceDevice } from './sourceDevice';
 import { pickTopicModelPin } from './topicModelPin';
 import { hasPendingTopicMove, resolveTurnProjectId, withProjectSandbox } from './topicProject';
+import { enqueueUserTurnSignal } from './turnSignal';
 import { withUserTurnConversationMode } from './userTurnConversationMode';
 import { buildUserTurnMetadata } from './userTurnMetadata';
 
@@ -70,6 +68,8 @@ export interface TurnSetupDeps {
   afterCommit?: (work: () => void) => void;
   db: LobeChatDatabase;
   messageModel: MessageModel;
+  /** The engine a topic is created with. Only the Go engine sets it up under its operation. */
+  newTopicHarness?: Pick<ChatTopicMetadata, 'harness' | 'harnessUpgrade'>;
   /** An atomic admission already knows its operation before creating the placeholder. */
   operationId?: string;
   queuedEntryIds?: string[];
@@ -209,6 +209,11 @@ export interface TurnSetupInput {
   sentAt?: Promise<SentAtMetadata>;
   /** Shared-agent visitor gate — set only by the shareChat router. */
   shareGate?: AgentShareGate;
+  /**
+   * When true, persist only the topic and user message and omit the assistant
+   * placeholder (used when queueing a turn waiting on a concurrency slot).
+   */
+  skipAssistantPlaceholder?: boolean;
   /** See `ExecAgentParams.sourceDeviceId`. */
   sourceDeviceId?: string;
   /** The prompt was queued behind a running turn; see `ExecAgentParams.steer`. */
@@ -544,7 +549,7 @@ export const resolveTurnTarget = async (
         groupId: appContext?.groupId,
         // Only the Go engine names its operation before the turn is set up.
         metadata: deps.operationId
-          ? { ...metadataWithSnapshot, harness: 'go-v1' as const }
+          ? { ...metadataWithSnapshot, harness: 'go-v1' as const, ...deps.newTopicHarness }
           : metadataWithSnapshot,
         projectId: turnProjectId,
         projectWorkingDirectoryId: projectDirectory?.id,
@@ -897,6 +902,7 @@ export const setupTurn = async (
     selectedToolIds,
     sentAt: sentAtPromise,
     shareGate,
+    skipAssistantPlaceholder,
     sourceDeviceId,
     steer,
     throwIfExecutionAborted,
@@ -1042,6 +1048,15 @@ export const setupTurn = async (
         await anchor.selectBranchOf(userMessageRecord);
       }
 
+      if (skipAssistantPlaceholder) {
+        return {
+          assistantMessageRecord: undefined,
+          priorMessages: anchor.getPriorMessages(),
+          selfMessageIds,
+          userMessageRecord,
+        };
+      }
+
       // Snapshot the author's group orchestration role onto the assistant message
       // so the role survives the server round-trip (gateway step_start snapshot /
       // message.getMessages). Without this the client's optimistic isSupervisor flag
@@ -1125,85 +1140,25 @@ export const setupTurn = async (
       };
     });
 
-  // Agent Signal is a governance side-channel (feedback / self-iteration). It
-  // only applies to the server-side LLM pipeline, so it is intentionally NOT
-  // enqueued for hetero runs (which hand off to an external CLI). Skip when this
-  // invocation is itself an Agent Signal background run to avoid recursion.
-  //
-  // Share-visitor fail-closed gate — never enqueue this event for a
-  // share-visitor turn. `enqueueAgentSignalSourceEvent` is always called with
-  // `userId: deps.userId`, which is the share CREATOR (this service is
-  // instantiated with `share.ownerId` for every visitor run — see
-  // `shareChat.ts`), never `shareGate.visitorUserId`. The `agent.user.message`
-  // event it produces feeds policies that can reach the `userMemory` action
-  // and WRITE to the creator's memory. `allowReadMemory` only grants READING
-  // the creator's memory through the visible memory tool, so this gate must
-  // never be conditional on it: any share configuration would otherwise let a
-  // link visitor mutate the creator's account via this out-of-band channel.
-  //
-  // The same holds for any prompt the user did not write (a Channel run, a task, a schedule, a
-  // sub-agent, a stranger messaging the bot): see `isDirectUserTurn`.
-  //
-  // There is no per-agent gate: every agent feeds this channel, and the user's
-  // Labs → Self-evolving switch is checked inside the enqueue.
-  if (
-    userMessageRecord &&
-    !isHeteroAgent &&
-    !shareGate &&
-    !isolatedVisitorUserId &&
-    isDirectUserTurn({ agentSender, appContext, botContext, trigger }) &&
-    !shouldSuppressSignal({ appContext, slug: agentSlug ?? undefined })
-  ) {
-    const enqueue = () => {
-      void enqueueAgentSignalSourceEvent(
-        {
-          payload: {
-            agentId: resolvedAgentId,
-            // Lets the feedback classifier skip a first message: nothing came before
-            // it in the topic, so it cannot be feedback on an earlier reply.
-            ...(!userMessageRecord.parentId && !appContext?.threadId
-              ? { isConversationRoot: true }
-              : {}),
-            message: prompt,
-            messageId: userMessageRecord.id,
-            threadId: appContext?.threadId ?? undefined,
-            topicId,
-            trigger,
-          },
-          sourceId: userMessageRecord.id,
-          sourceType: 'agent.user.message',
-        },
-        {
-          agentId: resolvedAgentId,
-          userId: deps.userId,
-          // The scope this turn runs in. Without it a workspace agent is looked up in the
-          // caller's personal scope, is not found, and the event is lost.
-          workspaceId: deps.workspaceId,
-        },
-        {
-          // The agent row this turn already loaded, and the preference read it
-          // already shares: the enqueue re-checks both against them instead
-          // of reading the rows again.
-          knownAgent: {
-            id: resolvedAgentId,
-            userId: agentConfig.userId,
-            visibility: agentConfig.visibility,
-            workspaceId: agentConfig.workspaceId,
-          },
-          userPreference: deps.runFacts?.userPreference(),
-        },
-      ).catch((error) => {
-        // Never fails the turn, but the event is gone for good, so it must show in production logs.
-        console.error('[AgentSignal] Failed to enqueue the user message source event:', error);
-      });
-    };
-    if (deps.afterCommit) deps.afterCommit(enqueue);
-    else enqueue();
-  }
+  enqueueUserTurnSignal(deps, {
+    agentConfig,
+    agentSender,
+    agentSlug,
+    appContext,
+    botContext,
+    isHeteroAgent,
+    isolatedVisitorUserId,
+    prompt,
+    resolvedAgentId,
+    shareGate,
+    topicId,
+    trigger,
+    userMessageRecord,
+  });
 
   return {
     ...target,
-    assistantMessageId: assistantMessageRecord.id,
+    assistantMessageId: assistantMessageRecord?.id ?? '',
     priorMessages,
     requestTriggerMetadata: persistedTurnMetadata,
     runAttachments,

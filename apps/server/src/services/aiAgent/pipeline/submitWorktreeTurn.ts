@@ -19,10 +19,14 @@ import { ProjectWorkingDirectoryModel } from '@/database/models/projectWorkingDi
 import { TopicModel } from '@/database/models/topic';
 import { agentOperations } from '@/database/schemas/agentOperations';
 import { sourceBinding } from '@/database/utils/operationSource';
-import { commandKey } from '@/server/services/agentLoop/identity';
-import { newTopicOutcome } from '@/server/services/agentLoop/start/support';
+import { commandKey } from '@/server/services/goAgentRuntime/identity';
+import {
+  newTopicHarness,
+  newTopicOutcome,
+  startsOnGo,
+} from '@/server/services/goAgentRuntime/start/support';
 import { issueWorktreeReceipt } from '@/server/services/worktreeCleanup/receipt';
-import { countNewTopic } from '@/server/utils/loopHostObservation';
+import { countNewTopic } from '@/server/utils/agentRuntimeHostObservation';
 import { toTitleText } from '@/utils/markdownToTxt';
 
 import { assertAgentRelayHop } from '../sourceAttribution';
@@ -35,7 +39,6 @@ import { resolveTurnProjectId } from './topicProject';
 export interface SubmitWorktreeTurnInput {
   agentId: string;
   assistantMessageId: string;
-  clientCapabilities?: string[];
   /** Deployment-specific parameters of the new topic; see `ExecAgentParams.extensions`. */
   extensions?: Record<string, string>;
   fileIds?: string[];
@@ -216,11 +219,11 @@ export const submitWorktreeTurn = async (
 
   const outcome = await newTopicOutcome(deps, {
     agentConfig,
-    request: { clientCapabilities: input.clientCapabilities, interactiveStart: true },
+    drawnAs: topicId,
     starting: snapshot,
   });
 
-  const onGo = outcome === 'chosen';
+  const onGo = startsOnGo(outcome);
 
   const { created, ...submitted } = await db.transaction(async (tx) => {
     // The client keeps these ids when retrying an ambiguous HTTP response.
@@ -265,7 +268,7 @@ export const submitWorktreeTurn = async (
           deviceBindingPinned: true,
           ...(openedBy && { openedBy }),
           scheduledRun: legacyRun,
-          ...(onGo && { harness: 'go-v1' }),
+          ...newTopicHarness(outcome),
         },
         projectId,
         projectWorkingDirectoryId: directory?.id,

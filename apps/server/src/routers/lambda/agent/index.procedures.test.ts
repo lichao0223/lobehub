@@ -41,6 +41,7 @@ function expected(): Array<
     ['getAgentConfig', 'query', 13],
     ['getAgentConfigById', 'query', 13],
     ['getAgentDeleteImpact', 'query', 13],
+    ['getAgentLineage', 'query', 13],
     ['getAgentLock', 'query', 14],
     ['getAllPluginModes', 'query', 12],
     ['getBuiltinAgent', 'query', 13],

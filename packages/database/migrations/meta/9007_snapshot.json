@@ -1,8 +1,28 @@
 {
-  "id": "b64a2282-5e07-44f0-ad27-44ce53ec5ef2",
-  "prevId": "b64a2282-5e07-44f0-ad27-44ce53ec5ef2",
-  "version": "7",
+  "_meta": {
+    "columns": {},
+    "schemas": {},
+    "tables": {}
+  },
   "dialect": "postgresql",
+  "enums": {},
+  "id": "f670d10c-f887-4805-9121-1fde521fe52c",
+  "policies": {},
+  "prevId": "f670d10c-f887-4805-9121-1fde521fe52c",
+  "roles": {},
+  "schemas": {},
+  "sequences": {
+    "public.fts_search_sync_revision_seq": {
+      "name": "fts_search_sync_revision_seq",
+      "schema": "public",
+      "increment": "1",
+      "startWith": "1",
+      "minValue": "1",
+      "maxValue": "9223372036854775807",
+      "cache": "1",
+      "cycle": false
+    }
+  },
   "tables": {
     "public.acceptance_comments": {
       "name": "acceptance_comments",
@@ -1410,6 +1430,18 @@
         },
         "workspace_id": {
           "name": "workspace_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_by_agent_id": {
+          "name": "created_by_agent_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_by_operation_id": {
+          "name": "created_by_operation_id",
           "type": "text",
           "primaryKey": false,
           "notNull": false
@@ -62083,26 +62115,6 @@
       "isRLSEnabled": false
     }
   },
-  "enums": {},
-  "schemas": {},
-  "sequences": {
-    "public.fts_search_sync_revision_seq": {
-      "name": "fts_search_sync_revision_seq",
-      "schema": "public",
-      "increment": "1",
-      "startWith": "1",
-      "minValue": "1",
-      "maxValue": "9223372036854775807",
-      "cache": "1",
-      "cycle": false
-    }
-  },
-  "roles": {},
-  "policies": {},
-  "views": {},
-  "_meta": {
-    "columns": {},
-    "schemas": {},
-    "tables": {}
-  }
+  "version": "7",
+  "views": {}
 }

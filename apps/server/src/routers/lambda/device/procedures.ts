@@ -1,4 +1,5 @@
 import type { LobeChatDatabase } from '@lobechat/database';
+import { isHiddenBrainDevice } from '@lobechat/types';
 import { TRPCError } from '@trpc/server';
 
 import { recordDeviceOperation } from '@/business/server/deviceOperationAudit';
@@ -13,6 +14,7 @@ import { serverDatabase } from '@/libs/trpc/lambda/middleware';
 import { afterUnscoped } from '@/server/utils/scheduleAfterResponse';
 
 import { assertWorkspaceDeviceVisible } from '../deviceWorkspaceGuard';
+import { HIDDEN_BRAIN_OPERABLE_REFUSAL } from './guards';
 import { deviceOperationRecordOf, isAuditedDeviceOperation } from './operationAudit';
 
 /** Roles a resolved membership may carry; anything else fails closed. */
@@ -98,9 +100,10 @@ export const resolveWorkspaceDeviceScope = async (
 // gateway pool or workspace model is touched. It also fills `ctx.workspaceRole`,
 // which the device edit/operate gates read.
 //
-// Every route below that takes a `deviceId` input also passes the workspace
-// visibility gate — see `assertWorkspaceDeviceVisible` for why filtering the
-// list paths alone is not enough.
+// Every route below that takes a `deviceId` input also passes:
+// - the workspace visibility gate (`assertWorkspaceDeviceVisible`), and
+// - the hidden coding-plan Brain lockdown (`isHiddenBrainDevice`), so no
+//   read-only file/git/info query or registration edit can target a Brain node.
 export const deviceProcedure = wsCompatProcedure.use(serverDatabase).use(async (opts) => {
   const { ctx } = opts;
   const raw = (await opts.getRawInput()) as { deviceId?: unknown } | undefined;
@@ -108,6 +111,29 @@ export const deviceProcedure = wsCompatProcedure.use(serverDatabase).use(async (
 
   let workspaceId = ctx.workspaceId ?? undefined;
   let workspaceRole = ctx.workspaceRole as WorkspaceRole | undefined;
+
+  // A `deviceId` in a personal-context call (no workspace header): refuse a
+  // hidden coding-plan Brain node before the workspace resolution or any route
+  // touches the machine, and hand the row to the guards so they do not look it
+  // up again. A workspace device is covered by `assertWorkspaceDeviceVisible` /
+  // `assertDeviceOperable`.
+  let prefetchedPersonalDevice:
+    | {
+        deviceId: string;
+        row: Awaited<ReturnType<DeviceModel['findPersonalByDeviceId']>>;
+      }
+    | undefined;
+
+  if (!workspaceId && inputDeviceId) {
+    const personalDeviceModel = new DeviceModel(ctx.serverDB, ctx.userId);
+    if (typeof personalDeviceModel.findPersonalByDeviceId === 'function') {
+      const row = await personalDeviceModel.findPersonalByDeviceId(inputDeviceId);
+      if (row && isHiddenBrainDevice(row)) {
+        throw new TRPCError({ code: 'FORBIDDEN', message: HIDDEN_BRAIN_OPERABLE_REFUSAL });
+      }
+      prefetchedPersonalDevice = { deviceId: inputDeviceId, row };
+    }
+  }
 
   if (workspaceId) {
     if (inputDeviceId) {
@@ -121,6 +147,8 @@ export const deviceProcedure = wsCompatProcedure.use(serverDatabase).use(async (
     if (resolved) {
       workspaceId = resolved.workspaceId;
       workspaceRole = resolved.role;
+      // It runs as that workspace's device, not as a personal row.
+      prefetchedPersonalDevice = undefined;
     }
   }
 
@@ -130,6 +158,7 @@ export const deviceProcedure = wsCompatProcedure.use(serverDatabase).use(async (
   const result = await opts.next({
     ctx: {
       deviceModel,
+      prefetchedPersonalDevice,
       userId: ctx.userId,
       workspaceId,
       workspaceModel,

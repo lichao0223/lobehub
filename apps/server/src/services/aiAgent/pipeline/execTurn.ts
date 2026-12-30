@@ -18,24 +18,28 @@ import type { MessageModel } from '@/database/models/message';
 import type { PluginModel } from '@/database/models/plugin';
 import type { TopicModel } from '@/database/models/topic';
 import { appEnv } from '@/envs/app';
-import { readLoopDeployment } from '@/server/modules/AgentLoop/configuration';
+import { readGoAgentRuntimeDeployment } from '@/server/modules/GoAgentRuntime/configuration';
 import type { AgentConfigWithId } from '@/server/services/agent';
 import type { AgentDocumentsService } from '@/server/services/agentDocuments';
-import { rethrowLoopAdmissionError } from '@/server/services/agentLoop/admissionError';
-import { acceptTurn } from '@/server/services/agentLoop/start/accept';
-import { isTurn } from '@/server/services/agentLoop/turn/identity';
 import type { AgentRuntimeService } from '@/server/services/agentRuntime';
 import { getAbortError, throwIfAborted } from '@/server/services/agentRuntime/abort';
 import { visitorRunOwnerOf } from '@/server/services/agentRuntime/runOwner';
 import { scheduleAgentSpaceMigration } from '@/server/services/agentSpace';
 import type { ComposioService } from '@/server/services/composio';
+import { rethrowGoAgentRuntimeAdmissionError } from '@/server/services/goAgentRuntime/admissionError';
+import { acceptTurn } from '@/server/services/goAgentRuntime/start/accept';
+import { isTurn } from '@/server/services/goAgentRuntime/turn/identity';
 import {
   WEBHOOK_ROUTE_TOOL_UNAVAILABLE,
   webhookRouteGrantKey,
 } from '@/server/services/inboundWebhook/routeGrant';
 import { approvedCredentialReferences } from '@/server/services/managedDeviceCredential/approval';
 import type { MarketService } from '@/server/services/market';
-import { countNewTopic } from '@/server/utils/loopHostObservation';
+import {
+  countNewTopic,
+  countRolloutFallback,
+  type RolloutFallback,
+} from '@/server/utils/agentRuntimeHostObservation';
 
 import { createRunFacts, type RunFacts } from '../runFacts';
 import { resolveSentAt } from '../sentAt';
@@ -52,8 +56,14 @@ import { resolveRunEngine, type RunEngine } from './runEngine';
 import { bindRunFee, claimRunFee, type RunFeeClaim, shouldHoldRunFee } from './runFee';
 import { buildRunContext, prepareRunInit } from './runInit';
 import { bindRunSlot, claimRunSlot, resolveRunSlotPolicy, type RunSlotClaim } from './runSlot';
+import {
+  assertTopicNotQueuedForRunSlot,
+  enqueueRunForSlot,
+  isQueueableRunStart,
+} from './runSlotQueue';
 import { traceSendStage } from './sendTracing';
 import { startOperation, type StartOperationInit } from './startOperation';
+import { signStreamToken } from './streamToken';
 import { resolveRunStartingModel } from './topicModelPin';
 import type { MayStopRun } from './topicStart';
 import { bindTopicWorkingDirectory } from './topicWorkingDirectory';
@@ -163,6 +173,7 @@ export const execAgentTurn = async (
     evalRuntime,
     runtimePrompt,
     toolChoice,
+    maxLlmCalls,
     maxSteps,
     timeLimitMs,
     initialLlmCalls,
@@ -297,7 +308,7 @@ export const execAgentTurn = async (
 
   // Stages 1–2.5 — resolve the effective agent config for this run
   // (see `pipeline/runInit`) and the engine that executes it.
-  const { agent, engine, newTopic, replayOnly } =
+  const { agent, engine, leavesGo, newTopic, note, replayOnly, rollout, round, setting } =
     resolvedEngine ?? (await resolveRunEngine(deps, params, { runFacts, throwIfExecutionAborted }));
   const {
     agentConfig,
@@ -327,36 +338,33 @@ export const execAgentTurn = async (
   }
 
   if (engine === 'go-v1') {
-    return acceptTurn(
+    const result = await acceptTurn(
       deps,
       { ...params, shareGate },
       {
         agent,
-        deployment: readLoopDeployment(),
+        deployment: readGoAgentRuntimeDeployment(),
         newTopic,
+        note: await note,
         operationTaskId,
         replayOnly,
+        rollout,
         runFacts,
         runFee,
         runSlot,
+        setting,
         throwIfExecutionAborted,
       },
-    ).catch(rethrowLoopAdmissionError);
+    ).catch(rethrowGoAgentRuntimeAdmissionError);
+    // A run that waits for its slot has nothing to follow yet.
+    if (!result.operationId) return result;
+    return { ...result, token: await signStreamToken(deps, shareGate?.visitorUserId) };
   }
 
   // The Go engine checks its own reservation when it admits the turn.
   if (reservedForGo) await assertReserved();
 
   // Before the turn writes any row: a refused send leaves nothing behind.
-  const runOwner = visitorRunOwnerOf(shareGate) ?? {
-    userId: deps.userId,
-    workspaceId: deps.workspaceId,
-  };
-  await claimRunSlot(runSlot, {
-    heldBy: params.runSlotHolderId,
-    owner: runOwner,
-    policy: resolveRunSlotPolicy(params, { agentConfig, workspaceId: runOwner.workspaceId }),
-  });
   // The fee is judged on the model this turn runs on, which a reused topic may pin
   // over the agent's default; turn setup reuses the topic read here.
   const startingModel = await resolveRunStartingModel(deps, {
@@ -367,6 +375,32 @@ export const execAgentTurn = async (
     runFacts,
     topicId: appContext?.topicId,
   });
+  assertTopicNotQueuedForRunSlot(startingModel.topic, params);
+
+  const runOwner = visitorRunOwnerOf(shareGate) ?? {
+    userId: deps.userId,
+    workspaceId: deps.workspaceId,
+  };
+  const slotOutcome = await claimRunSlot(runSlot, {
+    allowQueue: isQueueableRunStart(params),
+    heldBy: params.runSlotHolderId,
+    owner: runOwner,
+    policy: resolveRunSlotPolicy(params, { agentConfig, workspaceId: runOwner.workspaceId }),
+  });
+  if (slotOutcome === 'queue') {
+    return enqueueRunForSlot(deps, params, {
+      agentConfig,
+      agentSlug,
+      conversationAgentId,
+      engineNote: await note,
+      newTopic,
+      resolvedAgentId,
+      reusedTopic: startingModel.topic,
+      runFacts,
+      runOwner,
+      throwIfExecutionAborted,
+    });
+  }
   await claimRunFee(runFee, {
     ...(shareGate && shareSpendOrigin(shareGate)),
     hold: shouldHoldRunFee(params, runOwner),
@@ -374,6 +408,11 @@ export const execAgentTurn = async (
     provider: shareGate?.visitorScope?.provider ?? startingModel.provider,
     userId: runOwner.userId,
   });
+
+  if (leavesGo && appContext?.topicId) {
+    await deps.topicModel.leaveGo(appContext.topicId, round);
+    runFacts.invalidateTopic(appContext.topicId);
+  }
 
   let resumeParentMessage: Awaited<ReturnType<MessageModel['findById']>>;
 
@@ -629,6 +668,9 @@ export const execAgentTurn = async (
     ),
   );
   if (turn.createdTopic) countNewTopic(newTopic);
+  const engineNote = await note;
+  if (engineNote?.by === 'rollout_fallback')
+    countRolloutFallback(engineNote.fallback as RolloutFallback);
   assistantMessageRef.current = turn.assistantMessageId;
   const { isHeteroAgent, requestTriggerMetadata, runAttachments, selfMessageIds, topicId } = turn;
 
@@ -850,6 +892,7 @@ export const execAgentTurn = async (
         clientIp,
         disabledPluginIds,
         discordContext,
+        engineNote,
         enableExpertise: prepared.enableExpertise,
         additionalContexts,
         evalContext,
@@ -860,6 +903,7 @@ export const execAgentTurn = async (
         init,
         initialLlmCalls,
         initialStepCount,
+        maxLlmCalls,
         maxSteps,
         operationId,
         operationTaskId,

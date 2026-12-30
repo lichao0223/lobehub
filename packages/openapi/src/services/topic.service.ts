@@ -10,7 +10,7 @@ import { idGenerator } from '@/database/utils/idGenerator';
 import { notShareVisitorTopic } from '@/database/utils/shareVisitor';
 import { topicLiveStatus } from '@/database/utils/topicRunStartedAt';
 import { notChannelTopic } from '@/database/utils/topicVisibility';
-import { admitsNewTopics } from '@/server/modules/AgentLoop/admission';
+import { admitsNewTopics } from '@/server/modules/GoAgentRuntime/admission';
 import {
   assertCanUseTopicTargets,
   canViewTopic,
@@ -318,6 +318,7 @@ export class TopicService extends BaseService {
         throw this.createAuthorizationError(permissionResult.message || '无权创建话题');
       }
 
+      const id = idGenerator('topics');
       const [newTopic] = await this.db
         .insert(topics)
         .values({
@@ -325,11 +326,12 @@ export class TopicService extends BaseService {
           clientId: clientId ?? null,
           favorite: favorite ?? false,
           groupId: groupId ?? null,
-          id: idGenerator('topics'),
+          id,
           metadata: newTopicMetadata(this.guardCtx, {
             agentId,
             followAgentEngine: await admitsNewTopics(),
             groupId,
+            id,
           }),
           sessionId: effectiveSessionId,
           title,

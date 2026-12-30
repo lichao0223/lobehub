@@ -11,6 +11,7 @@ import type {
   LobeAgentChatConfig,
   LobeAgentConfig,
   MessageMetadata,
+  RunEngineNote,
   RuntimeAdditionalContextFragment,
   RuntimeMentionedAgent,
   UserInterventionConfig,
@@ -28,8 +29,8 @@ import type {
   webhookRouteGrantKey,
 } from '@/server/services/inboundWebhook/routeGrant';
 
-import type { ChildSource } from '../agentLoop/childTypes';
-import type { WebhookSource } from '../agentLoop/webhook';
+import type { ChildSource } from '../goAgentRuntime/childTypes';
+import type { WebhookSource } from '../goAgentRuntime/webhook';
 import type { DeviceAccessReason } from './deviceAccessPolicy';
 import type { RunFacts } from './runFacts';
 import type { AgentShareGate } from './shareGate/types';
@@ -206,6 +207,12 @@ export interface InternalExecAgentParams extends ExecAgentParams {
   /** Discord context for injecting channel/guild info into agent system message */
   discordContext?: any;
   /**
+   * The engine of this round was settled before it could start: whoever reserved its operation did,
+   * or the send that then waited for a free slot. It does not draw again. `note` says how, if that
+   * was a matter of the rollout.
+   */
+  engineDecision?: { note?: RunEngineNote };
+  /**
    * Inject a user-role message into the LLM context for this turn WITHOUT
    * persisting it (no DB row, no Agent Signal). Used for ephemeral orchestration
    * instructions — e.g. a group supervisor's `<speaker>` instruction to a member —
@@ -270,11 +277,6 @@ export interface InternalExecAgentParams extends ExecAgentParams {
    * relays on (`channelOperationId`), which a client never can.
    */
   llmExecutor?: AgentRunLlmExecutor;
-  /** Set by the authenticated host entry point only. Never read from an HTTP body. */
-  loopSource?:
-    | { kind: 'scheduled' | 'task' | 'bot' | 'callback' | 'verify'; sourceId: string }
-    | ChildSource
-    | WebhookSource;
   /**
    * Explicit server-only opt-in for an unattended topic run to surface in Inbox.
    * Set running atomically with its operation marker before dispatch; existing
@@ -282,7 +284,9 @@ export interface InternalExecAgentParams extends ExecAgentParams {
    * Never inferred from trigger or accepted from client/API parameters.
    */
   markTopicRunning?: boolean;
-  /** Maximum steps for the agent operation */
+  /** Most LLM calls of the run, the closing answer included; see `AgentState.maxLlmCalls` */
+  maxLlmCalls?: number;
+  /** Maximum steps for the agent operation: an LLM call is one, the tools it calls are another */
   maxSteps?: number;
   /**
    * Agents the user @-mentioned in this message (multi-mention). When present
@@ -471,6 +475,11 @@ export interface InternalExecAgentParams extends ExecAgentParams {
   topicStartReservationId?: string;
   /** Topic creation trigger source ('cron' | 'chat' | 'api' | 'task') */
   trigger?: string;
+  /** Set by the authenticated host entry point only. Never read from an HTTP body. */
+  turnSource?:
+    | { kind: 'scheduled' | 'task' | 'bot' | 'callback' | 'verify'; sourceId: string }
+    | ChildSource
+    | WebhookSource;
   /**
    * User intervention configuration
    * Use { approvalMode: 'headless' } for async tasks that should never wait for human approval

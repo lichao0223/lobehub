@@ -136,24 +136,19 @@ describe('EditDirectoryContent', () => {
     renderModal();
 
     expect(screen.getByText('workingDirectory.useFolder')).toBeInTheDocument();
-    expect(screen.getByText('workingDirectory.enterPathManually')).toBeInTheDocument();
     expect(screen.getByLabelText('workingDirectory.current')).toHaveValue('/projects/demo');
-    // No bare path input: the browser is the only way in until typing is chosen.
+    // No bare path input: the browser is the only way in for an online device.
     expect(screen.queryByLabelText('directories.path')).toBeNull();
   });
 
-  it('should switch to the manual path input and return to browsing when the device changes', () => {
-    mocks.devices = [{ deviceId: 'dev-other', online: true } as DeviceListItem, onlineDevice];
-    renderModal();
+  it('should browse the new device after switching from an offline one to an online one', () => {
+    mocks.devices = [offlineDevice, onlineDevice];
+    renderModal({ ...directory, deviceId: 'dev-offline' } as ProjectDirectory);
 
-    clickButton('workingDirectory.enterPathManually');
-
-    expect(screen.getByLabelText('directories.path')).toHaveValue('/projects/demo');
-    expect(screen.queryByText('workingDirectory.useFolder')).toBeNull();
-    expect(screen.getByText('workingDirectory.browseFolders')).toBeInTheDocument();
+    expect(screen.getByLabelText('directories.path')).toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText('directories.device'), {
-      target: { value: 'dev-other' },
+      target: { value: 'dev-online' },
     });
 
     expect(screen.getByText('workingDirectory.useFolder')).toBeInTheDocument();
@@ -180,7 +175,6 @@ describe('EditDirectoryContent', () => {
 
     expect(screen.getByLabelText('directories.path')).toHaveValue('/projects/demo');
     expect(screen.queryByText('workingDirectory.useFolder')).toBeNull();
-    expect(screen.queryByText('workingDirectory.browseFolders')).toBeNull();
   });
 
   it('should relocate to the picked folder and close the dialog', async () => {
@@ -215,10 +209,30 @@ describe('EditDirectoryContent', () => {
     expect(screen.getByText('workingDirectory.useFolder')).toBeInTheDocument();
   });
 
-  it('should validate a typed path before relocating', async () => {
+  it('should pick a typed path in the browser without opening it first', async () => {
     renderModal();
 
-    clickButton('workingDirectory.enterPathManually');
+    fireEvent.change(screen.getByLabelText('workingDirectory.current'), {
+      target: { value: '/projects/typed' },
+    });
+    clickButton('workingDirectory.useFolder');
+
+    await waitFor(() =>
+      expect(mocks.relocate).toHaveBeenCalledWith({
+        deviceId: 'dev-online',
+        id: 'dir-1',
+        path: '/projects/typed',
+        projectId: 'proj-1',
+      }),
+    );
+    expect(mocks.statPath).not.toHaveBeenCalled();
+    await waitFor(() => expect(mocks.close).toHaveBeenCalled());
+  });
+
+  it('should validate a typed path before relocating an offline device', async () => {
+    mocks.devices = [offlineDevice];
+    renderModal({ ...directory, deviceId: 'dev-offline' } as ProjectDirectory);
+
     const input = screen.getByLabelText('directories.path');
     // Saving the folder it already points at would change nothing.
     expect(screen.getByRole('button', { name: 'save' })).toBeDisabled();
@@ -228,13 +242,13 @@ describe('EditDirectoryContent', () => {
 
     await waitFor(() =>
       expect(mocks.relocate).toHaveBeenCalledWith({
-        deviceId: 'dev-online',
+        deviceId: 'dev-offline',
         id: 'dir-1',
         path: '/projects/moved',
         projectId: 'proj-1',
       }),
     );
-    expect(mocks.statPath).toHaveBeenCalledWith('dev-online', '/projects/moved');
+    expect(mocks.statPath).toHaveBeenCalledWith('dev-offline', '/projects/moved');
     await waitFor(() => expect(mocks.close).toHaveBeenCalled());
   });
 });

@@ -5,6 +5,8 @@ import { getTestDB } from '@lobechat/database/test-utils';
 import { eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { useGoDeployment } from '@/server/modules/GoAgentRuntime/deployment.testHelper';
+
 import { aiAgentRouter } from '../aiAgent';
 import { cleanupTestUser, createTestUser } from './integration/setup';
 
@@ -27,7 +29,8 @@ vi.mock('@/business/server/trpc-middlewares/workspaceAuth', async (importOrigina
   };
 });
 
-const { mockHistoryPage, mockRuntimeMetadata } = vi.hoisted(() => ({
+const { mockHistoryPage, mockRuntimeMetadata, mockTurnEvents } = vi.hoisted(() => ({
+  mockTurnEvents: vi.fn(),
   mockHistoryPage: vi.fn(),
   mockRuntimeMetadata: vi.fn(),
 }));
@@ -36,6 +39,8 @@ vi.mock('@/server/modules/AgentRuntime/factory', async (importOriginal) => ({
   createStreamEventManager: () => ({ getStreamHistoryPage: mockHistoryPage }),
   createAgentStateManager: () => ({ getOperationMetadata: mockRuntimeMetadata }),
 }));
+
+vi.mock('@/server/services/goAgentRuntime/turn/journal', () => ({ turnEvents: mockTurnEvents }));
 
 let testDB: LobeChatDatabase;
 vi.mock('@/database/core/db-adaptor', () => ({
@@ -74,6 +79,7 @@ vi.mock('@/server/services/aiChat', () => ({
  * from the coordinator, so the id alone must never be enough to read them.
  */
 describe('aiAgentRouter operation read guard', () => {
+  useGoDeployment();
   let serverDB: LobeChatDatabase;
   let ownerId: string;
   let visitorId: string;
@@ -200,6 +206,27 @@ describe('aiAgentRouter operation read guard', () => {
         callerFor(visitorId).getOperationStreamHistory({ operationId }),
       ).rejects.toMatchObject({ code: 'NOT_FOUND' });
       expect(mockHistoryPage).toHaveBeenCalledTimes(1);
+    });
+
+    it('reads a run of the Go engine from its turn, as it has no events here', async () => {
+      const goId = 'op_1798459200000_agt_a_tpc_b_go_0123456789abcdef0123456789abcdef';
+      const page = { available: true, events: [], hasMore: false, nextCursor: '3000-1' };
+      mockTurnEvents.mockResolvedValue(page);
+      await expect(
+        callerFor(ownerId).getOperationStreamHistory({
+          cursor: '12-0',
+          limit: 20,
+          operationId: goId,
+        }),
+      ).resolves.toEqual(page);
+      // It checks who asks, with the same read as every other request about a turn.
+      expect(mockTurnEvents).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({ userId: ownerId }),
+        goId,
+        expect.objectContaining({ cursor: '12-0', limit: 20 }),
+      );
+      expect(mockHistoryPage).not.toHaveBeenCalled();
     });
 
     it('uses runtime ownership after a non-fatal initial database insert failure', async () => {

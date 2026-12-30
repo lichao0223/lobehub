@@ -34,10 +34,10 @@ export function EditDirectoryContent({
   const devices = deviceRequest.data ?? [];
   const [deviceId, setDevice] = useState(directory.deviceId);
   const [path, setPath] = useState(directory.path);
-  // An online machine is browsed for the folder; typing the path is the fallback.
-  const [manual, setManual] = useState(false);
+  // An online machine is browsed for the folder (the address bar takes a typed path too);
+  // an offline one falls back to the path form.
   const device = devices.find((item) => item.deviceId === deviceId);
-  const browsable = !!device?.online && !manual;
+  const browsable = !!device?.online;
   const deviceOptions = useDeviceSelectOptions(devices, deviceId);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<unknown>();
@@ -83,7 +83,6 @@ export function EditDirectoryContent({
         value={deviceId}
         onChange={(id) => {
           setDevice(id ?? '');
-          setManual(false);
           setError(undefined);
         }}
       />
@@ -97,11 +96,6 @@ export function EditDirectoryContent({
             loading={pending}
             onCancel={close}
             onSelect={(picked) => void relocateTo(picked)}
-            onManual={(typed) => {
-              setPath(typed);
-              setError(undefined);
-              setManual(true);
-            }}
           />
           {errorAlert}
         </>
@@ -120,27 +114,18 @@ export function EditDirectoryContent({
             }}
           />
           {errorAlert}
-          <Flexbox horizontal align="center" gap={8} justify="space-between">
-            <div>
-              {device?.online && (
-                <Button disabled={pending} onClick={() => setManual(false)}>
-                  {t('workingDirectory.browseFolders', { ns: 'device' })}
-                </Button>
-              )}
-            </div>
-            <Flexbox horizontal gap={8}>
-              <Button disabled={pending} onClick={close}>
-                {t('cancel', { ns: 'common' })}
-              </Button>
-              <Button
-                disabled={!deviceId || !path.trim() || unchanged}
-                loading={pending}
-                variant="primary"
-                onClick={() => void relocateTo(path.trim(), true)}
-              >
-                {t('save', { ns: 'common' })}
-              </Button>
-            </Flexbox>
+          <Flexbox horizontal gap={8} justify="flex-end">
+            <Button disabled={pending} onClick={close}>
+              {t('cancel', { ns: 'common' })}
+            </Button>
+            <Button
+              disabled={!deviceId || !path.trim() || unchanged}
+              loading={pending}
+              variant="primary"
+              onClick={() => void relocateTo(path.trim(), true)}
+            >
+              {t('save', { ns: 'common' })}
+            </Button>
           </Flexbox>
         </>
       )}

@@ -1,4 +1,5 @@
 import type { LobeChatDatabase } from '@lobechat/database';
+import { nanoid } from '@lobechat/utils';
 import debug from 'debug';
 
 import type { TopicModel } from '@/database/models/topic';
@@ -37,6 +38,8 @@ export interface RunFactsSource {
  * that failed keeps failing for the turn rather than passing as an empty row.
  */
 export interface RunFacts {
+  /** Names the run where its request does not, so that everything decided for it by chance agrees. */
+  anonymousId: () => string;
   /** The run's database, so a gate can resolve deployment-level config (CUST-009). */
   db: LobeChatDatabase;
   /** System info of a device routed for this run; one RPC per device and scope. */
@@ -160,7 +163,9 @@ export const createRunFacts = ({
     return userPreference;
   };
 
+  const anonymousId = nanoid();
   return {
+    anonymousId: () => anonymousId,
     db,
     deviceSystemInfo: (deviceId, scope, deviceWorkspaceId) =>
       readDeviceSystemInfo(

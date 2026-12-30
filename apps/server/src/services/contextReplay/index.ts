@@ -9,9 +9,10 @@ import {
 import { TRPCError } from '@trpc/server';
 import pMap from 'p-map';
 
-import { AgentDocumentModel, canReadDocument } from '@/database/models/agentDocuments';
+import { AgentDocumentModel } from '@/database/models/agentDocuments';
 import { FileModel } from '@/database/models/file';
 import { GoalModel } from '@/database/models/goal';
+import { KnowledgeBaseModel } from '@/database/models/knowledgeBase';
 import { ProjectModel } from '@/database/models/project';
 import { TaskModel } from '@/database/models/task';
 import { TopicModel } from '@/database/models/topic';
@@ -25,12 +26,13 @@ import {
   assertCanViewMessageTargets,
   assertCanViewTopicTargets,
 } from '@/server/routers/lambda/_helpers/conversationResourceGuard';
-import { AgentDocumentsService } from '@/server/services/agentDocuments';
 import { findRevokedDocumentReads } from '@/server/services/agentDocuments/revokedReads';
 import { redisService } from '@/server/services/redis';
 import { canPerformResourceAction, getResourceMeta } from '@/server/services/resourcePermission';
 
 import { narrowLegacyDocumentSources } from './legacySources';
+
+const LIBRARY_SOURCE = 'knowledgeBase:';
 
 interface ReplayAccessContext {
   agentId?: string;
@@ -49,13 +51,6 @@ const documentScopeOf = ({ shareVisitor, topicId }: ReplayAccessContext) =>
 /** Re-check old dependencies, not merely the resources selected for this turn. */
 export const revokedContextSources = async (ctx: ReplayAccessContext, sourceIds: string[]) => {
   const documentScope = documentScopeOf(ctx);
-  const documents = new AgentDocumentsService(
-    ctx.db,
-    ctx.userId,
-    ctx.workspaceId,
-    undefined,
-    documentScope,
-  );
   const fileScope = ctx.shareVisitor
     ? agentShareFileAccessScope(ctx.shareVisitor)
     : ordinaryFileAccessScope;
@@ -116,8 +111,8 @@ export const revokedContextSources = async (ctx: ReplayAccessContext, sourceIds:
             const revoked = await findRevokedDocumentReads(agentDocuments, ctx.agentId, [id]);
             if (revoked.documentIds.includes(id) || revoked.agentDocumentReadIds?.includes(id))
               return false;
-            const doc = await documents.getDocumentById(id, ctx.agentId);
-            if (doc) return canReadDocument(doc);
+            const readable = await agentDocuments.findReadAccess(ctx.agentId, id);
+            if (readable !== undefined) return readable;
             if (ctx.shareVisitor) return !!(await files.findById(id, { accessScope: fileScope }));
             const canView = await canViewResource('document', id);
             if (canView !== undefined) return canView;
@@ -203,6 +198,28 @@ export const revokedContextSources = async (ctx: ReplayAccessContext, sourceIds:
   return sourceIds.filter((source) => revoked.has(source));
 };
 
+/**
+ * Which of these sources were deleted, among the libraries: their row is gone for everybody. The
+ * models delete a library for good and never put it in the trash, so one that is hidden for any
+ * other reason still counts as closed to the caller. A failed lookup is an error, not an answer.
+ */
+export const deletedContextSources = async (
+  { db }: Pick<ReplayAccessContext, 'db'>,
+  sourceIds: string[],
+): Promise<string[]> => {
+  const libraryIds = [
+    ...new Set(
+      sourceIds
+        .filter((source) => source.startsWith(LIBRARY_SOURCE))
+        .map((source) => source.slice(LIBRARY_SOURCE.length))
+        .filter(Boolean),
+    ),
+  ];
+  if (libraryIds.length === 0) return [];
+  const existing = new Set(await KnowledgeBaseModel.findExistingIds(db, libraryIds));
+  return libraryIds.filter((id) => !existing.has(id)).map((id) => `${LIBRARY_SOURCE}${id}`);
+};
+
 /** Which of these ids are documents of the conversation's agent, mapped to their binding ids. */
 export const heldAgentDocuments = async (
   ctx: ReplayAccessContext,
@@ -254,7 +271,12 @@ export const loadContextReplays = async (
 ) => {
   const { snapshots: stored, storeFailed } = await store.getMany(ctx.userId, ids);
   if (!Object.keys(stored).length)
-    return { invalidatedBy: [] as string[], snapshots: stored, storeFailed };
+    return {
+      deletedLibraries: [] as string[],
+      invalidatedBy: [] as string[],
+      snapshots: stored,
+      storeFailed,
+    };
   await assertCanViewMessageTargets(ctx, Object.keys(stored));
   const snapshots = await narrowLegacyDocumentSources(ctx, stored, {
     // What was loaded may be older than what a store that could not be read holds.
@@ -264,10 +286,15 @@ export const loadContextReplays = async (
     ctx,
     Object.values(snapshots).flatMap((snapshot) => snapshot.sourceIds),
   );
+  const deletedLibraries = await deletedContextSources(ctx, revoked);
+  const denied = revoked.filter((source) => !deletedLibraries.includes(source));
   return {
+    // A snapshot stays whole when only a deleted library is gone. Whether the conversation can hold
+    // its text decides what happens to it: the engine does that for a request.
+    deletedLibraries,
     // Every source checked came from a snapshot, so each of these invalidated at least one.
-    invalidatedBy: [...new Set(revoked.filter((source) => !isWithholdableContextSource(source)))],
-    snapshots: redactRevokedSnapshots(snapshots, revoked),
+    invalidatedBy: [...new Set(denied.filter((source) => !isWithholdableContextSource(source)))],
+    snapshots: redactRevokedSnapshots(snapshots, denied),
     storeFailed,
   };
 };

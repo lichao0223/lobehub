@@ -79,6 +79,7 @@ import { createGatewayEventRouter } from './gatewayEventRouter';
 import { retireSupersededOperations } from './gatewayHandoff';
 import { createGatewayMemberStreamHandler, mergeGroupSnapshot } from './gatewayMemberStreamHandler';
 import {
+  admittedMetadata,
   interruptGatewayTaskOrThrow,
   refreshOperationTicket,
   rememberAdmittedHarness,
@@ -87,8 +88,6 @@ import {
 } from './gatewayStartRequest';
 import { warmupIdentity } from './gatewayWarmup';
 import { resolveInitialTopicMetadata } from './initialTopicMetadata';
-import { createLoopSession, measureLoopStart } from './loopSession';
-import { createVisitorLoop } from './loopVisitor';
 import {
   type GatewayMuxIdentity,
   getGatewayMux,
@@ -96,6 +95,11 @@ import {
   markGatewayMuxUnavailable,
 } from './muxRegistry';
 import { flagQueuedMessagesOnRunStart, syncQueuedMessagesFlag } from './queuedMessagesFlag';
+import {
+  cancelQueuedRunAfterAbort,
+  isQueuedRunSlotResult,
+  settleQueuedRunSlotResult,
+} from './queuedRunSlotHandoff';
 import { watchQuietRun } from './quietRunWatch';
 import { gatewayRunOperationMetadata, isIndependentThreadRun } from './runOperationMetadata';
 import { isCompletedRuntimeEnd, isSuccessfulGatewayCompletion } from './runtimeEndReason';
@@ -103,6 +107,8 @@ import { handoffCreatedTopic } from './seedNewTopicMessages';
 import * as serverSteerQueue from './serverSteerQueue';
 import { createSessionEndResync } from './sessionEndResync';
 import { isRunOverByMarker } from './silentEndMarker';
+import { createTurnSession, measureTurnStart } from './turnSession';
+import { createVisitorTurn } from './turnVisitor';
 import { followUnownedRun } from './unownedRun';
 import { watchSubAgentRun, type WatchSubAgentRunParams } from './watchSubAgentRun';
 
@@ -353,14 +359,14 @@ export class GatewayActionImpl {
       });
       client.disconnect();
     };
-    const loop =
+    const turn =
       go && !agentShareId
-        ? createLoopSession(this.#get, params, eventBuffer.push, onParked)
+        ? createTurnSession(this.#get, params, eventBuffer.push, onParked)
         : undefined;
-    if (loop) client.on('connected', loop.connected);
+    if (turn) client.on('connected', turn.connected);
     const visitor =
       go && agentShareId
-        ? createVisitorLoop(this.#get, params, eventBuffer.push, onParked)
+        ? createVisitorTurn(this.#get, params, eventBuffer.push, onParked)
         : undefined;
 
     // Track connection in store
@@ -370,7 +376,7 @@ export class GatewayActionImpl {
           ...state.gatewayConnections,
           [operationId]: {
             client,
-            getLoop: loop ? () => loop : undefined,
+            getTurn: turn ? () => turn : undefined,
             status: 'connecting',
             supersede: () => {
               eventBuffer.flush();
@@ -444,7 +450,7 @@ export class GatewayActionImpl {
         terminalSucceeded = true;
       }
       resync.observeEvent();
-      if (loop) loop.accept(event);
+      if (turn) turn.accept(event);
       else if (visitor) visitor(event);
       else eventBuffer.push(event);
     });
@@ -452,9 +458,9 @@ export class GatewayActionImpl {
     // Mux resume with a gap: the DB is the only complete record.
     muxClient?.on('resume_complete', ({ gap, pending }) => {
       if (superseded) return;
-      if (!pending) loop?.replayed();
+      if (!pending) turn?.replayed();
       if (!gap) return;
-      loop?.refresh();
+      turn?.refresh();
       resync.queue('resume_gap');
     });
 
@@ -679,11 +685,11 @@ export class GatewayActionImpl {
 
   isGatewayModeEnabled = (agentId?: string, topicId?: string | null): boolean =>
     resolveGatewayModeEnabled() ||
-    usesGoHarness(
-      agentId,
-      topicId,
-      topicId ? topicSelectors.getTopicById(topicId)(this.#get())?.metadata?.harness : undefined,
-    );
+    (!(topicId && topicSelectors.isGroupTopic(topicId)(this.#get())) &&
+      usesGoHarness(
+        { agentId, topicId },
+        topicId ? topicSelectors.getTopicById(topicId)(this.#get()) : undefined,
+      ));
 
   /**
    * Execute agent task via Gateway WebSocket.
@@ -777,7 +783,7 @@ export class GatewayActionImpl {
     }
 
     const { agentShareId } = executionContext;
-    const measureResponse = measureLoopStart(params);
+    const measureResponse = measureTurnStart(params);
     const startRequest = precreatedResult
       ? undefined
       : agentShareId
@@ -851,11 +857,7 @@ export class GatewayActionImpl {
       console.error('[Gateway] onMessageAccepted callback failed:', error);
     }
     rememberAdmittedHarness(this.#get(), executionContext, result);
-    const agentGatewayUrl = requireOperationGateway(
-      result.engine,
-      agentShareId,
-      'gatewayUrl' in result ? (result as { gatewayUrl?: string; scope?: string }) : undefined,
-    );
+    const queuedForRunSlot = isQueuedRunSlotResult(result);
 
     // Keep execution identity separate from the conversation bucket that owns
     // the streamed messages, and pivot `thread_..._new` onto the persisted thread.
@@ -894,7 +896,8 @@ export class GatewayActionImpl {
         // but keep reconciling the persisted message before returning to the caller.
         // Share visitors have no access to the owner-scoped interrupt (and no
         // device runtimes to confirm), so they go through the share mirror.
-        if (agentShareId)
+        if (queuedForRunSlot) cancelQueuedRunAfterAbort(result.topicId);
+        else if (agentShareId)
           shareChatService
             .interruptTask(agentShareId, result.topicId, result.operationId)
             .catch((err) =>
@@ -968,7 +971,7 @@ export class GatewayActionImpl {
     // A run the server failed at dispatch is already settled and has no token;
     // treating it as started wrote `running` back over that settlement.
     const failedBeforeStart = result.success === false && result.status === 'error';
-    if (!isCreateNewTopic && (cancelledAfterPersistence || failedBeforeStart)) {
+    if (!isCreateNewTopic && (cancelledAfterPersistence || failedBeforeStart || queuedForRunSlot)) {
       try {
         const messages = await messageService.getMessages(resolvedMessageContext);
         this.#get().replaceMessages(messages, { context: resolvedMessageContext });
@@ -985,8 +988,7 @@ export class GatewayActionImpl {
       }
       if (optimisticTopic) {
         const initial = optimisticTopic.metadata ?? initialTopicMetadata;
-        const topicMetadata =
-          result.engine === 'go-v1' ? { ...initial, harness: result.engine } : initial;
+        const topicMetadata = admittedMetadata(initial, result);
         this.#get().internal_replaceTopicId({
           agentId: messageContext.agentId,
           groupId: messageContext.groupId,
@@ -1072,12 +1074,27 @@ export class GatewayActionImpl {
       return result;
     }
 
-    // Go records running atomically on admission. An unguarded browser write
-    // arriving after a quick completion would restart the sidebar spinner.
+    if (queuedForRunSlot) {
+      await settleQueuedRunSlotResult(this.#get, {
+        agentShareId,
+        parentOperationId,
+        topicId: result.topicId,
+      });
+      return result;
+    }
+
+    const agentGatewayUrl = requireOperationGateway(
+      result.engine,
+      agentShareId,
+      'gatewayUrl' in result ? (result as { gatewayUrl?: string; scope?: string }) : undefined,
+    );
+
+    // Go sets running atomically; pass `runOperationId` so late writes drop after fast settles.
     if (result.topicId && !agentShareId && result.engine !== 'go-v1') {
       void this.#get().updateTopicStatus?.({
         agentId: messageContext.agentId,
         groupId: messageContext.groupId,
+        runOperationId: result.operationId,
         status: 'running',
         topicId: result.topicId,
       });
@@ -1812,8 +1829,8 @@ export class GatewayActionImpl {
       // The Topic marker says nothing about a simultaneous thread. Use the
       // original workspace-bound subscription and require terminal evidence.
       try {
-        const loop = this.#get().gatewayConnections[serverOperationId]?.getLoop?.();
-        const view = await loop?.client.view(serverOperationId);
+        const turn = this.#get().gatewayConnections[serverOperationId]?.getTurn?.();
+        const view = await turn?.client.view(serverOperationId);
         return (
           view?.operationId === serverOperationId &&
           isAgentOperationSettled(view.status as AgentOperationStatus)
@@ -2291,7 +2308,7 @@ export class GatewayActionImpl {
   };
 
   private internal_cleanupGatewayConnection = (operationId: string): void => {
-    this.#get().gatewayConnections[operationId]?.getLoop?.().dispose();
+    this.#get().gatewayConnections[operationId]?.getTurn?.().dispose();
     this.#muxFallbacks.delete(operationId);
     this.#set(
       (state) => {
