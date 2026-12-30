@@ -259,6 +259,10 @@ export class ImRestService extends BaseService {
               interactiveStart: true,
               prompt: input.content,
               trigger: RequestTrigger.Chat,
+              // An IM client has no approval surface: a run parked in
+              // waiting_for_human would only leave it "typing" forever. Run
+              // unattended, the way Telegram bot runs do.
+              userInterventionConfig: { approvalMode: 'headless' },
             });
     } catch (error) {
       // Two concurrent first sends can both miss the pre-check above; the loser

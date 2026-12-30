@@ -597,6 +597,29 @@ describe('ImRestService.send', () => {
     });
   });
 
+  it('runs the agent headless so an IM send never parks in waiting_for_human', async () => {
+    execAgentMock.mockImplementation(async () => {
+      await insertMessage('msg_headless1', 'user', 'hello', '2026-10-04T10:00:01Z');
+      return {
+        operationId: 'op_headless',
+        success: true,
+        topicId: TOPIC,
+        userMessageId: 'msg_headless1',
+      };
+    });
+
+    await service.send({
+      agentId: AGENT,
+      clientMessageId: 'msg_headless1',
+      content: 'hello',
+      topicId: TOPIC,
+    });
+
+    expect(execAgentMock).toHaveBeenCalledWith(
+      expect.objectContaining({ userInterventionConfig: { approvalMode: 'headless' } }),
+    );
+  });
+
   it('starts the run under the API key that sent the message', async () => {
     execAgentMock.mockImplementation(async () => {
       await insertMessage('msg_keyed0001', 'user', 'hello', '2026-10-04T10:00:01Z');
