@@ -56,6 +56,13 @@ const findLoopNames = (lines) =>
       [...line.matchAll(RENAMED_WORD)].some(([name]) => !OTHER_LOOP.test(name)),
   );
 
+/**
+ * The fork's customization and merge ledger. It records when a renamed engine
+ * type, env var or file existed, so the old names are history there, not code
+ * that still uses them.
+ */
+const FORK_HISTORY = [':!CUSTOMIZATIONS.md'];
+
 /** The lines with one of these, as `file:line:text`. */
 const grep = (pattern, ...paths) => {
   const args = ['grep', '--untracked', '-nIE', pattern, '--', ...paths];
@@ -89,7 +96,7 @@ it('tells an old name from the allowed ones', () => {
 });
 
 it('has no old name of the Go engine in code or documents', () => {
-  assert.deepEqual(findOldNames(grep('LOOP_[A-Z]|urn:lobehub:(loop)|loop-gateway-[a-z]')), []);
+  assert.deepEqual(findOldNames(grep('LOOP_[A-Z]|urn:lobehub:(loop)|loop-gateway-[a-z]', ...FORK_HISTORY)), []);
 });
 
 it('gives no variable of the previous engine a second meaning', () => {
@@ -133,6 +140,7 @@ it('tells the old name of the Go engine from other loops', () => {
 it('does not call the Go engine by its old name', () => {
   const others = [
     ':!.github/scripts/agent-runtime-names.test.mjs',
+    ...FORK_HISTORY,
     ':!pnpm-lock.yaml',
     // Apple's run loops.
     ':!*.mm',
