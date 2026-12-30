@@ -146,10 +146,11 @@ describe('compressContext summary strategy', () => {
       provider: 'anthropic',
       state,
     });
-    // The prefix is sent untouched; only the summary instruction follows it.
+    // The prefix is sent untouched; only the summary instruction follows it. The
+    // cut holds at the latest user message, so the tail is that message alone.
     expect(streamWithContext).toHaveBeenCalledWith(
       {
-        appendMessages: [{ content: 'SUMMARIZE (latest kept)', role: 'user' }],
+        appendMessages: [{ content: 'SUMMARIZE (tail 1 from user: now add charts)', role: 'user' }],
         context: builtContext,
         model: 'claude-opus',
         provider: 'anthropic',
@@ -186,7 +187,7 @@ describe('compressContext summary strategy', () => {
     ]);
   });
 
-  it('still mentions the latest user message when the verbatim tail starts after it', async () => {
+  it('holds the verbatim tail at the latest user message when the budget would start after it', async () => {
     // An agent run: the user asked once, then the assistant took two more steps.
     const runHistory = [
       ...history,
@@ -196,13 +197,14 @@ describe('compressContext summary strategy', () => {
     (host.transports.messages!.query as Mock).mockResolvedValue(runHistory);
     const instruction = warmInstruction();
     instruction.payload.messages = runHistory;
-    // Room for the two assistant steps only, so the latest user message sits before the cut.
+    // The budget would keep only the two assistant steps, but the cut cannot pass
+    // the latest user message: it and both steps stay verbatim as the tail.
     instruction.payload.keepRecentTokens = 6;
 
     await compressContext(host)(instruction, createState({ messages: runHistory }));
 
     expect(streamWithContext.mock.calls[0][0].appendMessages).toEqual([
-      { content: 'SUMMARIZE (latest kept) (tail 2 from assistant: charts drafted)', role: 'user' },
+      { content: 'SUMMARIZE (tail 3 from user: now add charts)', role: 'user' },
     ]);
   });
 

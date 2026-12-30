@@ -66,6 +66,7 @@ const VISITOR_MESSAGE_ALLOWED_KEYS = [
   'performance',
   'observationId',
   'traceId',
+  'compressedOldestAt',
   'compressedOmittedIds',
   'compressedTurnCount',
 ] as const satisfies readonly (keyof UIChatMessage)[];

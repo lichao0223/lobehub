@@ -67,6 +67,8 @@ end`;
 /** The light per-member row read before any member is hydrated. */
 export interface MessageGroupMemberRecord {
   carriesTodos: boolean | null;
+  /** Only read by compression groups, for `compressedOldestAt`. */
+  createdAt?: Date | string | null;
   favorite: boolean | null;
   id: string;
   /**
@@ -427,6 +429,9 @@ export const buildMessageGroupNode = (
 
   return {
     compressedMessages: [...stateMessages, ...parse(groupMsgs).flatList],
+    // `records` is ascending and holds the omitted members too, so the first
+    // one dates the whole group.
+    ...(records[0]?.createdAt && { compressedOldestAt: records[0].createdAt }),
     ...(omitted.length > 0 && {
       compressedOmittedIds: omitted.map((record) => record.id),
       compressedTurnCount:

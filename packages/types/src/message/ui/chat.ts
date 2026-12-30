@@ -245,6 +245,12 @@ export interface UIChatMessage {
    */
   compressedMessages?: UIChatMessage[];
   /**
+   * `createdAt` of the group's OLDEST member, omitted ones included: the group
+   * folds the turn it sits below only when its oldest member follows that
+   * turn's user message. A group that straddles the user message belongs above it.
+   */
+  compressedOldestAt?: Date | number | string;
+  /**
    * Ids of the group's oldest members that `compressedMessages` leaves out. A
    * compression group can hold thousands of messages; the read path only
    * hydrates the newest ones (see `MAX_COMPRESSED_GROUP_MEMBERS`) but keeps

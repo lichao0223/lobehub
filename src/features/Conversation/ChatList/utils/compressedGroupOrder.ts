@@ -33,19 +33,30 @@ const toEpochMs = (value: Date | number | string): number =>
 
 /**
  * A group created mid-turn (the running turn outgrew the context window) folds
- * that turn's own earlier steps, so its members are newer than the turn's
+ * that turn's own earlier steps, so its members are all newer than the turn's
  * user message and the group already sits where its content belongs: below the
- * question. `compressedMessages` is the newest suffix of the members (older ones
- * are only listed in `compressedOmittedIds`), so its newest entry decides. A
- * pending group has no members yet and keeps the default hoist.
+ * question. A group that also holds members from before that question straddles
+ * the turn and still belongs above it. `compressedOldestAt` dates the oldest
+ * member, omitted ones included; payloads without it fall back to the hydrated
+ * list. A pending group has no members yet and keeps the default hoist.
  */
 const foldsAnchorTurn = (group: UIChatMessage, anchor: UIChatMessage) => {
   const anchorTime = toEpochMs(anchor.createdAt);
   if (Number.isNaN(anchorTime)) return false;
 
-  return (group.compressedMessages ?? []).some(
-    (member) => toEpochMs(member.createdAt) > anchorTime,
-  );
+  if (group.compressedOldestAt === undefined) {
+    const members = group.compressedMessages ?? [];
+    return (
+      members.length > 0 &&
+      members.every((member) => {
+        const memberTime = toEpochMs(member.createdAt);
+        return !Number.isNaN(memberTime) && memberTime > anchorTime;
+      })
+    );
+  }
+
+  const oldestTime = toEpochMs(group.compressedOldestAt);
+  return !Number.isNaN(oldestTime) && oldestTime > anchorTime;
 };
 
 /**

@@ -412,16 +412,20 @@ describe('tokenCounter', () => {
           metadata: { usage: { totalOutputTokens: tokens } as any } as any,
           role: 'assistant',
         });
-      /** An older step to summarize followed by a newer step the tail can keep. */
+      /**
+       * An older step to summarize, then a newer user turn — the compression
+       * anchor — with its own step the tail keeps.
+       */
       const messagesWithHistory = (olderTokens: number, newestTokens: number) => [
         mkMsg({ content: 'hi', id: 'u1', role: 'user' }),
         step('a1', olderTokens),
+        mkMsg({ content: 'go on', id: 'u2', role: 'user' }),
         step('a2', newestTokens),
       ];
-      const check = (olderTokens: number, newestTokens: number, keepRecentTokens?: number) =>
+      const check = (olderTokens: number, newerHistory: number, keepRecentTokens?: number) =>
         shouldCompressAfterContextBuild({
           contextAccounting: mkAccounting({ system: 40_000, total: 105_000 }),
-          messages: messagesWithHistory(olderTokens, newestTokens),
+          messages: messagesWithHistory(olderTokens, newerHistory),
           options: {
             driftMultiplier: 1,
             keepRecentTokens,
@@ -431,10 +435,10 @@ describe('tokenCounter', () => {
         }).needsCompression;
 
       it('skips when the history beyond the kept tail is below the compressible floor', () => {
-        // 25k of history: the 15k floor is met without a tail, but a kept 10k step
-        // leaves only 15k - 1 to summarize.
-        expect(check(14_999, 10_000)).toBe(true);
-        expect(check(14_999, 10_000, 20_000)).toBe(false);
+        // 24k of history clears the 15k floor without a tail, but keeping the
+        // anchor's 10k step leaves only the older ~14k (+ the tiny first question).
+        expect(check(14_000, 10_000)).toBe(true);
+        expect(check(14_000, 10_000, 20_000)).toBe(false);
       });
 
       it('compresses once the history beyond the kept tail clears the floor', () => {
@@ -442,10 +446,38 @@ describe('tokenCounter', () => {
         expect(check(15_000, 10_000, 20_000)).toBe(true);
       });
 
-      it('subtracts nothing when the newest step alone exceeds the tail budget', () => {
-        // The cut keeps no tail, so the whole 20k is summarized and clears the
-        // 15k floor even though it is within a 20k budget of it.
-        expect(check(5000, 15_000, 8000)).toBe(true);
+      it('keeps the anchor turn verbatim even when its step exceeds the tail budget', () => {
+        // a2 follows the anchor u2, so it stays verbatim whatever the budget:
+        // only the older 5k can be summarized, below the 15k floor.
+        expect(check(5000, 15_000, 8000)).toBe(false);
+      });
+
+      it('does not re-trigger on every step while only the anchor turn is left', () => {
+        // One oversized turn: every step follows its anchor user message, so the
+        // tail is the whole turn and there is nothing left to summarize.
+        const oversizedTurn = [
+          mkMsg({ content: 'error log line '.repeat(40_000), id: 'u1', role: 'user' }),
+          step('a1', 2_000),
+          step('a2', 20_000),
+        ];
+        const options = {
+          driftMultiplier: 1,
+          keepRecentTokens: 3_000,
+          maxWindowToken: 200_000,
+          thresholdRatio: 0.5,
+        };
+        const run = (messages: UIChatMessage[]) =>
+          shouldCompressAfterContextBuild({
+            contextAccounting: mkAccounting({ system: 3_000, total: 145_000 }),
+            messages,
+            options,
+          }).needsCompression;
+
+        expect(run(oversizedTurn)).toBe(false);
+        // A newer user turn makes the whole previous turn history again.
+        expect(run([...oversizedTurn, mkMsg({ content: 'next', id: 'u2', role: 'user' })])).toBe(
+          true,
+        );
       });
     });
   });
