@@ -920,4 +920,36 @@ export default {
   'nasSources.delete.warningDesc':
     'Deleting the source does not remove files already imported into knowledge bases. Scheduled scans bound to it are paused and need the source configured again. Files on the NAS are untouched.',
   'nasSources.delete.deleted': 'Source deleted',
+  // IM gateway service token (Yufeng IM server)
+  'nav.imGateway': 'IM gateway',
+  'imGateway.title': 'IM gateway',
+  'imGateway.desc':
+    'Shared secret the Yufeng IM server sends when calling the OpenAPI endpoints of this deployment.',
+  'imGateway.usage':
+    'The Yufeng IM server sends it in the Authorization: Bearer <token> request header.',
+  'imGateway.card.title': 'Service token',
+  'imGateway.card.desc':
+    'One token per deployment. The plaintext is shown only once, right after it is generated.',
+  'imGateway.status.configured': 'Configured',
+  'imGateway.status.unconfigured': 'Not configured',
+  'imGateway.masked.label': 'Current token',
+  'imGateway.empty': 'No token yet. Generate one and configure it on the Yufeng IM server.',
+  'imGateway.action.generate': 'Generate token',
+  'imGateway.action.reset': 'Reset token',
+  'imGateway.action.copy': 'Copy',
+  'imGateway.action.copied': 'Copied',
+  'imGateway.action.retry': 'Retry',
+  'imGateway.oneTime.title': 'New token — copy it now',
+  'imGateway.oneTime.desc':
+    'The full token is shown only this once. Save it on the Yufeng IM server; if it is lost, reset the token to get a new one.',
+  'imGateway.generated': 'Token generated',
+  'imGateway.reset.title': 'Reset the IM gateway token?',
+  'imGateway.reset.content':
+    'The current token stops working immediately. Update the Yufeng IM server with the new token, or its requests will be rejected.',
+  'imGateway.reset.ok': 'Reset token',
+  'imGateway.reset.cancel': 'Cancel',
+  'imGateway.error.loadFailed': 'Could not load the IM gateway status',
+  'imGateway.error.loadFailedDesc': 'Check the connection and try again.',
+  'imGateway.error.generateFailed': 'Could not generate the token. Try again.',
+  'imGateway.error.copyFailed': 'Could not copy the token. Select it and copy manually.',
 };

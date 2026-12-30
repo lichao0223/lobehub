@@ -6,6 +6,7 @@ import { adminDeviceDetailProcedures } from './deviceDetail';
 import { adminDeviceProcedures } from './devices';
 import { adminDeviceShareProcedures } from './deviceShare';
 import { adminFeatureGateProcedures } from './featureGates';
+import { adminImGatewayRouter } from './imGateway';
 import { adminLabsProcedures } from './labs';
 import { adminModelServiceProcedures } from './modelService';
 import { adminNasSourceProcedures } from './nasSources';
@@ -29,6 +30,7 @@ export const adminConsoleRouter = router({
   ...adminLabsProcedures,
   ...adminFeatureGateProcedures,
   ...adminTaskTemplateProcedures,
+  imGateway: adminImGatewayRouter,
   ...adminDeviceProcedures,
   // Detail reads run as the device OWNER, so they live beside the inventory
   // procedures but keep their own file (see `deviceDetail.ts`).

@@ -4,6 +4,8 @@ import type {
   AdminConsoleConnectionTestResult,
   AdminConsoleFeatureGatesConfigUpdate,
   AdminConsoleFeatureGatesConfigView,
+  AdminConsoleImGatewayGenerated,
+  AdminConsoleImGatewayStatus,
   AdminConsoleLabsConfigUpdate,
   AdminConsoleLabsConfigView,
   AdminConsoleModelServiceConfig,
@@ -167,6 +169,16 @@ class AdminConsoleService {
     input: AdminConsoleFeatureGatesConfigUpdate,
   ): Promise<AdminConsoleFeatureGatesConfigView> =>
     lambdaClient.adminConsole.updateFeatureGatesConfig.mutate(input);
+
+  // ── IM gateway shared secret (Yufeng IM server) ──────────────────────────
+
+  /** Never contains the token: the server returns `configured` and a last-4 mask. */
+  getImGatewayStatus = async (): Promise<AdminConsoleImGatewayStatus> =>
+    lambdaClient.adminConsole.imGateway.get.query();
+
+  /** Generate (or reset) the token; the plaintext is returned only here. */
+  generateImGatewayToken = async (): Promise<AdminConsoleImGatewayGenerated> =>
+    lambdaClient.adminConsole.imGateway.generate.mutate();
 
   // ── Global git proxy (CUST-026) ───────────────────────────────────────────
 

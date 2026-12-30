@@ -6,6 +6,7 @@ import {
   CalendarClock,
   FlaskConical,
   HardDrive,
+  MessageSquareCode,
   MonitorSmartphone,
   Network,
   Server,
@@ -25,6 +26,7 @@ const DEVICES_PATH = '/admin/devices';
 const WORKSPACES_PATH = '/admin/workspaces';
 const MODEL_SERVICE_PATH = '/admin/model-service';
 const NETWORK_PROXY_PATH = '/admin/network-proxy';
+const IM_GATEWAY_PATH = '/admin/im-gateway';
 const NAS_SOURCES_PATH = '/admin/nas-sources';
 const LABS_PATH = '/admin/labs';
 const TASK_TEMPLATES_PATH = '/admin/task-templates';
@@ -40,6 +42,7 @@ const Body = memo(() => {
   const workspacesActive = pathname.startsWith(WORKSPACES_PATH);
   const modelServiceActive = pathname.startsWith(MODEL_SERVICE_PATH);
   const networkProxyActive = pathname.startsWith(NETWORK_PROXY_PATH);
+  const imGatewayActive = pathname.startsWith(IM_GATEWAY_PATH);
   const nasSourcesActive = pathname.startsWith(NAS_SOURCES_PATH);
   const labsActive = pathname.startsWith(LABS_PATH);
   const taskTemplatesActive = pathname.startsWith(TASK_TEMPLATES_PATH);
@@ -63,6 +66,9 @@ const Body = memo(() => {
         </Link>
         <Link to={NETWORK_PROXY_PATH}>
           <NavItem active={networkProxyActive} icon={Network} title={t('nav.networkProxy')} />
+        </Link>
+        <Link to={IM_GATEWAY_PATH}>
+          <NavItem active={imGatewayActive} icon={MessageSquareCode} title={t('nav.imGateway')} />
         </Link>
         <Link to={NAS_SOURCES_PATH}>
           <NavItem

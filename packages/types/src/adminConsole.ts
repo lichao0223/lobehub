@@ -518,12 +518,44 @@ export interface AdminConsoleNetworkProxyTestResult {
   ok: boolean;
 }
 
+// ── IM gateway service token ─────────────────────────────────────────────
+
+/**
+ * Stored `config.imGateway` shape.
+ *
+ * The token is the shared secret the Yufeng IM server sends as
+ * `Authorization: Bearer <token>` on its OpenAPI calls. The plaintext lives in
+ * the settings jsonb (zero migration) and only leaves the server once, from
+ * `generate`.
+ */
+export interface AdminConsoleImGatewayConfig {
+  token?: string;
+}
+
+/** What the admin read returns: never the token, only its last-4 mask. */
+export interface AdminConsoleImGatewayStatus {
+  configured: boolean;
+  maskedToken: string | null;
+}
+
+/**
+ * One-time result of `generate`. `token` is the only plaintext the server ever
+ * returns; `maskedToken` lets the page paint the configured state immediately
+ * without a second round trip.
+ */
+export interface AdminConsoleImGatewayGenerated {
+  maskedToken: string;
+  token: string;
+}
+
 export interface AdminConsoleSettingsConfig {
   ai?: AdminConsoleAiConfig;
   /** Set once `ADMIN_CONSOLE_BOOTSTRAP_*` promoted an account. */
   bootstrap?: AdminConsoleBootstrapRecord;
   /** CUST-030: deployment-wide entry-point switches. */
   featureGates?: AdminConsoleFeatureGatesConfig;
+  /** IM gateway shared secret the Yufeng IM server calls OpenAPI with. */
+  imGateway?: AdminConsoleImGatewayConfig;
   /** CUST-009: deployment-wide Labs switch. */
   labs?: AdminConsoleLabsConfig;
   /** CUST-026: the one git exit every GitHub operation goes through. */

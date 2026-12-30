@@ -32,6 +32,11 @@ const networkProxyElement = dynamicElement(
   'Desktop > Admin > Network proxy',
 );
 
+const imGatewayElement = dynamicElement(
+  () => import('@/routes/(main)/admin/im-gateway'),
+  'Desktop > Admin > IM gateway',
+);
+
 const nasSourcesElement = dynamicElement(
   () => import('@/routes/(main)/admin/nas-sources'),
   'Desktop > Admin > NAS sources',
@@ -69,6 +74,7 @@ export const adminConsoleRoute: RouteObject = {
     { element: workspacesElement, path: 'workspaces' },
     { element: modelServiceElement, path: 'model-service' },
     { element: networkProxyElement, path: 'network-proxy' },
+    { element: imGatewayElement, path: 'im-gateway' },
     { element: nasSourcesElement, path: 'nas-sources' },
     { element: labsElement, path: 'labs' },
     { element: taskTemplatesElement, path: 'task-templates' },
