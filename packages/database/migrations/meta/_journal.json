@@ -1864,30 +1864,37 @@
       "breakpoints": true
     },
     {
+      "idx": 266,
+      "version": "7",
+      "when": 1798616673844,
+      "tag": "0266_device_auth_decoupling",
+      "breakpoints": true
+    },
+    {
       "idx": 9000,
       "version": "7",
-      "when": 1798569849460,
+      "when": 1798616673845,
       "tag": "9000_nosy_tag",
       "breakpoints": true
     },
     {
       "idx": 9001,
       "version": "7",
-      "when": 1798569849461,
+      "when": 1798616673846,
       "tag": "9001_admin_console_settings",
       "breakpoints": true
     },
     {
       "idx": 9002,
       "version": "7",
-      "when": 1798569849462,
+      "when": 1798616673847,
       "tag": "9002_device_admin_share",
       "breakpoints": true
     },
     {
       "idx": 9004,
       "version": "7",
-      "when": 1798569849463,
+      "when": 1798616673848,
       "tag": "9004_device_owner_personal_device_id",
       "breakpoints": true
     },
@@ -1896,19 +1903,19 @@
       "idx": 9005,
       "tag": "9005_onboarding_completed_for_existing_users",
       "version": "7",
-      "when": 1798569849464
+      "when": 1798616673849
     },
     {
       "breakpoints": true,
       "idx": 9006,
       "tag": "9006_nas_sources",
       "version": "7",
-      "when": 1798569849465
+      "when": 1798616673850
     },
     {
       "idx": 9007,
       "version": "7",
-      "when": 1798569849466,
+      "when": 1798616673851,
       "tag": "9007_scm_identity_admin_exempt",
       "breakpoints": true
     }
