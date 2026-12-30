@@ -428,12 +428,16 @@ describe('compressContext executor', () => {
 
     expect(compressionCreateGroup).toHaveBeenCalledWith(
       expect.objectContaining({
-        messageIds: ['msg-old', 'msg-assistant', 'msg-tool'],
+        // Only the history before the anchor user message is summarized; the
+        // anchor's own assistant and tool steps stay verbatim.
+        messageIds: ['msg-old'],
       }),
     );
     expect(result.newState.messages).toEqual([
       { content: 'historical summary', id: 'group-123', role: 'compressedGroup' },
       activeContract,
+      { content: 'searching', id: 'msg-assistant', role: 'assistant' },
+      toolResult,
     ]);
   });
 
@@ -538,6 +542,7 @@ describe('compressContext executor', () => {
     expect(result.newState.messages).toEqual([
       { content: 'combined summary', id: 'group-123', role: 'compressedGroup' },
       { content: 'recent question', id: 'msg-recent', role: 'user' },
+      { content: 'recent answer', id: 'assistant-recent', role: 'assistant' },
     ]);
     expect((result.nextContext?.payload as any).parentMessageId).toBe('assistant-recent');
   });
@@ -795,6 +800,7 @@ describe('compressContext executor', () => {
         { content: 'start', id: 'u1', role: 'user' },
         step('a1', 8000, 'c1'),
         result('t1', 'c1', 'a1'),
+        { content: 'follow-up', id: 'u2', role: 'user' },
         step('a2', 8000, 'c2'),
         result('t2', 'c2', 'a2'),
         step('a3', 4000, 'c3'),
@@ -809,14 +815,16 @@ describe('compressContext executor', () => {
 
       const output = await compressContext(host)(withKeepRecent(history, 15_000), state);
 
-      // a2..t3 (~12k) fit in 15k; a1 would exceed it. The latest user stays out.
-      expect(compressionCreateGroup.mock.calls[0][0].messageIds).toEqual(['a1', 't1']);
+      // a2..t3 (~12k) fit in 15k; a1 would exceed it, and the cut stops at the
+      // latest user message u2 at the latest.
+      expect(compressionCreateGroup.mock.calls[0][0].messageIds).toEqual(['u1', 'a1', 't1']);
       expect(compressionBuildPrompt).toHaveBeenCalledWith(
         expect.objectContaining({ hasKeptRecentHistory: true }),
       );
       expect(output.newState.messages.map((message: any) => message.id)).toEqual([
         'u1',
         'group-123',
+        'u2',
         'a2',
         't2',
         'a3',
@@ -825,7 +833,7 @@ describe('compressContext executor', () => {
       expect(output.nextContext?.payload).toMatchObject({ parentMessageId: 'a3' });
       expect(lifecycleDispatch).toHaveBeenCalledWith(
         expect.objectContaining({
-          event: expect.objectContaining({ keptRecentMessages: 4 }),
+          event: expect.objectContaining({ keptRecentMessages: 5 }),
           type: 'afterCompact',
         }),
       );
@@ -836,6 +844,7 @@ describe('compressContext executor', () => {
         { content: 'start', id: 'u1', role: 'user' },
         step('a1', 9000, 'c1'),
         result('t1', 'c1', 'a1'),
+        { content: 'follow-up', id: 'u2', role: 'user' },
         step('a2', 1000),
       ];
       messagesQuery.mockResolvedValue(history);
@@ -844,7 +853,7 @@ describe('compressContext executor', () => {
       // t1 alone would fit, but only a whole step can be kept.
       await compressContext(host)(withKeepRecent(history, 2000), state);
 
-      expect(compressionCreateGroup.mock.calls[0][0].messageIds).toEqual(['a1', 't1']);
+      expect(compressionCreateGroup.mock.calls[0][0].messageIds).toEqual(['u1', 'a1', 't1']);
     });
 
     it('keeps the latest user turn when the tail reaches back past it', async () => {
@@ -879,9 +888,11 @@ describe('compressContext executor', () => {
       expect(output.newState.messages).toEqual(history);
     });
 
-    it('compresses everything but the latest user when the newest step exceeds the budget', async () => {
+    it('compresses everything before the latest user when the newest step exceeds the budget', async () => {
       const history = [
-        { content: 'start', id: 'u1', role: 'user' },
+        { content: 'old question', id: 'u0', role: 'user' },
+        step('a0', 1000),
+        { content: 'current task', id: 'u1', role: 'user' },
         step('a1', 1000),
         step('a2', 50_000),
       ];
@@ -890,7 +901,44 @@ describe('compressContext executor', () => {
 
       await compressContext(host)(withKeepRecent(history, 20_000), state);
 
-      expect(compressionCreateGroup.mock.calls[0][0].messageIds).toEqual(['a1', 'a2']);
+      expect(compressionCreateGroup.mock.calls[0][0].messageIds).toEqual(['u0', 'a0']);
+    });
+
+    it('holds the cut at the latest user message instead of cutting past it', async () => {
+      // The budget alone would start the tail inside the anchor's turn (at a3),
+      // folding the anchor's first steps into the group with the older history.
+      const history = [
+        { content: 'old question', id: 'u0', role: 'user' },
+        step('a0', 1000),
+        { content: 'current task', id: 'u1', role: 'user' },
+        step('a1', 1000, 'c1'),
+        result('t1', 'c1', 'a1'),
+        step('a2', 1000, 'c2'),
+        result('t2', 'c2', 'a2'),
+        step('a3', 3000, 'c3'),
+        result('t3', 'c3', 'a3'),
+      ];
+      messagesQuery.mockResolvedValue(history);
+      const state = createState({ messages: history });
+
+      await compressContext(host)(withKeepRecent(history, 4000), state);
+
+      expect(compressionCreateGroup.mock.calls[0][0].messageIds).toEqual(['u0', 'a0']);
+    });
+
+    it('skips when the latest user message is the oldest row, leaving nothing to summarize', async () => {
+      const history = [
+        { content: 'start', id: 'u1', role: 'user' },
+        step('a1', 1000),
+        step('a2', 50_000),
+      ];
+      messagesQuery.mockResolvedValue(history);
+      const state = createState({ messages: history });
+
+      const output = await compressContext(host)(withKeepRecent(history, 20_000), state);
+
+      expect(compressionCreateGroup).not.toHaveBeenCalled();
+      expect(output.nextContext?.payload).toMatchObject({ skipped: true });
     });
   });
 

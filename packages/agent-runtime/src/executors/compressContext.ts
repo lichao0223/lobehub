@@ -327,7 +327,16 @@ export const compressContext =
       const rows = dbMessages.filter(
         (message) => message.role !== 'compressedGroup' && Boolean(message.id),
       );
-      const cutIndex = findCompressionCutIndex(rows, keepRecentTokens);
+      // Hold the cut at the latest user message: a later cut folds history from
+      // before the anchor together with the first steps of the anchor's own turn,
+      // and the anchor then reads as the conversation's first row.
+      const anchorIndex = latestUserMessage
+        ? rows.findIndex((message) => message.id === latestUserMessage.id)
+        : -1;
+      const cutIndex = Math.min(
+        findCompressionCutIndex(rows, keepRecentTokens),
+        anchorIndex === -1 ? rows.length : anchorIndex,
+      );
       const keptTailIds = new Set(rows.slice(cutIndex).map((message) => message.id));
       const keptTailStart = rows[cutIndex];
       const messageIds = rows

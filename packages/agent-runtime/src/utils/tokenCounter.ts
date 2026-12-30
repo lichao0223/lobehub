@@ -134,11 +134,17 @@ function sumKeptTailRawTokens(
   const rowIndexes = messages.flatMap((message, index) =>
     message.role === 'compressedGroup' ? [] : [index],
   );
-  const cutIndex = findCompressionCutIndex(
-    rowIndexes.map((index) => messages[index]),
-    keepRecentTokens,
-  );
+  const rows = rowIndexes.map((index) => messages[index]);
   const latestUserIndex = findLatestUserIndex(messages);
+  // Same cut the `compress_context` executor runs: it holds at the latest user
+  // message (the anchor), so the turn after it stays verbatim and is not
+  // compressible. Without the cap a single long turn re-triggers compression
+  // every step only for the executor to skip it.
+  const anchorIndex = messages.length > 1 ? rowIndexes.indexOf(latestUserIndex) : -1;
+  const cutIndex = Math.min(
+    findCompressionCutIndex(rows, keepRecentTokens),
+    anchorIndex === -1 ? rows.length : anchorIndex,
+  );
 
   let rawTotal = 0;
   for (const index of rowIndexes.slice(cutIndex)) {

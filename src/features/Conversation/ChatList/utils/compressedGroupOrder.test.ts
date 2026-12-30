@@ -95,6 +95,45 @@ describe('hoistCompressedGroups', () => {
       expect(ids(hoistCompressedGroups(messages))).toEqual(['u1', 'c1', 'a10']);
     });
 
+    it('lifts a group whose members straddle the question it sits below', () => {
+      const messages = [
+        at('u1', 'user', 100),
+        at('a1', 'assistantGroup', 110),
+        at('u2', 'user', 200),
+        group('c1', 300, [at('a0', 'assistantGroup', 60), at('a15', 'assistantGroup', 210)]),
+        at('a2', 'assistantGroup', 310),
+      ];
+
+      expect(ids(hoistCompressedGroups(messages))).toEqual(['u1', 'a1', 'c1', 'u2', 'a2']);
+    });
+
+    it('lifts a straddling group whose older members are only in compressedOmittedIds', () => {
+      const messages = [
+        at('u1', 'user', 100),
+        at('a1', 'assistantGroup', 110),
+        at('u2', 'user', 200),
+        group('c1', 300, [at('a15', 'assistantGroup', 210)], {
+          compressedOldestAt: 60,
+          compressedOmittedIds: ['a0'],
+        }),
+        at('a2', 'assistantGroup', 310),
+      ];
+
+      expect(ids(hoistCompressedGroups(messages))).toEqual(['u1', 'a1', 'c1', 'u2', 'a2']);
+    });
+
+    it('keeps a group whose members all follow the question below it, compressedOldestAt included', () => {
+      const messages = [
+        at('u1', 'user', 100),
+        group('c1', 300, [at('a1', 'assistantGroup', 110), at('a2', 'assistantGroup', 200)], {
+          compressedOldestAt: 110,
+        }),
+        at('a3', 'assistantGroup', 310),
+      ];
+
+      expect(ids(hoistCompressedGroups(messages))).toEqual(['u1', 'c1', 'a3']);
+    });
+
     it('compares mixed timestamp shapes from live patches and reloads', () => {
       const user = { ...msg('u1', 'user'), createdAt: Date.parse('2026-12-09T16:23:40Z') } as any;
       const member = { ...msg('a1', 'assistantGroup'), createdAt: '2026-12-09T16:23:49Z' } as any;

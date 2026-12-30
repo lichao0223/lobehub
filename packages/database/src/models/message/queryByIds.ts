@@ -495,6 +495,7 @@ export class MessageByIdsQueries extends MessageScope {
       () =>
         this.db
           .select({
+            createdAt: messages.createdAt,
             favorite: messages.favorite,
             id: messages.id,
             messageGroupId: messages.messageGroupId,

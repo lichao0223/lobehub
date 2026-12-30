@@ -158,6 +158,8 @@ describe('Post-Context-Engine compression flow', () => {
           metadata: { usage: { totalOutputTokens: 70_000 } },
           role: 'assistant',
         },
+        // The newer user turn is the compression anchor: a1 is history before it.
+        { content: 'Now audit it', id: 'u2', role: 'user' },
       ] as any,
     });
 
@@ -286,6 +288,8 @@ describe('Post-Context-Engine compression flow', () => {
           },
           role: 'assistant',
         },
+        // The newer user turn is the compression anchor: a1 is history before it.
+        { content: 'Now audit it', id: 'u2', role: 'user' },
       ] as any,
     });
 
@@ -469,6 +473,8 @@ describe('Post-Context-Engine compression flow', () => {
           metadata: { usage: { totalOutputTokens: 70_000 } },
           role: 'assistant',
         },
+        // The newer user turn is the compression anchor: a1 is history before it.
+        { content: 'Now audit it', id: 'u2', role: 'user' },
       ] as any,
     });
 
