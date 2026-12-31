@@ -7,11 +7,12 @@ import {
 } from 'node:http';
 import type { AddressInfo } from 'node:net';
 
-import type { AgentOperationStatus } from '@lobechat/types';
 import { getTestDB } from '@lobechat/database/test-utils';
+import type { AgentOperationStatus } from '@lobechat/types';
 import { and, eq, inArray } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import type { NewImCallbackOutboxItem } from '@/database/schemas';
 import {
   adminConsoleSettings,
   agentOperations,
@@ -20,7 +21,6 @@ import {
   topics,
   users,
 } from '@/database/schemas';
-import type { NewImCallbackOutboxItem } from '@/database/schemas';
 import type { LobeChatDatabase } from '@/database/type';
 
 import { signImCallback } from './protocol';

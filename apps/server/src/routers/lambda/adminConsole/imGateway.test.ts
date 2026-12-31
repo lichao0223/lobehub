@@ -3,11 +3,10 @@ import { ADMIN_CONSOLE_ERROR } from '@lobechat/types';
 import { eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { resolveImCallbackConfig } from '@/business/server/adminConsole/imGateway';
 import { getTestDB } from '@/database/core/getTestDB';
 import { adminConsoleSettings, imCallbackOutbox, users } from '@/database/schemas';
 import type { LobeChatDatabase } from '@/database/type';
-
-import { resolveImCallbackConfig } from '@/business/server/adminConsole/imGateway';
 
 import { adminConsoleRouter } from './index';
 

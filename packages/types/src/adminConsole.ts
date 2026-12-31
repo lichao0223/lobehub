@@ -8,7 +8,7 @@ import type {
 } from 'model-bank';
 
 import type { WorkingDirEntry } from './device';
-import type { ImCallbackEventStatus, ImCallbackState } from './imCallback';
+import type { ImCallbackState } from './imCallback';
 import type { ManagedDevicePhase } from './managedDevice';
 
 /**

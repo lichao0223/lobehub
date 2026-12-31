@@ -15,13 +15,13 @@ import { sx } from '@/styles/sx';
 import FieldRow from '../ModelService/FieldRow';
 import {
   callbackDeliveryView,
+  type CallbackDraft,
+  type CallbackIssue,
   describeCallbackForm,
   formatDeliveryTime,
   formatNextAttempt,
   isCallbackKeyId,
   toCallbackDraft,
-  type CallbackDraft,
-  type CallbackIssue,
 } from './callback';
 import { styles } from './style';
 
@@ -258,8 +258,8 @@ const CallbackCard = memo<CallbackCardProps>(({ status, onSaved }) => {
           <Flexbox gap={4} width={'100%'}>
             {form.editingSecret ? (
               <Input
-                autoComplete={'off'}
                 aria-invalid={form.issues.secret ? true : undefined}
+                autoComplete={'off'}
                 placeholder={t('imGateway.callback.secret.placeholder')}
                 style={form.issues.secret ? { ...monoInput, ...invalidInput } : monoInput}
                 value={draft.secret}

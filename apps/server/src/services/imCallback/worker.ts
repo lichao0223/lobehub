@@ -4,8 +4,8 @@ import { and, asc, desc, eq, getTableColumns, inArray, lte, sql } from 'drizzle-
 
 import type { ImCallbackConfig } from '@/business/server/adminConsole/imGateway';
 import { resolveImCallbackConfig } from '@/business/server/adminConsole/imGateway';
-import { agentOperations, imCallbackOutbox, messages, messagesFiles } from '@/database/schemas';
 import type { ImCallbackOutboxItem } from '@/database/schemas';
+import { agentOperations, imCallbackOutbox, messages, messagesFiles } from '@/database/schemas';
 import type { LobeChatDatabase } from '@/database/type';
 
 import {
@@ -13,10 +13,10 @@ import {
   classifyImCallbackError,
   classifyImCallbackResponse,
   IM_CALLBACK_TIMEOUT_MS,
+  type ImCallbackDeliveryOutcome,
   imCallbackHeaders,
   parseImCallbackJson,
   planImCallbackRetry,
-  type ImCallbackDeliveryOutcome,
 } from './protocol';
 
 /**
