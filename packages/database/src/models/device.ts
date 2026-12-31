@@ -253,12 +253,14 @@ export class DeviceModel {
         deviceId: params.deviceId,
         hostname: params.hostname,
         identitySource: params.identitySource,
-        metadata: params.metadata,
         lastSeenAt: now,
         // Personal rows keep it NULL: `device_id` already IS this owner's
         // machine id, so the group key falls back to it (see
         // `ADMIN_CONSOLE_DESIGN.md` §17.11).
         ownerPersonalDeviceId: ownerKeyOf(params),
+        metadata: params.metadata,
+        ownerId: this.userId,
+        ownerType: 'user',
         platform: params.platform,
         userId: this.userId,
       })
@@ -269,6 +271,7 @@ export class DeviceModel {
           identitySource: params.identitySource,
           lastSeenAt: now,
           metadata: mergeReportedMetadata(params.metadata),
+          ownerId: sql`coalesce(${devices.ownerId}, ${this.userId})`,
           platform: params.platform,
         },
         setWhere: notManagedRow,
@@ -335,8 +338,12 @@ export class DeviceModel {
         deviceId: params.deviceId,
         hostname: params.hostname,
         identitySource: params.identitySource,
-        metadata: params.metadata,
         lastSeenAt: now,
+        metadata: params.metadata,
+        // Client-enrolled machines default to user-owned assets; workspace
+        // ownership is explicit (managed cloud devices or ownership transfer).
+        ownerId: this.userId,
+        ownerType: 'user',
         platform: params.platform,
         // Set for enrollments driven from the owner's personal device list —
         // links this workspace row back to its personal twin (see the schema
@@ -386,6 +393,7 @@ export class DeviceModel {
           // Fill in, never erase: a reconnect that cannot report the owner key
           // must not drop a value an earlier enrollment wrote back.
           ownerPersonalDeviceId: mergeOwnerKey(params),
+          ownerId: sql`coalesce(${devices.ownerId}, ${devices.userId})`,
           platform: params.platform,
           visibility: params.visibility === 'public' ? 'public' : sql`${devices.visibility}`,
         },

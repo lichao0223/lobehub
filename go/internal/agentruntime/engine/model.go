@@ -205,6 +205,11 @@ func (t *turn) assemble(ctx context.Context, messages []any, summary, looked boo
 	accounting := agentruntime.RequestTokens(built.Messages, offer.Tools)
 	if t.trial != nil {
 		t.trial.accounting, t.trial.output = accounting, t.payload(built.Messages, offer, params).Get("max_tokens")
+		by := obj(accounting.Get("bySource"))
+		system, others := built.Parts()
+		t.trial.system = agentruntime.SourceParts(sources(system), tokenField(accounting, "system"), "other")
+		t.trial.history = agentruntime.SourceParts(sources(others), tokenField(by, "content"), "conversation")
+		t.trial.tools = agentruntime.ToolParts(offer.Tools)
 	}
 	if !summary && !t.Summarized && plan.start.GetCompression().GetEnabled() {
 		// The answer that waits must not count as the last reply.
@@ -475,6 +480,9 @@ func (t *turn) call(ctx context.Context, p *prompt, request *Request) (*modelrun
 			if cause := context.Cause(ctx); r.err != nil && cause != nil {
 				r.err = cause
 			}
+			if _, gone := GatewayLeft(r.err); !gone {
+				t.AwaySince = 0
+			}
 			return r.completion, r.err
 		case <-t.signaled:
 			if err := t.hear(ctx); err != nil && ctx.Err() == nil {
@@ -507,7 +515,7 @@ func (t *turn) retry(ctx context.Context, p *prompt, completion *modelruntime.Co
 		}
 		failed = &modelruntime.Failure{Type: refused.Type, Message: refused.Message, Detail: js.Obj("errorType", refused.Type, "message", refused.Message)}
 	}
-	value := failureValue(failed, completion != nil)
+	value := agentruntime.FailureValue(failed, completion != nil)
 	t.Failed++
 	t.asked("failed", completion, err)
 	delay, again := agentruntime.ModelRetryDelay(t.model().Provider, value, t.Failed)
@@ -559,24 +567,6 @@ func (t *turn) pause(ctx context.Context, wait time.Duration) error {
 	}
 }
 
-// failureValue is a failed call as the rules read it: what the runtime threw,
-// or the error of a stream that had begun.
-func failureValue(f *modelruntime.Failure, begun bool) any {
-	if f.Thrown || !begun && f.Type != "" {
-		return f.Detail
-	}
-	fields := f.Detail.Clone()
-	for key, value := range map[string]string{"message": f.Message, "name": f.Name} {
-		if !fields.Has(key) {
-			fields.Set(key, value)
-		}
-	}
-	if f.Cause != nil {
-		fields.Set("cause", f.Cause)
-	}
-	return agentruntime.Exception{Fields: fields}
-}
-
 func thrown(name, message string) agentruntime.Exception {
 	return agentruntime.Exception{Fields: js.Obj("message", message, "name", name)}
 }
@@ -584,6 +574,12 @@ func thrown(name, message string) agentruntime.Exception {
 func buildFailed(ctx context.Context, err error) error {
 	if ctx.Err() != nil {
 		return ctx.Err()
+	}
+	if errors.Is(err, ErrStopped) {
+		return ErrStopped
+	}
+	if known := (*failure)(nil); errors.As(err, &known) {
+		return known
 	}
 	return &failure{thrown("Error", err.Error())}
 }
@@ -790,6 +786,19 @@ func anys(texts []string) []any {
 	out := make([]any, len(texts))
 	for i, text := range texts {
 		out[i] = text
+	}
+	return out
+}
+
+func tokenField(o object, key string) float64 {
+	n, _ := o.Get(key).(float64)
+	return n
+}
+
+func sources(parts []contextengine.Part) []agentruntime.Source {
+	out := make([]agentruntime.Source, len(parts))
+	for i, part := range parts {
+		out[i] = agentruntime.Source{ID: part.Source, Text: part.Text, Items: sources(part.Items)}
 	}
 	return out
 }

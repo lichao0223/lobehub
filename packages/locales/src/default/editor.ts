@@ -92,6 +92,7 @@ export default {
   'codemirror.theme': 'Theme',
   'codemirror.useTabs': 'Use tabs',
   'confirm': 'Confirm',
+  'documentFrontmatter.title': 'Metadata',
   'file.download': 'Download',
   'file.error': 'Error: {{message}}',
   'file.preparing': 'Preparing upload…',

@@ -63,9 +63,6 @@ vi.mock('@/server/services/inboundWebhook/lifecycle', () => ({
   removeByConnector: mocks.removeByConnector,
   scheduleRefreshByConnector: vi.fn(),
 }));
-vi.mock('@/server/services/mcp/featureGate', () => ({
-  isMcpAppsEnabled: vi.fn().mockResolvedValue(false),
-}));
 vi.mock('@/server/services/connector/sync', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   syncConnectorToolsById: mocks.syncConnectorToolsById,
@@ -458,6 +455,9 @@ describe('connectorRouter external readonly guard', () => {
 
     await expect(createCaller(normalDb()).startOAuth({ id: CONNECTOR_ID })).resolves.toEqual({
       authorizationUrl: 'https://as.example.com/authorize?x=1',
+      // The caller waits for the result at the connector callback page
+      // (upstream `accounts.startOAuth` has returned it since #25743).
+      callbackUrl: expect.stringMatching(/\/oauth\/connector\/callback$/),
       flowId: 'state-1',
     });
     expect(connectorModelMock.update).toHaveBeenCalled();

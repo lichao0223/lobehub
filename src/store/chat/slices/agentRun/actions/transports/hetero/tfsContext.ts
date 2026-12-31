@@ -8,13 +8,10 @@ import { withHeteroContext as withBaseHeteroContext } from '../viewedTaskPrompt'
 export const withHeteroContext = async (
   provider: { systemContext?: string },
   message: string,
-  context: Pick<
-    ConversationContext,
-    'agentShareId' | 'defaultTaskAssigneeAgentId' | 'topicId' | 'viewedTask'
-  >,
+  context: Pick<ConversationContext, 'defaultTaskAssigneeAgentId' | 'topicId' | 'viewedTask'>,
 ): Promise<string | undefined> => {
   const base = withBaseHeteroContext(provider.systemContext, message, context);
-  if (!context.topicId || context.agentShareId) return base;
+  if (!context.topicId) return base;
   const tfs = await loadTfsAgentContext(context.topicId);
   return tfs ? [base, tfs].filter(Boolean).join('\n\n') : base;
 };

@@ -51,6 +51,7 @@ import {
 } from './agentRunRegistry';
 import {
   type LocalCredentialProxyHandle,
+  RENEWABLE_PLACEHOLDER_LIFETIME_MS,
   startAntigravityOAuthLocalProxy,
   startClaudeOAuthLocalProxy,
   startCodexChatGPTLocalProxy,
@@ -83,6 +84,11 @@ export interface SpawnHeteroAgentRunParams {
   denyToolPermissions?: boolean;
   /** Gateway device ID of this host process (distinguishes cross-device Brain-Hand from same-device). */
   deviceId?: string;
+  /**
+   * Managed cloud device's live (auto-refreshed) JWT getter, kept inside `lh connect` for mid-run
+   * loopback proxy token renewal and never passed into the spawned CLI's environment.
+   */
+  getManagedAuthToken?: () => string | undefined;
   /** Brain-Hand proxy mode: locks down local tools and mounts Hand MCP tools. */
   handTools?: HeteroHandToolsMode;
   /** Image attachments (signed URLs) appended as image content blocks. */
@@ -196,7 +202,12 @@ async function startRunLocalProxy(
 > {
   const credential = params.runCredential;
   if (!credential || credential.provider !== params.agentType) return undefined;
-  const proxyOptions = { reportAuthToken: params.jwt, reportServerUrl: params.serverUrl };
+  const proxyOptions = {
+    ...(params.getManagedAuthToken ? { getManagedAuthToken: params.getManagedAuthToken } : {}),
+    operationId: params.operationId,
+    reportAuthToken: params.jwt,
+    reportServerUrl: params.serverUrl,
+  };
   try {
     if (
       credential.provider === 'claude-code' &&
@@ -236,10 +247,22 @@ async function startRunLocalProxy(
       credential.secret.type === 'antigravity-oauth-local-proxy'
     ) {
       const handle = await startAntigravityOAuthLocalProxy(credential.secret, proxyOptions);
+      // When the loopback proxy renews the real Google access token mid-run, keep the
+      // placeholder login's expiry past the initial ~1h window so `agy` never tries to
+      // refresh the placeholder refresh token directly against Google. The proxy still
+      // enforces the real access token's expiry and invalidates `runToken` on close.
+      const expiresAt = handle.renewable
+        ? new Date(
+            Math.max(
+              Date.parse(credential.secret.expiresAt),
+              Date.now() + RENEWABLE_PLACEHOLDER_LIFETIME_MS,
+            ),
+          ).toISOString()
+        : credential.secret.expiresAt;
       const loopback: AntigravityLoopbackRunSecret = {
         baseUrl: handle.baseUrl,
         ...(credential.secret.email ? { email: credential.secret.email } : {}),
-        expiresAt: credential.secret.expiresAt,
+        expiresAt,
         token: handle.runToken,
         type: 'antigravity-oauth-local-proxy',
       };

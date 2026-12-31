@@ -8,7 +8,6 @@ import {
 } from '@/server/services/deviceGateway/deviceChannels';
 import { findPersonalMcpDevice } from '@/server/services/mcp/deviceTunnel';
 import { getMcpParamsFingerprint } from '@/server/services/mcp/deviceView';
-import { isMcpAppsEnabled } from '@/server/services/mcp/featureGate';
 
 import { ToolExecutionService } from '../index';
 
@@ -33,7 +32,6 @@ vi.mock('@/database/models/connector', () => ({
 vi.mock('@/server/modules/KeyVaultsEncrypt', () => ({
   KeyVaultsGateKeeper: { initWithEnvKey: async () => ({}) },
 }));
-vi.mock('@/server/services/mcp/featureGate', () => ({ isMcpAppsEnabled: vi.fn() }));
 vi.mock('@/server/services/deviceGateway', () => ({
   deviceGateway: { executeMcpCall: vi.fn(), isConfigured: true },
 }));
@@ -102,7 +100,6 @@ describe('ToolExecutionService — MCP Apps views of a tunneled call', () => {
     row.boundDeviceId = '';
     row.workspaceId = null;
     vi.mocked(findPersonalMcpDevice).mockResolvedValue(undefined);
-    vi.mocked(isMcpAppsEnabled).mockResolvedValue(true);
     vi.mocked(resolveMcpDeviceFeatures).mockResolvedValue(['apps']);
     vi.mocked(deviceGateway.executeMcpCall).mockResolvedValue({
       content: 'shown',
@@ -140,16 +137,6 @@ describe('ToolExecutionService — MCP Apps views of a tunneled call', () => {
 
     const result = await run(connectorManifest);
 
-    expect(sentParams()).not.toHaveProperty('mcpCall');
-    expect(result.state).not.toHaveProperty('mcpApp');
-  });
-
-  it('gives a plain result while MCP Apps are off, without asking the device', async () => {
-    vi.mocked(isMcpAppsEnabled).mockResolvedValue(false);
-
-    const result = await run(connectorManifest);
-
-    expect(resolveMcpDeviceFeatures).not.toHaveBeenCalled();
     expect(sentParams()).not.toHaveProperty('mcpCall');
     expect(result.state).not.toHaveProperty('mcpApp');
   });
@@ -277,7 +264,6 @@ describe('ToolExecutionService — what the model reads of a tunneled call', () 
     vi.clearAllMocks();
     row.boundDeviceId = '';
     row.workspaceId = null;
-    vi.mocked(isMcpAppsEnabled).mockResolvedValue(true);
     vi.mocked(resolveMcpDeviceFeatures).mockResolvedValue(['apps']);
   });
 
@@ -302,7 +288,7 @@ describe('ToolExecutionService — what the model reads of a tunneled call', () 
   });
 
   it('reads it when the view the device names is dropped', async () => {
-    vi.mocked(isMcpAppsEnabled).mockResolvedValue(false);
+    vi.mocked(resolveMcpDeviceFeatures).mockResolvedValue([]);
     answer('shown', { mcpApp: { resourceUri: 'ui://apps/view' } });
     expect((await run(connectorManifest)).content).toBe('shown\n\n{"temperature":20}');
   });
@@ -351,7 +337,6 @@ describe('ToolExecutionService — MCP session owner of a server-side connector 
     vi.clearAllMocks();
     row.boundDeviceId = '';
     row.workspaceId = null;
-    vi.mocked(isMcpAppsEnabled).mockResolvedValue(false);
     (deviceGateway as { isConfigured: boolean }).isConfigured = false;
   });
 

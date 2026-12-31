@@ -46,7 +46,6 @@ import {
   visitorMayReachDeviceMcp,
 } from '@/server/services/deviceGateway/visitorRoute';
 import { relayDeviceViewState } from '@/server/services/mcp/deviceView';
-import { isMcpAppsEnabled } from '@/server/services/mcp/featureGate';
 import { isEvalStdioMcpAllowed } from '@/server/services/mcp/stdioAccess';
 
 import { type MCPService } from '../mcp';
@@ -698,7 +697,7 @@ export class ToolExecutionService {
       const result = await this.mcpService.callTool({
         argsStr: args,
         clientParams: mcpParams,
-        mcpApps: await isMcpAppsEnabled(context.userId),
+        mcpApps: true,
         // A connector's session is keyed by the connector's workspace, as its
         // MCP App view calls (`connector/exec`) are, so they reach this session.
         owner: {
@@ -957,10 +956,9 @@ export class ToolExecutionService {
    *
    * `relayConnector`: the connector (its pool) a call ran, whose result may
    * keep the MCP App view the device names (see `relayDeviceViewState`) while
-   * the user's `mcp_apps` flag is on and the device's client serves views —
-   * and only where the connector routes can relay it back: through the
-   * connector's binding, or for the caller's own unbound connector on their
-   * personal device (`resolveConnectorDevice`).
+   * the device's client serves views — and only where the connector routes can
+   * relay it back: through the connector's binding, or for the caller's own
+   * unbound connector on their personal device (`resolveConnectorDevice`).
    */
   private async executeMcpViaDevice(
     payload: ChatToolPayload,
@@ -1011,9 +1009,7 @@ export class ToolExecutionService {
       !!relayConnector &&
       (!!mcpParams.boundDevice || (!relayConnector.workspaceId && !target.workspaceId));
     const mcpApps =
-      relaysView &&
-      (await isMcpAppsEnabled(context.userId)) &&
-      !!(await resolveMcpDeviceFeatures(context.userId!, target))?.includes('apps');
+      relaysView && !!(await resolveMcpDeviceFeatures(context.userId!, target))?.includes('apps');
     const deadline = Date.now() + (context.executionTimeoutMs ?? 60_000);
     const identity =
       context.operationId && context.assistantMessageId

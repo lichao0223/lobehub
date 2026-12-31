@@ -29,13 +29,7 @@ describe('desktop TFS repository context', () => {
     ).toBe('GitHub rules');
   });
 
-  it('never fetches creator metadata for a share visitor or an absent topic', async () => {
-    expect(
-      await withHeteroContext({ systemContext: 'rules' }, 'hello', {
-        topicId: 'topic',
-        agentShareId: 'share',
-      }),
-    ).toBe('rules');
+  it('never fetches creator metadata for an absent topic', async () => {
     expect(await withHeteroContext({ systemContext: 'rules' }, 'hello', {})).toBe('rules');
     expect(mocks.load).not.toHaveBeenCalled();
   });

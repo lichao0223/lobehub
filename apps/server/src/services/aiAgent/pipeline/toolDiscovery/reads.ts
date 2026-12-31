@@ -36,7 +36,6 @@ import {
 } from '@/server/services/deviceGateway/scopedDevices';
 import { isWebhookEnabled } from '@/server/services/inboundWebhook/featureGate';
 import { listCredentialFacts } from '@/server/services/market/listCredentialFacts';
-import { isMcpAppsEnabled } from '@/server/services/mcp/featureGate';
 import { TfsConnectionService } from '@/server/services/tfs/connection';
 
 import type { ExecRunContext } from '../../types';
@@ -381,11 +380,7 @@ const readDiscoverableConnectors = async (
     );
     return {
       connectorsMcp: refreshed,
-      manifests: buildConnectorManifests(
-        refreshed,
-        tools,
-        await isMcpAppsEnabled(deps.userId),
-      ) as LobeToolManifest[],
+      manifests: buildConnectorManifests(refreshed, tools) as LobeToolManifest[],
       tools,
     };
   } catch (error) {

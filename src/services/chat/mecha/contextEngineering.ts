@@ -38,7 +38,6 @@ import {
 import { getChatGroupStoreState } from '@/store/agentGroup';
 import { agentGroupSelectors } from '@/store/agentGroup/selectors';
 import { getChatStoreState } from '@/store/chat';
-import { getServerConfigStoreState, serverConfigSelectors } from '@/store/serverConfig';
 import { getToolStoreState } from '@/store/tool';
 import {
   installedImplicitBuiltinSkillIds,
@@ -56,7 +55,6 @@ import {
   isCanUseVision,
 } from '../helper';
 import {
-  type BrowserShareVisitor,
   createBrowserContextFactProviders,
   resolveBrowserConnectorFeatures,
 } from './contextFactProviders';
@@ -124,12 +122,6 @@ interface ContextEngineeringContext {
   provider: string;
   sessionId?: string;
   /**
-   * Present only when the run answers a share visitor. The shared rules then
-   * withhold the creator's documents and workspace links
-   * and resolve topic references against the visitor's own conversations.
-   */
-  shareVisitor?: BrowserShareVisitor;
-  /**
    * Step context from Agent Runtime
    * Contains latest XML structure updated each step
    */
@@ -165,7 +157,6 @@ export const contextEngineeringDetailed = async ({
   groupId,
   initialContext,
   plugins,
-  shareVisitor,
   stepContext,
   topicId,
   memoryContext,
@@ -312,11 +303,10 @@ export const contextEngineeringDetailed = async ({
       features: resolveBrowserConnectorFeatures(),
       mentionedAgents: initialContext?.mentionedAgents,
       messages,
-      shareVisitor,
       topicId,
       workspaceId: getActiveWorkspaceId() ?? undefined,
     },
-    createBrowserContextFactProviders({ agentId, groupId, shareVisitor }),
+    createBrowserContextFactProviders({ agentId, groupId }),
   );
 
   // Profile skill choices contribute discovery metadata only.
@@ -327,18 +317,16 @@ export const contextEngineeringDetailed = async ({
     enabledSkills = (
       await resolveClientSkills(
         plugins,
-        shareVisitor
-          ? disabledPluginIds
-          : [
-              ...(disabledPluginIds ?? []),
-              ...legacyDisabledBuiltinSkillsForRun(getToolStoreState(), agentConfig?.plugins),
-            ],
+        [
+          ...(disabledPluginIds ?? []),
+          ...legacyDisabledBuiltinSkillsForRun(getToolStoreState(), agentConfig?.plugins),
+        ],
         respondingChatConfig.skillActivateMode,
         // Reading another topic (`<refer_topic>` or a raw `tpc_` id) goes through `lh topic view`,
         // which the lobehub skill teaches.
         mentionsTopic(messages) ? [LobeHubIdentifier] : undefined,
         autoSkillIds,
-        !shareVisitor && enableAgentMode !== false
+        enableAgentMode !== false
           ? installedImplicitBuiltinSkillIds(getToolStoreState(), respondingChatConfig)
           : [],
       )
@@ -352,7 +340,7 @@ export const contextEngineeringDetailed = async ({
 
   // Everything gathered above is host-specific; shaping it into engine
   // parameters is shared with the server through `@lobechat/mecha`.
-  const tfsInitialContext = await withTfsInitialContext(initialContext, topicId, !!shareVisitor);
+  const tfsInitialContext = await withTfsInitialContext(initialContext, topicId);
   const snapshot: ContextSnapshot = {
     agent: {
       documents: facts.agentDocuments,
@@ -397,9 +385,6 @@ export const contextEngineeringDetailed = async ({
           replyLanguage: userGeneralSettingsSelectors.responseLanguage(useUserStore.getState()),
         },
       },
-      enableMcpAppContext:
-        !!getServerConfigStoreState() &&
-        serverConfigSelectors.enableMcpApps(getServerConfigStoreState()!),
       additionalContexts,
       // MessagesEngine force-disables skills / agent-document injectors when this
       // is `false` (chat mode). ChatService resolves it from stored user intent

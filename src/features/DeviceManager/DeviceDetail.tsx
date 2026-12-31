@@ -415,7 +415,11 @@ const DeviceDetail = memo<DeviceDetailProps>((props) => {
         {remoteView.visible && (
           <Button
             icon={ScreenShareIcon}
-            title={t('device:streaming.remoteViewDesc')}
+            title={t(
+              device.platform === 'win32'
+                ? 'device:streaming.remoteViewDescPc'
+                : 'device:streaming.remoteViewDesc',
+            )}
             onClick={() => void remoteView.open()}
           >
             {t('device:streaming.remoteView')}

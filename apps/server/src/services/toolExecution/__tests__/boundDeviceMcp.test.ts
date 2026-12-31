@@ -14,9 +14,6 @@ vi.mock('@/server/services/deviceGateway', () => ({
     readDeviceSystemInfo: vi.fn().mockResolvedValue({ ok: true, systemInfo: {} }),
   },
 }));
-vi.mock('@/server/services/mcp/featureGate', () => ({
-  isMcpAppsEnabled: vi.fn().mockResolvedValue(false),
-}));
 /**
  * These cases drive a BOUND server, whose device pool the binding already
  * names, so the principal lookup must never be consulted here — a lookup would
