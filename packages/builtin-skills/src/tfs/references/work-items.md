@@ -2,7 +2,7 @@
 
 ## 常用字段 referenceName
 
-工具返回的是精简视图（`id / title / state / workItemType / assignedTo / changedDate`），下面这些 referenceName 用于读懂底层字段，以及创建时作为 `fields` 的键。
+工具返回的字段分两类：身份与时间（`id / title / state / workItemType / assignedTo / changedDate`），以及该类型定义了的 `targetDate / closedDate / completedWork / originalEstimate / remainingWork / storyPoints / effort`（有值才出现）。下面这些 referenceName 用于读懂底层字段、写过滤参数，以及创建时作为 `fields` 的键。
 
 | 中文名              | referenceName                                | 类型                                                            |
 | ------------------- | -------------------------------------------- | --------------------------------------------------------------- |
@@ -20,8 +20,13 @@
 | 初始估计            | `Microsoft.VSTS.Scheduling.OriginalEstimate` | 数字（人天）                                                    |
 | 剩余工作            | `Microsoft.VSTS.Scheduling.RemainingWork`    | 数字（人天）                                                    |
 | 已完成工作          | `Microsoft.VSTS.Scheduling.CompletedWork`    | 数字（人天）                                                    |
+| 故事点              | `Microsoft.VSTS.Scheduling.StoryPoints`      | 数字（用户情景）                                                |
+| 工作量              | `Microsoft.VSTS.Scheduling.Effort`           | 数字（用户情景）                                                |
 | 目标日期            | `Microsoft.VSTS.Scheduling.TargetDate`       | 时间                                                            |
+| 关闭日期            | `Microsoft.VSTS.Common.ClosedDate`           | 时间                                                            |
 | 父项关联            | `System.LinkTypes.Hierarchy-Reverse`         | relation，指向父项                                              |
+
+工具视图直接返回的键：`targetDate`（目标日期）、`closedDate`（关闭日期）、`completedWork`（已完成工作）、`originalEstimate`（初始估计）、`remainingWork`（剩余工作）、`storyPoints`（故事点）、`effort`（工作量）。字段随工作项类型而变：`任务` 有工时三件套，`用户情景` 有故事点 / 工作量；没回的键就是该条没有值（或该类型没有这个字段），不要当成 0。
 
 ## 创建前读取字段元数据
 
@@ -98,6 +103,14 @@ Project 里指派给我的 Bug
 最近改动的前 50 条
 → queryWorkItems({ orderBy: 'changed', top: 50 })
 
+某月关闭、且目标日期也在该月的任务工时合计
+→ queryWorkItems({
+    project: 'Project', assignedTo: '@Me', types: ['任务'], states: ['已关闭'],
+    targetDateFrom: '2026-12-01', targetDateTo: '2026-12-31',
+    closedDateFrom: '2026-12-01', closedDateTo: '2026-12-31',
+  })
+  # 再对返回的每条 completedWork 求和
+
 已知 id 查详情
 → getWorkItem({ ids: [101, 102] })
 
@@ -110,6 +123,8 @@ Project 里指派给我的 Bug
 
 - **迭代日期只能来自 `listIterations` 的返回**（每项的 `startDate` / `finishDate`）：不要从迭代名字（序号、年份）推断日期，名字和日期没有必然关系
 - `iteration` 传 `listIterations` 返回的 `path` 原样即可；工具按 `UNDER` 匹配，包含子迭代
+
+日期过滤参数一律 `YYYY-MM-DD`：`…From` 含当天，`…To` 也**含当天**（服务端把 `To` 换成次日的开区间，如 `targetDateTo: '2026-12-31'` → `[Microsoft.VSTS.Scheduling.TargetDate] < '2027-01-01'`）。「某月关闭」用 `closedDateFrom` / `closedDateTo`，**不要用 `changedSince` 近似**：本月只是被改过的老任务目标日期在更早的月份，会被 `changedSince` 混进来。
 
 拼装后的 WIQL 长这样，便于对照排错：
 
@@ -125,7 +140,7 @@ ORDER BY [System.ChangedDate] DESC
 - `UNDER` 含子路径，`=` 只匹配自身；区域 / 迭代用 `UNDER` 才是常见期望
 - `@Me` 由服务端替换成绑定账号在该集合上的身份，**不是**当前登录的 LobeHub 账号
 - 单页上限 1000，默认 200；返回 `truncated: true` 说明还有更多。`total` 是本次返回的条数，不是总匹配数 ——TFS 不提供后者。工具没有翻页游标：大范围查询用 `changedSince` 分时间片或按项目 / 类型分批，不要只把 `top` 拉满
-- 工具视图的字段只有 `id / title / state / workItemType / assignedTo / changedDate`；状态语义与下面这些 referenceName 用于读懂底层，不是工具的直接入参
+- 工具视图的返回键是 `id / title / state / workItemType / assignedTo / changedDate`，加上有值时出现的 `targetDate / closedDate / completedWork / originalEstimate / remainingWork / storyPoints / effort`；状态语义与上面这些 referenceName 用于读懂底层和填写过滤参数，referenceName 本身不是工具的直接入参
 
 ## System.AssignedTo 可能是对象或字符串
 

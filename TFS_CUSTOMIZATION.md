@@ -196,10 +196,18 @@ Docker 是 **LobeHub 服务怎么部署**；下表是 **Agent 运行时把代码
 - 创建工作项前必须读取目标项目与目标类型的字段元数据（`listWorkItemTypes({ project, type })` 返回 `referenceName` / `name` / `alwaysRequired` / `helpText`）；技能与服务端都不得写死项目名、类型名、必填清单或私有字段 GUID。`listWorkItemTypes` 不带 `type` 时保持原普通列表调用。
 - `createWorkItem` 只接受 `project` / `type` / `title`、按 `referenceName` 键的 `fields` 映射与可选 `parentId`。`fields` 只允许元数据定义的字段；拒绝任意 JSON Patch 路径、`__proto__` / `constructor` / `prototype`、系统托管只读字段与 `System.Title`；值仅字符串、有限数字或布尔值（保留 `false` 与 `0`）。
 - 创建链路必须先同源读取元数据，再按元数据定义的字段做父项继承（调用方值优先），再一次性返回全部必填缺口且零写入；元数据读取失败或字段列表为空时抛 `TFS_METADATA_UNAVAILABLE`（或原请求错误）并零写入，绝不能当作「无必填字段」或盲写。
+- 读视图在原有 6 个字段外只允许加目标日期 / 关闭日期 / 工时：`Microsoft.VSTS.Scheduling.TargetDate`、`Microsoft.VSTS.Common.ClosedDate`、`CompletedWork` / `OriginalEstimate` / `RemainingWork` / `StoryPoints` / `Effort`（不加 `Custom.*` 的 GUID 字段），缺字段时视图不输出该键。`queryWorkItems` 的 `targetDateFrom` / `targetDateTo` / `closedDateFrom` / `closedDateTo` 都是 `YYYY-MM-DD`，`…To` 含当天（服务端按 UTC 换算成次日开区间 `[Field] < 'next day'`），非法或非真实日历日期抛 `TFS_INVALID_QUERY`；`changedSince` 仍按 `System.ChangedDate`，不得改变语义。
 
 ## 6. 验证记录
 
 自动化检查与真实 TFS 读取分开记录。早期研究脚本 / 静态原型不作为本次实现的产品验收证据。
+
+### 目标日期 / 关闭日期 / 工时读取与日期区间过滤（2026-12-31）
+
+- 读视图 `TfsWorkItemView` 新增 `targetDate` / `closedDate` / `completedWork` / `originalEstimate` / `remainingWork` / `storyPoints` / `effort`（除原 6 字段外全部可选，`toolService.ts` 的 `toView` 按 referenceName 映射，缺字段不输出键）；`WORK_ITEM_FIELDS` 同步扩 7 个 referenceName，`RESOURCE_FIELDS` 随它展开。
+- `queryWorkItems` 新增 `targetDateFrom` / `targetDateTo` / `closedDateFrom` / `closedDateTo`，`conditionsOf()` 在 `changedSince` 之后追加 `[Microsoft.VSTS.Scheduling.TargetDate]` 与 `[Microsoft.VSTS.Common.ClosedDate]` 区间条件；`…To` 用 UTC 次日开区间实现「含当天」。`changedSince` 语义不变。
+- 文案同步：`systemRole.ts` 的 queryWorkItems 过滤清单、`packages/builtin-skills/src/tfs/content.ts` 与 `references/work-items.md` 删掉「工具不返回目标日期」的旧说法，并写明「本月关闭」走 `closedDateFrom/To` 而不是 `changedSince`。
+- 定向回归：`apps/server/src/services/tfs/{workItems,toolService}.test.ts`、`packages/builtin-tool-tfs` 的 `ExecutionRuntime/index.test.ts` 与 `manifest.test.ts`、`packages/builtin-skills/src/tfs/index.test.ts` 全绿（详见下条记录）。RSMP 真实查询未在本次执行（未在带绑定账号的运行环境跑）。
 
 ### 创建必填元数据通用化（2026-12-16，T-368）
 

@@ -262,6 +262,28 @@ describe('TfsExecutionRuntime', () => {
     expect(result.state).toEqual({ truncated: true, workItems: [item] });
   });
 
+  it('appends target date, closed date and completed work only when present', async () => {
+    const dated = {
+      ...item,
+      closedDate: '2026-12-14T02:00:00.000Z',
+      completedWork: 8,
+      targetDate: '2026-12-31T16:00:00.000Z',
+    };
+    const runtime = new TfsExecutionRuntime(
+      service({ queryWorkItems: vi.fn().mockResolvedValue(list([dated, item])) }),
+    );
+
+    const result = await runtime.queryWorkItems({});
+
+    const lines = result.content.split('\n');
+    expect(lines[1]).toBe(
+      '#42 · Fix the pump · Bug · Active · 2026-01-02 · 目标 2026-12-31 · 关闭 2026-12-14 · 已完成 8',
+    );
+    // An item without those fields keeps the old six-part format.
+    expect(lines[2]).toBe('#42 · Fix the pump · Bug · Active · 2026-01-02');
+    expect(result.state).toEqual({ truncated: false, workItems: [dated, item] });
+  });
+
   it('rejects an out-of-range `top` without calling the service', async () => {
     const queryWorkItems = vi.fn();
     const runtime = new TfsExecutionRuntime(service({ queryWorkItems }));

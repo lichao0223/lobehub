@@ -20,14 +20,47 @@ const displayName = (value: unknown) => {
 
 const text = (value: unknown) => (typeof value === 'string' ? value : undefined);
 
-const toView = (item: TfsWorkItem): TfsWorkItemView => ({
-  assignedTo: displayName(item.fields['System.AssignedTo']),
-  changedDate: text(item.fields['System.ChangedDate']),
-  id: item.id,
-  state: text(item.fields['System.State']),
-  title: text(item.fields['System.Title']),
-  workItemType: text(item.fields['System.WorkItemType']),
-});
+/** TFS sends a number or a numeric string; anything else is absent. */
+const number = (value: unknown) => {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : undefined;
+  if (typeof value !== 'string' || value.trim() === '') return undefined;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : undefined;
+};
+
+const DATE_FIELDS = [
+  ['targetDate', 'Microsoft.VSTS.Scheduling.TargetDate'],
+  ['closedDate', 'Microsoft.VSTS.Common.ClosedDate'],
+] as const;
+
+const NUMBER_FIELDS = [
+  ['completedWork', 'Microsoft.VSTS.Scheduling.CompletedWork'],
+  ['originalEstimate', 'Microsoft.VSTS.Scheduling.OriginalEstimate'],
+  ['remainingWork', 'Microsoft.VSTS.Scheduling.RemainingWork'],
+  ['storyPoints', 'Microsoft.VSTS.Scheduling.StoryPoints'],
+  ['effort', 'Microsoft.VSTS.Scheduling.Effort'],
+] as const;
+
+export const toView = (item: TfsWorkItem): TfsWorkItemView => {
+  const view: TfsWorkItemView = {
+    assignedTo: displayName(item.fields['System.AssignedTo']),
+    changedDate: text(item.fields['System.ChangedDate']),
+    id: item.id,
+    state: text(item.fields['System.State']),
+    title: text(item.fields['System.Title']),
+    workItemType: text(item.fields['System.WorkItemType']),
+  };
+  // Omitted when the item's type has no such field: no `undefined` keys in the view.
+  for (const [key, reference] of DATE_FIELDS) {
+    const value = text(item.fields[reference]);
+    if (value) view[key] = value;
+  }
+  for (const [key, reference] of NUMBER_FIELDS) {
+    const value = number(item.fields[reference]);
+    if (value !== undefined) view[key] = value;
+  }
+  return view;
+};
 
 const toList = (list: { items: TfsWorkItem[]; truncated: boolean }) => ({
   items: list.items.map(toView),

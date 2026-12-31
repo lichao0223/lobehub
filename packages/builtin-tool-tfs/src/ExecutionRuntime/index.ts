@@ -71,6 +71,9 @@ const oneLine = (item: TfsWorkItemView) =>
     item.state ?? '(no state)',
     item.assignedTo,
     item.changedDate?.slice(0, 10),
+    item.targetDate && `目标 ${item.targetDate.slice(0, 10)}`,
+    item.closedDate && `关闭 ${item.closedDate.slice(0, 10)}`,
+    item.completedWork !== undefined && `已完成 ${item.completedWork}`,
   ]
     .filter(Boolean)
     .join(' · ');

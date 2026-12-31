@@ -32,6 +32,15 @@ const WORK_ITEM_FIELDS = [
   'System.ChangedDate',
   'System.AreaPath',
   'System.IterationPath',
+  // Dates (normalised to ISO by `normalizeFields`) and effort. Scheduling.* exists on
+  // 任务 / 用户情景; TFS simply omits a field the item's type does not define.
+  'Microsoft.VSTS.Scheduling.TargetDate',
+  'Microsoft.VSTS.Common.ClosedDate',
+  'Microsoft.VSTS.Scheduling.CompletedWork',
+  'Microsoft.VSTS.Scheduling.OriginalEstimate',
+  'Microsoft.VSTS.Scheduling.RemainingWork',
+  'Microsoft.VSTS.Scheduling.StoryPoints',
+  'Microsoft.VSTS.Scheduling.Effort',
 ] as const;
 
 /**
@@ -73,7 +82,7 @@ const MAX_TOP = 1000;
 /**
  * Ids per details request. This collection's IIS caps the query string at 2048
  * characters and answers past it with an HTML 404 page: 200 seven-digit ids plus
- * the field list encode to ~2.3 KB, while 100 stay around ~1.3 KB. WIQL `$top`
+ * the field list encode to ~2.6 KB, while 100 stay around ~1.6 KB. WIQL `$top`
  * was never the limit — the details URL is.
  */
 const DETAIL_BATCH = 100;
@@ -109,10 +118,14 @@ export interface TfsWorkItemQuery {
   areaPath?: string;
   assignedTo?: string;
   changedSince?: string;
+  closedDateFrom?: string;
+  closedDateTo?: string;
   iteration?: string;
   orderBy?: keyof typeof ORDER_BY;
   project?: string;
   states?: string[];
+  targetDateFrom?: string;
+  targetDateTo?: string;
   top?: number;
   types?: string[];
 }
@@ -252,6 +265,22 @@ const list = (values: string[]) => `(${values.map(text).join(', ')})`;
 const limitOf = (top?: number) =>
   Math.min(Math.max(Number.isFinite(top) ? Math.trunc(top as number) : DEFAULT_TOP, 1), MAX_TOP);
 
+/** `YYYY-MM-DD` and a real calendar day — 2026-02-30 is rejected, not rolled over. */
+const dayOf = (value: string) => {
+  if (!DAY.test(value)) throw new Error('TFS_INVALID_QUERY');
+  const date = new Date(`${value}T00:00:00Z`);
+  if (Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== value)
+    throw new Error('TFS_INVALID_QUERY');
+  return value;
+};
+
+/** Next day in UTC: a `<= to` filter becomes the half-open `< next day` in WIQL. */
+const nextDayOf = (value: string) => {
+  const date = new Date(`${dayOf(value)}T00:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + 1);
+  return date.toISOString().slice(0, 10);
+};
+
 const normalizeIdentity = (value: unknown): TfsIdentity | null => {
   if (typeof value === 'string') return value ? { displayName: value, uniqueName: value } : null;
   if (!value || typeof value !== 'object') return null;
@@ -298,8 +327,14 @@ const conditionsOf = (query: TfsWorkItemQuery) => {
   if (query.iteration) out.push(`[System.IterationPath] UNDER ${text(query.iteration)}`);
   if (query.areaPath) out.push(`[System.AreaPath] UNDER ${text(query.areaPath)}`);
   if (query.changedSince) {
-    if (!DAY.test(query.changedSince)) throw new Error('TFS_INVALID_QUERY');
-    out.push(`[System.ChangedDate] >= ${text(query.changedSince)}`);
+    out.push(`[System.ChangedDate] >= ${text(dayOf(query.changedSince))}`);
+  }
+  for (const [field, from, to] of [
+    ['Microsoft.VSTS.Scheduling.TargetDate', query.targetDateFrom, query.targetDateTo],
+    ['Microsoft.VSTS.Common.ClosedDate', query.closedDateFrom, query.closedDateTo],
+  ] as const) {
+    if (from) out.push(`[${field}] >= ${text(dayOf(from))}`);
+    if (to) out.push(`[${field}] < ${text(nextDayOf(to))}`);
   }
   return out;
 };

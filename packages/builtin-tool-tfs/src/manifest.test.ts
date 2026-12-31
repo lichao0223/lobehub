@@ -51,6 +51,17 @@ describe('TfsManifest', () => {
     expect(TfsManifest.systemRole).toMatch(/defaulted/);
   });
 
+  it('exposes the target-date and closed-date filters on queryWorkItems', () => {
+    const parameters = apiParameters(TfsApiName.queryWorkItems);
+
+    expect(Object.keys(parameters.properties)).toEqual(
+      expect.arrayContaining(['closedDateFrom', 'closedDateTo', 'targetDateFrom', 'targetDateTo']),
+    );
+    expect(parameters.properties.targetDateFrom.description).toMatch(/YYYY-MM-DD/);
+    expect(parameters.properties.targetDateTo.description).toMatch(/included/i);
+    expect(parameters.properties.closedDateTo.description).toMatch(/included/i);
+  });
+
   it('creates work items from a metadata-keyed fields map, not a fixed field list', () => {
     const parameters = apiParameters(TfsApiName.createWorkItem);
 

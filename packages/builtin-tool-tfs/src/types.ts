@@ -48,8 +48,18 @@ export interface TfsWorkItemTypeView {
 export interface TfsWorkItemView {
   assignedTo?: string;
   changedDate?: string;
+  /** Closed date (ISO string); present when the type has the field and the item carries it. */
+  closedDate?: string;
+  /** Microsoft.VSTS.Scheduling.CompletedWork — the effort already spent. */
+  completedWork?: number;
+  effort?: number;
   id: number;
+  originalEstimate?: number;
+  remainingWork?: number;
   state?: string;
+  storyPoints?: number;
+  /** Target date (ISO string); present when the type has the field and the item carries it. */
+  targetDate?: string;
   title?: string;
   workItemType?: string;
 }
@@ -106,10 +116,18 @@ export interface QueryWorkItemsParams {
   areaPath?: string;
   assignedTo?: string;
   changedSince?: string;
+  /** Closed date on or after this day (`YYYY-MM-DD`). */
+  closedDateFrom?: string;
+  /** Closed date on or before this day (`YYYY-MM-DD`, that day included). */
+  closedDateTo?: string;
   iteration?: string;
   orderBy?: 'changed' | 'created' | 'priority';
   project?: string;
   states?: string[];
+  /** Target date on or after this day (`YYYY-MM-DD`). */
+  targetDateFrom?: string;
+  /** Target date on or before this day (`YYYY-MM-DD`, that day included). */
+  targetDateTo?: string;
   top?: number;
   types?: string[];
 }

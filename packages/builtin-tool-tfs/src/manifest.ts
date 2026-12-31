@@ -84,7 +84,7 @@ export const TfsManifest: BuiltinToolManifest = {
     },
     {
       description:
-        'Query TFS work items with structured filters. The WIQL is built server-side — never send a raw query.',
+        'Query TFS work items with structured filters. The WIQL is built server-side — never send a raw query. Each item carries targetDate / closedDate and the effort fields its type defines (completedWork, originalEstimate, remainingWork, storyPoints, effort).',
       name: TfsApiName.queryWorkItems,
       parameters: {
         additionalProperties: false,
@@ -93,6 +93,14 @@ export const TfsManifest: BuiltinToolManifest = {
           assignedTo: { description: 'Display name, unique name or "@Me".', type: 'string' },
           changedSince: {
             description: 'Only items changed on or after this day (YYYY-MM-DD).',
+            type: 'string',
+          },
+          closedDateFrom: {
+            description: 'Closed date on or after this day (YYYY-MM-DD).',
+            type: 'string',
+          },
+          closedDateTo: {
+            description: 'Closed date on or before this day (YYYY-MM-DD, that day included).',
             type: 'string',
           },
           iteration: { description: 'Iteration path; includes child iterations.', type: 'string' },
@@ -107,6 +115,14 @@ export const TfsManifest: BuiltinToolManifest = {
             items: { type: 'string' },
             type: 'array',
           },
+          targetDateFrom: {
+            description: 'Target date on or after this day (YYYY-MM-DD).',
+            type: 'string',
+          },
+          targetDateTo: {
+            description: 'Target date on or before this day (YYYY-MM-DD, that day included).',
+            type: 'string',
+          },
           top: { description: 'Page size, 1-1000. Defaults to 200.', type: 'number' },
           types: {
             description: 'Work item type names to include.',
@@ -119,7 +135,7 @@ export const TfsManifest: BuiltinToolManifest = {
     },
     {
       description:
-        'Read details (title, state, type, assignee, dates) for work item ids you already have. At most 1000 ids per call.',
+        'Read details (title, state, type, assignee, changed date, target date, closed date and effort) for work item ids you already have. At most 1000 ids per call.',
       name: TfsApiName.getWorkItem,
       parameters: {
         additionalProperties: false,

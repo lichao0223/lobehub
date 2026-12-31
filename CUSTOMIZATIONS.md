@@ -136,6 +136,12 @@
 - **回归**：`apps/server/src/services/tfs/__tests__/connection.test.ts`（admin 豁免双向 + 普通用户间排他不变，8 用例）、`src/services/tfs.test.ts`（错误映射：带后缀、裸码、非 TFS 错误回落）。dev 库实测：迁移幂等、回填正确（lichao 行 is\_admin=t 后普通用户可绑）。
 - **验收状态**：代码与单测已合入；绑定弹窗文案需在真实部署镜像上人工复核（推送 canary 后镜像自动构建）。
 
+### TFS 工作项目标日期 / 关闭日期 / 工时（2026-12-31）
+
+- `lobe-tfs` 工作项视图在原有 6 个字段外新增 `targetDate` / `closedDate`（ISO 字符串）与 `completedWork` / `originalEstimate` / `remainingWork` / `storyPoints` / `effort`（有限数字），值取自 `Microsoft.VSTS.Scheduling.*` 与 `Microsoft.VSTS.Common.ClosedDate`；字段随工作项类型存在与否，缺字段时视图不输出该键。`workItems.ts` 的 `WORK_ITEM_FIELDS` 同步扩这 7 个 referenceName，`RESOURCE_FIELDS` 由它展开，资源选择器随之带上。
+- `queryWorkItems` 新增 `targetDateFrom` / `targetDateTo` / `closedDateFrom` / `closedDateTo`（`YYYY-MM-DD`，`…To` 含当天：服务端换算成次日开区间 `[Field] < 'next day'`，用 UTC 计算；非法或非真实日历日期抛 `TFS_INVALID_QUERY`）。`changedSince` 语义不变（仍按 `System.ChangedDate`）；「本月关闭」用 `closedDate*`，不要改回 `changedSince` 近似。
+- 合并上游时保留这些 TFS 接点：`workItems.ts` 的 `conditionsOf` 日期区间条件与字段清单、`toolService.ts` 的 `toView` 映射、`builtin-tool-tfs` 的 manifest 参数与 `systemRole.ts` 过滤清单，以及 `packages/builtin-skills/src/tfs` 里「用 `closedDate` 而不是 `changedSince`」的说明。
+
 ## CUST-006：Fork CLI 发布
 
 - npm 包名是 `@lichao0223/lobehub-cli`，避免占用官方 `@lobehub/cli`。三个本机命令别名仍保留为 `lh`、`lobe`、`lobehub`，因为设备 agent 和连接服务依赖当前可执行入口。

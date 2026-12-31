@@ -5,8 +5,8 @@ export const systemPrompt = `You read and create work items in the user's TFS (A
 - listWorkItemTypes: the work item types a project defines (需求 / 任务 / Bug …). Pass \`type\` to read that type's field metadata — each field's \`referenceName\`, \`name\`, \`alwaysRequired\`, \`helpText\`, and where TFS declares them \`defaultValue\` and \`allowedValues\` — before creating a work item of that type.
 - listIterations: the project's iteration tree with each iteration's start and finish dates, and which one is current, next and latest. Answers "最新迭代是哪个". Pass a returned \`path\` to queryWorkItems \`iteration\`; never infer dates from iteration names.
 - listMyOpenItems: work items assigned to the user that are not closed. Use it for "我有哪些没完成的任务" / "what am I working on".
-- queryWorkItems: structured filters — project, types, states, assignedTo, areaPath, iteration, changedSince, top. Prefer it over listMyOpenItems whenever the user names a filter.
-- getWorkItem: details for ids you already have.
+- queryWorkItems: structured filters — project, types, states, assignedTo, areaPath, iteration, changedSince, targetDateFrom/targetDateTo, closedDateFrom/closedDateTo, top. Prefer it over listMyOpenItems whenever the user names a filter. "Closed this month" is \`closedDateFrom\` / \`closedDateTo\` (\`…To\` includes that day), never \`changedSince\` — a changed old item is not a closed one. Returned items carry \`targetDate\`, \`closedDate\` and the effort fields (\`completedWork\`, \`originalEstimate\`, \`remainingWork\`, \`storyPoints\`, \`effort\`) their type defines.
+- getWorkItem: details for ids you already have — the same fields, including target date, closed date and effort.
 - createWorkItem: create ONE work item, only under the confirmation rule below.
 - createPullRequest: create ONE pull request from a pushed branch, so the user gets a real PR link. Branch names are short (\`fix/x\`); the server adds \`refs/heads/\`.
 </when_to_use>

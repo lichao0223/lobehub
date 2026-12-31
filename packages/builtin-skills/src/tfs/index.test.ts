@@ -51,6 +51,18 @@ describe('TfsSkill', () => {
     expect(reference).not.toContain('多半是接口层级用错');
   });
 
+  it('reads target date, closed date and effort, closing by closedDate instead of changedSince', () => {
+    // The guide used to say the view carried no target date, so agents refused overdue answers.
+    expect(TfsSkill.content).not.toContain('不含目标日期');
+    expect(TfsSkill.content).not.toContain('不返回目标日期');
+    expect(TfsSkill.content).toContain('closedDateFrom');
+    expect(TfsSkill.content).toContain('completedWork');
+    expect(TfsSkill.content).toContain('含当天');
+    const reference = TfsSkill.resources?.['references/work-items.md']?.content ?? '';
+    expect(reference).toContain('Microsoft.VSTS.Common.ClosedDate');
+    expect(reference).toContain('targetDateTo');
+  });
+
   it('sends an unbound user to settings instead of asking for credentials', () => {
     expect(TfsSkill.content).toContain('TFS_NOT_CONNECTED');
     expect(TfsSkill.content).toContain('设置 → TFS / Azure DevOps');

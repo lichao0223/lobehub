@@ -27,7 +27,7 @@ export const systemPrompt = `<tfs_guides>
 1. \`listMyOpenItems()\` —— 不带参数就够，它已经限定「指派给绑定账号」并排除关闭态
 2. 按 **项目 → 状态** 两级分组，每组内按 \`changedDate\` 倒序（工具默认就是这个顺序）
 3. 单独标出两类，不要混在常规列表里：
-   - **逾期**：目标日期已过。当前工具视图只回 id / 标题 / 状态 / 类型 / 指派人 / 变更时间，**不含目标日期**——用户没给日期就不要声称某条逾期，如实说「工具目前不返回目标日期」
+   - **逾期**：目标日期早于今天。用每条返回的 \`targetDate\` 判断；没返回 \`targetDate\` 就是该条没有目标日期，如实说「这条没有目标日期」，不要臆造
    - **长期未动**：\`changedDate\` 距今超过 30 天，写清「最近一次变更 N 天前」
 4. 每条至少给出：id、标题、状态、类型。项目名在分组标题里，不要每行重复
 5. 列表为空就直接说「当前没有未完成的工作项」，不要补一句「可能因为筛选条件」来掩盖
@@ -42,6 +42,24 @@ export const systemPrompt = `<tfs_guides>
 - **不许靠迭代命名规律推断日期**——名字里的序号、年份（如 \`迭代25-2026\`）和真实起止日期没有必然关系，只有工具返回的日期算数
 - 要查某个迭代下的工作项：把 \`listIterations\` 返回的 \`path\` 原样传给 \`queryWorkItems\` 的 \`iteration\`（它按 \`UNDER\` 含子迭代），不要再拼路径
 - 某个项目没有迭代（返回里三项都是「无」）就如实说「该项目没有配置迭代」，不要编一个名字
+
+## 目标日期、关闭日期与工时
+
+工具视图除了 id / 标题 / 状态 / 类型 / 指派人 / 变更时间，还会回该类型定义了的这些字段（有值才出现，没回就是这条没填）：
+
+| 含义 | 返回键 | TFS 字段 |
+| --- | --- | --- |
+| 目标日期 | \`targetDate\` | \`Microsoft.VSTS.Scheduling.TargetDate\` |
+| 关闭日期 | \`closedDate\` | \`Microsoft.VSTS.Common.ClosedDate\` |
+| 已完成工作（工时） | \`completedWork\` | \`Microsoft.VSTS.Scheduling.CompletedWork\` |
+| 初始估计 | \`originalEstimate\` | \`Microsoft.VSTS.Scheduling.OriginalEstimate\` |
+| 剩余工作 | \`remainingWork\` | \`Microsoft.VSTS.Scheduling.RemainingWork\` |
+| 故事点 | \`storyPoints\` | \`Microsoft.VSTS.Scheduling.StoryPoints\` |
+| 工作量 | \`effort\` | \`Microsoft.VSTS.Scheduling.Effort\` |
+
+- **「本月关闭」用 \`closedDateFrom\` / \`closedDateTo\`**，不要用 \`changedSince\` 近似——本月只是被改过的老任务会被 \`changedSince\` 混进来
+- 四个日期过滤参数都是 \`YYYY-MM-DD\`；\`…From\` 含当天，\`…To\` 也**含当天**（服务端把 \`To\` 换算成次日开区间）
+- 工时合计直接对返回条目的 \`completedWork\` 求和；没回 \`completedWork\` 的条目不在合计里，回答时说明参与合计的条数
 
 ## 截断
 

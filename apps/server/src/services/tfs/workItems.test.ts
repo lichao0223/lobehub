@@ -137,6 +137,43 @@ describe('TfsWorkItemsService.query', () => {
     expect(requestTfs).not.toHaveBeenCalled();
   });
 
+  it('maps the target-date and closed-date ranges to WIQL after changedSince, with To as the next day', async () => {
+    mockTfs([]);
+    await service.query({
+      changedSince: '2026-11-01',
+      closedDateFrom: '2026-12-01',
+      closedDateTo: '2026-12-31',
+      targetDateFrom: '2026-12-01',
+      targetDateTo: '2026-12-31',
+    });
+
+    expect(wiqlCalls[0].wiql).toBe(
+      'SELECT [System.Id] FROM WorkItems WHERE ' +
+        "[System.ChangedDate] >= '2026-11-01' AND " +
+        "[Microsoft.VSTS.Scheduling.TargetDate] >= '2026-12-01' AND " +
+        "[Microsoft.VSTS.Scheduling.TargetDate] < '2027-01-01' AND " +
+        "[Microsoft.VSTS.Common.ClosedDate] >= '2026-12-01' AND " +
+        "[Microsoft.VSTS.Common.ClosedDate] < '2027-01-01'",
+    );
+  });
+
+  it('rolls a month-end To over in UTC', async () => {
+    mockTfs([]);
+    await service.query({ closedDateTo: '2026-12-31', targetDateTo: '2026-02-28' });
+    expect(wiqlCalls[0].wiql).toContain("[Microsoft.VSTS.Scheduling.TargetDate] < '2026-03-01'");
+    expect(wiqlCalls[0].wiql).toContain("[Microsoft.VSTS.Common.ClosedDate] < '2027-01-01'");
+  });
+
+  it.each(['2026-02-30', '2026-13-01', '2026-12-01T00:00:00', '2026/12/01', 'last week'])(
+    'rejects the invalid date %s on every date filter without calling TFS',
+    async (value) => {
+      mockTfs([]);
+      for (const key of ['targetDateFrom', 'targetDateTo', 'closedDateFrom', 'closedDateTo'])
+        await expect(service.query({ [key]: value })).rejects.toThrow('TFS_INVALID_QUERY');
+      expect(requestTfs).not.toHaveBeenCalled();
+    },
+  );
+
   // Past 2048 characters in the query string this collection's IIS answers with an HTML
   // 404 page: 200 seven-digit ids plus the field list encode to ~2.2 KB.
   it('keeps every details request URL under the 2048-character limit', async () => {
@@ -178,6 +215,22 @@ describe('TfsWorkItemsService.get', () => {
       'System.AssignedTo': { displayName: 'DOMAIN\\lisi', uniqueName: 'DOMAIN\\lisi' },
       'System.ChangedDate': 'not-a-date',
     });
+  });
+
+  it('asks for the target date, closed date and effort fields by default', async () => {
+    mockTfs([1], { 1: { 'System.Title': 't' } });
+    await service.get([1]);
+
+    for (const field of [
+      'Microsoft.VSTS.Scheduling.TargetDate',
+      'Microsoft.VSTS.Common.ClosedDate',
+      'Microsoft.VSTS.Scheduling.CompletedWork',
+      'Microsoft.VSTS.Scheduling.OriginalEstimate',
+      'Microsoft.VSTS.Scheduling.RemainingWork',
+      'Microsoft.VSTS.Scheduling.StoryPoints',
+      'Microsoft.VSTS.Scheduling.Effort',
+    ])
+      expect(fieldCalls[0].split(',')).toContain(field);
   });
 
   it('reads details in batches of at most 100 unique ids', async () => {

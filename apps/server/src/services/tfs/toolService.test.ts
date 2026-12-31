@@ -19,7 +19,7 @@ vi.mock('./connection', () => ({
   },
 }));
 
-const { createTfsToolService } = await import('./toolService');
+const { createTfsToolService, toView } = await import('./toolService');
 
 const json = (data: unknown) => ({ body: Buffer.from(JSON.stringify(data)) });
 const collection = 'https://tfs.example.com/Collection';
@@ -140,5 +140,63 @@ describe('createTfsToolService.createWorkItem', () => {
     expect(calls.map((call) => call.path)).toEqual([typePath, `${typePath}/fields`]);
     expect(calls.some((call) => call.path.includes('/_apis/wit/workitems'))).toBe(false);
     expect(collection).toContain('https://tfs.example.com');
+  });
+});
+
+describe('toView', () => {
+  it('maps target date, closed date and effort off the TFS reference names', () => {
+    const view = toView({
+      fields: {
+        'Microsoft.VSTS.Common.ClosedDate': '2026-12-14T02:00:00.000Z',
+        'Microsoft.VSTS.Scheduling.CompletedWork': 8,
+        'Microsoft.VSTS.Scheduling.Effort': '3.5',
+        'Microsoft.VSTS.Scheduling.OriginalEstimate': 10,
+        'Microsoft.VSTS.Scheduling.RemainingWork': 0,
+        'Microsoft.VSTS.Scheduling.StoryPoints': 5,
+        'Microsoft.VSTS.Scheduling.TargetDate': '2026-12-31T16:00:00.000Z',
+        'System.State': '已关闭',
+        'System.Title': '值班',
+      },
+      id: 979552,
+    });
+
+    expect(view).toMatchObject({
+      closedDate: '2026-12-14T02:00:00.000Z',
+      completedWork: 8,
+      effort: 3.5,
+      id: 979552,
+      originalEstimate: 10,
+      remainingWork: 0,
+      state: '已关闭',
+      storyPoints: 5,
+      targetDate: '2026-12-31T16:00:00.000Z',
+      title: '值班',
+    });
+  });
+
+  it('omits the date and effort keys when the item has no such field', () => {
+    const view = toView({ fields: { 'System.Title': 't' }, id: 7 });
+
+    expect(Object.keys(view).sort()).toEqual([
+      'assignedTo',
+      'changedDate',
+      'id',
+      'state',
+      'title',
+      'workItemType',
+    ]);
+  });
+
+  it('ignores non-numeric effort values', () => {
+    const view = toView({
+      fields: {
+        'Microsoft.VSTS.Scheduling.CompletedWork': 'many',
+        'Microsoft.VSTS.Scheduling.RemainingWork': Number.NaN,
+      },
+      id: 8,
+    });
+
+    expect('completedWork' in view).toBe(false);
+    expect('remainingWork' in view).toBe(false);
   });
 });
