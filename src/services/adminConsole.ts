@@ -4,6 +4,8 @@ import type {
   AdminConsoleConnectionTestResult,
   AdminConsoleFeatureGatesConfigUpdate,
   AdminConsoleFeatureGatesConfigView,
+  AdminConsoleImGatewayCallbackInput,
+  AdminConsoleImGatewayCallbackStatus,
   AdminConsoleImGatewayGenerated,
   AdminConsoleImGatewayStatus,
   AdminConsoleLabsConfigUpdate,
@@ -179,6 +181,16 @@ class AdminConsoleService {
   /** Generate (or reset) the token; the plaintext is returned only here. */
   generateImGatewayToken = async (): Promise<AdminConsoleImGatewayGenerated> =>
     lambdaClient.adminConsole.imGateway.generate.mutate();
+
+  /** The callback card: the stored target (secret masked) and the newest delivery. */
+  getImGatewayCallbackStatus = async (): Promise<AdminConsoleImGatewayCallbackStatus> =>
+    lambdaClient.adminConsole.imGateway.getCallback.query();
+
+  /** Save the callback target; an omitted secret keeps the stored one. */
+  saveImGatewayCallback = async (
+    input: AdminConsoleImGatewayCallbackInput,
+  ): Promise<AdminConsoleImGatewayCallbackStatus> =>
+    lambdaClient.adminConsole.imGateway.saveCallback.mutate(input);
 
   // ── Global git proxy (CUST-026) ───────────────────────────────────────────
 

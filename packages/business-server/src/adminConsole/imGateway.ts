@@ -45,12 +45,12 @@ export const maskImGatewayToken = (token: string | null | undefined): string | n
   return `${MASK_CHAR.repeat(MASK_LENGTH)}${token.slice(-4)}`;
 };
 
-/** Last-3 mask of the callback signing secret. Never includes the whole value. */
+/** Last-4 mask of the callback signing secret. Never includes the whole value. */
 export const maskImCallbackSecret = (secret: string | null | undefined): string | null => {
   if (!secret) return null;
-  if (secret.length <= 3) return MASK_CHAR.repeat(SECRET_MASK_LENGTH);
+  if (secret.length <= 4) return MASK_CHAR.repeat(SECRET_MASK_LENGTH);
 
-  return `${MASK_CHAR.repeat(SECRET_MASK_LENGTH)}${secret.slice(-3)}`;
+  return `${MASK_CHAR.repeat(SECRET_MASK_LENGTH)}${secret.slice(-4)}`;
 };
 
 /** `http://` or `https://` with a host — the Hub posts here and refuses redirects. */

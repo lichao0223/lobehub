@@ -13,14 +13,16 @@ interface FieldRowProps {
   description?: ReactNode;
   label: ReactNode;
   last?: boolean;
+  /** Gives the control column more room (a URL, a read-only header block). */
+  wide?: boolean;
 }
 
 /**
  * One label / control pair inside a card. The grid column keeps every card's
  * controls aligned even when the descriptions differ in length.
  */
-const FieldRow = memo<FieldRowProps>(({ label, description, children, last }) => (
-  <div {...fieldRowClass(last)}>
+const FieldRow = memo<FieldRowProps>(({ label, description, children, last, wide }) => (
+  <div {...fieldRowClass(last, wide)}>
     <div {...sx(styles.fieldLabel)}>
       <span {...sx(styles.fieldLabelTitle)}>{label}</span>
       {description && (

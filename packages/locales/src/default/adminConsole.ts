@@ -952,4 +952,69 @@ export default {
   'imGateway.error.loadFailedDesc': 'Check the connection and try again.',
   'imGateway.error.generateFailed': 'Could not generate the token. Try again.',
   'imGateway.error.copyFailed': 'Could not copy the token. Select it and copy manually.',
+  // IM gateway callback notifications (Yufeng IM hub callback v1)
+  'imGateway.callback.title': 'Callback notifications',
+  'imGateway.callback.desc':
+    'When a session ends (completed / failed / cancelled), Yufeng Hub signs a callback event JSON (no message body) with the callback secret and POSTs it to the fixed Yufeng IM address. Yufeng IM dedupes by eventId and links the reply by assistantMessageId. Only personal-agent runs started through /api/v1/im/messages are covered.',
+  'imGateway.callback.status.enabled': 'Enabled',
+  'imGateway.callback.status.unconfigured': 'Not configured',
+  'imGateway.callback.url.label': 'Callback URL',
+  'imGateway.callback.url.hint':
+    'Provided by Yufeng IM: the development gateway is an internal http address, production is an HTTPS address from IM operations. Yufeng Hub only posts to this fixed URL and does not follow redirects.',
+  'imGateway.callback.url.placeholder': 'http://192.168.63.55:7777/api/im/v2/hub/callback',
+  'imGateway.callback.keyId.label': 'Key ID',
+  'imGateway.callback.keyId.hint':
+    'Assigned by Yufeng IM: 1–64 letters, digits, underscores or hyphens, sent as X-Hub-Key-Id. Old and new IDs can coexist during rotation.',
+  'imGateway.callback.keyId.placeholder': 'demo-k1',
+  'imGateway.callback.secret.label': 'Callback secret',
+  'imGateway.callback.secret.hint':
+    'Base64URL without padding, at least 32 bytes decoded; used to compute X-Hub-Signature. Do not reuse the service token above.',
+  'imGateway.callback.secret.placeholder': 'Base64URL without padding, ≥ 32 bytes decoded',
+  'imGateway.callback.secret.change': 'Change',
+  'imGateway.callback.headers.label': 'Fixed headers',
+  'imGateway.callback.headers.hint':
+    'Sent with every delivery: the VERSION the gateway requires and the three signature headers built from the protocol. A retry refreshes the timestamp and re-signs the same body bytes.',
+  'imGateway.callback.headers.keyIdEmpty': 'Filled from the key ID after saving',
+  'imGateway.callback.headers.timestamp': 'Unix seconds of this delivery · within ±300 seconds',
+  'imGateway.callback.headers.signature': 'v1=<lowercase hex HMAC-SHA256>',
+  'imGateway.callback.delivery.label': 'Last delivery',
+  'imGateway.callback.delivery.hint':
+    'Failures back off 5s → 30s → 2m → 10m → 30m → 2h → 6h → 12h, up to 8 retries. Only timeouts, 408, 429 and 5xx retry; any other 3xx / 4xx stops and alerts.',
+  'imGateway.callback.delivery.none': 'No deliveries yet',
+  'imGateway.callback.delivery.ok': 'Delivered',
+  'imGateway.callback.delivery.failed': 'Failed',
+  'imGateway.callback.delivery.retry': 'Retry {{attempt}}/{{max}}',
+  'imGateway.callback.delivery.retryNext': 'Retry {{attempt}}/{{max}}, next {{time}}',
+  'imGateway.callback.delivery.queued': 'Queued for delivery',
+  'imGateway.callback.delivery.autoStopped': 'Automatic retries stopped',
+  'imGateway.callback.delivery.stoppedNotice':
+    "Automatic retries stopped: the original event is kept, and no message is re-sent or task re-run. After checking the key ID, callback secret and this machine's clock, replay the original event (eventId and occurredAt unchanged).",
+  'imGateway.callback.action.save': 'Save',
+  'imGateway.callback.saved': 'Callback settings saved',
+  'imGateway.callback.format.title': 'Callback data format',
+  'imGateway.callback.format.hint': 'Event JSON fields, no message body',
+  'imGateway.callback.format.note':
+    'The event carries no message content; failed and cancelled runs report only their status.',
+  'imGateway.callback.format.eventId':
+    'Unique event ID — unchanged across retries, used for deduplication',
+  'imGateway.callback.format.occurredAt':
+    'When the run settled (ISO 8601) — unchanged across retries',
+  'imGateway.callback.format.status': 'completed | failed | cancelled',
+  'imGateway.callback.format.externalUserId': 'External user ID sent by Yufeng IM',
+  'imGateway.callback.format.agentId': 'Personal agent ID',
+  'imGateway.callback.format.topicId': 'Conversation (topic) ID',
+  'imGateway.callback.format.operationId': 'Run ID that triggered the callback',
+  'imGateway.callback.format.clientMessageId':
+    'clientMessageId of the message that started the run',
+  'imGateway.callback.format.userMessageId': 'User message ID',
+  'imGateway.callback.format.assistantMessageId':
+    'Final reply message ID; absent on cancelled events',
+  'imGateway.callback.error.url': 'Enter a full URL starting with http:// or https://',
+  'imGateway.callback.error.keyId':
+    'Use only letters, digits, underscores or hyphens (1–64 characters)',
+  'imGateway.callback.error.secretBytes':
+    'Base64URL decodes to {{bytes}} bytes; at least 32 bytes are required',
+  'imGateway.callback.error.secretChars': 'Enter an unpadded Base64URL string',
+  'imGateway.callback.error.secretRequired': 'Enter the callback secret',
+  'imGateway.callback.error.saveFailed': 'Could not save the callback settings. Try again.',
 };

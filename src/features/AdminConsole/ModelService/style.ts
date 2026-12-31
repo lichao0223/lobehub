@@ -125,6 +125,9 @@ export const styles = stylex.create({
     borderBottomWidth: 0,
     paddingBlockEnd: 0,
   },
+  fieldRowWide: {
+    gridTemplateColumns: 'minmax(0, 1fr) minmax(240px, 520px)',
+  },
   headerRow: {
     alignItems: 'center',
     borderBottomColor: cssVar.colorBorderSecondary,

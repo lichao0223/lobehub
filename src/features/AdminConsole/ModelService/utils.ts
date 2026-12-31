@@ -161,7 +161,8 @@ export const isConfigConflict = (error: unknown) =>
   errorCodeOf(error) === ADMIN_CONSOLE_ERROR.configConflict;
 
 /** Field classes the row layout paints once, so cards stay markup-only. */
-export const fieldRowClass = (last = false) => sx(styles.fieldRow, last && styles.fieldRowLast);
+export const fieldRowClass = (last = false, wide = false) =>
+  sx(styles.fieldRow, wide && styles.fieldRowWide, last && styles.fieldRowLast);
 
 export const modelTypeLabelKey = <T extends AiModelType>(type: T) =>
   `modelService.type.${type}` as const;

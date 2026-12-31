@@ -1,9 +1,10 @@
 // @vitest-environment node
+import { ADMIN_CONSOLE_ERROR } from '@lobechat/types';
 import { eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { getTestDB } from '@/database/core/getTestDB';
-import { adminConsoleSettings, users } from '@/database/schemas';
+import { adminConsoleSettings, imCallbackOutbox, users } from '@/database/schemas';
 import type { LobeChatDatabase } from '@/database/type';
 
 import { resolveImCallbackConfig } from '@/business/server/adminConsole/imGateway';
@@ -11,11 +12,13 @@ import { resolveImCallbackConfig } from '@/business/server/adminConsole/imGatewa
 import { adminConsoleRouter } from './index';
 
 /**
- * The IM gateway token procedures, driven the way the browser drives them.
+ * The IM gateway procedures, driven the way the browser drives them.
  *
  * `get` must only ever return the last-4 mask; `generate` returns the plaintext
- * once and replaces the stored value on every call (reset). A signed-out caller
- * and a normal member are refused by the shared admin gate.
+ * once and replaces the stored value on every call (reset). `getCallback` /
+ * `saveCallback` are the callback card: the secret is masked, an omitted secret
+ * keeps the stored one, and neither write drops the other slice. A signed-out
+ * caller and a normal member are refused by the shared admin gate.
  */
 
 const mocks = vi.hoisted(() => ({ getServerDB: vi.fn() }));
@@ -29,6 +32,7 @@ const ids = { admin: 'admin-imgateway-admin', member: 'admin-imgateway-member' }
 
 const cleanup = async () => {
   await serverDB.delete(adminConsoleSettings).where(eq(adminConsoleSettings.id, 'singleton'));
+  await serverDB.delete(imCallbackOutbox);
   await serverDB.delete(users).where(eq(users.id, ids.admin));
   await serverDB.delete(users).where(eq(users.id, ids.member));
 };
@@ -125,6 +129,168 @@ describe('admin gate', () => {
     await expect(callerFor(ids.member).imGateway.generate()).rejects.toMatchObject({
       code: 'FORBIDDEN',
     });
+  });
+});
+
+describe('imGateway.getCallback', () => {
+  it('reports unconfigured with no delivery before anything is saved', async () => {
+    await expect(admin().imGateway.getCallback()).resolves.toEqual({
+      configured: false,
+      keyId: null,
+      lastDelivery: null,
+      maskedSecret: null,
+      url: null,
+    });
+  });
+
+  it('returns the newest non-awaiting delivery row', async () => {
+    const seed = {
+      agentId: 'agt_cb_demo',
+      clientMessageId: 'client-1',
+      externalUserId: 'ext-1',
+      topicId: 'tpc_cb_1',
+      userId: ids.admin,
+      userMessageId: 'msg_cb_1',
+    };
+    await serverDB.insert(imCallbackOutbox).values([
+      {
+        ...seed,
+        attempts: 2,
+        eventId: 'evt_cb_old',
+        lastAttemptAt: new Date('2026-12-31T08:00:05.000Z'),
+        lastErrorCode: 'task_pending',
+        lastHttpStatus: 503,
+        nextAttemptAt: new Date('2026-12-31T08:25:12.000Z'),
+        operationId: 'op_cb_old',
+        state: 'pending',
+      },
+      {
+        ...seed,
+        clientMessageId: 'client-2',
+        eventId: 'evt_cb_new',
+        operationId: 'op_cb_new',
+        state: 'awaiting',
+        userMessageId: 'msg_cb_2',
+      },
+    ]);
+
+    await expect(admin().imGateway.getCallback()).resolves.toEqual({
+      configured: false,
+      keyId: null,
+      lastDelivery: {
+        attempts: 2,
+        duplicate: null,
+        durationMs: null,
+        errorCode: 'task_pending',
+        httpStatus: 503,
+        lastAttemptAt: '2026-12-31T08:00:05.000Z',
+        nextAttemptAt: '2026-12-31T08:25:12.000Z',
+        state: 'pending',
+      },
+      maskedSecret: null,
+      url: null,
+    });
+  });
+});
+
+describe('imGateway.saveCallback', () => {
+  const secret = Buffer.alloc(32, 3).toString('base64url');
+  const callback = {
+    keyId: 'demo-k1',
+    secret,
+    url: 'http://192.168.63.55:7777/api/im/v2/hub/callback',
+  };
+
+  it('stores the callback target, masks the secret and keeps the service token', async () => {
+    const generated = await admin().imGateway.generate();
+
+    const saved = await admin().imGateway.saveCallback({
+      keyId: callback.keyId,
+      secret,
+      url: callback.url,
+    });
+
+    expect(saved).toEqual({
+      configured: true,
+      keyId: 'demo-k1',
+      lastDelivery: null,
+      maskedSecret: `••••••••••••••••${secret.slice(-4)}`,
+      url: callback.url,
+    });
+    expect(JSON.stringify(saved)).not.toContain(secret);
+    expect((await readStoredConfig())?.imGateway).toEqual({ callback, token: generated.token });
+    await expect(admin().imGateway.get()).resolves.toEqual({
+      configured: true,
+      maskedToken: generated.maskedToken,
+    });
+  });
+
+  it('keeps the callback when the token is regenerated, and the token when it is saved again', async () => {
+    const first = await admin().imGateway.generate();
+    await admin().imGateway.saveCallback({ keyId: callback.keyId, secret, url: callback.url });
+
+    const second = await admin().imGateway.generate();
+    expect(second.token).not.toBe(first.token);
+    expect((await readStoredConfig())?.imGateway).toEqual({ callback, token: second.token });
+
+    await admin().imGateway.saveCallback({
+      keyId: 'demo-k2',
+      secret,
+      url: 'https://im.example.com/hub/callback',
+    });
+    expect((await readStoredConfig())?.imGateway).toEqual({
+      callback: { keyId: 'demo-k2', secret, url: 'https://im.example.com/hub/callback' },
+      token: second.token,
+    });
+  });
+
+  it('keeps the stored secret when the input omits it', async () => {
+    await admin().imGateway.saveCallback({ keyId: callback.keyId, secret, url: callback.url });
+
+    const saved = await admin().imGateway.saveCallback({
+      keyId: 'demo-k2',
+      url: 'https://im.example.com/hub/callback',
+    });
+
+    expect(saved).toMatchObject({
+      configured: true,
+      keyId: 'demo-k2',
+      maskedSecret: `••••••••••••••••${secret.slice(-4)}`,
+      url: 'https://im.example.com/hub/callback',
+    });
+    expect((await readStoredConfig())?.imGateway).toEqual({
+      callback: { keyId: 'demo-k2', secret, url: 'https://im.example.com/hub/callback' },
+    });
+  });
+
+  it('rejects an invalid target with BAD_REQUEST and writes nothing', async () => {
+    await expect(
+      admin().imGateway.saveCallback({
+        keyId: 'demo key 1',
+        secret: 'demo-secret-2026',
+        url: '192.168.63.55:7777/api/im/v2/hub/callback',
+      }),
+    ).rejects.toMatchObject({
+      code: 'BAD_REQUEST',
+      message: ADMIN_CONSOLE_ERROR.invalidImCallbackConfig,
+    });
+    await expect(readStoredConfig()).resolves.toBeUndefined();
+  });
+
+  it('refuses a signed-out caller and a normal member', async () => {
+    await expect(callerFor(undefined).imGateway.getCallback()).rejects.toMatchObject({
+      code: 'UNAUTHORIZED',
+    });
+    await expect(callerFor(ids.member).imGateway.getCallback()).rejects.toMatchObject({
+      code: 'FORBIDDEN',
+    });
+    await expect(
+      callerFor(ids.member).imGateway.saveCallback({
+        keyId: callback.keyId,
+        secret,
+        url: callback.url,
+      }),
+    ).rejects.toMatchObject({ code: 'FORBIDDEN' });
   });
 });
 

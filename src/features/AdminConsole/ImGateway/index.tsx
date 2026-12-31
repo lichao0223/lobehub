@@ -1,6 +1,9 @@
 'use client';
 
-import type { AdminConsoleImGatewayStatus } from '@lobechat/types';
+import type {
+  AdminConsoleImGatewayCallbackStatus,
+  AdminConsoleImGatewayStatus,
+} from '@lobechat/types';
 import {
   Button,
   Center,
@@ -23,6 +26,7 @@ import { adminConsoleService } from '@/services/adminConsole';
 import { useDensityTokens } from '@/styles/density';
 import { sx } from '@/styles/sx';
 
+import CallbackCard from './CallbackCard';
 import { styles } from './style';
 
 const ImGateway = memo(() => {
@@ -30,6 +34,7 @@ const ImGateway = memo(() => {
   const tokens = useDensityTokens();
 
   const [status, setStatus] = useState<AdminConsoleImGatewayStatus | null>(null);
+  const [callback, setCallback] = useState<AdminConsoleImGatewayCallbackStatus | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const [generating, setGenerating] = useState(false);
   const [freshToken, setFreshToken] = useState<string | null>(null);
@@ -38,7 +43,12 @@ const ImGateway = memo(() => {
   const load = useCallback(async () => {
     setLoadFailed(false);
     try {
-      setStatus(await adminConsoleService.getImGatewayStatus());
+      const [nextStatus, nextCallback] = await Promise.all([
+        adminConsoleService.getImGatewayStatus(),
+        adminConsoleService.getImGatewayCallbackStatus(),
+      ]);
+      setStatus(nextStatus);
+      setCallback(nextCallback);
     } catch {
       setLoadFailed(true);
     }
@@ -187,6 +197,8 @@ const ImGateway = memo(() => {
                 </div>
               )}
             </div>
+
+            {callback ? <CallbackCard status={callback} onSaved={setCallback} /> : null}
           </Flexbox>
         )}
       </SettingContainer>
