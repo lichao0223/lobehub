@@ -22,14 +22,14 @@ const ImSendFieldsSchema = z.object({
    */
   agentId: z.string().min(1).optional(),
   /**
-   * Client-minted id for the user message (`msg_…`). Makes the send idempotent:
-   * retrying with the same id returns the original receipt instead of starting
-   * a second run.
+   * Client-minted id for the user message (`msg_…`). Required: it becomes the
+   * message's own id and the idempotency key — retrying with the same id
+   * returns the original receipt (same `operationId`) instead of starting a
+   * second run.
    */
   clientMessageId: z
     .string()
-    .regex(/^msg_[\w-]{8,64}$/, 'clientMessageId must look like msg_<8-64 url-safe chars>')
-    .optional(),
+    .regex(/^msg_[\w-]{8,64}$/, 'clientMessageId must look like msg_<8-64 url-safe chars>'),
   /** The message text. */
   content: z.string().trim().max(100_000),
   /** Already-uploaded files to attach to this turn. */
@@ -111,7 +111,11 @@ export interface ImAttachment {
 export interface ImSendResult {
   /** `false` when this was an idempotent retry of an already-received message. */
   accepted: boolean;
-  /** The agent run that will answer; null on an idempotent retry. */
+  /**
+   * The agent run that will answer; an idempotent retry returns the original
+   * run's id (`null` only when the stored send has a reply placeholder but no
+   * operation row yet).
+   */
   operationId: string | null;
   topicId: string;
   userMessage: ImMessage;
@@ -201,10 +205,10 @@ export const ImSendResultSchema = z
   .object({
     /** `false` when this was an idempotent retry of an already-received message. */
     accepted: z.boolean(),
-    /** The agent run that will answer; null on an idempotent retry. */
+    /** The agent run that will answer; an idempotent retry returns the original run. */
     operationId: z.string().nullable().meta({
       description:
-        'The agent run that will answer (null on an idempotent retry); follow it with `GET /runs/{id}`.',
+        'The agent run that will answer; an idempotent retry returns the original run id (null only when the stored send has a reply placeholder but no operation row yet). Follow it with `GET /runs/{id}`.',
     }),
     topicId: z.string(),
     userMessage: ImMessageSchema,

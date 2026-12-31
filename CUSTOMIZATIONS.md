@@ -2255,7 +2255,7 @@ T-100 修复（2026-11-26，分支 `feat/cust011-f-session-default-model`，提�
 
 **IM 对话行为（对齐 Telegram）**：
 
-- `POST /api/v1/im/messages` 异步受理：返回 `accepted` / `operationId` / `topicId` / `userMessage`；`clientMessageId`（`msg_<8-64>`）幂等，重试返回原回执（`accepted: false`、`operationId: null`，同一 `topicId` / `userMessage`）。
+- `POST /api/v1/im/messages` 异步受理：返回 `accepted` / `operationId` / `topicId` / `userMessage`；`clientMessageId`（`msg_<8-64>`）**必填**（即用户消息 id 与幂等键），同 id 重试返回原回执（`accepted: false`、同一 `topicId` / `userMessage`，并回填**原 `operationId`**——`turnStarted` 按该用户消息之后的首个 `agent_operations` 行取回，只有回复占位行尚无 operation 时才为 `null`）。
 - `GET /api/v1/im/topics/:topicId/sync` 长轮询（`waitMs ≤ 25000` 硬上限，超限 400 `validation_error`）：返回 `typing`、整条消息（run 未结束时助手行被扣住，不提前给半条）、`readUpTo`（智能体已读到的最新用户消息）、`unread`、`cursor` 与 `state`（均为不透明串，原样回传）。
 - 无 token 流式、无过程消息（工具调用 / 中间步骤不下发）；`execAgent` 显式传 `userInterventionConfig: { approvalMode: 'headless' }`，碰到需审批的工具不会停在 `waiting_for_human`（与 Telegram bot 的 `localMode.ts` / `queueMode.ts` 一致）。
 - 失败的一轮：助手消息 `error: true`（`content` 为占位）——客户端可据此给重试入口。

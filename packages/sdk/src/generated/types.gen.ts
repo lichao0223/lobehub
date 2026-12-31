@@ -1769,7 +1769,7 @@ export type GoalObservation = {
 export type ImSendResult = {
     accepted: boolean;
     /**
-     * The agent run that will answer (null on an idempotent retry); follow it with `GET /runs/{id}`.
+     * The agent run that will answer; an idempotent retry returns the original run id (null only when the stored send has a reply placeholder but no operation row yet). Follow it with `GET /runs/{id}`.
      */
     operationId: string | null;
     topicId: string;
@@ -4878,6 +4878,9 @@ export type UserPreference = {
     sidebarHiddenGroupIds?: Array<string>;
     terminalFontFamily?: string;
     telemetry?: boolean | null;
+    tfsScenario?: {
+        project?: string;
+    };
     topicGroupMode?: 'byTime' | 'byProject' | 'flat' | 'byStatus' | 'byAgent' | 'byDevice';
     topicIncludeCompleted?: boolean;
     topicShowRunningTime?: boolean;
@@ -17596,14 +17599,14 @@ export type PostApiV1GoalsByIdCloseResponse = PostApiV1GoalsByIdCloseResponses[k
 export type PostApiV1ImMessagesData = {
     body: {
         agentId: string;
-        clientMessageId?: string;
+        clientMessageId: string;
         content: string;
         fileIds?: Array<string>;
         groupId?: string;
         topicId?: string | null;
     } | {
         agentId?: string;
-        clientMessageId?: string;
+        clientMessageId: string;
         content: string;
         fileIds?: Array<string>;
         groupId: string;
@@ -30224,6 +30227,9 @@ export type PatchApiV1UsersMeSettingsData = {
             sidebarHiddenGroupIds?: Array<string>;
             terminalFontFamily?: string;
             telemetry?: boolean | null;
+            tfsScenario?: {
+                project?: string;
+            };
             topicGroupMode?: 'byTime' | 'byProject' | 'flat' | 'byStatus' | 'byAgent' | 'byDevice';
             topicIncludeCompleted?: boolean;
             topicShowRunningTime?: boolean;

@@ -5340,8 +5340,10 @@ components:
         accepted:
           type: boolean
         operationId:
-          description: The agent run that will answer (null on an idempotent retry);
-            follow it with `GET /runs/{id}`.
+          description: The agent run that will answer; an idempotent retry returns the
+            original run id (null only when the stored send has a reply
+            placeholder but no operation row yet). Follow it with `GET
+            /runs/{id}`.
           type:
             - string
             - "null"
@@ -15126,6 +15128,11 @@ components:
           type:
             - boolean
             - "null"
+        tfsScenario:
+          type: object
+          properties:
+            project:
+              type: string
         topicGroupMode:
           type: string
           enum:
@@ -48166,6 +48173,7 @@ paths:
                         - type: "null"
                   required:
                     - agentId
+                    - clientMessageId
                     - content
                 - type: object
                   properties:
@@ -48193,6 +48201,7 @@ paths:
                           minLength: 1
                         - type: "null"
                   required:
+                    - clientMessageId
                     - content
                     - groupId
       parameters:
@@ -80641,6 +80650,11 @@ paths:
                       type:
                         - boolean
                         - "null"
+                    tfsScenario:
+                      type: object
+                      properties:
+                        project:
+                          type: string
                     topicGroupMode:
                       type: string
                       enum:

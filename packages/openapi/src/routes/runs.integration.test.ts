@@ -767,7 +767,11 @@ describe('runs: ids from other endpoints', () => {
       app.route('/runs', RunRoutes);
 
       const sent = await app.request('/im/messages', {
-        body: JSON.stringify({ agentId, content: 'How is the weather in Hangzhou?' }),
+        body: JSON.stringify({
+          agentId,
+          clientMessageId: 'msg_runs000001',
+          content: 'How is the weather in Hangzhou?',
+        }),
         headers: { 'content-type': 'application/json' },
         method: 'POST',
       });

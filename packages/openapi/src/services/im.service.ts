@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+
 import type { ChatTopicMetadata, ExecGroupAgentResult } from '@lobechat/types';
 import { RequestTrigger } from '@lobechat/types';
 import { TRPCError } from '@trpc/server';
@@ -9,7 +11,14 @@ import { ChatGroupModel } from '@/database/models/chatGroup';
 import { FileModel } from '@/database/models/file';
 import { PushLiveActivityModel, PushTokenModel } from '@/database/models/pushToken';
 import { TopicModel } from '@/database/models/topic';
-import { agentOperations, messages, messagesFiles, pushTokens, topics } from '@/database/schemas';
+import {
+  agentOperations,
+  imCallbackOutbox,
+  messages,
+  messagesFiles,
+  pushTokens,
+  topics,
+} from '@/database/schemas';
 import type { LobeChatDatabase } from '@/database/type';
 import type { TopicAccessRow } from '@/server/routers/lambda/_helpers/conversationResourceGuard';
 import {
@@ -171,16 +180,23 @@ const isDeliveredAgentRow = (row: {
 export class ImRestService extends BaseService {
   private readonly topicModel: TopicModel;
   private readonly apiKeyId?: string;
+  /** `X-External-User-Id`, only on an `im_service` credential: the IM user this call speaks for. */
+  private readonly externalUserId?: string;
   private readonly oauthClientId?: string;
 
   constructor(
     db: LobeChatDatabase,
     userId: string | null,
     workspaceId?: string,
-    caller: { apiKeyId?: string; oauthClientId?: string } = {},
+    caller: {
+      apiKeyId?: string;
+      externalUserId?: string;
+      oauthClientId?: string;
+    } = {},
   ) {
     super(db, userId, workspaceId);
     this.apiKeyId = caller.apiKeyId;
+    this.externalUserId = caller.externalUserId;
     this.oauthClientId = caller.oauthClientId;
     this.topicModel = new TopicModel(db, this.userId, workspaceId);
   }
@@ -232,7 +248,7 @@ export class ImRestService extends BaseService {
       workspaceId: this.workspaceId,
     });
 
-    const clientIds = input.clientMessageId ? { userMessageId: input.clientMessageId } : undefined;
+    const clientIds = { userMessageId: input.clientMessageId };
 
     let result: Awaited<ReturnType<typeof aiAgentService.execAgent>> | ExecGroupAgentResult;
     try {
@@ -289,6 +305,23 @@ export class ImRestService extends BaseService {
       ? await this.findOwnMessage(result.userMessageId)
       : undefined;
     if (!userMessage) throw this.createCommonError('The message was not stored');
+
+    // A personal-agent send by the IM service reports its run end by callback:
+    // the awaiting row is written at acceptance, and the outbox worker
+    // resolves and delivers it once the run settles.
+    if (this.externalUserId && !input.groupId && input.agentId) {
+      await this.db.insert(imCallbackOutbox).values({
+        agentId: input.agentId,
+        assistantMessageId: result.assistantMessageId ?? null,
+        clientMessageId: input.clientMessageId,
+        eventId: `evt_${randomUUID().replaceAll('-', '')}`,
+        externalUserId: this.externalUserId,
+        operationId: result.operationId,
+        topicId: result.topicId,
+        userId: this.userId,
+        userMessageId: userMessage.id,
+      });
+    }
 
     return {
       accepted: true,
@@ -458,38 +491,32 @@ export class ImRestService extends BaseService {
    * wait for; reporting that as an accepted duplicate would leave every retry
    * answering "already received" for a message no run will ever pick up.
    */
-  private async idempotentReceipt(clientMessageId?: string): Promise<ImSendResult | undefined> {
-    if (!clientMessageId) return undefined;
-
+  private async idempotentReceipt(clientMessageId: string): Promise<ImSendResult | undefined> {
     const existing = await this.findOwnMessage(clientMessageId);
     if (!existing || existing.role !== 'user') return undefined;
     if (existing.topicId === null) {
       throw this.createConflictError('clientMessageId is already used outside a conversation');
     }
-    if (!(await this.turnStarted(existing.topicId, existing.createdAt))) return undefined;
+    const turn = await this.turnStarted(existing.topicId, existing.createdAt);
+    if (!turn) return undefined;
 
     return {
       accepted: false,
-      operationId: null,
+      operationId: turn.operationId,
       topicId: existing.topicId,
       userMessage: (await this.withFiles([existing]))[0]!,
     };
   }
 
-  /** The reply placeholder or the operation a send's turn lands after the user row. */
-  private async turnStarted(topicId: string, since: Date): Promise<boolean> {
-    const [reply] = await this.db
-      .select({ id: messages.id })
-      .from(messages)
-      .where(
-        and(
-          this.chatRows(topicId, ['assistant']),
-          sql`${messages.createdAt} >= ${since.toISOString()}::timestamptz`,
-        ),
-      )
-      .limit(1);
-    if (reply) return true;
-
+  /**
+   * The run a send's turn landed on after the user row: the original
+   * `operationId`, or `null` while only the reply placeholder exists yet;
+   * `undefined` when the turn never started at all.
+   */
+  private async turnStarted(
+    topicId: string,
+    since: Date,
+  ): Promise<{ operationId: string | null } | undefined> {
     const [operation] = await this.db
       .select({ id: agentOperations.id })
       .from(agentOperations)
@@ -500,8 +527,21 @@ export class ImRestService extends BaseService {
           sql`${agentOperations.createdAt} >= ${since.toISOString()}::timestamptz`,
         ),
       )
+      .orderBy(asc(agentOperations.createdAt))
       .limit(1);
-    return !!operation;
+    if (operation) return { operationId: operation.id };
+
+    const [reply] = await this.db
+      .select({ id: messages.id })
+      .from(messages)
+      .where(
+        and(
+          this.chatRows(topicId, ['assistant']),
+          sql`${messages.createdAt} >= ${since.toISOString()}::timestamptz`,
+        ),
+      )
+      .limit(1);
+    return reply ? { operationId: null } : undefined;
   }
 
   private async requireTopic(topicId: string) {

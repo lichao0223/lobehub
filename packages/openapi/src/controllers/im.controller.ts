@@ -1,6 +1,10 @@
 import type { Context } from 'hono';
 
 import { BaseController } from '../common/base.controller';
+import {
+  IM_SERVICE_AUTH_TYPE,
+  IM_SERVICE_EXTERNAL_USER_HEADER,
+} from '../middleware/im-service-auth';
 import { ImRestService } from '../services/im.service';
 import type { DeletedResource } from '../types/common.type';
 import type {
@@ -19,8 +23,20 @@ export class ImController extends BaseController {
   private async service(c: Context): Promise<ImRestService> {
     return new ImRestService(await this.getDatabase(), this.getUserId(c), this.getWorkspaceId(c), {
       apiKeyId: this.getApiKeyId(c),
+      externalUserId: this.getImServiceExternalUserId(c),
       oauthClientId: this.getOAuthClientId(c),
     });
+  }
+
+  /**
+   * The IM user an `im_service` credential speaks for (`X-External-User-Id`).
+   * Only that credential carries it — a user's own API key or OIDC token has
+   * no second identity to report back to the IM hub.
+   */
+  private getImServiceExternalUserId(c: Context): string | undefined {
+    if (this.getAuthType(c) !== IM_SERVICE_AUTH_TYPE) return undefined;
+
+    return c.req.header(IM_SERVICE_EXTERNAL_USER_HEADER)?.trim() || undefined;
   }
 
   /** POST /api/v1/im/messages */

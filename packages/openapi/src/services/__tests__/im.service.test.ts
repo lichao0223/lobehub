@@ -9,6 +9,7 @@ import {
   chatGroups,
   chatGroupsAgents,
   files,
+  imCallbackOutbox,
   messages,
   messagesFiles,
   pushLiveActivities,
@@ -20,6 +21,7 @@ import {
 import type * as WorkspaceAgentGuard from '@/server/routers/lambda/_helpers/workspaceAgentGuard';
 import { assertCanUseWorkspaceAgent } from '@/server/routers/lambda/_helpers/workspaceAgentGuard';
 import { ForeignLiveRunError } from '@/server/services/aiAgent/topicStartReservation';
+import { runImCallbackTick } from '@/server/services/imCallback/worker';
 
 import {
   ImReadResultSchema,
@@ -82,13 +84,13 @@ const insertMessage = (
     ...extra,
   });
 
-const insertRun = (id: string, status: string, createdAt: string) =>
+const insertRun = (id: string, status: string, createdAt: string, topicId = TOPIC) =>
   db.insert(agentOperations).values({
     createdAt: atUs(createdAt) as unknown as Date,
     id,
     startedAt: at(createdAt),
     status: status as any,
-    topicId: TOPIC,
+    topicId,
     userId: USER,
   });
 
@@ -115,6 +117,7 @@ const insertGroup = async ({ supervisor = true }: { supervisor?: boolean } = {})
 beforeEach(async () => {
   execAgentMock.mockReset();
   execGroupAgentMock.mockReset();
+  await db.delete(imCallbackOutbox);
   await db.delete(pushLiveActivities);
   await db.delete(pushTokens);
   await db.delete(agentOperations);
@@ -636,21 +639,68 @@ describe('ImRestService.send', () => {
     expect(execAgentMock).toHaveBeenCalledWith(expect.objectContaining({ apiKeyId: 'key_1' }));
   });
 
+  it('requires a clientMessageId', () => {
+    expect(ImSendRequestSchema.safeParse({ agentId: AGENT, content: 'hi' }).success).toBe(false);
+    expect(
+      ImSendRequestSchema.safeParse({
+        agentId: AGENT,
+        clientMessageId: 'msg_client0001',
+        content: 'hi',
+      }).success,
+    ).toBe(true);
+    expect(
+      ImSendRequestSchema.safeParse({
+        agentId: AGENT,
+        clientMessageId: 'client-1',
+        content: 'hi',
+      }).success,
+    ).toBe(false);
+  });
+
   it('requires an agentId or a groupId', () => {
-    expect(ImSendRequestSchema.safeParse({ content: 'hi' }).success).toBe(false);
-    expect(ImSendRequestSchema.safeParse({ agentId: AGENT, content: 'hi' }).success).toBe(true);
-    expect(ImSendRequestSchema.safeParse({ content: 'hi', groupId: GROUP }).success).toBe(true);
+    expect(
+      ImSendRequestSchema.safeParse({ clientMessageId: 'msg_client0001', content: 'hi' }).success,
+    ).toBe(false);
+    expect(
+      ImSendRequestSchema.safeParse({
+        agentId: AGENT,
+        clientMessageId: 'msg_client0001',
+        content: 'hi',
+      }).success,
+    ).toBe(true);
+    expect(
+      ImSendRequestSchema.safeParse({
+        clientMessageId: 'msg_client0001',
+        content: 'hi',
+        groupId: GROUP,
+      }).success,
+    ).toBe(true);
   });
 
   it('accepts attachment-only messages but rejects an empty turn', () => {
     expect(
-      ImSendRequestSchema.safeParse({ agentId: AGENT, content: '', fileIds: ['file_tea'] }).success,
+      ImSendRequestSchema.safeParse({
+        agentId: AGENT,
+        clientMessageId: 'msg_client0001',
+        content: '',
+        fileIds: ['file_tea'],
+      }).success,
     ).toBe(true);
     expect(
-      ImSendRequestSchema.safeParse({ agentId: AGENT, content: '  ', fileIds: [] }).success,
+      ImSendRequestSchema.safeParse({
+        agentId: AGENT,
+        clientMessageId: 'msg_client0001',
+        content: '  ',
+        fileIds: [],
+      }).success,
     ).toBe(false);
     expect(
-      ImSendRequestSchema.safeParse({ agentId: AGENT, content: '', fileIds: [''] }).success,
+      ImSendRequestSchema.safeParse({
+        agentId: AGENT,
+        clientMessageId: 'msg_client0001',
+        content: '',
+        fileIds: [''],
+      }).success,
     ).toBe(false);
   });
 
@@ -665,7 +715,12 @@ describe('ImRestService.send', () => {
     });
     for (const fileId of ['file_missing', 'file_other']) {
       await expect(
-        service.send({ agentId: AGENT, content: 'look', fileIds: [fileId] }),
+        service.send({
+          agentId: AGENT,
+          clientMessageId: 'msg_look00001',
+          content: 'look',
+          fileIds: [fileId],
+        }),
       ).rejects.toThrow();
     }
     expect(execAgentMock).not.toHaveBeenCalled();
@@ -746,17 +801,19 @@ describe('ImRestService.send', () => {
       userMessage: expect.objectContaining({ agentId: null, id: 'msg_client0003', role: 'user' }),
     });
 
-    // A retry of the same group send is answered from the stored turn.
+    // A retry of the same group send is answered from the stored turn, with
+    // the original operationId.
     await insertMessage('msg_client0003_reply', 'assistant', '...', '2026-10-04T10:00:01.5Z', {
       agentId: SUPERVISOR,
       topicId: GROUP_TOPIC,
     });
+    await insertRun('op_group', 'running', '2026-10-04T10:00:01.6Z', GROUP_TOPIC);
     const retry = await service.send({
       clientMessageId: 'msg_client0003',
       content: 'plan it',
       groupId: GROUP,
     });
-    expect(retry).toMatchObject({ accepted: false, operationId: null, topicId: GROUP_TOPIC });
+    expect(retry).toMatchObject({ accepted: false, operationId: 'op_group', topicId: GROUP_TOPIC });
     expect(execGroupAgentMock).toHaveBeenCalledTimes(1);
   });
 
@@ -791,7 +848,12 @@ describe('ImRestService.send', () => {
     execAgentMock.mockRejectedValue(new ForeignLiveRunError('topic busy'));
 
     await expect(
-      service.send({ agentId: AGENT, content: 'keep going', topicId: TOPIC }),
+      service.send({
+        agentId: AGENT,
+        clientMessageId: 'msg_keepgoing1',
+        content: 'keep going',
+        topicId: TOPIC,
+      }),
     ).rejects.toMatchObject({ name: 'ConflictError' });
   });
 
@@ -799,7 +861,12 @@ describe('ImRestService.send', () => {
     await insertGroup();
 
     await expect(
-      service.send({ agentId: AGENT, content: 'hi', groupId: GROUP }),
+      service.send({
+        agentId: AGENT,
+        clientMessageId: 'msg_refuse0001',
+        content: 'hi',
+        groupId: GROUP,
+      }),
     ).rejects.toMatchObject({
       message: 'agentId is not a member of this group',
       name: 'ConflictError',
@@ -811,7 +878,9 @@ describe('ImRestService.send', () => {
   it('refuses a group with no supervisor instead of picking a member', async () => {
     await insertGroup({ supervisor: false });
 
-    await expect(service.send({ content: 'hi', groupId: GROUP })).rejects.toMatchObject({
+    await expect(
+      service.send({ clientMessageId: 'msg_nosup00001', content: 'hi', groupId: GROUP }),
+    ).rejects.toMatchObject({
       name: 'ConflictError',
     });
     expect(execGroupAgentMock).not.toHaveBeenCalled();
@@ -821,7 +890,12 @@ describe('ImRestService.send', () => {
     await insertGroup();
 
     await expect(
-      service.send({ content: 'hi', groupId: GROUP, topicId: TOPIC }),
+      service.send({
+        clientMessageId: 'msg_mismatch01',
+        content: 'hi',
+        groupId: GROUP,
+        topicId: TOPIC,
+      }),
     ).rejects.toMatchObject({ name: 'ConflictError' });
     expect(execGroupAgentMock).not.toHaveBeenCalled();
   });
@@ -830,16 +904,21 @@ describe('ImRestService.send', () => {
     await insertGroup();
 
     await expect(
-      new ImRestService(db, OTHER).send({ content: 'hi', groupId: GROUP }),
+      new ImRestService(db, OTHER).send({
+        clientMessageId: 'msg_other00001',
+        content: 'hi',
+        groupId: GROUP,
+      }),
     ).rejects.toMatchObject({ name: 'NotFoundError' });
     expect(execGroupAgentMock).not.toHaveBeenCalled();
   });
 
-  it('is idempotent on clientMessageId: a retry does not start a second run', async () => {
+  it('is idempotent on clientMessageId: a retry returns the original receipt and operationId', async () => {
     // What a send that got through leaves behind: the user row plus the reply
-    // placeholder its run writes into. Only that pair is an accepted send.
+    // placeholder its run writes into, and the run itself.
     await insertMessage('msg_client0001', 'user', 'hello', '2026-10-04T10:00:01Z');
     await insertMessage('msg_client0001_reply', 'assistant', '...', '2026-10-04T10:00:01.5Z');
+    await insertRun('op_original', 'running', '2026-10-04T10:00:01.6Z');
 
     const retry = await service.send({
       agentId: AGENT,
@@ -849,7 +928,11 @@ describe('ImRestService.send', () => {
     });
 
     expect(execAgentMock).not.toHaveBeenCalled();
-    expect(retry).toMatchObject({ accepted: false, operationId: null, topicId: TOPIC });
+    expect(retry).toMatchObject({
+      accepted: false,
+      operationId: 'op_original',
+      topicId: TOPIC,
+    });
   });
 
   it('reports the winning receipt when a concurrent first send collides on the id', async () => {
@@ -920,7 +1003,12 @@ describe('ImRestService.send', () => {
 
   it('refuses to post into another user’s conversation without starting a run', async () => {
     await expect(
-      new ImRestService(db, OTHER).send({ agentId: AGENT, content: 'hi', topicId: TOPIC }),
+      new ImRestService(db, OTHER).send({
+        agentId: AGENT,
+        clientMessageId: 'msg_other00002',
+        content: 'hi',
+        topicId: TOPIC,
+      }),
     ).rejects.toMatchObject({ name: 'AuthorizationError' });
     expect(execAgentMock).not.toHaveBeenCalled();
   });
@@ -941,6 +1029,174 @@ describe('ImRestService.send', () => {
     // The lookup is owner-scoped, so the run is attempted (and the id clash
     // surfaces there) instead of leaking the first user's message back.
     expect(execAgentMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('queues an awaiting callback event for an IM-service send to a personal agent', async () => {
+    execAgentMock.mockImplementation(async () => {
+      await insertMessage('msg_cb000001', 'user', 'hello', '2026-10-04T10:00:01Z');
+      await insertMessage('msg_cb000001_r', 'assistant', '...', '2026-10-04T10:00:01.5Z');
+      return {
+        assistantMessageId: 'msg_cb000001_r',
+        operationId: 'op_cb',
+        success: true,
+        topicId: TOPIC,
+        userMessageId: 'msg_cb000001',
+      };
+    });
+    const im = new ImRestService(db, USER, undefined, { externalUserId: '100086' });
+
+    await im.send({
+      agentId: AGENT,
+      clientMessageId: 'msg_cb000001',
+      content: 'hello',
+      topicId: TOPIC,
+    });
+
+    const rows = await db.select().from(imCallbackOutbox);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      agentId: AGENT,
+      assistantMessageId: 'msg_cb000001_r',
+      attempts: 0,
+      body: null,
+      clientMessageId: 'msg_cb000001',
+      eventStatus: null,
+      externalUserId: '100086',
+      nextAttemptAt: null,
+      operationId: 'op_cb',
+      state: 'awaiting',
+      topicId: TOPIC,
+      userId: USER,
+      userMessageId: 'msg_cb000001',
+    });
+    expect(rows[0].eventId).toMatch(/^evt_[A-Za-z0-9_-]+$/);
+  });
+
+  it('queues one event for a send retried with the same clientMessageId', async () => {
+    execAgentMock.mockImplementation(async () => {
+      await insertMessage('msg_retrycb01', 'user', 'hello', '2026-10-04T10:00:01Z');
+      await insertMessage('msg_retrycb_r1', 'assistant', '...', '2026-10-04T10:00:01.5Z');
+      return {
+        assistantMessageId: 'msg_retrycb_r1',
+        operationId: 'op_retrycb',
+        success: true,
+        topicId: TOPIC,
+        userMessageId: 'msg_retrycb01',
+      };
+    });
+    const im = new ImRestService(db, USER, undefined, { externalUserId: '100086' });
+    const input = {
+      agentId: AGENT,
+      clientMessageId: 'msg_retrycb01',
+      content: 'hello',
+      topicId: TOPIC,
+    };
+
+    await im.send(input);
+    await insertRun('op_retrycb', 'running', '2026-10-04T10:00:01.6Z');
+    const retry = await im.send(input);
+
+    expect(retry).toMatchObject({ accepted: false, operationId: 'op_retrycb' });
+    expect(execAgentMock).toHaveBeenCalledTimes(1);
+    expect(await db.select().from(imCallbackOutbox)).toHaveLength(1);
+  });
+
+  it('leaves the outbox alone without an IM-service external user', async () => {
+    execAgentMock.mockImplementation(async (input) => {
+      await insertMessage(input.clientIds.userMessageId, 'user', 'hello', '2026-10-04T10:00:01Z');
+      return {
+        assistantMessageId: `${input.clientIds.userMessageId}_r`,
+        operationId: 'op_nocb',
+        success: true,
+        topicId: TOPIC,
+        userMessageId: input.clientIds.userMessageId,
+      };
+    });
+
+    await service.send({
+      agentId: AGENT,
+      clientMessageId: 'msg_nocb0001',
+      content: 'hello',
+      topicId: TOPIC,
+    });
+    await new ImRestService(db, USER, undefined, { apiKeyId: 'key_1' }).send({
+      agentId: AGENT,
+      clientMessageId: 'msg_nocb0002',
+      content: 'hello again',
+      topicId: TOPIC,
+    });
+
+    expect(await db.select().from(imCallbackOutbox)).toEqual([]);
+  });
+
+  it('does not queue a callback for a group send', async () => {
+    await insertGroup();
+    execGroupAgentMock.mockImplementation(async () => {
+      await insertMessage('msg_groupcb01', 'user', 'plan it', '2026-10-04T10:00:01Z', {
+        agentId: SUPERVISOR,
+        groupId: GROUP,
+        topicId: GROUP_TOPIC,
+      });
+      return {
+        assistantMessageId: 'msg_groupcb_r1',
+        operationId: 'op_group_cb',
+        success: true,
+        topicId: GROUP_TOPIC,
+        userMessageId: 'msg_groupcb01',
+      };
+    });
+
+    await new ImRestService(db, USER, undefined, { externalUserId: '100086' }).send({
+      clientMessageId: 'msg_groupcb01',
+      content: 'plan it',
+      groupId: GROUP,
+    });
+
+    expect(await db.select().from(imCallbackOutbox)).toEqual([]);
+  });
+
+  it('resolves the queued event to a pending callback once the run settles (abandoned → failed)', async () => {
+    execAgentMock.mockImplementation(async () => {
+      await insertMessage('msg_settled01', 'user', 'hello', '2026-10-04T10:00:01Z');
+      await insertMessage('msg_settled_r1', 'assistant', '...', '2026-10-04T10:00:01.5Z');
+      return {
+        assistantMessageId: 'msg_settled_r1',
+        operationId: 'op_settled',
+        success: true,
+        topicId: TOPIC,
+        userMessageId: 'msg_settled01',
+      };
+    });
+    const im = new ImRestService(db, USER, undefined, { externalUserId: '100086' });
+    await im.send({
+      agentId: AGENT,
+      clientMessageId: 'msg_settled01',
+      content: 'hello',
+      topicId: TOPIC,
+    });
+
+    // The run is abandoned (reported as failed) and its error reply lands.
+    await insertRun('op_settled', 'abandoned', '2026-10-04T10:00:01.6Z');
+    await db
+      .update(messages)
+      .set({ error: { message: 'abandoned' } })
+      .where(eq(messages.id, 'msg_settled_r1'));
+
+    await runImCallbackTick(db, { now: () => new Date('2026-10-04T10:00:05Z') });
+
+    const [row] = await db.select().from(imCallbackOutbox);
+    expect(row).toMatchObject({ eventStatus: 'failed', state: 'pending' });
+    expect(JSON.parse(row.body!)).toMatchObject({
+      agentId: AGENT,
+      assistantMessageId: 'msg_settled_r1',
+      clientMessageId: 'msg_settled01',
+      eventId: row.eventId,
+      externalUserId: '100086',
+      operationId: 'op_settled',
+      status: 'failed',
+      topicId: TOPIC,
+      userMessageId: 'msg_settled01',
+    });
   });
 });
 
@@ -1000,7 +1256,12 @@ describe('ImRestService in a workspace conversation the caller may not view', ()
     vi.mocked(assertCanUseWorkspaceAgent).mockResolvedValueOnce(undefined);
 
     await expect(
-      other.send({ agentId: AGENT, content: 'hi', topicId: HIDDEN }),
+      other.send({
+        agentId: AGENT,
+        clientMessageId: 'msg_hidden0001',
+        content: 'hi',
+        topicId: HIDDEN,
+      }),
     ).rejects.toMatchObject({ code: 'FORBIDDEN' });
     expect(execAgentMock).not.toHaveBeenCalled();
   });
