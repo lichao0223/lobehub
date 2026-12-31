@@ -78,6 +78,7 @@ export * from './goalSubscription';
 export * from './heteroSessionImport';
 export * from './home';
 export * from './hotkey';
+export * from './imCallback';
 export * from './importer';
 export * from './knowledgeBase';
 export * from './linear';

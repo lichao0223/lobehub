@@ -32,6 +32,7 @@ const FORK_TABLES = [
   'public.nas_sources',
   'public.nas_sync_bindings',
   'public.nas_file_links',
+  'public.im_callback_outbox',
 ];
 
 const SNAPSHOT_FILE = /^(\d+)_snapshot\.json$/;
@@ -209,8 +210,8 @@ const stripIds = (snapshot: Snapshot) => {
   return copy;
 };
 
-/** 以最新上游快照为底，叠加 fork 表，重建 fork 快照（id 重新生成，prevId 暂指上游快照）。 */
-const buildSnapshot = (upstream: Snapshot, fork: Snapshot): Snapshot => {
+/** 以最新上游快照为底，叠加 fork 表，重建 fork 快照（id 重新生成，prevId 指向文件名排序上的前一个快照）。 */
+const buildSnapshot = (upstream: Snapshot, fork: Snapshot, prevId: string): Snapshot => {
   const tables = { ...upstream.tables };
   const forkMeta = fork._meta ?? {};
   const meta: SnapshotMeta = { ...upstream._meta };
@@ -236,7 +237,7 @@ const buildSnapshot = (upstream: Snapshot, fork: Snapshot): Snapshot => {
   if (forkMeta.tables) meta.tables = { ...meta.tables, ...pick(forkMeta.tables, FORK_TABLES) };
   if (forkMeta.columns) meta.columns = { ...meta.columns, ...pick(forkMeta.columns, FORK_TABLES) };
 
-  return { ...upstream, id: randomUUID(), prevId: upstream.id, tables, _meta: meta };
+  return { ...upstream, id: randomUUID(), prevId, tables, _meta: meta };
 };
 
 const main = () => {
@@ -309,37 +310,55 @@ const main = () => {
         problems.push(`fork 快照缺少表定义：${missingTables.join(', ')}`);
       } else {
         const targetPath = path.join(META_DIR, `${padded(latestForkIdx)}_snapshot.json`);
-        const expected = buildSnapshot(upstreamSnapshot.snapshot, forkSnapshot.snapshot);
-        const current: Snapshot | undefined = existsSync(targetPath)
-          ? (JSON.parse(readFileSync(targetPath, 'utf8')) as Snapshot)
-          : undefined;
-
-        if (!current) {
-          fixes.push(`快照：缺失 ${padded(latestForkIdx)}_snapshot.json，按上游快照重建`);
-          if (!checkOnly) writeJson(targetPath, expected);
-        } else if (!sameJson(stripIds(current), stripIds(expected))) {
-          fixes.push(
-            `快照：${padded(latestForkIdx)}_snapshot.json 与「上游最新快照 + fork 表」不一致，已按上游快照重建`,
+        // 链约定：prevId 指向文件名排序上的前一个快照 id（与 drizzle-kit 生成新快照的行为一致）。
+        const predecessor = snapshots.filter((item) => item.path !== targetPath).at(-1);
+        if (!predecessor) {
+          problems.push(
+            `找不到 ${padded(latestForkIdx)}_snapshot.json 的前一个快照，无法确定 prevId`,
           );
-          if (!checkOnly) writeJson(targetPath, expected);
         } else {
-          // drizzle-kit 要求所有快照的 prevId 两两不同：两个快照指向同一个
-          // 父快照时它报 "pointing to a parent snapshot … which is a
-          // collision" 并拒绝生成。fork 快照因此不挂在上游链上（rebuild
-          // 后 9007 与后续上游快照、以及 9006 都会撞同一个父 id），而是
-          // 指向自身 id——运行时（drizzle-orm）只按 journal 执行，prevId
-          // 对它无语义；drizzle-kit 只拿文件名排序最后一个快照做 diff，
-          // 不校验链完整性。只在新上游快照落地后跑一次 reconcile 即可。
-          const prevIds = new Set(
-            snapshots
-              .filter((item) => item.path !== targetPath)
-              .map((item) => item.snapshot.prevId),
+          const expectedPrevId = predecessor.snapshot.id;
+          const expected = buildSnapshot(
+            upstreamSnapshot.snapshot,
+            forkSnapshot.snapshot,
+            expectedPrevId,
           );
-          if (current.prevId !== current.id || prevIds.has(current.prevId)) {
-            const note =
-              current.prevId === current.id ? '保持自身 id' : '与其他快照碰撞，改为自身 id';
-            fixes.push(`快照：${padded(latestForkIdx)}_snapshot.json 的 prevId ${note}`);
-            if (!checkOnly) writeJson(targetPath, { ...current, prevId: current.id });
+          const current: Snapshot | undefined = existsSync(targetPath)
+            ? (JSON.parse(readFileSync(targetPath, 'utf8')) as Snapshot)
+            : undefined;
+
+          if (!current) {
+            fixes.push(`快照：缺失 ${padded(latestForkIdx)}_snapshot.json，按上游快照重建`);
+            if (!checkOnly) writeJson(targetPath, expected);
+          } else if (!sameJson(stripIds(current), stripIds(expected))) {
+            fixes.push(
+              `快照：${padded(latestForkIdx)}_snapshot.json 与「上游最新快照 + fork 表」不一致，已按上游快照重建`,
+            );
+            if (!checkOnly) writeJson(targetPath, expected);
+          } else {
+            // drizzle-kit 要求所有快照的 prevId 两两不同：两个快照指向同一个
+            // 父快照时它报 "pointing to a parent snapshot … which is a
+            // collision" 并拒绝生成。fork 快照因此不挂在上游链上，而是按
+            // 文件名顺序串成一条 fork 链（9007 → 9006，9008 → 9007…），
+            // 既保证 prevId 两两不同，也让 9008 的 prevId 指向 9007 快照。
+            // 运行时（drizzle-orm）只按 journal 执行，prevId 对它无语义；
+            // drizzle-kit 只拿文件名排序最后一个快照做 diff。只在新上游
+            // 快照落地后跑一次 reconcile 即可。
+            const prevIds = new Set(
+              snapshots
+                .filter((item) => item.path !== targetPath)
+                .map((item) => item.snapshot.prevId),
+            );
+            if (prevIds.has(expectedPrevId)) {
+              problems.push(
+                `快照：${padded(latestForkIdx)}_snapshot.json 的 prevId 与前一个快照 id 碰撞（${expectedPrevId}），请先修复 ${padded(predecessor.idx)}_snapshot.json 的 prevId 链`,
+              );
+            } else if (current.prevId !== expectedPrevId) {
+              fixes.push(
+                `快照：${padded(latestForkIdx)}_snapshot.json 的 prevId 指向前一个快照 ${padded(predecessor.idx)}_snapshot.json`,
+              );
+              if (!checkOnly) writeJson(targetPath, { ...current, prevId: expectedPrevId });
+            }
           }
         }
       }

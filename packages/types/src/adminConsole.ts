@@ -8,6 +8,7 @@ import type {
 } from 'model-bank';
 
 import type { WorkingDirEntry } from './device';
+import type { ImCallbackEventStatus, ImCallbackState } from './imCallback';
 import type { ManagedDevicePhase } from './managedDevice';
 
 /**
@@ -523,19 +524,62 @@ export interface AdminConsoleNetworkProxyTestResult {
 /**
  * Stored `config.imGateway` shape.
  *
- * The token is the shared secret the Yufeng IM server sends as
- * `Authorization: Bearer <token>` on its OpenAPI calls. The plaintext lives in
- * the settings jsonb (zero migration) and only leaves the server once, from
- * `generate`.
+ * `token` is the shared secret the Yufeng IM server sends as
+ * `Authorization: Bearer <token>` on its OpenAPI calls. `callback` is where the
+ * Hub POSTs run-end events back to the IM server (see `imCallback.ts`). Both
+ * live in the settings jsonb (zero migration); neither plaintext is ever read
+ * back by the admin API.
  */
 export interface AdminConsoleImGatewayConfig {
+  callback?: AdminConsoleImGatewayCallbackConfig;
   token?: string;
+}
+
+/** Stored callback slice: the IM-provided receiver URL and its signing key. */
+export interface AdminConsoleImGatewayCallbackConfig {
+  keyId?: string;
+  secret?: string;
+  url?: string;
 }
 
 /** What the admin read returns: never the token, only its last-4 mask. */
 export interface AdminConsoleImGatewayStatus {
   configured: boolean;
   maskedToken: string | null;
+}
+
+/** What the callback card reads: the config (secret masked) and the last delivery. */
+export interface AdminConsoleImGatewayCallbackStatus {
+  configured: boolean;
+  keyId: string | null;
+  lastDelivery: AdminConsoleImGatewayCallbackDelivery | null;
+  maskedSecret: string | null;
+  url: string | null;
+}
+
+/**
+ * The newest outbox row, as the "最近投递" line of the callback card needs it.
+ * `attempts` counts deliveries already tried (0 while the event has not been
+ * posted once).
+ */
+export interface AdminConsoleImGatewayCallbackDelivery {
+  attempts: number;
+  /** `true`/`false` when the last HTTP 200 ack carried `duplicate`; null otherwise. */
+  duplicate: boolean | null;
+  durationMs: number | null;
+  /** The receiver's error code (`invalid_signature`, `task_pending`, …) or `network_error`. */
+  errorCode: string | null;
+  httpStatus: number | null;
+  lastAttemptAt: string | null;
+  nextAttemptAt: string | null;
+  state: ImCallbackState;
+}
+
+/** What saving the callback card writes; an omitted `secret` keeps the stored one. */
+export interface AdminConsoleImGatewayCallbackInput {
+  keyId: string;
+  secret?: string;
+  url: string;
 }
 
 /**
@@ -697,6 +741,8 @@ export const ADMIN_CONSOLE_ERROR = {
   invalidDefaultModel: 'INVALID_DEFAULT_MODEL',
   /** CUST-030: a gate map with an unknown gate id or a malformed user id list. */
   invalidFeatureGatesConfig: 'INVALID_FEATURE_GATES_CONFIG',
+  /** CUST-037: callback URL / key id / secret failed the protocol's validation. */
+  invalidImCallbackConfig: 'INVALID_IM_CALLBACK_CONFIG',
   invalidLabsConfig: 'INVALID_LABS_CONFIG',
   invalidModel: 'INVALID_MODEL',
   /** A stored template set that no longer validates; the page must be re-saved. */

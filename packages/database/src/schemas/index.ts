@@ -51,6 +51,7 @@ export * from './goalGraph';
 export * from './goalShare';
 export * from './goalSubscription';
 export * from './goalTrace';
+export * from './imCallbackOutbox';
 export * from './inboundWebhook';
 export * from './linear';
 export * from './liveSurface';

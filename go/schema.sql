@@ -2478,6 +2478,35 @@ CREATE TABLE "goal_traces" (
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
 );
 
+CREATE TABLE "im_callback_outbox" (
+	"event_id" text PRIMARY KEY NOT NULL,
+	"operation_id" text NOT NULL,
+	"user_id" text NOT NULL,
+	"agent_id" text NOT NULL,
+	"topic_id" text NOT NULL,
+	"external_user_id" text NOT NULL,
+	"client_message_id" text NOT NULL,
+	"user_message_id" text NOT NULL,
+	"assistant_message_id" text,
+	"event_status" text,
+	"state" text DEFAULT 'awaiting' NOT NULL,
+	"body" text,
+	"occurred_at" timestamp with time zone,
+	"attempts" integer DEFAULT 0 NOT NULL,
+	"next_attempt_at" timestamp with time zone,
+	"last_attempt_at" timestamp with time zone,
+	"last_http_status" integer,
+	"last_duplicate" boolean,
+	"last_error_code" text,
+	"last_duration_ms" integer,
+	"delivered_at" timestamp with time zone,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
+	CONSTRAINT "im_callback_outbox_operation_id_unique" UNIQUE("operation_id"),
+	CONSTRAINT "im_callback_outbox_event_status_check" CHECK ("im_callback_outbox"."event_status" IN ('completed', 'failed', 'cancelled')),
+	CONSTRAINT "im_callback_outbox_state_check" CHECK ("im_callback_outbox"."state" IN ('awaiting', 'pending', 'delivered', 'stopped', 'exhausted'))
+);
+
 CREATE TABLE "inbound_webhooks" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
 	"user_id" text NOT NULL,
@@ -7860,6 +7889,10 @@ CREATE INDEX "goal_subscriptions_reconcile_idx" ON "goal_subscriptions" USING bt
 CREATE INDEX "goal_traces_started_at_idx" ON "goal_traces" USING btree ("started_at");
 
 CREATE INDEX "goal_traces_final_status_idx" ON "goal_traces" USING btree ("final_status");
+
+CREATE INDEX "im_callback_outbox_due_idx" ON "im_callback_outbox" USING btree ("state","next_attempt_at");
+
+CREATE INDEX "im_callback_outbox_state_created_idx" ON "im_callback_outbox" USING btree ("state","created_at");
 
 CREATE UNIQUE INDEX "inbound_webhooks_user_kind_dedupe_unique" ON "inbound_webhooks" USING btree ("user_id","kind","dedupe_key") WHERE "inbound_webhooks"."dedupe_key" IS NOT NULL;
 
