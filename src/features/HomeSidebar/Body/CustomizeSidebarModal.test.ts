@@ -42,4 +42,20 @@ describe('CustomizeSidebarModal', () => {
       false,
     );
   });
+
+  it('includes visible business nav items in sortable sidebar items', () => {
+    const businessItems = [
+      { icon: () => null, key: 'companion', title: 'Companion', url: '/apps/companion' },
+      { hidden: true, icon: () => null, key: 'disabled-item', title: 'Disabled', url: '/apps/x' },
+    ];
+
+    expect(getSortableSidebarItemIds(false, { businessItems }).has('companion')).toBe(true);
+    expect(getSortableSidebarItemIds(false, { businessItems }).has('disabled-item')).toBe(false);
+    expect(
+      getAvailableSidebarItems(false, { businessItems }).find((item) => item.id === 'companion'),
+    ).toMatchObject({
+      id: 'companion',
+      label: 'Companion',
+    });
+  });
 });

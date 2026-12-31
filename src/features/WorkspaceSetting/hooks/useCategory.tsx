@@ -409,9 +409,10 @@ export const useWorkspaceSettingCategory = (): WorkspaceSettingCategoryGroup[] =
           scope: 'space',
           title: t('workspaceSetting.group.admin'),
         },
-        // What the workspace stores and the keys that act on it. Trash is
-        // visible to every role — the server shows owners the whole bin and
-        // members only what they deleted. API Key keeps its member-level gate.
+        // What the workspace stores and the developer credentials/apps that act
+        // on it. Trash is visible to every role — the server shows owners the
+        // whole bin and members only what they deleted. API Key keeps its
+        // member-level gate; OAuth apps are workspace-scoped.
         {
           items: [
             {
@@ -424,14 +425,18 @@ export const useWorkspaceSettingCategory = (): WorkspaceSettingCategoryGroup[] =
               key: WorkspaceSettingsTabs.APIKey,
               label: tAuth('tab.apikey'),
             },
+            {
+              icon: AppWindowIcon,
+              key: WorkspaceSettingsTabs.OAuthApps,
+              label: tAuth('tab.oauthApps'),
+            },
           ].filter(Boolean) as WorkspaceSettingCategoryItem[],
           key: WorkspaceSettingsGroupKey.Data,
           scope: 'space',
           title: t('group.data'),
         },
         // App preferences of the account set — low-frequency, so the sidebar
-        // starts it collapsed. Diagnostics (desktop only) and Labs are user preferences; OAuth
-        // apps keep their Labs gate.
+        // starts it collapsed. Diagnostics (desktop only) and Labs are user preferences.
         {
           items: [
             isDesktop && {
@@ -451,11 +456,7 @@ export const useWorkspaceSettingCategory = (): WorkspaceSettingCategoryGroup[] =
               key: WorkspaceSettingsTabs.Advanced,
               label: t('tab.diagnostics'),
             },
-            {
-              icon: AppWindowIcon,
-              key: WorkspaceSettingsTabs.OAuthApps,
-              label: tAuth('tab.oauthApps'),
-            },
+            // CUST-009: admin-managed Labs hides the per-user page from normal users.
             showLabs && {
               icon: FlaskConical,
               key: WorkspaceSettingsTabs.Labs,

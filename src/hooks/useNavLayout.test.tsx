@@ -7,6 +7,13 @@ interface GlobalStateMock {
 
 const mocks = vi.hoisted(() => ({
   activeWorkspaceSlug: null as string | null,
+  businessNavItems: [] as {
+    activeTab?: string;
+    icon: () => string;
+    key: string;
+    title: string;
+    url?: string;
+  }[],
   createAgent: true,
   enableDashboard: false,
   marketplace: true,
@@ -42,9 +49,14 @@ vi.mock('@/business/client/hooks/useActiveWorkspaceSlug', () => ({
   useActiveWorkspaceSlug: () => mocks.activeWorkspaceSlug,
 }));
 
+vi.mock('@/business/client/hooks/useBusinessNavItems', () => ({
+  useBusinessNavItems: () => mocks.businessNavItems,
+}));
+
 describe('useNavLayout', () => {
   beforeEach(() => {
     mocks.activeWorkspaceSlug = null;
+    mocks.businessNavItems = [];
     mocks.createAgent = true;
     mocks.marketplace = true;
     mocks.showMarket = true;
@@ -154,5 +166,23 @@ describe('useNavLayout', () => {
     expect(result.current.bottomMenuItems.find((item) => item.key === 'community')?.url).toBe(
       '/marketplace/app',
     );
+  });
+
+  it('inserts business nav items directly after Home', async () => {
+    mocks.businessNavItems = [
+      {
+        activeTab: 'apps/companion',
+        icon: () => 'companion',
+        key: 'companion',
+        title: 'Companion',
+        url: '/apps/companion',
+      },
+    ];
+
+    const { useNavLayout } = await import('./useNavLayout');
+    const { result } = renderHook(() => useNavLayout());
+    const keys = result.current.topNavItems.map((item) => item.key);
+
+    expect(keys.slice(0, 4)).toEqual(['search', 'home', 'companion', 'tasks']);
   });
 });

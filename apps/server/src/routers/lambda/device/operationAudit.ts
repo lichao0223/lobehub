@@ -25,6 +25,7 @@ export const AUDITED_DEVICE_OPERATIONS: ReadonlySet<string> = new Set([
   'listProjectDirectory',
   'mintDeviceExecToken',
   'mintDeviceRunContext',
+  'mintDeviceStreamToken',
   'moveProjectFiles',
   'openTunnel',
   'readExternalAssetForPublish',

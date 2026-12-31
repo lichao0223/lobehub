@@ -3,6 +3,7 @@ import { HomeIcon, SearchIcon } from 'lucide-react';
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { useBusinessNavItems } from '@/business/client/hooks/useBusinessNavItems';
 import { getRouteById } from '@/config/routes';
 import { useFeatureGateEnabled } from '@/features/AdminConsole/FeatureGates/useFeatureGates';
 import { getMarketplaceEntryPath, MARKETPLACE_SEGMENT } from '@/features/Marketplace/paths';
@@ -43,6 +44,7 @@ export const useNavLayout = (): NavLayout => {
   const { t } = useTranslation(['common', 'chat']);
   const toggleCommandMenu = useGlobalStore((s) => s.toggleCommandMenu);
   const { showMarket, hideGitHub } = useServerConfigStore(featureFlagsSelectors);
+  const businessNavItems = useBusinessNavItems();
   // Admin feature gate (CUST-030): closed → the Marketplace entry is left out
   // of the list entirely (not folded into the installed-skills page).
   const marketplaceEnabled = useFeatureGateEnabled('marketplace');
@@ -62,6 +64,7 @@ export const useNavLayout = (): NavLayout => {
           title: t('tab.home'),
           url: '/',
         },
+        ...businessNavItems,
         {
           icon: getRouteById('tasks')!.icon,
           additionalActiveTabs: ['goals', 'goal', 'task'],
@@ -84,7 +87,7 @@ export const useNavLayout = (): NavLayout => {
           url: '/resource',
         },
       ] as NavItem[],
-    [t, toggleCommandMenu],
+    [t, toggleCommandMenu, businessNavItems],
   );
 
   const bottomMenuItems = useMemo(
