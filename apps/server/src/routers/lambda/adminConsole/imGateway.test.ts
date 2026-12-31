@@ -6,6 +6,8 @@ import { getTestDB } from '@/database/core/getTestDB';
 import { adminConsoleSettings, users } from '@/database/schemas';
 import type { LobeChatDatabase } from '@/database/type';
 
+import { resolveImCallbackConfig } from '@/business/server/adminConsole/imGateway';
+
 import { adminConsoleRouter } from './index';
 
 /**
@@ -123,5 +125,57 @@ describe('admin gate', () => {
     await expect(callerFor(ids.member).imGateway.generate()).rejects.toMatchObject({
       code: 'FORBIDDEN',
     });
+  });
+});
+
+describe('resolveImCallbackConfig', () => {
+  const secret = Buffer.alloc(32, 3).toString('base64url');
+  const callback = {
+    keyId: 'demo-k1',
+    secret,
+    url: 'http://192.168.63.55:7777/api/im/v2/hub/callback',
+  };
+
+  const writeCallback = async (value: unknown) => {
+    await serverDB
+      .insert(adminConsoleSettings)
+      .values({
+        config: { imGateway: { callback: value } } as never,
+        id: 'singleton',
+        updatedBy: ids.admin,
+      })
+      .onConflictDoUpdate({
+        set: { config: { imGateway: { callback: value } } as never, updatedBy: ids.admin },
+        target: adminConsoleSettings.id,
+      });
+  };
+
+  it('returns null while the callback slice is not stored', async () => {
+    await expect(resolveImCallbackConfig(serverDB)).resolves.toBeNull();
+  });
+
+  it('reads config.imGateway.callback once url, keyId and secret are valid', async () => {
+    await serverDB.insert(adminConsoleSettings).values({
+      config: { imGateway: { callback, token: 'service-token' } },
+      id: 'singleton',
+      updatedBy: ids.admin,
+    });
+
+    await expect(resolveImCallbackConfig(serverDB)).resolves.toEqual(callback);
+  });
+
+  it.each([
+    ['missing secret', { keyId: 'demo-k1', url: callback.url }],
+    ['missing key id', { secret, url: callback.url }],
+    ['missing url', { keyId: 'demo-k1', secret }],
+    ['not a url', { ...callback, url: 'not-a-url' }],
+    ['non-http url', { ...callback, url: 'ftp://host/callback' }],
+    ['bad key id', { ...callback, keyId: 'bad key id' }],
+    ['secret too short', { ...callback, secret: Buffer.alloc(16, 3).toString('base64url') }],
+    ['secret not base64url', { ...callback, secret: 'not base64url at all!' }],
+  ])('returns null when the stored config is unusable (%s)', async (_label, value) => {
+    await writeCallback(value);
+
+    await expect(resolveImCallbackConfig(serverDB)).resolves.toBeNull();
   });
 });

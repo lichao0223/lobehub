@@ -94,6 +94,18 @@ export const bootstrapServer = async (
     });
   }
 
+  // Yufeng IM callback outbox: resolve settled runs and post due events on an
+  // unref'd in-process interval, so it never holds the process open.
+  if (env.DATABASE_URL) {
+    runInBackground('starting the IM callback worker', async () => {
+      const [{ getServerDB }, { startImCallbackWorker }] = await Promise.all([
+        import('@lobechat/database'),
+        import('@/server/services/imCallback/worker'),
+      ]);
+      startImCallbackWorker(await getServerDB());
+    });
+  }
+
   if (isDev && !env.ENABLE_TELEMETRY_IN_DEV) return;
   if (!env.ENABLE_TELEMETRY) return;
 

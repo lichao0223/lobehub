@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => ({
   registerGoalChangeListener: vi.fn(),
   registerTaskChangeListener: vi.fn(),
   resume: vi.fn(async () => {}),
+  startImCallbackWorker: vi.fn(),
   sweep: vi.fn(async () => {}),
 }));
 
@@ -52,7 +53,14 @@ vi.mock('@/server/services/document/bodyStorage', () => ({
   sweepDeletedDocumentBodies: mocks.sweep,
 }));
 vi.mock('@lobechat/observability-otel/node', () => ({ register: mocks.register }));
+// The bootstrap graph pulls in sharp through aiAgent; sharp's linux-x64 prebuilt
+// needs a v2 microarchitecture, which not every runner has. Bootstrap never
+// touches image processing, so an empty stub keeps this suite loadable.
+vi.mock('sharp', () => ({ default: () => ({}) }));
 vi.mock('../utils/fetchDataCache', () => ({ installFetchDataCache: mocks.installFetchDataCache }));
+vi.mock('@/server/services/imCallback/worker', () => ({
+  startImCallbackWorker: mocks.startImCallbackWorker,
+}));
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
@@ -61,6 +69,7 @@ beforeEach(() => {
   mocks.ensureRunning.mockClear();
   mocks.register.mockClear();
   mocks.resume.mockClear();
+  mocks.startImCallbackWorker.mockClear();
 });
 
 describe('bootstrapServer', () => {
@@ -76,6 +85,7 @@ describe('bootstrapServer', () => {
     expect(mocks.ensureRunning).toHaveBeenCalledOnce();
     expect(mocks.resume).toHaveBeenCalledWith('db');
     expect(mocks.deployResume).toHaveBeenCalledWith('db');
+    expect(mocks.startImCallbackWorker).toHaveBeenCalledWith('db');
     expect(mocks.register).toHaveBeenCalledWith({ version: expect.any(String) });
   });
 
@@ -165,6 +175,7 @@ describe('bootstrapServer', () => {
     expect(mocks.ensureRunning).not.toHaveBeenCalled();
     expect(mocks.resume).not.toHaveBeenCalled();
     expect(mocks.deployResume).not.toHaveBeenCalled();
+    expect(mocks.startImCallbackWorker).not.toHaveBeenCalled();
     expect(mocks.register).not.toHaveBeenCalled();
   });
 
